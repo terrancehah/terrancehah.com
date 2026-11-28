@@ -941,6 +941,14 @@
 	opacity: 0.65;
 }
 
+#pacey-content.landing-board .landing-course-official-link {
+	display: inline-block;
+	margin-top: var(--pacey-space-sm);
+	color: var(--pacey-course-chart-text);
+	font-weight: 600;
+	text-underline-offset: 0.18em;
+}
+
 .landing-course-chart {
 	display: block;
 	width: 100%;

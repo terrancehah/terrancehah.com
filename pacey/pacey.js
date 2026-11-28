@@ -679,7 +679,7 @@ document.addEventListener('DOMContentLoaded', function () {
     function clearClientPlanCache() {
         // Ephemeral demo — a refresh must not evict the account's plan cache.
         if (demoEphemeral) return;
-        try { localStorage.removeItem('pacey_coach_plan_cache_v2'); } catch (e) { /* ignore */ }
+        try { localStorage.removeItem('pacey_coach_plan_cache_v3'); } catch (e) { /* ignore */ }
     }
 
     function playRefreshAnimation(done) {
@@ -946,11 +946,11 @@ document.addEventListener('DOMContentLoaded', function () {
     // =========================================================================
 
     function generateMockActivities() {
-        const now = new Date();
+        const now = demoClockNow();
         const activities = [];
         // Training types cycle through 5 patterns aligned with the names and
-        // distances arrays below. Paces are in sec/km, calibrated for a 2:10:00
-        // half marathon goal (~6:10/km race pace). Most runs are easy/long
+        // distances arrays below. Paces are in sec/km, calibrated for a 1:50:00
+        // half marathon goal (~5:13/km race pace). Most runs are easy/long
         // pace with occasional tempo and interval sessions — a realistic
         // weekly mix rather than everything at speedwork pace.
         const types = [
@@ -960,7 +960,7 @@ document.addEventListener('DOMContentLoaded', function () {
             { type: 'running', icon: 'RUN', basePace: 390, baseHR: 149, cadence: 166, maxPaceRatio: 1.1, anaerobic: 0.6, tag: 'LSD' },  // Long 6:30/km
             { type: 'running', icon: 'RUN', basePace: 350, baseHR: 158, cadence: 172, maxPaceRatio: 1.12, anaerobic: 1.6, tag: 'Speedwork' },  // Tempo 5:50/km
             { type: 'running', icon: 'RUN', basePace: 300, baseHR: 166, cadence: 176, maxPaceRatio: 1.3, anaerobic: 2.5, tag: 'Speedwork' },  // Interval 5:00/km
-            { type: 'trail_running', icon: 'TRL', basePace: 430, baseHR: 138, cadence: 164, maxPaceRatio: 1.1, anaerobic: 0.4, tag: 'Easy' }, // Recovery 7:10/km
+            { type: 'running', icon: 'RUN', basePace: 430, baseHR: 138, cadence: 164, maxPaceRatio: 1.1, anaerobic: 0.4, tag: 'Easy' }, // Recovery 7:10/km
         ];
 
         // Distances aligned to the type cycle: easy 6-9km, long 16-21km,
@@ -972,18 +972,13 @@ document.addEventListener('DOMContentLoaded', function () {
         // Names aligned to the type cycle (easy, long, tempo, interval, recovery)
         const names = [
             'Easy Morning Run', 'Weekend Long Run', 'Tempo Session', 'Interval 400s', 'Recovery Jog',
-            'Lunch Run', 'Long Run Sunday', 'Threshold 3x2km', 'Hill Repeats', 'Trail Recovery',
+            'Lunch Run', 'Long Run Sunday', 'Threshold 3x2km', 'Hill Repeats', 'Road Recovery',
             'Park Loop Easy', 'Long Slow Distance', 'Progressive Tempo', 'Fartlek Session', 'Shakeout Run',
-            'Evening Easy', 'Marathon Pace Long', 'Mid-Distance Steady', 'Speed 800s', 'Pre-Race Easy'
+            'Evening Easy', 'Long Run Steady', 'Mid-Distance Steady', 'Speed 800s', 'Pre-Race Easy'
         ];
 
-        // Long runs held at goal pace rather than easy long-run pace — the race
-        // rehearsal the classifier tags "Race Pace Long". Keyed by index because
-        // the type cycle is five long and the distance/name arrays are aligned to
-        // it, so a sixth type would misalign both. 372s/km sits just slower than
-        // the demo's ~6:10/km half-marathon goal, inside the Race Pace Long band.
-        const RACE_PACE_LONG = { pace: 372, hr: 158, anaerobic: 0.7 };
-        const racePaceLong = { 6: RACE_PACE_LONG, 16: RACE_PACE_LONG };
+        // Long runs stay at an easy effort. The demo goal pace is faster than
+        // the current training, so these runs are not labeled race-pace work.
 
         // Realistic weekly run schedule — 4 runs per week with rest days
         // between each. Pattern repeats every 7 days going back from today.
@@ -999,10 +994,9 @@ document.addEventListener('DOMContentLoaded', function () {
             const d = new Date(now);
             d.setDate(d.getDate() - daysAgo);
             const t = types[i % types.length];
-            const rp = racePaceLong[i];
-            const basePace = rp ? rp.pace : t.basePace;
-            const baseHR = rp ? rp.hr : t.baseHR;
-            const anaerobic = rp ? rp.anaerobic : t.anaerobic;
+            const basePace = t.basePace;
+            const baseHR = t.baseHR;
+            const anaerobic = t.anaerobic;
             const dist = distances[i];
             const durMin = (dist * (basePace + (Math.random() - 0.5) * 40)) / 60;
             const paceMs = 1000 / (basePace + (Math.random() - 0.5) * 30);
@@ -1029,22 +1023,20 @@ document.addEventListener('DOMContentLoaded', function () {
                 training_effect: parseFloat((2 + Math.random() * 2.5).toFixed(1)),
                 anaerobic_training_effect: anaerobic, // feeds the anaerobic signal
                 avg_cadence: cad,
-                run_tag: rp ? 'Race Pace Long' : t.tag, // hardcoded tag for demo mode (no server classifier)
+                run_tag: t.tag, // hardcoded tag for demo mode (no server classifier)
                 elapsed_duration: parseFloat((durMin + Math.random() * 8).toFixed(1)), // minutes
             });
         }
 
         // No race activity: the demo's goal race is still ahead, so there is no
-        // finished race for the activity list, the recap or the course card to
-        // describe. If the demo ever goes back to a post-race state, the route's
-        // own figures are 21.45 km with 314 m of climb, and its GPX timestamps
-        // span 2:00:29 elapsed — a 9:31 margin on the 2:10:00 target.
+        // finished race for the activity list or recap to describe. The Twincity
+        // route has not been verified, so the demo leaves the course card empty.
         return activities;
     }
 
     function getMockMetrics() {
         return {
-            vo2max: 52, vo2max_date: '2026-08-15',
+            vo2max: 52, vo2max_date: '2026-11-28',
             fitness_age: 25,
             training_readiness_score: 72, training_readiness_level: 'MODERATE',
             recovery_time_hrs: 18,
@@ -1057,12 +1049,12 @@ document.addEventListener('DOMContentLoaded', function () {
             total_activities: 187,
             device_name: 'Forerunner 165',
             // Today's date in ISO format — the label's fallback when no sync time
-            metrics_date: new Date().toISOString().slice(0, 10),
+            metrics_date: localDateIso(),
             // When the watch last uploaded to Garmin — what the vitals label
             // actually shows. An hour ago reads like a freshly synced watch.
-            synced_at: new Date(Date.now() - 60 * 60 * 1000).toISOString(),
+            synced_at: new Date(DEMO_SNAPSHOT_DATE.getTime() - 60 * 60 * 1000).toISOString(),
             // Pacey's own fetch time — diagnostics only, never shown
-            fetched_at: new Date().toISOString(),
+            fetched_at: DEMO_SNAPSHOT_DATE.toISOString(),
         };
     }
 
@@ -1070,7 +1062,7 @@ document.addEventListener('DOMContentLoaded', function () {
     // /weekly-mileage endpoint format: {week_start, mileage_km, run_count}
     // Shows a progressive training build toward a half marathon peak
     function getMockWeeklyMileage() {
-        const today = new Date();
+        const today = demoClockNow();
         // Start from the Monday of 11 weeks ago (12 weeks total including current week)
         // getDay() returns 0=Sunday..6=Saturday; convert to 0=Monday..6=Sunday
         const daysSinceMonday = (today.getDay() + 6) % 7;
@@ -1100,8 +1092,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // Mock pillars: dimensions format matching /race-goal/ai-radar endpoint
     // Scores on 0-10 scale, integers only per the AI prompt's scoring rules.
-    // Mock data is calibrated to the demo race goal (KL Half Marathon, 2:10:00,
-    // ~6:10/km goal pace, 35km/week, VO2max 52) and references paces, HR,
+    // Mock data is calibrated to the demo race goal (Twincity Marathon 2027
+    // Half Marathon, 1:50:00, ~5:13/km goal pace, 35km/week, VO2max 52) and references paces, HR,
     // cadence, and distances from generateMockActivities(). Writing style
     // matches the renewed AI prompt: coach-like, no jargon, one HR form per
     // sentence, strengths/gaps follow the plain-words-then-proof structure.
@@ -1117,7 +1109,7 @@ document.addEventListener('DOMContentLoaded', function () {
     // insights, this does not focus on one dimension but tells the runner where
     // they stand overall, what their biggest strength is, what their biggest
     // gap is, and what to focus on next. Calibrated to the demo race goal
-    // (KL Half Marathon, 2:10:00, 35km/week, VO2max 52).
+    // (Twincity Marathon 2027 Half Marathon, 1:50:00, 35km/week, VO2max 52).
     function getMockOverallInsight() {
         return {
             // Overall verdict — a short label that summarises readiness
@@ -1127,11 +1119,11 @@ document.addEventListener('DOMContentLoaded', function () {
             // Summary paragraph — the coach's opening assessment. Kept to two
             // or three sentences: the verdict, why the gap is closeable, and the
             // list of what has to change. The pillar cards carry the detail.
-            summary: 'Your base and speed are solid for 2:10, and the gap is closeable in the time you have left. Three things to fix first: threshold blocks that are too short, a late-run fade, and no strength work.',
+            summary: 'Your training gives you a useful base, but 1:50 asks for a sustained step up in pace. Build longer threshold work, practise goal pace under fatigue, and add strength work.',
             // Key takeaways — the single biggest strength and biggest gap
             topStrength: {
                 label: 'Aerobic Endurance',
-                note: '35km a week with long runs at 21km, and your easy days are genuinely easy. That base carries you.',
+                note: 'Your weekly volume has reached 38km, with long runs up to 21km. That base supports a half marathon.',
             },
             topGap: {
                 label: 'Lactate Threshold',
@@ -1145,8 +1137,8 @@ document.addEventListener('DOMContentLoaded', function () {
     // Mock race recap — the coach's read on a finished race, for demo mode. The
     // real one is written by the race-recap action on the backend from the target,
     // the result, the uploaded course and the runner's own recent sessions; this
-    // stands in for it because demo mode makes no API calls. Written against the
-    // demo's own result: the KLSCM half, run under the 2:10:00 target.
+    // stands in for it because demo mode makes no API calls. The current demo
+    // race is ahead, so this historical recap is not part of its scenario.
     //
     // Kept deliberately plain, matching what the real prompt now asks for: it
     // credits the training by kind rather than reciting sessions and figures, and
@@ -1154,7 +1146,7 @@ document.addEventListener('DOMContentLoaded', function () {
     // plan, so advice about "the next block" would be advice about a block that
     // does not exist.
     function getMockRaceRecap() {
-        return 'You ran this one the way you wanted to — under your target, and it never looked like slipping away. That margin was not luck. It came out of the long runs that taught your legs to keep going when the closing kilometres got hard, and the tempo work that made race pace feel like something you could hold rather than something you were clinging to. You did that work, and this is what it bought. Take the win — you earned it.';
+        return 'This demo race is still ahead, so there is no result to recap yet.';
     }
 
     // No mock race history: the demo's race is still ahead, so nothing has been
@@ -1171,17 +1163,16 @@ document.addEventListener('DOMContentLoaded', function () {
         demoEphemeral = !persist;
         displayName = 'Demo Runner';
         raceGoal = {
-            race_name: 'Kuala Lumpur Standard Chartered Half Marathon',
+            race_name: 'Twincity Marathon 2027',
             purpose: 'Half Marathon',
             distance: 21.1,
             distance_unit: 'km',
-            time_target: '02:10:00',
+            time_target: '01:50:00',
             // Still ahead, so the demo lands on Race Readiness rather than the
             // recap — the countdown, the radar and the plan are what there is to
             // show. Hardcoded rather than "today" for exactly that reason: a
-            // pre-race demo needs a date that is genuinely in the future. Bump
-            // it once it passes.
-            race_date: '2026-10-04',
+            // pre-race demo needs a date that is genuinely in the future.
+            race_date: '2027-01-24',
             weekly_mileage: '35',
             mileage_unit: 'km',
             gender: 'male',
@@ -1195,8 +1186,8 @@ document.addEventListener('DOMContentLoaded', function () {
         // Show demo CTAs across all pages
         const demoCta = $('#pacey-demo-cta');
         if (demoCta) demoCta.hidden = false;
-        // Fill the race-course card with the generated demo course, so the
-        // feature is visible without an upload.
+        // Keep the optional course card empty until a verified Twincity route
+        // is available; do not show another race's course as a stand-in.
         loadDemoCourse();
         showDashboard();
     }
@@ -1831,7 +1822,11 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // Local YYYY-MM-DD. toISOString() is UTC, which would put a runner in UTC+8
     // on the previous day for the first eight hours of their race morning.
-    function localDateIso(d = new Date()) {
+    const DEMO_SNAPSHOT_DATE = new Date(2026, 10, 29, 12, 0, 0);
+    function demoClockNow() {
+        return window.__demoMode ? new Date(DEMO_SNAPSHOT_DATE) : new Date();
+    }
+    function localDateIso(d = demoClockNow()) {
         return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     }
 
@@ -3738,7 +3733,7 @@ document.addEventListener('DOMContentLoaded', function () {
         let countdownLabel = 'days to go';
         if (goal.race_date) {
             const raceDate = new Date(goal.race_date + 'T00:00:00');
-            const today = new Date();
+            const today = demoClockNow();
             today.setHours(0, 0, 0, 0);
             const diffMs = raceDate - today;
             const diffDays = Math.round(diffMs / (1000 * 60 * 60 * 24));
@@ -5119,7 +5114,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function restoreCourseLocal() {
         // An ephemeral demo never resurrects the account's cached course —
-        // the demo loads its own sample route instead.
+        // the demo has no verified course to show.
         if (demoEphemeral) return false;
         try {
             const raw = localStorage.getItem(COURSE_CACHE_KEY);
@@ -5163,88 +5158,21 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     }
 
-    /**
-     * Fallback demo course, used only when the real demo GPX can't be fetched
-     * (offline, or the asset is missing).
-     *
-     * A generated hilly half, run through the real PaceyCourse pipeline rather
-     * than hand-written, so the demo exercises the same code as a real upload.
-     */
-    function buildDemoCoursePoints() {
-        const points = [];
-        const n = 1500;
-        const lat0 = 3.1390;
-        const lon0 = 101.6869;
-        let seed = 7;
-        const rnd = () => {
-            seed = (seed * 1103515245 + 12345) & 0x7fffffff;
-            return seed / 0x7fffffff;
-        };
-        // Tuned to a realistic back-loaded half: 21.1 km, 338 m of climbing, one
-        // 270 m climb at 6.8% (peaking near 10%) starting 14 km in, with the
-        // descent returning to the start height so the loop closes.
-        const climbStart = 0.72;
-        const climbEnd = 0.86;
-        const climbRate = 1800;
-        const climbDrop = (climbEnd - climbStart) * climbRate;
-
-        for (let i = 0; i < n; i++) {
-            const t = i / (n - 1);
-            const angle = t * Math.PI * 2.4;
-            const radius = 0.0235 + 0.004 * Math.sin(t * Math.PI * 3);
-
-            let ele = 40 + 14 * Math.sin(t * Math.PI * 8);          // gentle rollers
-            if (t > climbStart && t < climbEnd) ele += (t - climbStart) * climbRate;
-            if (t >= climbEnd) ele += climbDrop - ((t - climbEnd) / (1 - climbEnd)) * climbDrop;
-            ele += (rnd() - 0.5) * 2.4;   // altimeter jitter, so the filter earns its keep
-
-            points.push({
-                lat: lat0 + radius * Math.sin(angle),
-                lon: lon0 + radius * Math.cos(angle) * 1.05,
-                ele,
-            });
-        }
-        return points;
-    }
-
-    // The demo course is the race the demo runner just ran, so the course card,
-    // the activity list and the recap all describe the same event. This is the
-    // real KL Standard Chartered Half route, kept as a site asset so the demo
-    // shows genuine data rather than a generated stand-in: 490 trackpoints,
-    // 21.45 km, 314 m of climb. The generated fallback below covers the offline
-    // case.
-    const DEMO_COURSE_URL = '/pacey/assets/klscm26-21km.gpx';
-
-    async function loadDemoCourse() {
-        if (!window.PaceyCourse) return;
-
-        let points = null;
-        let fileName = 'klscm26-21km.gpx';
-        try {
-            const resp = await fetch(DEMO_COURSE_URL);
-            if (resp.ok) {
-                const parsed = PaceyCourse.parseGpx(await resp.text());
-                if (parsed.points.length) points = parsed.points;
-            }
-        } catch (e) {
-            // Offline, or the asset is missing — fall through to the generator.
-        }
-        if (!points) {
-            points = buildDemoCoursePoints();
-            fileName = 'demo-course.gpx';
-        }
-
-        const course = PaceyCourse.computeCourse(points);
-        courseRecord = makeCourseRecord(course, points, {
-            // A fallback title — updateCourseHead() re-titles the card from the
-            // race goal once it is known.
-            name: 'Kuala Lumpur Standard Chartered Half Marathon',
-            fileName,
-            source: 'track',
-        });
-        // Deliberately not persisted — demo data must not become the runner's
-        // stored course.
-        renderCourseRecord();
+    // Twincity's 2027 route has not been verified for this demo. Keep the
+    // optional course card empty instead of showing another race's route or an
+    // invented profile. Clear only this in-memory demo view; never clear an
+    // account's saved course as a side effect of opening the demo.
+    function loadDemoCourse() {
+        const el = courseEls();
+        courseRecord = null;
+        courseInsight = null;
+        if (courseChart) { courseChart.destroy(); courseChart = null; }
+        if (courseMap) { courseMap.remove(); courseMap = null; }
+        if (goalMap) { goalMap.remove(); goalMap = null; }
+        if (el.goalMapNote) el.goalMapNote.hidden = true;
+        if (el.insight) el.insight.hidden = true;
+        if (el.loaded) el.loaded.hidden = true;
+        if (el.drop) el.drop.hidden = false;
     }
 
     /**
@@ -5390,13 +5318,12 @@ document.addEventListener('DOMContentLoaded', function () {
             // Overview shows 5 latest; full page shows all mock activities
             renderActivities(mockActs);
             renderCalendar(mockActs);
-            // Hide the "Load more" button in demo mode — the whole mock list,
-            // race included, is already shown
-            // activities are already shown
+            // Hide the "Load more" button in demo mode — the full mock
+            // training list is already shown.
             const loadMoreBtn = $('#pacey-load-more-activities');
             if (loadMoreBtn) loadMoreBtn.hidden = true;
-            // The demo's race is dated today and the mock list carries the run, so
-            // this lands in post-race mode and the recap replaces the six areas.
+            // The fixed demo snapshot is before Twincity race day, and its mock
+            // activity list contains training only, so readiness stays active.
             const demoPostRace = postRaceState(raceGoal, fullActivitiesLoaded);
             applyRaceRecapMode(demoPostRace, raceGoal);
             // Charts + pillars load after a simulated 3s delay in demo mode
@@ -5425,7 +5352,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 renderOverallInsight(getMockOverallInsight());
                 // Demo mode never calls loadAISummary (which normally fills
                 // this), so stamp the readiness "last updated" line here too.
-                renderReadinessUpdated(new Date().toISOString());
+                renderReadinessUpdated(demoClockNow().toISOString());
             }, DEMO_CHART_LOADING_MS);
             return;
         }
@@ -5500,16 +5427,16 @@ document.addEventListener('DOMContentLoaded', function () {
                 // Store for the activities page pagination
                 fullActivitiesLoaded = acts;
                 activitiesLoaded = true;
-                activitiesOffset = acts.length; // advance offset by count returned
+                activitiesOffset = activitiesData.next_offset;
                 renderActivities(acts);
                 // Charts use the initial batch only — never updated by "Load more"
                 renderCalendar(acts);
                 renderPaceDistribution(acts);
                 renderHrPaceScatter(acts);
-                // Show "Load more" button if we got a full page (more may exist)
+                // Filtered pages can be short even when Garmin has older activities.
                 const loadMoreBtn = $('#pacey-load-more-activities');
                 if (loadMoreBtn) {
-                    loadMoreBtn.hidden = acts.length < ACTIVITIES_PAGE_SIZE;
+                    loadMoreBtn.hidden = activitiesOffset == null;
                     loadMoreBtn.textContent = 'Load more';
                 }
                 // A post-race Plan page opened before this fetch drew empty —
@@ -5550,7 +5477,7 @@ document.addEventListener('DOMContentLoaded', function () {
     // Appends to the existing list and advances the offset. Charts are
     // never affected — this only updates the activities page list.
     async function loadMoreActivities() {
-        if (isLoadingMore) return;
+        if (isLoadingMore || activitiesOffset == null) return;
         isLoadingMore = true;
         const loadMoreBtn = $('#pacey-load-more-activities');
         if (loadMoreBtn) {
@@ -5566,7 +5493,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 // current so a long-lived page still tracks corrections.
                 if ('pace_reference' in data) syncPaceReference(data.pace_reference);
                 fullActivitiesLoaded = fullActivitiesLoaded.concat(newActs);
-                activitiesOffset += newActs.length;
+                activitiesOffset = data.next_offset;
                 // Re-render the full activities list with all accumulated activities.
                 // The overview list (5 latest) is not affected since it uses
                 // a separate container and only shows the first 5.
@@ -5576,9 +5503,9 @@ document.addEventListener('DOMContentLoaded', function () {
                     );
                     attachActivityHeaderHandlers(activitiesFull);
                 }
-                // Hide the button if we got fewer than a full page (no more data)
+                // Continue from the Garmin cursor even if this batch contained only excluded activities.
                 if (loadMoreBtn) {
-                    loadMoreBtn.hidden = newActs.length < ACTIVITIES_PAGE_SIZE;
+                    loadMoreBtn.hidden = activitiesOffset == null;
                     loadMoreBtn.textContent = 'Load more';
                     loadMoreBtn.disabled = false;
                 }
@@ -5833,7 +5760,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // "today" / "yesterday" / "Aug 15" — the wording the vitals label uses.
     function relativeDayLabel(d) {
-        const today = new Date();
+        const today = demoClockNow();
         today.setHours(0, 0, 0, 0);
         const that = new Date(d);
         that.setHours(0, 0, 0, 0);
@@ -6517,7 +6444,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function renderCalendar(activities) {
-        const now = new Date();
+        const now = demoClockNow();
         const year = now.getFullYear();
         const month = now.getMonth();
         const daysInMonth = new Date(year, month + 1, 0).getDate();
@@ -6827,6 +6754,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const type = (a.type || '').toLowerCase();
         if (!type) return true; // if no type, assume running
         // Filter out known non-running types
+        if (type === 'trail_running') return false;
         const nonRunning = ['hiking', 'cycling', 'swimming', 'walking', 'other', 'uncategorized'];
         return !nonRunning.some(t => type.includes(t));
     }
@@ -7391,7 +7319,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
         // Filter to runs only: exclude non-running types (hiking etc.), warmup runs (<2km),
         // and require both pace + HR data, within the last 12 weeks
-        const now = new Date();
+        const now = demoClockNow();
         const twelveWeeksAgo = new Date(now.getTime() - 12 * 7 * 24 * 60 * 60 * 1000);
         const validRuns = activities
             .filter(a => isRunningActivity(a) && (a.distance || 0) >= 2)
@@ -7855,8 +7783,8 @@ document.addEventListener('DOMContentLoaded', function () {
     // is scoped by session token so different users never cross-pollute.
     // =========================================================================
 
-    const METRICS_CACHE_KEY = 'pacey_metrics_cache';
-    const MILEAGE_CACHE_KEY = 'pacey_mileage_cache';
+    const METRICS_CACHE_KEY = 'pacey_metrics_cache_v3';
+    const MILEAGE_CACHE_KEY = 'pacey_mileage_cache_v3';
     // 1-hour TTL — Garmin data changes on watch sync, not in real time, so
     // an hour of reuse is safe. After TTL, the cache is still shown (stale)
     // while a fresh fetch is triggered (revalidate).
@@ -7908,7 +7836,7 @@ document.addEventListener('DOMContentLoaded', function () {
     // Cache keyed by session token + race goal hash, 24-hour TTL
     // =========================================================================
 
-    const AI_CACHE_KEY = 'pacey_ai_radar_cache_v2';
+    const AI_CACHE_KEY = 'pacey_ai_radar_cache_v3';
     const AI_CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 
     // Build a deterministic cache key from the session token and race goal
@@ -7976,7 +7904,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!readinessUpdatedEl) return;
         const d = iso ? new Date(iso) : null;
         if (!d || isNaN(d.getTime())) { readinessUpdatedEl.hidden = true; return; }
-        const today = new Date();
+        const today = demoClockNow();
         today.setHours(0, 0, 0, 0);
         const that = new Date(d);
         that.setHours(0, 0, 0, 0);
@@ -8244,7 +8172,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (mileageCanvas) {
             if (mileageChart) { mileageChart.destroy(); mileageChart = null; }
             const mileageLabels = Array.from({ length: 12 }, (_, i) => {
-                const d = new Date();
+                const d = demoClockNow();
                 d.setDate(d.getDate() - (11 - i) * 7);
                 return d.toLocaleDateString('en-US', { month: 'short' });
             });
@@ -8503,6 +8431,38 @@ document.addEventListener('DOMContentLoaded', function () {
 
     const overallInsightEl = $('#pacey-overall-insight');
     const overallInsightSkeleton = $('#pacey-overall-insight-skeleton');
+    const overviewRadarInsightEl = $('#pacey-overview-radar-insight');
+
+    // Keep the overview's one-line read tied to the same Big Picture payload
+    // as the full assessment. No separate derivation or request is needed.
+    function renderOverviewRadarInsight(data) {
+        if (!overviewRadarInsightEl) return;
+        const gap = data && data.topGap;
+        const label = gap && typeof gap.label === 'string' ? gap.label.trim() : '';
+        if (!gap || (!label && !gap.note && !data.focus)) {
+            overviewRadarInsightEl.textContent = '';
+            overviewRadarInsightEl.hidden = true;
+            return;
+        }
+
+        // Prefer the first complete coach-written sentence; notes that are
+        // fragments or empty fall back to a direct focus on the gap label.
+        const note = typeof gap.note === 'string' ? gap.note.trim() : '';
+        const firstSentence = note.match(/^(.+?[.!?])(?:\s|$)/);
+        const focus = typeof data.focus === 'string' ? data.focus.trim() : '';
+        const text = firstSentence
+            ? firstSentence[1].trim()
+            : label
+                ? `Focus next on ${label}.`
+                : focus;
+        if (!text) {
+            overviewRadarInsightEl.textContent = '';
+            overviewRadarInsightEl.hidden = true;
+            return;
+        }
+        overviewRadarInsightEl.textContent = text;
+        overviewRadarInsightEl.hidden = false;
+    }
 
     // Derive an overall insight from pillars data when a dedicated overall
     // insight isn't available from the API. Computes the average score,
@@ -8583,6 +8543,7 @@ document.addEventListener('DOMContentLoaded', function () {
     function showOverallInsightSkeleton(show) {
         if (overallInsightSkeleton) overallInsightSkeleton.hidden = !show;
         if (overallInsightEl) overallInsightEl.hidden = show;
+        if (show) renderOverviewRadarInsight(null);
     }
 
     // The Big Picture card — verdict, summary, top strength/gap and focus.
@@ -8632,7 +8593,9 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function renderOverallInsight(data) {
-        if (!overallInsightEl || !data) return;
+        if (!overallInsightEl) return;
+        renderOverviewRadarInsight(data);
+        if (!data) return;
         showOverallInsightSkeleton(false);
         overallInsightEl.innerHTML = overallInsightHtml(data);
     }
@@ -9855,7 +9818,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // v2: the trajectory/race-card payload changed shape — old cached plans
     // carry stale verdict text, so the key is bumped to ignore them.
-    const COACH_CACHE_KEY = 'pacey_coach_plan_cache_v2';
+    const COACH_CACHE_KEY = 'pacey_coach_plan_cache_v3';
     const COACH_CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 
     let coachPlanData = null;   // { history: [...], plan: { days: [...], pace_zones: {...} } }
@@ -9971,7 +9934,7 @@ document.addEventListener('DOMContentLoaded', function () {
     // persistent cache are keyed on this Monday, so a plan stays valid for
     // the whole week and regenerates only when a new calendar week begins.
     function currentPlanWeekKey() {
-        const today = new Date();
+        const today = demoClockNow();
         today.setHours(0, 0, 0, 0);
         const monday = new Date(today);
         monday.setDate(today.getDate() - ((today.getDay() + 6) % 7));
@@ -10042,12 +10005,12 @@ document.addEventListener('DOMContentLoaded', function () {
     // 2 weeks with rest days between runs (same weekly pattern as
     // generateMockActivities: Tue, Wed, Thu, Sat, Sun).
     function getMockCoachHistory() {
-        const now = new Date();
-        const names = ['Easy Morning', 'Weekend Long Run', 'Race Pace Long Run', 'Tempo Session', 'Interval 400s', 'Recovery Jog'];
+        const now = demoClockNow();
+        const names = ['Easy Morning', 'Weekend Long Run', 'Steady Long Run', 'Tempo Session', 'Interval 400s', 'Recovery Jog'];
         // Tags match the backend classifier so the demo insight's
         // similar-session lookup behaves exactly like the real one.
-        const tags = ['Easy', 'LSD', 'Race Pace Long', 'Tempo Long', 'Speedwork', 'Recovery'];
-        const secPerKm = [400, 420, 372, 350, 330, 450]; // easy, long, race-pace long, tempo, interval, recovery
+        const tags = ['Easy', 'LSD', 'LSD', 'Tempo Long', 'Speedwork', 'Recovery'];
+        const secPerKm = [400, 420, 410, 350, 300, 450]; // easy, long, steady long, tempo, interval, recovery
         const distances = [6, 18, 19, 10, 8, 5];
         // Spread across the week like a real runner's schedule: Tue(1),
         // Thu(3), Sat(5), Sun(6) — a rest day between runs, with only the
@@ -10152,25 +10115,25 @@ document.addEventListener('DOMContentLoaded', function () {
             current_easy_pace: '6:32',
             current_easy_range: '6:20–6:50',
             current_easy_runs: mockHistory
-                .filter(r => ['Easy', 'LSD', 'Race Pace Long', 'Recovery'].includes(r.run_tag))
+                .filter(r => ['Easy', 'LSD', 'Recovery'].includes(r.run_tag))
                 .map(runSummary),
             current_quality_pace: '5:52',
             current_quality_range: '5:40–6:05',
             current_quality_runs: mockHistory
                 .filter(r => ['Tempo Long', 'Tempo', 'Speedwork'].includes(r.run_tag))
                 .map(runSummary),
-            // Goal pace for the demo's 2:10:00 half — the backend derives these
+            // Goal pace for the demo's 1:50:00 half — the backend derives these
             // from the goal (goal pace, and goal pace + 5s/km for quality work),
             // so they have to move with the target time.
-            goal_quality_pace: '6:15',
-            goal_pace: '6:10',
+            goal_quality_pace: '5:18',
+            goal_pace: '5:13',
         };
     }
 
     function getMockCoachPlan(prefs) {
         const p = prefs || {};
         const daysPerWeek = p.days_per_week || 3;
-        const today = new Date();
+        const today = demoClockNow();
         today.setHours(0, 0, 0, 0);
         // Plan starts today — a midweek demo block has a partial first week,
         // matching the backend.
@@ -10215,7 +10178,7 @@ document.addEventListener('DOMContentLoaded', function () {
             }
         }
         const paceZones = Object.assign(
-            { Recovery: '6:50', Easy: '6:30', 'Long Run': '6:25', Tempo: '6:10', Intervals: '5:40', Speedwork: '5:35' },
+            { Recovery: '6:50', Easy: '6:30', 'Long Run': '6:25', Tempo: '5:50', Intervals: '5:00', Speedwork: '5:00' },
             racePace ? { Race: racePace } : {}
         );
 
@@ -10279,7 +10242,12 @@ document.addEventListener('DOMContentLoaded', function () {
                 if (wType === 'Long Run' && phase === 'taper') wType = null;
                 if (wType === 'Long Run') {
                     const longKm = mockLongKm(phase, weekIdx);
-                    overrides = { distance_km: longKm, duration_min: Math.round(longKm * 6.5) };
+                    const longPaceParts = paceZones['Long Run'].split(':').map(Number);
+                    const longPaceMinutes = longPaceParts[0] + longPaceParts[1] / 60;
+                    overrides = {
+                        distance_km: longKm,
+                        duration_min: Math.round(longKm * longPaceMinutes),
+                    };
                 }
             }
 
@@ -10325,7 +10293,7 @@ document.addEventListener('DOMContentLoaded', function () {
     const MOCK_WORKOUT_DEFS = {
         'Easy': { title: 'Easy 6km', distance_km: 6, duration_min: 40, intensity: 'easy', description: 'Relaxed aerobic run.' },
         'Recovery': { title: 'Recovery 5km', distance_km: 5, duration_min: 35, intensity: 'easy', description: 'Very easy shakeout.' },
-        'Long Run': { title: 'Long 16km', distance_km: 16, duration_min: 105, intensity: 'moderate', description: 'Endurance builder.' },
+        'Long Run': { title: 'Long 16km', distance_km: 16, duration_min: 103, intensity: 'moderate', description: 'Endurance builder.' },
         'Tempo': { title: 'Tempo 8km', distance_km: 8, duration_min: 50, intensity: 'moderate', description: 'Sustained threshold effort.' },
         'Speedwork': { title: '6 x 400m', distance_km: 6, duration_min: 45, intensity: 'hard', description: 'Short, fast repeats.' },
         'Intervals': { title: '5 x 1km', distance_km: 7, duration_min: 50, intensity: 'hard', description: 'Longer repeats at threshold.' },
@@ -10437,11 +10405,13 @@ document.addEventListener('DOMContentLoaded', function () {
             duration_min: o.duration_min != null ? o.duration_min : d.duration_min,
             intensity: d.intensity,
             target_pace_min_per_km: type === 'Race' ? (zones['Race'] || null) : pace,
-            steps: type === 'Race' ? [{ type: 'Run', detail: `${(o.distance_km != null ? o.distance_km : 42.195)} km`, level: 0, pace: zones['Race'] || null }] : makeMockSteps(type, pace, zones),
+            steps: type === 'Race'
+                ? [{ type: 'Run', detail: `${(o.distance_km != null ? o.distance_km : 42.195)} km`, level: 0, pace: zones['Race'] || null }]
+                : makeMockSteps(type, pace, zones, o.distance_km != null ? o.distance_km : d.distance_km),
         };
     }
 
-    function makeMockSteps(type, pace, zones) {
+    function makeMockSteps(type, pace, zones, distanceKm) {
         // zones is the full pace_zones dict so each step can carry the
         // appropriate pace for its effort level as a separate field:
         // - Warm up / Cool down → Easy pace
@@ -10469,7 +10439,7 @@ document.addEventListener('DOMContentLoaded', function () {
             ];
         }
         if (type === 'Long Run') {
-            return [{ type: 'Run', detail: '16 km', level: 0, pace: typePace }];
+            return [{ type: 'Run', detail: `${distanceKm} km`, level: 0, pace: typePace }];
         }
         if (type === 'Recovery') {
             return [{ type: 'Run', detail: '5 km', level: 0, pace: recoveryPace }];
@@ -10483,7 +10453,7 @@ document.addEventListener('DOMContentLoaded', function () {
     // MAX_PLAN_DAYS). Returns ISO start dates of each chunk, or null when
     // there is no future race date (short-window fallback).
     function getPlanWeekStarts() {
-        const today = new Date();
+        const today = demoClockNow();
         today.setHours(0, 0, 0, 0);
         if (!raceGoal || !raceGoal.race_date) return null;
         const raceDate = new Date(raceGoal.race_date + 'T00:00:00');
@@ -10913,7 +10883,7 @@ document.addEventListener('DOMContentLoaded', function () {
         // the oldest visible week, through the Sunday of the upcoming
         // week (always strictly after today — matching the backend's
         // next-Monday anchor).
-        const today = new Date();
+        const today = demoClockNow();
         today.setHours(0, 0, 0, 0);
         // How far back the runner has paged to. Kept separate from `start`
         // below, so the "Show more" gate can ask how far back it has *asked* to
@@ -11281,7 +11251,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const dayNum = parts[2];
         const dow = new Date(parts[0], parts[1] - 1, parts[2]).toLocaleDateString('en-US', { weekday: 'short' });
         const monthShort = new Date(parts[0], parts[1] - 1, 1).toLocaleDateString('en-US', { month: 'short' });
-        const todayKey = localDateKey(new Date());
+        const todayKey = localDateKey(demoClockNow());
         const isPast = day.date < todayKey;
         const isToday = day.date === todayKey;
 
@@ -11867,7 +11837,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     async function scheduleWeek(weekStart, btn) {
         if (!coachPlanData || !coachPlanData.plan) return;
-        const todayKey = localDateKey(new Date());
+        const todayKey = localDateKey(demoClockNow());
         const weekStartDate = parseDate(weekStart + 'T00:00:00');
         const weekEndDate = new Date(weekStartDate);
         weekEndDate.setDate(weekEndDate.getDate() + 6);
@@ -12237,7 +12207,9 @@ document.addEventListener('DOMContentLoaded', function () {
                         syncPaceReference(activitiesData.pace_reference);
                     }
                     fullActivitiesLoaded = acts;
-                    activitiesOffset = acts.length;
+                    activitiesOffset = activitiesData.next_offset;
+                    const more = $('#pacey-load-more-activities');
+                    if (more) more.hidden = activitiesOffset == null;
                     renderActivities(acts);
                     renderCalendar(acts);
                     renderPaceDistribution(acts);
