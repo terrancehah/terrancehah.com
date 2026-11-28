@@ -42,7 +42,7 @@
     /* ---- App-entry links keep app page hashes ----
        A signed-out bounce lands here carrying the page the session expired
        on (#plan and friends), and an old bookmark may do the same. The
-       Open Pacey links take that hash through so a fresh sign-in returns
+       Connect Garmin links take that hash through so a fresh sign-in returns
        to the same page. Landing's own anchors (#features and below) never
        qualify — the whitelist is app pages only. */
     var appHash = /#(overview|activities|readiness|plan)$/.test(window.location.hash)
@@ -1099,16 +1099,28 @@
        time its card scrolls into view. It opens on the app's desaturated
        loading palette with plausible stand-in scores, morphs through a
        fresh random shape every 300ms for two seconds (like the app's
-       skeleton shimmer), then settles on Brooks's real scores with the
-       standard dataset palette — all on one chart instance, updated in
-       place. Reduced motion and a hidden tab skip straight to the real
-       scores, and without Chart.js the printed scores inside the wrap
-       are the whole truth, so nothing hides. */
-    var brooks = window.PACEY_BROOKS_SAMPLE;
+       skeleton shimmer), then settles on the shared demo fixture's six
+       readiness scores with the standard dataset palette — all on one
+       chart instance, updated in place. Reduced motion and a hidden tab
+       skip straight to the scores, and without Chart.js the printed scores
+       inside the wrap are the whole truth, so nothing hides. */
+    var sampleDimensions = window.PACEY_SAMPLE
+        && window.PACEY_SAMPLE.pillars
+        && window.PACEY_SAMPLE.pillars.dimensions;
     var radarCanvas = document.getElementById('landing-radar');
     var radarFallback = document.getElementById('landing-radar-fallback');
-    if (radarCanvas && radarFallback && brooks) (function () {
-        var finalValues = brooks.dimensions.map(function (d) { return d.score; });
+    if (radarCanvas && radarFallback && sampleDimensions) (function () {
+        var finalValues = sampleDimensions.map(function (d) { return d.score; });
+        var fallbackItems = radarFallback.querySelectorAll('li');
+        sampleDimensions.forEach(function (dimension, index) {
+            if (fallbackItems[index]) {
+                fallbackItems[index].textContent = dimension.name + ' — ' + dimension.score + '/10';
+            }
+        });
+        radarCanvas.setAttribute('aria-label', 'Six areas of fitness for the Twincity Marathon 2027 half marathon goal: '
+            + sampleDimensions.map(function (dimension) {
+                return dimension.name + ' ' + dimension.score;
+            }).join(', ') + ', each out of 10.');
         var reduceMotion = window.matchMedia
             ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
         var chart = null;
@@ -1133,7 +1145,7 @@
             timers = [];
         };
 
-        /* Land the real Brooks scores on the live chart — the standard
+        /* Land the shared sample scores on the live chart — the standard
            dataset palette comes from the shared config, copied property
            by property so the instance is never destroyed. */
         var settle = function () {

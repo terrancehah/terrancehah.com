@@ -1890,7 +1890,10 @@ async def _generate_plan(body: CoachPlanRequest):
                     # stored list is refreshed from the Garmin cache on the way
                     # out. This is a cache read, not a Garmin call.
                     wide = _ui_history_from_cache(_get_cached_garmin_data(token))
-                    if wide:
+                    if not wide:
+                        wide = [a for a in data.get("history", [])
+                                if (a.get("type") or "").lower() != "trail_running"]
+                    if wide or "history" in data:
                         data["history"] = [{k: v for k, v in a.items() if k != "laps"}
                                            for a in wide]
                     # Sync receipts live in their own store — attach them on

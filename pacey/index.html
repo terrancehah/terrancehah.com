@@ -75,11 +75,6 @@
 			href="/pacey/pacey-landing.css"
 			type="text/css"
 			rel="stylesheet" />
-		<!-- MapLibre for the course card's real basemap — same library and CDN
-         build the app loads; the drawn SVG trace stays as the fallback. -->
-		<link
-			href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css"
-			rel="stylesheet" />
 		<link
 			rel="icon"
 			href="/pacey/assets/icons/pacey-icon-32-white.png"
@@ -477,7 +472,7 @@
 					aria-labelledby="landing-hero-title">
 					<div class="landing-hero-copy">
 						<h1 class="landing-hero-title" id="landing-hero-title">
-							Your marathon training plan
+							Your race training plan
 						</h1>
 						<p class="landing-hero-lede">
 							Work toward your goal time with a plan shaped by
@@ -491,13 +486,13 @@
 						<div class="landing-hero-actions">
 							<a
 								class="landing-btn landing-btn--primary"
-								href="/pacey/app/?entry=login"
-								>Open Pacey</a
+								href="/pacey/demo/"
+								>Try the demo</a
 							>
 							<a
 								class="landing-btn landing-btn--secondary"
-								href="/pacey/demo/"
-								>Try the demo</a
+								href="/pacey/app/?entry=login"
+								>Connect Garmin</a
 							>
 						</div>
 						<p class="landing-hero-note">
@@ -507,9 +502,8 @@
 					</div>
 				</section>
 
-				<!-- Race Readiness — the first feature, so "How Pacey helps"
-                 opens on it. The app's own readiness card and radar at the
-                 Brooks saved scores on the left, the explanation right. -->
+				<!-- Race Readiness — the shared demo runner's scores, tied to the
+                 Twincity Marathon 2027 half marathon goal. -->
 				<section
 					class="landing-section landing-readiness"
 					id="features"
@@ -520,26 +514,26 @@
 								Race Readiness
 							</p>
 							<p class="landing-radar-goal">
-								Brooks Half Marathon · 21.1 km · Goal 01:50:00
+								Twincity Marathon 2027 · Half Marathon · Goal 1:50:00
 							</p>
 							<div class="pacey-radar-wrap">
 								<canvas
 									id="landing-radar"
 									class="pacey-radar-chart"
 									role="img"
-									aria-label="Six areas of fitness for Brooks Half Marathon: Lactate Threshold 7, Aerobic Endurance 8, Running Economy 7, Strength / Durability 8, VO₂max / Speed 8, Fatigue Resistance 8, each out of 10."></canvas>
+									aria-label="Six areas of fitness for the Twincity Marathon 2027 half marathon goal: Lactate Threshold 6, Aerobic Endurance 7, Running Economy 6, Strength / Durability 6, VO₂max / Speed 7, Fatigue Resistance 6, each out of 10."></canvas>
 								<!-- Textual fallback — the scores in plain words for
                                  screen readers and for no-JS / no-Chart.js loads. -->
 								<ol
 									class="landing-radar-fallback"
 									id="landing-radar-fallback"
 									aria-label="Six areas of fitness, each out of 10">
-									<li>Lactate Threshold — 7/10</li>
-									<li>Aerobic Endurance — 8/10</li>
-									<li>Running Economy — 7/10</li>
-									<li>Strength / Durability — 8/10</li>
-									<li>VO₂max / Speed — 8/10</li>
-									<li>Fatigue Resistance — 8/10</li>
+									<li>Lactate Threshold — 6/10</li>
+									<li>Aerobic Endurance — 7/10</li>
+									<li>Running Economy — 6/10</li>
+									<li>Strength / Durability — 6/10</li>
+									<li>VO₂max / Speed — 7/10</li>
+									<li>Fatigue Resistance — 6/10</li>
 								</ol>
 							</div>
 						</div>
@@ -1024,18 +1018,15 @@
 												id="landing-pace-chart"
 												class="pacey-chart-canvas"
 												role="img"
-												aria-label="Distance per pace range: under 5:25 per kilometre 25 km, 5:25 to 5:55 41 km, 5:55 to 6:25 race pace 41.1 km, 6:25 to 6:55 64 km, over 6:55 19 km."></canvas>
+												aria-label="Distance per pace range: under 4:45 per kilometre 12 km, 4:45 to 5:15 race pace 24 km, 5:15 to 5:45 40 km, 5:45 to 6:15 92 km, over 6:15 22 km."></canvas>
 											<ul
 												class="landing-chart-fallback"
 												id="landing-pace-fallback">
-												<li>Under 5:25/km — 25 km</li>
-												<li>5:25–5:55/km — 41 km</li>
-												<li>
-													5:55–6:25/km, race pace —
-													41.1 km
-												</li>
-												<li>6:25–6:55/km — 64 km</li>
-												<li>Over 6:55/km — 19 km</li>
+												<li>Under 4:45/km — 12 km</li>
+												<li>4:45–5:15/km, race pace — 24 km</li>
+												<li>5:15–5:45/km — 40 km</li>
+												<li>5:45–6:15/km — 92 km</li>
+												<li>Over 6:15/km — 22 km</li>
 											</ul>
 										</div>
 									</div>
@@ -1048,242 +1039,34 @@
 							</figure>
 						</section>
 
-						<!-- Race Course — the app's own course card (the chalkboard
-                     that stays dark in both themes) with the Brooks route and
-                     elevation drawn from the supplied GPX's snapshot. -->
-						<section
-							class="landing-section"
-							id="course"
-							aria-labelledby="landing-course-title">
-							<h2
-								class="landing-section-title"
-								id="landing-course-title">
-								Race Course
-							</h2>
-							<p class="landing-section-text">
-								Drop in your race's GPX file and the course
-								joins the board — the route, the climbing and
-								where it arrives. The Pacey coach's read takes
-								the shape of the course into account.
-							</p>
-
-							<figure class="landing-feature-exhibit">
-								<div class="pacey-course-card">
-									<div class="pacey-course-loaded">
-										<!-- Same sketch filter and split-dot gradient the app
-                                     carries — the landing's route trace uses them the
-                                     same way, without a map library. -->
-										<svg
-											class="pacey-course-defs"
-											width="0"
-											height="0"
-											aria-hidden="true"
-											focusable="false">
-											<defs>
-												<filter
-													id="pacey-course-sketch"
-													x="-10%"
-													y="-10%"
-													width="120%"
-													height="120%">
-													<feTurbulence
-														type="fractalNoise"
-														baseFrequency="0.02"
-														numOctaves="3"
-														seed="7"
-														result="paceyCourseNoise" />
-													<feDisplacementMap
-														in="SourceGraphic"
-														in2="paceyCourseNoise"
-														scale="2.5"
-														xChannelSelector="R"
-														yChannelSelector="G" />
-												</filter>
-												<linearGradient
-													id="pacey-course-split"
-													x1="0"
-													y1="0"
-													x2="1"
-													y2="0">
-													<stop
-														offset="0"
-														stop-color="#2f8f4e" />
-													<stop
-														offset="0.5"
-														stop-color="#2f8f4e" />
-													<stop
-														offset="0.5"
-														stop-color="#b83b2e" />
-													<stop
-														offset="1"
-														stop-color="#b83b2e" />
-												</linearGradient>
-											</defs>
-										</svg>
-										<div class="pacey-course-head">
-											<p class="pacey-course-name">
-												Brooks Half Marathon
-											</p>
-											<p class="pacey-course-meta">
-												21.27 km · 63 m gain
-											</p>
-										</div>
-
-										<div class="pacey-course-visual">
-											<figure class="pacey-course-route">
-												<!-- MapLibre basemap is primary, as in the
-                                             app; the drawn SVG trace is the fallback
-                                             shown until the map and route are ready,
-                                             and forever if tiles never load. -->
-												<div
-													class="pacey-course-map-wrap">
-													<div
-														class="pacey-course-map"
-														id="landing-course-map"
-														hidden></div>
-													<svg
-														class="pacey-course-route-svg"
-														id="landing-course-route-svg"
-														viewBox="0 0 560 320"
-														preserveAspectRatio="xMidYMid meet"
-														role="img"
-														aria-labelledby="landing-course-route-label">
-														<path
-															class="pacey-course-route-line"
-															id="landing-course-route-line"
-															d=""
-															filter="url(#pacey-course-sketch)" />
-														<path
-															class="pacey-course-route-pin pacey-course-route-pin--start"
-															id="landing-course-route-start"
-															d="" />
-														<path
-															class="pacey-course-route-pin pacey-course-route-pin--end"
-															id="landing-course-route-end"
-															d=""
-															hidden />
-													</svg>
-													<svg
-														class="pacey-course-frame"
-														viewBox="0 0 300 200"
-														preserveAspectRatio="none"
-														aria-hidden="true">
-														<rect
-															x="4"
-															y="4"
-															width="292"
-															height="192"
-															rx="4"
-															filter="url(#pacey-course-sketch)" />
-													</svg>
-												</div>
-												<figcaption
-													class="pacey-course-caption"
-													id="landing-course-route-label">
-													Race route
-												</figcaption>
-											</figure>
-											<figure
-												class="pacey-course-elevation">
-												<div
-													class="pacey-course-chart-wrap"
-													id="landing-course-chart-wrap">
-													<p
-														class="landing-course-pending"
-														id="landing-course-pending">
-														The route and profile
-														draw from the course
-														file.
-													</p>
-												</div>
-												<figcaption
-													class="pacey-course-caption">
-													Elevation profile
-												</figcaption>
-											</figure>
-										</div>
-
-										<div class="pacey-course-stats">
-											<div class="pacey-course-stat">
-												<span
-													class="pacey-course-stat-label"
-													>Distance</span
-												>
-												<span
-													class="pacey-course-stat-value"
-													>21.27<span
-														class="pacey-course-stat-unit"
-														>km</span
-													></span
-												>
-											</div>
-											<div class="pacey-course-stat">
-												<span
-													class="pacey-course-stat-label"
-													>Elevation gain</span
-												>
-												<span
-													class="pacey-course-stat-value"
-													>63<span
-														class="pacey-course-stat-unit"
-														>m</span
-													></span
-												>
-											</div>
-											<div class="pacey-course-stat">
-												<span
-													class="pacey-course-stat-label"
-													>Elevation loss</span
-												>
-												<span
-													class="pacey-course-stat-value"
-													>55<span
-														class="pacey-course-stat-unit"
-														>m</span
-													></span
-												>
-											</div>
-										</div>
-
-										<div class="pacey-course-insight">
-											<p
-												class="pacey-course-insight-label">
-												Pacey coach's read on this
-												course
-											</p>
-											<p
-												class="pacey-course-insight-text landing-desktop-only">
-												Most of the route is flat, so
-												the early kilometres give you
-												room to settle into a controlled
-												pace. About half of the climbing
-												comes in the final third, when
-												tired legs have less to spare.
-												Keep some effort in reserve
-												rather than trying to build a
-												large lead early. On the late
-												rise, hold a steady effort and
-												let the pace ease if you need
-												to.
-											</p>
-											<p
-												class="pacey-course-insight-text landing-mobile-only">
-												Mostly flat, with much of the
-												climbing late. Save enough
-												effort for the closing rise.
-											</p>
-										</div>
-									</div>
+				<!-- Course context for the planned Twincity race; no route has been supplied. -->
+				<section
+					class="landing-section"
+					id="course"
+					aria-labelledby="landing-course-title">
+					<h2 class="landing-section-title" id="landing-course-title">Race Course</h2>
+					<p class="landing-section-text">
+						Add the event's course file when it is available. Pacey can then
+						show the route and elevation profile alongside your training plan.
+					</p>
+					<figure class="landing-feature-exhibit">
+						<div class="pacey-course-card">
+							<div class="pacey-course-loaded">
+								<div class="pacey-course-head">
+									<p class="pacey-course-name">Twincity Marathon 2027 · Half Marathon</p>
+									<p class="pacey-course-meta">24 Jan 2027 · Putrajaya</p>
 								</div>
-								<figcaption
-									class="landing-feature-caption landing-caption--course ann ann-n ann-no-mark landing-mobile-only">
-									See where the climbs arrive before you reach
-									the start line.
-								</figcaption>
-							</figure>
-						</section>
+								<p class="landing-course-pending">Official route details have not been added to this sample.</p>
+								<a class="landing-course-official-link" href="https://www.twincitymarathon.com/">Official race details</a>
+							</div>
+						</div>
+						<figcaption class="landing-feature-caption landing-caption--course ann ann-n ann-no-mark landing-mobile-only">
+							See the course profile when an official route is available.
+						</figcaption>
+					</figure>
+				</section>
 
-						<!-- The Big Picture — the app's overall-insight card: verdict,
+				<!-- The Big Picture — the app's overall-insight card: verdict,
                      summary, top strength, biggest gap and the next focus, in
                      the same words the read would carry. -->
 						<section
@@ -1303,84 +1086,36 @@
 							<figure class="landing-feature-exhibit">
 								<div class="pacey-overall-insight">
 									<div class="pacey-overall-insight-header">
-										<div
-											class="pacey-overall-insight-verdict">
-											A strong base, with one thing to
-											watch
-										</div>
+										<div class="pacey-overall-insight-verdict">A useful base, with a clear next step</div>
 									</div>
-									<p
-										class="pacey-overall-insight-summary landing-desktop-only">
-										Your longer runs show you can cover the
-										distance and run near your target pace.
-										The main question is how much effort
-										that pace costs when you are tired. The
-										late climbing makes it worth practising
-										a controlled start, so you still have
-										something left for the closing
-										kilometres.
+									<p class="pacey-overall-insight-summary landing-desktop-only">
+										Your training gives you a useful base, but 1:50 asks for a sustained step up in pace.
+										Build longer threshold work, practise goal pace under fatigue, and add strength work.
 									</p>
-									<p
-										class="pacey-overall-insight-summary landing-mobile-only">
-										You have the endurance for the distance.
-										The next step is holding goal pace with
-										less effort, especially on the late
-										climb.
+									<p class="pacey-overall-insight-summary landing-mobile-only">
+										You have a useful base. Focus on longer threshold work, goal pace under fatigue and strength.
 									</p>
-									<div
-										class="pacey-overall-insight-takeaways">
-										<div
-											class="pacey-overall-insight-takeaway pacey-overall-insight-takeaway--strength">
-											<span
-												class="pacey-overall-insight-takeaway-label"
-												>Top strength</span
-											>
-											<span
-												class="pacey-overall-insight-takeaway-name"
-												>Aerobic Endurance</span
-											>
-											<p
-												class="pacey-overall-insight-takeaway-note">
-												A full-length easy run shows the
-												distance is within reach. Your
-												longer, quicker sessions add
-												useful practice at keeping the
-												effort going.
+									<div class="pacey-overall-insight-takeaways">
+										<div class="pacey-overall-insight-takeaway pacey-overall-insight-takeaway--strength">
+											<span class="pacey-overall-insight-takeaway-label">Top strength</span>
+											<span class="pacey-overall-insight-takeaway-name">Aerobic Endurance</span>
+											<p class="pacey-overall-insight-takeaway-note">
+												Your weekly volume has reached 38km, with long runs up to 21km.
+												That base supports a half marathon.
 											</p>
 										</div>
-										<div
-											class="pacey-overall-insight-takeaway pacey-overall-insight-takeaway--gap">
-											<span
-												class="pacey-overall-insight-takeaway-label"
-												>Biggest gap</span
-											>
-											<span
-												class="pacey-overall-insight-takeaway-name"
-												>Lactate Threshold</span
-											>
-											<p
-												class="pacey-overall-insight-takeaway-note">
-												Goal pace is there, but the
-												harder efforts still take a lot
-												out of you. The next step is
-												holding that pace with more
-												control, not simply adding more
-												speed.
+										<div class="pacey-overall-insight-takeaway pacey-overall-insight-takeaway--gap">
+											<span class="pacey-overall-insight-takeaway-label">Biggest gap</span>
+											<span class="pacey-overall-insight-takeaway-name">Lactate Threshold</span>
+											<p class="pacey-overall-insight-takeaway-note">
+												Your threshold blocks are too short to prove you can hold race pace tired.
 											</p>
 										</div>
 									</div>
-									<div
-										class="pacey-overall-insight-focus landing-desktop-only">
-										<span
-											class="pacey-overall-insight-focus-label"
-											>What to focus on next</span
-										>
-										<p
-											class="pacey-overall-insight-focus-text">
-											Practise a controlled effort near
-											goal pace, without starting too
-											hard. Keep the surrounding easy days
-											relaxed so you can absorb the work.
+									<div class="pacey-overall-insight-focus landing-desktop-only">
+										<span class="pacey-overall-insight-focus-label">What to focus on next</span>
+										<p class="pacey-overall-insight-focus-text">
+											Your threshold. It is the one gap worth fixing first.
 										</p>
 									</div>
 								</div>
@@ -1420,13 +1155,13 @@
 								<div class="pacey-cal-week-head">
 									<span
 										class="pacey-cal-week-title landing-desktop-only"
-										>This week</span
+										>30 Nov–6 Dec 2026</span
 									>
 									<!-- Phones see a deliberate three-day slice below —
                                      the heading names it honestly. -->
 									<span
 										class="pacey-cal-week-title landing-mobile-only"
-										>A few days in your plan</span
+										>Plan · 30 Nov–6 Dec</span
 									>
 								</div>
 								<div class="pacey-cal-row" data-sample-day="0">
@@ -1468,7 +1203,7 @@
 												<div class="pacey-cal-card-row">
 													<span
 														class="pacey-cal-card-meta"
-														>6 km · 5:35/km</span
+														>6 km · 5:00/km</span
 													>
 												</div>
 											</div>
@@ -1550,7 +1285,7 @@
 													class="pacey-cal-card-title-row">
 													<span
 														class="pacey-cal-card-title"
-														>Long 16km</span
+														>Long 12km</span
 													>
 													<span
 														class="pacey-run-tag pacey-run-tag--lsd"
@@ -1560,7 +1295,7 @@
 												<div class="pacey-cal-card-row">
 													<span
 														class="pacey-cal-card-meta"
-														>16 km · 6:25/km</span
+														>12 km · 6:25/km</span
 													>
 												</div>
 											</div>
@@ -1592,152 +1327,54 @@
 					</div>
 				</section>
 
-				<!-- Recap — the app's own recap presentation with the Brooks
-                 result the runner supplied: the goal as set against the
-                 race as run. -->
+				<!-- Planned race example: the goal is set, race day has not happened. -->
 				<section
 					class="landing-section"
-					id="recap"
+					id="race-goal"
 					aria-labelledby="landing-recap-title">
 					<h2 class="landing-section-title" id="landing-recap-title">
-						Race Recap
+						Race Goal
 					</h2>
 					<p class="landing-section-text">
-						Compare the goal you set with the race you ran. Your
-						result and saved readiness review stay together in Past
-						Races.
+						Set a target for race day and use your training evidence to
+						decide what to work on. Pacey helps you prepare; it does not
+						predict or guarantee a finish time.
 					</p>
 
 					<figure class="landing-feature-exhibit">
 						<div class="pacey-race-recap landing-recap">
 							<div class="pacey-race-recap-top">
 								<div class="pacey-race-recap-id">
-									<span class="pacey-race-recap-name"
-										>Brooks Half Marathon</span
-									>
-									<span
-										class="pacey-race-recap-verdict is-achieved"
-										>Goal achieved — 0:12 under target</span
-									>
+									<span class="pacey-race-recap-name">Twincity Marathon 2027 · Half Marathon</span>
+									<span class="pacey-race-recap-verdict">Planned race · 24 Jan 2027</span>
 								</div>
 							</div>
-							<!-- Goal and result side by side, as the app renders them. -->
 							<div class="pacey-race-recap-figures">
 								<div class="pacey-race-recap-group">
-									<span class="pacey-race-recap-group-label"
-										>The goal</span
-									>
+									<span class="pacey-race-recap-group-label">Your goal</span>
 									<div class="pacey-race-recap-stats">
-										<div class="pacey-race-recap-stat">
-											<span
-												class="pacey-race-recap-stat-label"
-												>Date</span
-											>
-											<span
-												class="pacey-race-recap-stat-value"
-												>Sep 20, 2026</span
-											>
-										</div>
-										<div class="pacey-race-recap-stat">
-											<span
-												class="pacey-race-recap-stat-label"
-												>Distance</span
-											>
-											<span
-												class="pacey-race-recap-stat-value"
-												>21.1 km</span
-											>
-										</div>
-										<div class="pacey-race-recap-stat">
-											<span
-												class="pacey-race-recap-stat-label"
-												>Target time</span
-											>
-											<span
-												class="pacey-race-recap-stat-value"
-												>01:50:00</span
-											>
-										</div>
-										<div class="pacey-race-recap-stat">
-											<span
-												class="pacey-race-recap-stat-label"
-												>Target pace</span
-											>
-											<span
-												class="pacey-race-recap-stat-value"
-												>5:13 /km</span
-											>
-										</div>
+										<div class="pacey-race-recap-stat"><span class="pacey-race-recap-stat-label">Target time</span><span class="pacey-race-recap-stat-value">1:50:00</span></div>
+										<div class="pacey-race-recap-stat"><span class="pacey-race-recap-stat-label">Target pace</span><span class="pacey-race-recap-stat-value">5:13 /km</span></div>
 									</div>
 								</div>
 								<div class="pacey-race-recap-group">
-									<span class="pacey-race-recap-group-label"
-										>The result</span
-									>
+									<span class="pacey-race-recap-group-label">Race day</span>
 									<div class="pacey-race-recap-stats">
-										<div class="pacey-race-recap-stat">
-											<span
-												class="pacey-race-recap-stat-label"
-												>Finish time</span
-											>
-											<span
-												class="pacey-race-recap-stat-value"
-												>1:49:48</span
-											>
-										</div>
-										<div class="pacey-race-recap-stat">
-											<span
-												class="pacey-race-recap-stat-label"
-												>Average pace</span
-											>
-											<span
-												class="pacey-race-recap-stat-value"
-												>5:11 /km</span
-											>
-										</div>
-										<div class="pacey-race-recap-stat">
-											<span
-												class="pacey-race-recap-stat-label"
-												>Average HR</span
-											>
-											<span
-												class="pacey-race-recap-stat-value"
-												>176 bpm</span
-											>
-										</div>
-										<div class="pacey-race-recap-stat">
-											<span
-												class="pacey-race-recap-stat-label"
-												>Elevation gain</span
-											>
-											<span
-												class="pacey-race-recap-stat-value"
-												>73 m</span
-											>
-										</div>
+										<div class="pacey-race-recap-stat"><span class="pacey-race-recap-stat-label">Date</span><span class="pacey-race-recap-stat-value">24 Jan 2027</span></div>
+										<div class="pacey-race-recap-stat"><span class="pacey-race-recap-stat-label">Location</span><span class="pacey-race-recap-stat-value">Putrajaya</span></div>
+										<div class="pacey-race-recap-stat"><span class="pacey-race-recap-stat-label">Distance</span><span class="pacey-race-recap-stat-value">21.1 km</span></div>
 									</div>
 								</div>
 							</div>
-							<!-- The coach's read closes the recap, same as in the app —
-                             the prose that turns the figures into the story. -->
 							<div class="pacey-race-recap-read">
-								<span class="pacey-race-recap-group-label"
-									>The coach's read</span
-								>
+								<span class="pacey-race-recap-group-label">Before race day</span>
 								<div class="pacey-race-recap-prose">
-									You finished Brooks Half Marathon in
-									1:49:48, beating your 1:50:00 target by 12
-									seconds. Your longer runs and faster
-									sessions gave you the distance and pace you
-									needed, and you brought them together on
-									race day. It is a close margin, but the goal
-									was achieved — a result worth recognising.
+									This is a sample training goal, not a completed result. The readiness review compares six areas of fitness with the 1:50:00 target and highlights what the runner can work on before the race.
 								</div>
 							</div>
 						</div>
-						<figcaption
-							class="landing-feature-caption landing-caption--recap ann ann-n ann-no-mark landing-mobile-only">
-							Bring your race result back to the goal you set.
+						<figcaption class="landing-feature-caption landing-caption--recap ann ann-n ann-no-mark landing-mobile-only">
+							Plan toward your goal; add the result after race day.
 						</figcaption>
 					</figure>
 				</section>
@@ -1929,13 +1566,13 @@
 				<div class="landing-hero-actions">
 					<a
 						class="landing-btn landing-btn--primary"
-						href="/pacey/app/?entry=login"
-						>Open Pacey</a
+						href="/pacey/demo/"
+						>Try the demo</a
 					>
 					<a
 						class="landing-btn landing-btn--secondary"
-						href="/pacey/demo/"
-						>Try the demo</a
+						href="/pacey/app/?entry=login"
+						>Connect Garmin</a
 					>
 				</div>
 				<div class="landing-notes">
@@ -1972,20 +1609,12 @@
 			</p>
 		</footer>
 
-		<!-- The Brooks race example + the shared demo fixture and radar
-         presentation, then the landing script (theme toggle, fixture sync,
-         read-only radar). Loaded after Chart.js so the radar mounts when
+		<!-- The shared demo fixture and radar presentation, then the landing
+         script (theme toggle, fixture sync, read-only radar). Loaded after Chart.js so the radar mounts when
          the library is there and stays as the printed scores when it is
          not. -->
-		<script src="/pacey/pacey-brooks-sample.js" defer></script>
 		<script src="/pacey/pacey-sample.js" defer></script>
 		<script src="/pacey/pacey-radar.js" defer></script>
-		<!-- MapLibre renders the course basemap over OpenFreeMap tiles — the
-         same CDN build as the app; deferred so the drawn trace is never
-         blocked waiting on it. -->
-		<script
-			defer
-			src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 		<script src="/pacey/pacey-landing.js" defer></script>
 	</body>
 </html>

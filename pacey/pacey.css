@@ -1715,6 +1715,15 @@ header.pacey-header-offset.pacey-header-collapsed {
 	line-height: 1.4;
 }
 
+/* One-line reading of the same six-area assessment shown in The Big Picture. */
+.pacey-radar-insight {
+	font-size: var(--pacey-text-label);
+	line-height: 1.45;
+	color: var(--pacey-text);
+	margin: 0.5rem 0 0;
+}
+.pacey-radar-insight[hidden] { display: none; }
+
 .w-0-7 {
 	width: 70%;
 }

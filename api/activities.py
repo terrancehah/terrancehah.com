@@ -17,7 +17,7 @@ import sys, os
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
 from lib._shared import (
-    _get_garmin_client, _get_session, _get_cached_garmin_data,
+    _needs_tag_laps, _with_tag_laps, _get_garmin_client, _get_session, _get_cached_garmin_data,
     _slim_activity, _compute_goal_pace_ms, ALLOWED_ACTIVITY_TYPES, RUNNING_TYPES, create_app,
     _classification_pace_ms, _get_latest_race_reference,
     _call_ai, _fetch_lap_summaries, _format_finish_time, _format_pace_per_km,
@@ -110,30 +110,26 @@ async def activities(token: str = "", limit: int = 10, offset: int = 0, mode: st
     sess = _get_session(token)
     pace_reference = _get_latest_race_reference(sess)
     classification_pace_ms = _classification_pace_ms(sess)
+    if limit <= 0:
+        return JSONResponse(content={"activities": [], "pace_reference": pace_reference, "next_offset": None})
     if offset == 0:
         cached = _get_cached_garmin_data(token)
-        if cached:
-            raw_summaries = cached.get("ui_activity_summaries")
-            if raw_summaries:
-                if (cached.get("classification_pace_ms") == classification_pace_ms
-                        and cached.get("ui_activities")):
-                    slim = cached["ui_activities"][:limit]
-                else:
-                    slim = [_slim_activity(a, classification_pace_ms)
-                            for a in raw_summaries][:limit]
-                return JSONResponse(content={
-                    "activities": slim,
-                    "pace_reference": pace_reference,
-                })
-            # A raw-less bundle is trusted only while it carries a matching
-            # baseline stamp — older entries predate it and fetch fresh.
-            if (cached.get("ui_activities")
-                    and cached.get("classification_pace_ms") is not None
-                    and cached.get("classification_pace_ms") == classification_pace_ms):
-                return JSONResponse(content={
-                    "activities": cached["ui_activities"][:limit],
-                    "pace_reference": pace_reference,
-                })
+        if cached and "ui_source_offsets" in cached:
+            raw = cached["ui_activity_summaries"][:limit]
+            if cached.get("classification_pace_ms") == classification_pace_ms:
+                slim = cached["ui_activities"][:limit]
+            else:
+                if any(_needs_tag_laps(a, classification_pace_ms) for a in raw):
+                    client = _get_garmin_client(token)
+                    raw = [_with_tag_laps(client, a, classification_pace_ms) for a in raw]
+                slim = [_slim_activity(a, classification_pace_ms) for a in raw]
+            scanned = cached["ui_scanned_count"]
+            positions = cached["ui_source_offsets"]
+            next_offset = positions[len(raw) - 1] if raw and len(positions) > len(raw) else scanned
+            return JSONResponse(content={
+                "activities": slim, "pace_reference": pace_reference,
+                "next_offset": next_offset if next_offset < scanned or scanned == 60 else None,
+            })
 
     client = _get_garmin_client(token)
     # Over-fetch to compensate for excluded activities that get filtered out.
@@ -149,14 +145,21 @@ async def activities(token: str = "", limit: int = 10, offset: int = 0, mode: st
     # baseline the cached first page uses tags every fresh page, so a run can
     # never change bands just because it arrived on a later page.
     slim = []
-    for a in activities:
+    next_offset = None
+    for position, a in enumerate(activities, start=1):
         type_key = a.get("activityType", {}).get("typeKey", "unknown")
         if type_key.lower() not in ALLOWED_ACTIVITY_TYPES:
             continue
-        slim.append(_slim_activity(a, classification_pace_ms))
-    # Trim to the requested limit after filtering
-    slim = slim[:limit]
-    return JSONResponse(content={"activities": slim, "pace_reference": pace_reference})
+        slim.append(_slim_activity(_with_tag_laps(client, a, classification_pace_ms), classification_pace_ms))
+        if len(slim) == limit:
+            if position < len(activities) or len(activities) == fetch_limit:
+                next_offset = offset + position
+            break
+    else:
+        if len(activities) == fetch_limit:
+            next_offset = offset + len(activities)
+    return JSONResponse(content={"activities": slim, "pace_reference": pace_reference,
+                                 "next_offset": next_offset})
 
 
 # Tolerance for calling a run "the race" by date and distance alone — mirrors

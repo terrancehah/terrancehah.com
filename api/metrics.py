@@ -9,7 +9,7 @@ import sys, os
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
 from lib._shared import (
-    _get_garmin_client, _get_session, create_app,
+    _with_tag_laps, _get_garmin_client, _get_session, create_app,
     _fetch_physio_trends, _fetch_activities_for_ai, _cache_garmin_data,
     _get_cached_garmin_data, _compute_goal_pace_ms, _slim_activity,
     _classification_pace_ms,
@@ -245,7 +245,8 @@ async def metrics(token: str = ""):
 
     # Weekly stats
     try:
-        activities = client.get_activities(0, 30)
+        activities = [a for a in client.get_activities(0, 30)
+                      if ((a.get("activityType") or {}).get("typeKey") or "").lower() != "trail_running"]
         metrics["total_activities"] = len(activities)
         now = datetime.now()
         week_ago = now.timestamp() - 7 * 86400
@@ -282,6 +283,7 @@ async def metrics(token: str = ""):
     # baseline /activities reports, kept in the bundle so readers can spot a
     # changed reference and re-tag from raw data.
     classification_pace_ms = _classification_pace_ms(sess)
+    summaries = None
     try:
         # Slim UI list — filtered to allowed activity types (running +
         # cross-training) so the activities page only shows relevant sports.
@@ -291,10 +293,16 @@ async def metrics(token: str = ""):
         # Fetch well past the 20 the UI page shows: coach-plan reads this list
         # over an 8-week fitness window (FITNESS_WINDOW_DAYS) so the endurance
         # verdict rests on several long runs, not just the last couple.
-        raw_activities = [
-            a for a in client.get_activities(0, 60)
-            if (a.get("activityType", {}).get("typeKey", "unknown")).lower() in ALLOWED_ACTIVITY_TYPES
-        ]
+        summaries = client.get_activities(0, 60)
+        raw_activities = []
+        source_offsets = []
+        for position, activity in enumerate(summaries, start=1):
+            type_key = ((activity.get("activityType") or {}).get("typeKey") or "").lower()
+            if type_key in ALLOWED_ACTIVITY_TYPES:
+                activity = _with_tag_laps(client, activity, classification_pace_ms)
+                summaries[position - 1] = activity
+                raw_activities.append(activity)
+                source_offsets.append(position)
         ui_activities = [_slim_activity(a, classification_pace_ms) for a in raw_activities]
         weekly_mileage = _compute_weekly_mileage(client, weeks=12)
         _cache_garmin_data(token, {
@@ -303,6 +311,8 @@ async def metrics(token: str = ""):
             # /activities re-classifies these when the pace baseline moves
             # instead of re-deriving tags from already-rounded values.
             "ui_activity_summaries": raw_activities,
+            "ui_source_offsets": source_offsets,
+            "ui_scanned_count": len(summaries),
             # The baseline the cached tags were computed against.
             "classification_pace_ms": classification_pace_ms,
             "weekly_mileage": weekly_mileage,
@@ -319,7 +329,7 @@ async def metrics(token: str = ""):
     try:
         physio = _fetch_physio_trends(client, days=60)
         # Fetch the AI activities (with lap details for speedwork sessions)
-        ai_activities = _fetch_activities_for_ai(client, limit=30, goal_pace_ms=goal_pace_ms)
+        ai_activities = _fetch_activities_for_ai(client, limit=30, goal_pace_ms=goal_pace_ms, summaries=summaries)
         cached = _get_cached_garmin_data(token) or {}
         cached.update({"activities": ai_activities, "physio": physio})
         _cache_garmin_data(token, cached)

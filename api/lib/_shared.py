@@ -19,6 +19,7 @@ Session storage architecture:
 
 import os
 import json
+import re
 import uuid
 import traceback
 from datetime import datetime, date, timedelta, timezone
@@ -431,8 +432,8 @@ def _get_garmin_client(token: str) -> Garmin:
 
 # Cache version suffix — bump this when the cache shape changes (e.g. new
 # fields, new tag logic, new filtering) so stale entries from older code
-# are automatically ignored. The key becomes race:garmin-cache:v2:{token}.
-GARMIN_CACHE_VERSION = "v2"
+# are automatically ignored when the stored activity schema or tag rules change.
+GARMIN_CACHE_VERSION = "v4"
 GARMIN_CACHE_PREFIX = f"race:garmin-cache:{GARMIN_CACHE_VERSION}:"
 # 1 hour — the cache is re-populated on every /metrics dashboard load, so this
 # TTL is a safety net that lets ai-radar, /activities and /weekly-mileage reuse
@@ -735,7 +736,7 @@ def _get_activity_insight(email: str, activity_id) -> dict | None:
 #   - latest_activity_date: the date of the most recent Garmin activity at
 #     generation time — used to detect new runs and invalidate the cache
 
-AI_CACHE_PREFIX = "race:ai-cache:"
+AI_CACHE_PREFIX = "race:ai-cache:v3:"
 
 
 def _save_persistent_ai_cache(email: str, data: dict, latest_activity_date: str = "",
@@ -833,7 +834,7 @@ COACH_CACHE_PREFIX = "race:coach-cache:"
 # computes the trajectory from identical inputs. We share the INPUTS, never the
 # verdict: the verdict stays a single deterministic computation on each read, so
 # it can't go stale (it reflects current fitness and days-to-race).
-FITNESS_CACHE_PREFIX = "race:fitness:"
+FITNESS_CACHE_PREFIX = "race:fitness:v4:"
 # 6 hours — longer than the 1h Garmin cache so another device can use it, short
 # enough that "current fitness" stays honest.
 FITNESS_CACHE_TTL = 3600 * 6
@@ -1716,10 +1717,10 @@ def _parse_float(val) -> float | None:
 # indoor_running (156), ultra_run (181). Note the keys are NOT the tidy names
 # third-party APIs use — Garmin says "virtual_run", not "virtual_running", and
 # "ultra_run", not "ultra_running".
+# Pacey excludes Garmin-tagged trail runs from road-race training data.
 RUNNING_TYPES = {
     "running",
     "street_running",
-    "trail_running",
     "track_running",
     "treadmill_running",
     "indoor_running",
@@ -1810,11 +1811,63 @@ def _classify_non_running(type_key: str) -> str:
     return key.replace("_", " ").title()
 
 
-# How close to goal pace a long run has to be to count as race-pace work. A long
-# run slower than this is aerobic base (LSD), not a race rehearsal. Anything
-# faster than goal pace by 10s/km is already claimed by the quality test, so this
-# band covers "at goal pace, through a touch slower".
+# Seconds per kilometre relative to the runner's reference pace.
+QUALITY_PACE_MARGIN_SEC = 10
 RACE_PACE_LONG_TOLERANCE_SEC = 15
+REPETITION_NAME = re.compile(
+    r"\b(?:intervals?|repeats?|reps|fartlek|speedwork)\b"
+    r"|\b(?:[2-9]|[1-9]\d+)\s*[x×]\s*\d+(?:[.,]\d+)?\s*(?:km|m|mi|min|s)?\b", re.I)
+WARMUP_NAME = re.compile(r"\bwarm[\s-]*up\b", re.I)
+
+
+def _near_goal_long(a, goal_pace_ms):
+    speed = a.get("averageSpeed") or 0
+    if (a.get("distance") or 0) < 12000 or min(speed, goal_pace_ms) <= 0:
+        return False
+    difference = 1000 / speed - 1000 / goal_pace_ms
+    return -QUALITY_PACE_MARGIN_SEC < difference <= RACE_PACE_LONG_TOLERANCE_SEC
+
+
+def _needs_tag_laps(a, goal_pace_ms):
+    distance = a.get("distance") or 0
+    short = 0 < distance < 2000 and not WARMUP_NAME.search(a.get("activityName") or "")
+    return ("lapDTOs" not in a and a.get("activityId")
+            and ((a.get("activityType") or {}).get("typeKey") or "").lower() in RUNNING_TYPES
+            and (short or _near_goal_long(a, goal_pace_ms)))
+
+
+def _with_tag_laps(client, a, goal_pace_ms):
+    """Keep only the lap fields used by the classifier in the cached summary."""
+    if not _needs_tag_laps(a, goal_pace_ms):
+        return a
+    try:
+        splits = client.get_activity_splits(str(a["activityId"]))
+        laps = [{key: lap[key] for key in ("averageSpeed", "duration", "movingDuration", "intensityType")
+                 if key in lap} for lap in splits.get("lapDTOs", []) if isinstance(lap, dict)]
+    except Exception:
+        laps = []
+    return dict(a, lapDTOs=laps)
+
+
+def _has_quality_laps(laps, goal_pace_ms):
+    # Five continuous minutes faster than the quality threshold, or two
+    # distinct efforts of at least one minute separated by an easier lap.
+    fast_seconds = 0
+    bouts = 0
+    for lap in laps:
+        speed = lap.get("averageSpeed") or 0
+        seconds = lap.get("movingDuration") or lap.get("duration") or 0
+        if seconds <= 0 or speed <= 0:
+            fast_seconds = 0
+            continue
+        if 1000 / speed <= 1000 / goal_pace_ms - QUALITY_PACE_MARGIN_SEC:
+            fast_seconds += seconds
+            if fast_seconds >= 300 or (bouts and fast_seconds >= 60):
+                return True
+        else:
+            bouts += fast_seconds >= 60
+            fast_seconds = 0
+    return False
 
 
 def _classify_run(a: dict, goal_pace_ms: float) -> str:
@@ -1824,30 +1877,28 @@ def _classify_run(a: dict, goal_pace_ms: float) -> str:
     """
     avg_speed = a.get("averageSpeed") or 0
     dist_km = (a.get("distance") or 0) / 1000
-    if avg_speed <= 0:
+    name = a.get("activityName") or ""
+    laps = a.get("lapDTOs") or []
+    if 0 < dist_km < 2:
+        if WARMUP_NAME.search(name) or (laps and all(
+            WARMUP_NAME.fullmatch(str(lap.get("intensityType") or "").replace("_", " ")) for lap in laps
+        )):
+            return "Warmup"
         return "Run"
-    # Warmup: runs shorter than 2km
-    if dist_km < 2:
-        return "Warmup"
+    if avg_speed <= 0 or dist_km <= 0:
+        return "Run"
+    if _near_goal_long(a, goal_pace_ms):
+        return "Tempo Long" if _has_quality_laps(laps, goal_pace_ms) else "Race Pace Long"
     quality = _is_speedwork_candidate(a, goal_pace_ms)
-    # Long runs split three ways by pace character: a long run with threshold or
-    # race-pace work inside it is "Tempo Long"; one held at or near goal pace is
-    # "Race Pace Long" (the race rehearsal); anything slower is plain LSD.
-    if dist_km > 12:
-        if quality:
-            return "Tempo Long"
-        if goal_pace_ms > 0:
-            goal_sec_per_km = 1000 / goal_pace_ms
-            if (1000 / avg_speed) <= goal_sec_per_km + RACE_PACE_LONG_TOLERANCE_SEC:
-                return "Race Pace Long"
-        return "LSD"
+    if dist_km >= 12:
+        return "Tempo Long" if quality else "LSD"
     if not quality:
         return "Easy"
     # Short quality runs split by SHAPE, not distance: interval reps (fast pace
     # spikes + HR swings within the session) are Speedwork; a continuous
     # sustained effort with a steady pace/HR is Tempo. This is the real
     # coaching distinction the old distance cutoff could not make.
-    return "Speedwork" if _is_interval_shaped(a) else "Tempo"
+    return "Speedwork" if _is_interval_shaped(a) or REPETITION_NAME.search(name) else "Tempo"
 
 
 def _compute_weekly_mileage(client, weeks: int = 12) -> list[dict]:
@@ -2012,17 +2063,14 @@ def _is_speedwork_candidate(a: dict, goal_pace_ms: float) -> bool:
       - name keyword: last resort.
     """
     avg_speed = a.get("averageSpeed") or 0
-    max_speed = a.get("maxSpeed") or 0
-    avg_hr = a.get("averageHR") or 0
-    max_hr = a.get("maxHR") or 0
     anaerobic = a.get("anaerobicTrainingEffect") or 0
     name = (a.get("activityName") or "").lower()
 
     # Primary: pace >= 10s/km faster than goal pace (m/s threshold)
     if goal_pace_ms > 0 and avg_speed > 0:
         goal_sec_per_km = 1000 / goal_pace_ms
-        speedwork_sec_per_km = goal_sec_per_km - 10
-        if speedwork_sec_per_km > 0 and avg_speed > 1000 / speedwork_sec_per_km:
+        speedwork_sec_per_km = goal_sec_per_km - QUALITY_PACE_MARGIN_SEC
+        if speedwork_sec_per_km > 0 and avg_speed >= 1000 / speedwork_sec_per_km:
             return True
 
     # Strong standalone: Garmin's anaerobic training effect
@@ -2036,11 +2084,7 @@ def _is_speedwork_candidate(a: dict, goal_pace_ms: float) -> bool:
         return True
 
     # Last resort: name keywords (user-set names can be unreliable alone)
-    if any(kw in name for kw in ("tempo", "interval", "fartlek", "threshold",
-                                 "speed", "repeat", "800", "400", "200")):
-        return True
-
-    return False
+    return bool(REPETITION_NAME.search(name) or re.search(r"\b(?:tempo|threshold|speed)\b", name))
 
 
 def _is_interval_shaped(a: dict) -> bool:
@@ -2118,7 +2162,7 @@ def _fetch_lap_summaries(client, activity_id, goal_pace_ms: float = 0) -> dict |
     }
 
 
-def _fetch_activities_for_ai(client, limit: int = 30, goal_pace_ms: float = 0) -> list[dict]:
+def _fetch_activities_for_ai(client, limit: int = 30, goal_pace_ms: float = 0, summaries=None) -> list[dict]:
     """Fetch recent activities in the format ai-radar.py needs for its prompt.
 
     Returns a list of dicts with the same keys ai-radar.py uses:
@@ -2130,13 +2174,16 @@ def _fetch_activities_for_ai(client, limit: int = 30, goal_pace_ms: float = 0) -
     AI can see work/rest structure instead of rest-diluted averages.
     """
     activities_data = []
-    acts = client.get_activities(0, limit)
+    acts = summaries[:limit] if summaries is not None else client.get_activities(0, limit)
     # Track how many lap fetches we've done to respect the cap
     lap_fetches = 0
     for a in acts:
+        type_key = (a.get("activityType") or {}).get("typeKey") or ""
+        if type_key.lower() == "trail_running":
+            continue
         entry = {
             "name": a.get("activityName", ""),
-            "type": a.get("activityType", {}).get("typeKey", ""),
+            "type": type_key,
             "date": a.get("startTimeLocal", ""),
             "distance_km": round(a.get("distance", 0) / 1000, 2),
             "duration_min": round(a.get("duration", 0) / 60, 1),
@@ -2153,8 +2200,9 @@ def _fetch_activities_for_ai(client, limit: int = 30, goal_pace_ms: float = 0) -
         # extra Garmin API call, so keep the count low
         if (
             goal_pace_ms > 0
+            and type_key.lower() in RUNNING_TYPES
             and lap_fetches < LAP_DETAIL_CAP
-            and _classify_run(a, goal_pace_ms) in ("Speedwork", "Tempo", "Tempo Long")
+            and _classify_run(_with_tag_laps(client, a, goal_pace_ms), goal_pace_ms) in ("Speedwork", "Tempo", "Tempo Long")
             and a.get("activityId")
         ):
             laps = _fetch_lap_summaries(client, a["activityId"], goal_pace_ms)
@@ -2265,7 +2313,7 @@ def _fetch_recent_activities_with_laps(client, days: int = 14, goal_pace_ms: flo
         if type_key.lower() not in RUNNING_TYPES:
             continue
         # Reuse the shared slim shape (same UI fields + single run classifier)
-        entry = _slim_activity(a, goal_pace_ms)
+        entry = _slim_activity(_with_tag_laps(client, a, goal_pace_ms), goal_pace_ms)
         entry["laps"] = (
             _fetch_lap_summaries(client, a["activityId"], goal_pace_ms)
             if a.get("activityId")
