@@ -133,18 +133,14 @@
 		<link
 			href="https://fonts.googleapis.com/css2?family=Caveat:wght@400..700&family=Fuzzy+Bubbles&display=swap"
 			rel="stylesheet" />
-		<!-- Theme before paint: same rule as the app — a saved pacey_theme choice
-         wins, otherwise dark between 7pm and 7am local time. Inline so the
-         first render already carries the right data-theme. -->
+		<!-- Theme before paint: use the saved choice when available and default to light. -->
 		<script>
 			(function () {
 				var saved = null;
 				try {
 					saved = localStorage.getItem("pacey_theme");
 				} catch (e) {}
-				var hour = new Date().getHours();
-				var theme =
-					saved || (hour >= 19 || hour < 7 ? "dark" : "light");
+				var theme = saved === "dark" ? "dark" : "light";
 				document.documentElement.setAttribute("data-theme", theme);
 			})();
 		</script>

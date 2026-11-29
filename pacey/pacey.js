@@ -463,9 +463,6 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function applyTheme(theme) {
         document.documentElement.setAttribute('data-theme', theme);
-        // In an ephemeral demo the toggle still flips the theme visually —
-        // the visit just never stores a preference under the account's keys.
-        if (!demoEphemeral) localStorage.setItem('pacey_theme', theme);
         themeToggle.title = theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode';
         // Update the label to show the current mode name
         const labelEl = $('#pacey-theme-label');
@@ -475,7 +472,9 @@ document.addEventListener('DOMContentLoaded', function () {
     // Shared toggle handler — flips theme and re-renders charts
     function toggleTheme() {
         const current = document.documentElement.getAttribute('data-theme') || 'light';
-        applyTheme(current === 'light' ? 'dark' : 'light');
+        const theme = current === 'light' ? 'dark' : 'light';
+        applyTheme(theme);
+        if (!demoEphemeral) localStorage.setItem('pacey_theme', theme);
         // Re-resolve metric zone colours from the new theme's tokens so
         // popups opened after the toggle use the correct palette.
         resolveMetricZoneColors();
@@ -511,16 +510,8 @@ document.addEventListener('DOMContentLoaded', function () {
         mobileThemeToggle.addEventListener('click', toggleTheme);
     }
 
-    // Auto-detect theme from browser local time:
-    // Dark mode between 7pm–7am, light mode during the day.
-    // If user explicitly toggled, use their saved preference instead.
-    function getAutoTheme() {
-        const hour = new Date().getHours();
-        return (hour >= 19 || hour < 7) ? 'dark' : 'light';
-    }
-
     const savedTheme = localStorage.getItem('pacey_theme');
-    applyTheme(savedTheme || getAutoTheme());
+    applyTheme(savedTheme === 'dark' ? 'dark' : 'light');
 
     // Hash-based page routing
     function getPageFromHash() {
@@ -833,6 +824,10 @@ document.addEventListener('DOMContentLoaded', function () {
         // expand/shrink flicker loop.
         const banner = $('#pacey-demo-banner');
         if (banner && !banner.hidden) {
+            const range = document.documentElement.scrollHeight - window.innerHeight;
+            const away = range > 0 && currentY > 64 && currentY >= range * 0.4;
+            banner.classList.toggle('pacey-demo-banner--away', away);
+            banner.inert = away;
             const isSlim = banner.classList.contains('pacey-demo-banner--slim');
             if (!isSlim && currentY > 64) {
                 banner.classList.add('pacey-demo-banner--slim');
@@ -1700,7 +1695,16 @@ document.addEventListener('DOMContentLoaded', function () {
         return (parts[0].charAt(0) + parts[parts.length - 1].charAt(0)).toUpperCase();
     }
 
+    let introVisitChecked = false;
     function showDashboard(forceAIRefresh = false) {
+        if (!introVisitChecked) {
+            introVisitChecked = true;
+            try {
+                const header = $('#pacey-page-overview .pacey-content-header');
+                header.classList.toggle('pacey-return-visit', !!localStorage.getItem('pacey_intro_seen'));
+                localStorage.setItem('pacey_intro_seen', '1');
+            } catch (e) { /* Show the introduction when storage is unavailable. */ }
+        }
         showScreen(dashboardScreen);
         // Show full display name in sidebar (not just first name)
         greetingEl.textContent = displayName || 'Runner';
@@ -5820,11 +5824,17 @@ document.addEventListener('DOMContentLoaded', function () {
             const valueStyle = color ? `style="color: ${color};"` : '';
             return `
             <div class="pacey-metric-tile" data-metric-label="${t.label}"
-                 role="button" tabindex="0"
+                 role="button" tabindex="0" aria-haspopup="dialog"
                  aria-label="${t.label}: ${t.value}${t.unit ? ' ' + t.unit : ''}. Select for details.">
                 <div class="pacey-metric-top">
                     <span class="pacey-metric-icon">${METRIC_ICONS[t.label] || ''}</span>
                     <span class="pacey-metric-label">${t.label}</span>
+                    <svg class="pacey-metric-info" width="14" height="14" viewBox="0 0 16 16"
+                         fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"
+                         aria-hidden="true" focusable="false">
+                        <circle cx="8" cy="8" r="6.5"/>
+                        <path d="M8 7.5v3.5 M8 5v.1"/>
+                    </svg>
                 </div>
                 <div class="pacey-metric-value-row">
                     <span class="pacey-metric-value" ${valueStyle}>${t.value}</span>
@@ -5833,6 +5843,7 @@ document.addEventListener('DOMContentLoaded', function () {
             </div>`;
         };
 
+        $('#pacey-metrics-hint').hidden = tiles.length === 0;
         metricsGrid.innerHTML =
             primaryTiles.map(renderTile).join('') +
             `<div class="pacey-metrics-extra" id="pacey-metrics-extra"><div class="pacey-metrics-extra-inner">` +

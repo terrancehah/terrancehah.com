@@ -1321,6 +1321,7 @@ header.pacey-header-offset.pacey-header-collapsed {
        padding are animated together so the pill is visibly shorter than
        the full banner, not just narrower. */
 	transition:
+		translate 0.25s ease, opacity 0.25s ease,
 		max-width 0.4s cubic-bezier(0.4, 0, 0.2, 1),
 		max-height 0.4s cubic-bezier(0.4, 0, 0.2, 1),
 		border-radius 0.4s cubic-bezier(0.4, 0, 0.2, 1),
@@ -1647,6 +1648,8 @@ header.pacey-header-offset.pacey-header-collapsed {
 	display: flex;
 	flex-direction: column;
 	position: relative; /* anchor for countdown highlight */
+    max-height: 60vh;
+
 }
 
 /* Countdown highlight — positioned top-right corner of the goal specifics card */
@@ -2757,3 +2760,12 @@ header.pacey-header-offset.pacey-header-collapsed {
 @media (min-width: 90rem) {
     .pacey-dashboard-layout { max-width: 90rem; margin: 0 auto; }
 } */
+
+.pacey-chat-fab[hidden] { display: none; }
+.pacey-demo-banner--away { translate: 0 calc(-100% - 4rem); opacity: 0; }
+@media (prefers-reduced-motion: reduce) {
+    .pacey-demo-banner { transition: none; }
+}
+@media (max-width: 48rem) {
+    /* .pacey-return-visit .pacey-project-intro { display: none; } */
+}

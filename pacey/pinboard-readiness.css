@@ -142,7 +142,7 @@
     flex: 1;
     align-content: center;
     /* Add top padding so stats don't overlap with the countdown highlight */
-    padding-top: clamp(4.5rem, 5.5vw, 6rem);
+    /* padding-top: clamp(4.5rem, 5.5vw, 6rem); */
 }
 
 .pacey-goal-stat {
@@ -193,16 +193,16 @@
    height instead (--full), which overrides the ratio since both
    dimensions are then definite. */
 .pacey-radar-wrap {
-    width: 100%;
+    max-width: 90%;
     /* The radar plot is square — keep the wrap square at every width. A
        min-height here would override the aspect ratio on narrow columns
        (column < 22rem), making the wrap taller than wide and leaving the
        hexagon with dead space above and below it. */
     aspect-ratio: 1 / 1;
-    max-height: 100%;
+    /* max-height: 80%; */
     /* Center the square in the card's leftover space so the two cards'
        backgrounds still read as balanced */
-    margin: auto 0;
+    margin: auto;
     display: flex;
     align-items: center;
     justify-content: center;
