@@ -2459,7 +2459,7 @@ html[data-theme="dark"] #pacey-readiness-review-modal .pacey-pillar-section-labe
    SVG carries its own fixed dark-ink stroke. */
 .pacey-overlay-stroke {
     display: block;
-    width: min(80vw, 24rem);
+    --pacey-stroke-scale: min(0.076vw, 0.022rem);
     margin: 0.55rem 0 0;
 }
 .pacey-overlay-stroke svg {
@@ -2467,6 +2467,19 @@ html[data-theme="dark"] #pacey-readiness-review-modal .pacey-pillar-section-labe
     width: 100%;
     height: auto;
 }
+/* All six drawings use the same source scale. Dots appear after the phrase. */
+.pacey-loading-dot {
+    animation: pacey-loading-dot-show 1ms steps(1, end)
+        calc(var(--pacey-dot-delay) + var(--pacey-dot-index) * 140ms) both !important;
+}
+@keyframes pacey-loading-dot-show {
+    from { opacity: 0; }
+    to { opacity: 1; stroke-dashoffset: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .pacey-loading-dot { animation: none !important; }
+}
+
 /* Fallback if the SVG can't be fetched — the phrase as plain handwriting. */
 .pacey-overlay-stroke-fallback {
     display: block;
@@ -2535,30 +2548,41 @@ html[data-theme="dark"] #pacey-readiness-review-modal .pacey-pillar-section-labe
 /* =====================================================================
    REFRESH SPINNER — shown at the top of the board while a refresh is
    running (tab re-tap) or while the page is pulled down (standalone).
-   A rust arc on a faint track, on-brand with the sketched underline.
+   Uses the same hand-drawn ring as the floating tabs.
    ===================================================================== */
 .pacey-refresh-spinner {
     position: fixed;
-    top: calc(env(safe-area-inset-top, 0px) + 0.85rem);
+    top: 0.65rem;
     left: 50%;
     width: 2.1rem;
     height: 2.1rem;
     margin-left: -1.05rem;
-    border-radius: 50%;
-    border: 0.2rem solid rgba(43, 38, 32, 0.16);
-    border-top-color: #b6503a;
-    border-right-color: #b6503a;
+    color: var(--pinboard-underline);
     opacity: 0;
     transition: opacity 0.15s ease-out;
     pointer-events: none;
     z-index: 500;
-    animation: pacey-refresh-spin 0.7s linear infinite;
 }
 .pacey-refresh-spinner--visible { opacity: 1; }
-[data-theme="dark"] .pacey-refresh-spinner { border-color: rgba(241, 237, 228, 0.2); border-top-color: #e0895f; border-right-color: #e0895f; }
-@keyframes pacey-refresh-spin { to { transform: rotate(360deg); } }
+.pacey-refresh-spinner svg { display: block; width: 100%; height: 100%; }
+.pacey-refresh-spinner path {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 6;
+    stroke-linecap: round;
+}
+.pacey-refresh-spinner--visible path {
+    stroke-dasharray: 100;
+    animation: pacey-refresh-sketch 1s ease-out infinite;
+}
+@keyframes pacey-refresh-sketch {
+    0% { stroke-dashoffset: 100; }
+    60%, 100% { stroke-dashoffset: 0; }
+    85% { opacity: 1; }
+    100% { opacity: 0; }
+}
 @media (prefers-reduced-motion: reduce) {
-    .pacey-refresh-spinner { animation-duration: 1.4s; }
+    .pacey-refresh-spinner--visible path { animation: none; }
 }
 
 /* =====================================================================

@@ -234,7 +234,9 @@ document.addEventListener('DOMContentLoaded', function () {
         if (strokeSources.has(src)) return strokeSources.get(src);
         let entry = { markup: '', secs: 4 };
         try {
-            const text = await (await fetch(src)).text();
+            const response = await fetch(src);
+            if (!response.ok) throw new Error('Loading stroke unavailable');
+            const text = await response.text();
             const m = text.match(/tk-d0\s+([\d.]+)s/);
             entry = { markup: text, secs: m ? parseFloat(m[1]) : 4 };
         } catch (e) { /* keep the fallback entry */ }
@@ -259,8 +261,18 @@ document.addEventListener('DOMContentLoaded', function () {
     function setOverlayStroke(entry, msgIndex) {
         if (!overlayStroke) return;
         const label = LOADING_MESSAGES[msgIndex].replace('…', '');
-        if (entry.markup) {
+        const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        overlayStroke.style.setProperty('--pacey-dot-delay', entry.markup && !reducedMotion ? entry.secs + 's' : '0s');
+        if (entry.markup && !reducedMotion) {
             overlayStroke.innerHTML = entry.markup;
+            const svg = overlayStroke.querySelector('svg');
+            svg.style.width = `calc(var(--pacey-stroke-scale) * ${svg.viewBox.baseVal.width})`;
+            svg.querySelectorAll('path').forEach((path, index, paths) => {
+                const dotIndex = index - paths.length + 3;
+                if (dotIndex < 0) return;
+                path.classList.add('pacey-loading-dot');
+                path.style.setProperty('--pacey-dot-index', dotIndex);
+            });
         } else {
             // Fetch failed — fall back to the phrase as plain handwriting.
             overlayStroke.textContent = '';
@@ -268,6 +280,13 @@ document.addEventListener('DOMContentLoaded', function () {
             span.className = 'pacey-overlay-stroke-fallback';
             span.textContent = label;
             overlayStroke.appendChild(span);
+            for (let i = 0; i < 3; i++) {
+                const dot = document.createElement('span');
+                dot.className = 'pacey-loading-dot';
+                dot.style.setProperty('--pacey-dot-index', i);
+                dot.textContent = '.';
+                span.appendChild(dot);
+            }
         }
         overlayStroke.setAttribute('aria-label', label);
     }
@@ -283,8 +302,9 @@ document.addEventListener('DOMContentLoaded', function () {
             const idx = i % LOADING_STROKES.length;
             const entry = await strokeSource(LOADING_STROKES[idx]);
             if (token !== loadingRunToken) return;
+            const fallback = !entry.markup || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
             setOverlayStroke(entry, idx);
-            loadingMsgTimer = setTimeout(() => { i++; step(); }, entry.secs * 1000 + STROKE_HOLD_MS);
+            loadingMsgTimer = setTimeout(() => { i++; step(); }, (fallback ? 1 : entry.secs) * 1000 + STROKE_HOLD_MS);
         };
         step();
     }
@@ -658,6 +678,13 @@ document.addEventListener('DOMContentLoaded', function () {
     const refreshSpinner = document.createElement('div');
     refreshSpinner.className = 'pacey-refresh-spinner';
     refreshSpinner.setAttribute('aria-hidden', 'true');
+    const tabRing = $('#pacey-tabbar .pacey-tab-sketch');
+    if (tabRing) {
+        const ring = tabRing.cloneNode(true);
+        ring.removeAttribute('class');
+        ring.querySelector('path').removeAttribute('class');
+        refreshSpinner.appendChild(ring);
+    }
     document.body.appendChild(refreshSpinner);
     const showRefreshSpinner = (on) =>
         refreshSpinner.classList.toggle('pacey-refresh-spinner--visible', on);
@@ -676,13 +703,11 @@ document.addEventListener('DOMContentLoaded', function () {
     function playRefreshAnimation(done) {
         if (refreshAnimating) return;
         refreshAnimating = true;
-        showRefreshSpinner(true);
         refreshSurface.style.transition = 'transform 0.3s cubic-bezier(0.22, 1, 0.36, 1)';
         refreshSurface.style.transform = 'translateY(56px)';
         setTimeout(() => {
-            refreshSurface.style.transition = 'transform 0.22s ease-out';
-            refreshSurface.style.transform = 'translateY(0)';
-            // Leave the spinner up through the reload so it covers the swap.
+            showRefreshSpinner(true);
+            // Keep the reveal open until reload so the ring stays above the content.
             setTimeout(done, 220);
         }, 300);
     }
@@ -705,7 +730,7 @@ document.addEventListener('DOMContentLoaded', function () {
             pullDistance = 0;
             // Spring back, then reload so the animation isn't cut short.
             refreshSurface.style.transition = 'transform 0.25s ease-out';
-            refreshSurface.style.transform = 'translateY(0)';
+            refreshSurface.style.transform = shouldReload ? 'translateY(56px)' : 'translateY(0)';
             if (shouldReload) {
                 clearClientPlanCache();
                 setTimeout(() => window.location.reload(), 260);
