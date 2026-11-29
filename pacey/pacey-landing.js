@@ -6,8 +6,7 @@
    fixture (so the previews cannot drift), and — when Chart.js is
    available — mounts the shared read-only radar (pacey-radar.js) over
    the printed scores fallback. It follows the app's exact theme rule: a
-   saved pacey_theme choice wins, otherwise dark between 7pm and 7am
-   local time.
+   saved pacey_theme choice wins, otherwise use light.
    ===================================================================== */
 
 (function () {

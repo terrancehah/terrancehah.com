@@ -662,7 +662,7 @@
                     <div class="pacey-demo-banner" id="pacey-demo-banner" hidden>
                         <div class="pacey-demo-banner-full">
                             <svg class="pacey-demo-banner-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
-                            <span class="pacey-demo-banner-text">Sample runner snapshot · 29 Nov 2026. Connect Garmin for personalized insights.</span>
+                            <span class="pacey-demo-banner-text">Sample runner data. Connect Garmin for personalized insights.</span>
                             <button class="pacey-demo-banner-cta" id="pacey-demo-banner-cta">Connect Garmin</button>
                         </div>
                         <div class="pacey-demo-banner-slim">
@@ -799,7 +799,57 @@
                             </div>
                         </section>
 
-                        <!-- ===== 1b. Race Course =====
+                        <!-- ===== 2. The Big Picture =====
+                             The coach's top-level synthesized assessment across all
+                             dimensions. A single narrative that tells the runner
+                             where they stand overall and what to focus on next.
+                             Spaced — marks a topic shift from race data to AI insight. -->
+                        <section class="pacey-section pacey-section--spaced" id="pacey-big-picture-section">
+                            <h2 class="pacey-section-title"><span class="pacey-section-title-text" id="pacey-big-picture-title">The Big Picture</span></h2>
+                            <div class="pacey-overall-insight" id="pacey-overall-insight" hidden>
+                                <!-- Populated by renderOverallInsight() in pacey.js.
+                                     Contains an overall readiness verdict, a summary
+                                     paragraph, and key takeaways (top strength + top gap). -->
+                            </div>
+                            <div class="pacey-overall-insight-skeleton" id="pacey-overall-insight-skeleton" hidden>
+                                <!-- Skeleton mirrors the real overall insight layout:
+                                     header row (verdict + score), summary paragraph,
+                                     two takeaway blocks, and a focus block. All as
+                                     animated skeleton lines inside the same card
+                                     container so the loading state matches the shape
+                                     of the final content. -->
+                                <div class="pacey-overall-insight-skeleton-header">
+                                    <div class="pacey-skeleton-line pacey-skeleton-line--headline"></div>
+                                    <div class="pacey-skeleton-line pacey-skeleton-line--score"></div>
+                                </div>
+                                <div class="pacey-overall-insight-skeleton-summary">
+                                    <div class="pacey-skeleton-line"></div>
+                                    <div class="pacey-skeleton-line"></div>
+                                    <div class="pacey-skeleton-line pacey-skeleton-line--short"></div>
+                                </div>
+                                <div class="pacey-overall-insight-skeleton-takeaways">
+                                    <div class="pacey-overall-insight-skeleton-takeaway">
+                                        <div class="pacey-skeleton-line pacey-skeleton-line--label"></div>
+                                        <div class="pacey-skeleton-line pacey-skeleton-line--value"></div>
+                                        <div class="pacey-skeleton-line"></div>
+                                        <div class="pacey-skeleton-line pacey-skeleton-line--short"></div>
+                                    </div>
+                                    <div class="pacey-overall-insight-skeleton-takeaway">
+                                        <div class="pacey-skeleton-line pacey-skeleton-line--label"></div>
+                                        <div class="pacey-skeleton-line pacey-skeleton-line--value"></div>
+                                        <div class="pacey-skeleton-line"></div>
+                                        <div class="pacey-skeleton-line pacey-skeleton-line--short"></div>
+                                    </div>
+                                </div>
+                                <div class="pacey-overall-insight-skeleton-focus">
+                                    <div class="pacey-skeleton-line pacey-skeleton-line--focus"></div>
+                                    <div class="pacey-skeleton-line"></div>
+                                    <div class="pacey-skeleton-line pacey-skeleton-line--short"></div>
+                                </div>
+                            </div>
+                        </section>
+
+                        <!-- ===== 2b. Race Course =====
                              Optional GPX upload. The course is advisory: it is
                              displayed and handed to the coach so race-day advice
                              can account for the terrain, but it does not change the
@@ -937,65 +987,16 @@
                             </div>
                         </section>
 
-                        <!-- ===== 2. The Big Picture =====
-                             The coach's top-level synthesized assessment across all
-                             dimensions. A single narrative that tells the runner
-                             where they stand overall and what to focus on next.
-                             Spaced — marks a topic shift from race data to AI insight. -->
-                        <section class="pacey-section pacey-section--spaced" id="pacey-big-picture-section">
-                            <h2 class="pacey-section-title"><span class="pacey-section-title-text" id="pacey-big-picture-title">The Big Picture</span></h2>
-                            <div class="pacey-overall-insight" id="pacey-overall-insight" hidden>
-                                <!-- Populated by renderOverallInsight() in pacey.js.
-                                     Contains an overall readiness verdict, a summary
-                                     paragraph, and key takeaways (top strength + top gap). -->
-                            </div>
-                            <div class="pacey-overall-insight-skeleton" id="pacey-overall-insight-skeleton" hidden>
-                                <!-- Skeleton mirrors the real overall insight layout:
-                                     header row (verdict + score), summary paragraph,
-                                     two takeaway blocks, and a focus block. All as
-                                     animated skeleton lines inside the same card
-                                     container so the loading state matches the shape
-                                     of the final content. -->
-                                <div class="pacey-overall-insight-skeleton-header">
-                                    <div class="pacey-skeleton-line pacey-skeleton-line--headline"></div>
-                                    <div class="pacey-skeleton-line pacey-skeleton-line--score"></div>
-                                </div>
-                                <div class="pacey-overall-insight-skeleton-summary">
-                                    <div class="pacey-skeleton-line"></div>
-                                    <div class="pacey-skeleton-line"></div>
-                                    <div class="pacey-skeleton-line pacey-skeleton-line--short"></div>
-                                </div>
-                                <div class="pacey-overall-insight-skeleton-takeaways">
-                                    <div class="pacey-overall-insight-skeleton-takeaway">
-                                        <div class="pacey-skeleton-line pacey-skeleton-line--label"></div>
-                                        <div class="pacey-skeleton-line pacey-skeleton-line--value"></div>
-                                        <div class="pacey-skeleton-line"></div>
-                                        <div class="pacey-skeleton-line pacey-skeleton-line--short"></div>
-                                    </div>
-                                    <div class="pacey-overall-insight-skeleton-takeaway">
-                                        <div class="pacey-skeleton-line pacey-skeleton-line--label"></div>
-                                        <div class="pacey-skeleton-line pacey-skeleton-line--value"></div>
-                                        <div class="pacey-skeleton-line"></div>
-                                        <div class="pacey-skeleton-line pacey-skeleton-line--short"></div>
-                                    </div>
-                                </div>
-                                <div class="pacey-overall-insight-skeleton-focus">
-                                    <div class="pacey-skeleton-line pacey-skeleton-line--focus"></div>
-                                    <div class="pacey-skeleton-line"></div>
-                                    <div class="pacey-skeleton-line pacey-skeleton-line--short"></div>
-                                </div>
-                            </div>
-                        </section>
-
                         <!-- ===== 3. Today's Metrics =====
                              Key Garmin metrics at a glance. On mobile, only 4 primary
                              vitals are shown initially; the rest are in a collapsible
                              drawer toggled by the chevron button below.
                              Tight — closely related to The Big Picture (both today's status). -->
-                        <section class="pacey-section pacey-section--tight">
+                        <section class="pacey-section pacey-section--spaced">
                             <h2 class="pacey-section-title"><span class="pacey-section-title-text">Today's Metrics</span>
                                 <span class="pacey-metrics-date" id="pacey-metrics-date" hidden></span>
                             </h2>
+                            <p class="pacey-section-sub" id="pacey-metrics-hint" hidden>Tap a metric to see what it means.</p>
                             <div class="pacey-metrics-grid" id="pacey-metrics-grid"></div>
                             <!-- Chevron disclosure toggle — mobile only. Reveals the
                                  remaining vitals hidden by default on small screens.
@@ -1944,7 +1945,7 @@
     <!-- Floating AI chat button — bottom-right of the interface, above the
          mobile tab bar. Opens a chat popup for discussing workouts and
          insights with the AI. Currently locked as "coming soon". -->
-    <button class="pacey-chat-fab" id="pacey-chat-fab" title="Chat with coach" aria-label="Open chat">
+    <button hidden class="pacey-chat-fab" id="pacey-chat-fab" title="Chat with coach" aria-label="Open chat">
         <!-- Chat icon — Duma's marker-drawn speech bubble -->
         <svg class="pacey-icon" width="24" height="24"><use href="#pacey-icon-chat"/></svg>
     </button>

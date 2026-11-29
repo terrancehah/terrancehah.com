@@ -2346,6 +2346,14 @@ html[data-theme="dark"] #pacey-readiness-review-modal .pacey-pillar-section-labe
 /* Extra top padding keeps the pushpin clear of the title */
 #pacey-edit-goal-popup .pacey-edit-goal-header { padding: 1.05rem 0.8rem 0.55rem; }
 #pacey-edit-goal-popup .pacey-input { padding: 0.5em 0.7em; }
+/* Let the field's flex layout size the date control's outer box. Suppress
+   native field chrome while retaining the browser's date picker. */
+#pacey-edit-race-date {
+    -webkit-appearance: none;
+    appearance: none;
+    width: auto;
+    align-self: stretch;
+}
 #pacey-edit-goal-popup .pacey-label { line-height: 1.2; }
 
 /* Two-factor step in the login modal. Sits under the code field and explains

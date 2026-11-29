@@ -192,8 +192,9 @@
     }
     /* Night board — same materials with the lights off */
     [data-theme="dark"] {
-        --pinboard-cork: #3a2f26;
-        --pinboard-cork-edge: #2a221b;
+        --pinboard-cork: #353331;
+        --pinboard-cork-fine: none;
+        --pinboard-cork-edge: #2b2927;
         --pinboard-paper: #cec6b6;
         --pinboard-paper-2: #c3baa8;
         --pinboard-line: #a89d88;

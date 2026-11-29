@@ -194,7 +194,7 @@
         transition: transform 0.18s ease-out, box-shadow 0.18s ease-out;
     }
     /* Masthead sheet gets breathing room inside the paper */
-    #pacey-content .pacey-content-header { padding: 1.4rem 1.6rem; }
+    #pacey-content .pacey-content-header { padding: 0.8rem 1.2rem; }
 
     /* Passive sheets sit flatter than the interactive cards — the runner can
        never pick them up, so they carry the shallow static shadow and it never
@@ -487,6 +487,7 @@
     #pacey-content .pacey-project-intro,
     #pacey-content .pacey-section-sub,
     #pacey-content .pacey-readiness-card-sub,
+    #pacey-content .pacey-radar-insight,
     #pacey-content .pacey-card-sub,
     #pacey-content .pacey-goal-stat-label,
     #pacey-content .pacey-goal-stat-value,
@@ -511,6 +512,7 @@
     #pacey-content .pacey-overall-insight-focus-text,
     #pacey-content .pacey-card-sub,
     #pacey-content .pacey-readiness-card-sub,
+    #pacey-content .pacey-radar-insight,
     #pacey-content .pacey-section-sub,
     #pacey-content .pacey-pillar-summary,
     #pacey-content .pacey-pillar-note { font-size: 1.02rem; line-height: 1.5; }
@@ -673,6 +675,9 @@
             scroll-snap-type: x proximity;
             -webkit-overflow-scrolling: auto;
             padding: 0.75rem 0.3rem 1rem;
+            /* Keep the leading tile's shadow inside the scrollport, including after snapping. */
+            padding-inline-start: 0.5rem;
+            scroll-padding-inline-start: 0.5rem;
             scrollbar-width: none;
         }
         #pacey-content .pacey-metrics-grid::-webkit-scrollbar { display: none; }
@@ -888,6 +893,13 @@
     display: flex;
     align-items: center;
     gap: 0.35rem;
+}
+
+.pacey-metric-info {
+    flex-shrink: 0;
+    align-self: flex-start;
+    margin-inline-start: auto;
+    color: var(--pacey-muted);
 }
 
 .pacey-metric-icon {
