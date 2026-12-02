@@ -262,7 +262,6 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!overlayStroke) return;
         const label = LOADING_MESSAGES[msgIndex].replace('…', '');
         const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        overlayStroke.style.setProperty('--pacey-dot-delay', entry.markup && !reducedMotion ? entry.secs + 's' : '0s');
         if (entry.markup && !reducedMotion) {
             overlayStroke.innerHTML = entry.markup;
             const svg = overlayStroke.querySelector('svg');
@@ -270,8 +269,10 @@ document.addEventListener('DOMContentLoaded', function () {
             svg.querySelectorAll('path').forEach((path, index, paths) => {
                 const dotIndex = index - paths.length + 3;
                 if (dotIndex < 0) return;
+                path.removeAttribute('class');
+                path.removeAttribute('stroke-dasharray');
+                path.removeAttribute('stroke-dashoffset');
                 path.classList.add('pacey-loading-dot');
-                path.style.setProperty('--pacey-dot-index', dotIndex);
             });
         } else {
             // Fetch failed — fall back to the phrase as plain handwriting.
@@ -283,7 +284,6 @@ document.addEventListener('DOMContentLoaded', function () {
             for (let i = 0; i < 3; i++) {
                 const dot = document.createElement('span');
                 dot.className = 'pacey-loading-dot';
-                dot.style.setProperty('--pacey-dot-index', i);
                 dot.textContent = '.';
                 span.appendChild(dot);
             }
@@ -302,9 +302,22 @@ document.addEventListener('DOMContentLoaded', function () {
             const idx = i % LOADING_STROKES.length;
             const entry = await strokeSource(LOADING_STROKES[idx]);
             if (token !== loadingRunToken) return;
-            const fallback = !entry.markup || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
             setOverlayStroke(entry, idx);
-            loadingMsgTimer = setTimeout(() => { i++; step(); }, (fallback ? 1 : entry.secs) * 1000 + STROKE_HOLD_MS);
+            const dots = [...overlayStroke.querySelectorAll('.pacey-loading-dot')];
+            if (reducedMotion) dots.forEach(dot => dot.classList.add('is-visible'));
+            const revealDot = () => {
+                if (token !== loadingRunToken) return;
+                const dot = dots.shift();
+                if (dot && !reducedMotion) {
+                    dot.classList.add('is-visible');
+                    loadingMsgTimer = setTimeout(revealDot, dots.length ? 140 : STROKE_HOLD_MS);
+                } else {
+                    i++;
+                    step();
+                }
+            };
+            loadingMsgTimer = setTimeout(revealDot, reducedMotion ? 1600 : entry.markup ? entry.secs * 1000 : 1000);
         };
         step();
     }
@@ -682,12 +695,19 @@ document.addEventListener('DOMContentLoaded', function () {
     if (tabRing) {
         const ring = tabRing.cloneNode(true);
         ring.removeAttribute('class');
-        ring.querySelector('path').removeAttribute('class');
+        const path = ring.querySelector('path');
+        path.removeAttribute('class');
+        path.setAttribute('d', path.getAttribute('d') + ' Z');
         refreshSpinner.appendChild(ring);
     }
     document.body.appendChild(refreshSpinner);
-    const showRefreshSpinner = (on) =>
+    function showRefreshSpinner(on, progress = 1, distance = 56) {
+        refreshSpinner.style.setProperty('--pacey-pull-offset', String(100 * (1 - progress)));
+        // Slide in from above the viewport, keeping the entire ring in the pull gap.
+        refreshSpinner.style.top = Math.min(10, distance - refreshSpinner.offsetHeight) + 'px';
         refreshSpinner.classList.toggle('pacey-refresh-spinner--visible', on);
+        refreshSpinner.classList.toggle('pacey-refresh-spinner--loading', on && refreshAnimating);
+    }
 
     let refreshAnimating = false;
 
@@ -723,8 +743,9 @@ document.addEventListener('DOMContentLoaded', function () {
         let pullActive = false;
         let pullDistance = 0;
 
-        const endPull = () => {
-            const shouldReload = pullActive && pullDistance >= PULL_TRIGGER_PX;
+        const endPull = (event) => {
+            if (!pullActive) { pullStartY = null; return; }
+            const shouldReload = event?.type === 'touchend' && pullActive && pullDistance >= PULL_TRIGGER_PX;
             pullStartY = null;
             pullActive = false;
             pullDistance = 0;
@@ -732,6 +753,8 @@ document.addEventListener('DOMContentLoaded', function () {
             refreshSurface.style.transition = 'transform 0.25s ease-out';
             refreshSurface.style.transform = shouldReload ? 'translateY(56px)' : 'translateY(0)';
             if (shouldReload) {
+                refreshAnimating = true;
+                showRefreshSpinner(true);
                 clearClientPlanCache();
                 setTimeout(() => window.location.reload(), 260);
             } else {
@@ -740,7 +763,7 @@ document.addEventListener('DOMContentLoaded', function () {
         };
 
         window.addEventListener('touchstart', (e) => {
-            if (e.touches.length !== 1 || window.scrollY > 0) return;
+            if (refreshAnimating || e.touches.length !== 1 || window.scrollY > 0) return;
             pullStartY = e.touches[0].clientY;
             pullActive = false;
             pullDistance = 0;
@@ -757,8 +780,7 @@ document.addEventListener('DOMContentLoaded', function () {
             pullActive = true;
             // Damped so the drag gets progressively harder, like Safari's.
             pullDistance = Math.min(PULL_MAX_PX, Math.pow(dy, 0.85));
-            // Spin once the pull is past the point that will trigger a reload.
-            showRefreshSpinner(pullDistance >= PULL_TRIGGER_PX);
+            showRefreshSpinner(true, Math.min(1, pullDistance / PULL_TRIGGER_PX), pullDistance);
             refreshSurface.style.transition = 'none';
             refreshSurface.style.transform = `translateY(${pullDistance}px)`;
             if (e.cancelable) e.preventDefault();
