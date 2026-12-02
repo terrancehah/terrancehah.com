@@ -2468,17 +2468,8 @@ html[data-theme="dark"] #pacey-readiness-review-modal .pacey-pillar-section-labe
     height: auto;
 }
 /* All six drawings use the same source scale. Dots appear after the phrase. */
-.pacey-loading-dot {
-    animation: pacey-loading-dot-show 1ms steps(1, end)
-        calc(var(--pacey-dot-delay) + var(--pacey-dot-index) * 140ms) both !important;
-}
-@keyframes pacey-loading-dot-show {
-    from { opacity: 0; }
-    to { opacity: 1; stroke-dashoffset: 0; }
-}
-@media (prefers-reduced-motion: reduce) {
-    .pacey-loading-dot { animation: none !important; }
-}
+.pacey-loading-dot { visibility: hidden; }
+.pacey-loading-dot.is-visible { visibility: visible; }
 
 /* Fallback if the SVG can't be fetched — the phrase as plain handwriting. */
 .pacey-overlay-stroke-fallback {
@@ -2573,6 +2564,9 @@ html[data-theme="dark"] #pacey-readiness-review-modal .pacey-pillar-section-labe
 }
 .pacey-refresh-spinner--visible path {
     stroke-dasharray: 100;
+    stroke-dashoffset: var(--pacey-pull-offset, 0);
+}
+.pacey-refresh-spinner--loading path {
     animation: pacey-refresh-sketch 1s ease-out infinite;
 }
 @keyframes pacey-refresh-sketch {
@@ -2582,7 +2576,7 @@ html[data-theme="dark"] #pacey-readiness-review-modal .pacey-pillar-section-labe
     100% { opacity: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-    .pacey-refresh-spinner--visible path { animation: none; }
+    .pacey-refresh-spinner--loading path { animation: none; }
 }
 
 /* =====================================================================

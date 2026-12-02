@@ -290,24 +290,34 @@ html {
    HERO SECTION - Silhouette background
    ============================================ */
 
-.hero-section {
-    position: relative;
-    width: 100%;
-    height: 45vh;
-    min-height: 300px;
-    max-height: 600px;
-    overflow: hidden;
-    display: flex;
-    /* Push hero text down toward bottom for better composition */
-    align-items: flex-end;
-    justify-content: center;
-    padding-bottom: 3rem;
+body.home-page {
+    overflow-x: clip;
 }
 
-@media (min-width: 768px) {
-    .hero-section {
-        padding-bottom: 4rem;
-    }
+.hero-section {
+    position: relative;
+}
+
+.hero-stage {
+    position: relative;
+    min-height: 90svh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    gap: 2rem;
+    padding: 15svh 1rem 7svh;
+}
+
+.hero-active {
+    min-height: max(225svh, var(--hero-reading-height, 0px));
+}
+
+.hero-active .hero-stage {
+    position: sticky;
+    top: 0;
+    min-height: 100svh;
 }
 
 .hero-bg {
@@ -321,8 +331,42 @@ html {
     height: 100%;
     object-fit: cover;
     object-position: center;
-    animation: kenBurns 20s ease-in-out infinite alternate;
 }
+
+.hero-layers,
+.hero-layer {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+}
+
+.hero-layer {
+    object-fit: cover;
+    transform: translateY(calc(var(--hero-scroll, 0px) * var(--layer-speed) - var(--ridge-lift, 0px)));
+}
+
+.hero-layer-sky {
+    --layer-speed: -0.045;
+    top: -6svh;
+    height: calc(100% + 12svh);
+}
+.hero-layer-ridges-far { --layer-speed: 0.035; }
+.hero-layer-ridges-middle {
+    --layer-speed: 0.10;
+    --ridge-lift: clamp(12px, 2.5svh, 28px);
+}
+.hero-layer-ridges-near {
+    --layer-speed: 0.18;
+    --ridge-lift: clamp(31.2px, 6.5svh, 72.8px);
+}
+
+.hero-layer-ridges-middle,
+.hero-layer-ridges-near {
+    -webkit-box-reflect: below 0;
+}
+.hero-layer-hiker { --layer-speed: 0.42; }
+.hero-layer-rocks { --layer-speed: 0.38; }
 
 .hero-overlay {
     position: absolute;
@@ -343,6 +387,12 @@ html {
     margin: 0 auto;
 }
 
+@media (max-width: 768px) {
+    .hero-content {
+        margin-top: 40% !important;
+    }
+}
+
 .hero-title {
     font-family: 'Lato', sans-serif;
     font-size: var(--site-text-display);
@@ -352,6 +402,41 @@ html {
     line-height: 1.05;
     text-shadow: 0 2px 20px rgba(0, 0, 0, 0.3);
     letter-spacing: -0.02em;
+}
+
+.hero-intro {
+    position: relative;
+    z-index: 2;
+    text-align: center;
+    max-width: 42rem;
+    margin: clamp(1rem, 3vh, 2rem) auto 0;
+    color: white;
+    text-wrap: balance;
+    text-shadow: 0 1px 8px rgba(0, 0, 0, 0.65);
+}
+
+.hero-active .hero-stage {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+}
+
+.hero-active .hero-content,
+.hero-active .hero-intro {
+    grid-area: 1 / 1;
+    justify-self: center;
+    align-self: center;
+    margin: 0;
+}
+
+.hero-active .hero-content {
+    opacity: var(--greeting-opacity, 1);
+    transform: translateY(calc((var(--greeting-opacity, 1) - 1) * 16px));
+}
+
+.hero-active:not(.show-hero-intro) .hero-intro,
+.hero-active.past-hero-greeting .hero-content {
+    visibility: hidden;
 }
 
 .hero-subtitle {
@@ -533,10 +618,63 @@ html {
    Rounded card containing story + photo grid
    ============================================ */
 
+/* Expose the hero through the first card's rounded corners. */
+#nature-section {
+    --chapter-overlap: 1.5rem;
+    position: relative;
+    z-index: 1;
+    margin-top: calc(-1 * var(--chapter-overlap));
+    border-top: var(--chapter-overlap) solid transparent;
+    background-clip: padding-box;
+}
+
+#nature-section > :first-child {
+    margin-top: calc(-1 * var(--chapter-overlap));
+}
+
+#nature-section .chapter-card:first-child {
+    opacity: 1;
+    transform: none;
+}
+
 .chapter-card {
     border-radius: 1.2rem;
     padding: 2rem 1.5rem;
     box-shadow: 0 10px 40px rgba(0, 0, 0, 0.08);
+}
+
+@media (max-width: 767px) and (orientation: portrait) {
+    .hero-layer:not(.hero-layer-sky) {
+        top: auto;
+        bottom: 0;
+        height: clamp(55%, 112vw, 74%);
+    }
+
+    .hero-layer-ridges-far,
+    .hero-layer-ridges-middle {
+        translate: 0 -20%;
+    }
+
+    .hero-active .hero-stage {
+        padding-top: max(10svh, env(safe-area-inset-top));
+    }
+
+    .hero-active .hero-content {
+        padding-inline: 0;
+    }
+
+    .hero-layers :is(.hero-layer-hiker, .hero-layer-rocks) {
+        bottom: clamp(12px, 2svh, 20px);
+        /* Continue the cropped foreground across the narrow strip below its edge. */
+        -webkit-box-reflect: below 0;
+    }
+
+    .hero-layer-hiker { --layer-speed: 0.30; }
+    .hero-layer-rocks { --layer-speed: 0.26; }
+
+    #nature-section {
+        --chapter-overlap: 2.25rem;
+    }
 }
 
 @media (min-width: 768px) {

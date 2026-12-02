@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Explore how educators design, teach, assess, and use feedback in an interactive EdTech knowledge canvas.">
+  <title>EdTech Knowledge Canvas | Terrance Hah</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Baskervville:ital,wght@0,400;1,400&family=Caveat:wght@400;700&family=Lato:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Raleway:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&display=swap"
+    rel="stylesheet" />
+  <link href="/styles/site-typography.css" rel="stylesheet" />
+  <link href="/styles/site-footer.css" rel="stylesheet" />
+  <link href="/styles/site-navigation.css" rel="stylesheet" />
+  <link href="/styles/site-motion.css" rel="stylesheet" />
+  <link href="/styles/site-header.css" rel="stylesheet" />
+  <link rel="stylesheet" href="edtech-knowledge-canvas.css?v=20261125-11">
+  <script defer src="edtech-knowledge-canvas.js?v=20261126-3"></script>
+  <script defer src="/js/footer.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header-inner">
+      <!-- Left: Logo & Title -->
+      <div class="site-header-brand">
+        <p class="site-header-title">Terrance's Playground</p>
+      </div>
+
+      <!-- Middle: Nav buttons -->
+      <nav class="site-nav">
+        <a href="/">Home</a>
+        <a href="/articles">Articles</a>
+        <a href="/projects">Projects</a>
+        <a href="/playground" aria-current="location">Playground</a>
+      </nav>
+
+      <!-- Right side: Social Icons -->
+      <div class="site-social-links">
+        <a
+          href="https://facebook.com/terrancehah/"
+          target="_blank"
+          class="site-social-link">
+          <img
+            src="/resources/optimized/icons/facebook-png-128.webp"
+            alt="facebook"
+            class="site-social-icon" />
+        </a>
+        <a
+          href="https://instagram.com/terrancehah/"
+          target="_blank"
+          class="site-social-link">
+          <img
+            src="/resources/optimized/icons/instagram-png-128.webp"
+            alt="instagram"
+            class="site-social-icon" />
+        </a>
+        <a
+          href="https://x.com/terrance_hah"
+          target="_blank"
+          class="site-social-link">
+          <img
+            src="/resources/optimized/icons/x-png-128.webp"
+            alt="x"
+            class="site-social-icon" />
+        </a>
+        <a
+          href="https://www.linkedin.com/in/terrancehah/"
+          target="_blank"
+          class="site-social-link">
+          <img
+            src="/resources/optimized/icons/linkedin-png-128.webp"
+            alt="linkedin"
+            class="site-social-icon" />
+        </a>
+        <a
+          href="https://github.com/terrancehah"
+          target="_blank"
+          class="site-social-link">
+          <img
+            src="/resources/optimized/icons/github-png-128.webp"
+            alt="github"
+            class="site-social-icon" />
+        </a>
+      </div>
+    </div>
+  </header>
+  <main>
+    <header class="intro">
+      <h1>EdTech Knowledge Canvas</h1>
+      <p>Explore how educators design digital lessons, use learning platforms and AI tutors, assess student work, and turn feedback into better instruction.</p>
+    </header>
+    <div id="controls" class="controls" hidden>
+      <div id="search-widget" class="canvas-search">
+        <label><span id="search-label">Search the canvas</span><input id="search" type="search" placeholder="e.g. rubrics" autocomplete="off" aria-controls="search-results"></label>
+        <div id="search-results" class="search-results" aria-label="Search results" hidden>
+          <p id="search-count" role="status"></p>
+          <ul id="search-options"></ul>
+        </div>
+      </div>
+      <div id="canvas-language" role="group" aria-label="Language / 语言" data-active="en">
+        <span class="language-thumb" aria-hidden="true"></span>
+        <button type="button" lang="en" data-lang="en" aria-label="English" aria-pressed="true">EN</button>
+        <button type="button" lang="zh-Hans" data-lang="zh-Hans" aria-pressed="false">中文</button>
+      </div>
+      <p id="hint">Drag to pan, scroll or pinch to zoom, and select a card to read it.</p>
+    </div>
+    <div id="topic-list" hidden></div>
+    <p id="status" role="status"></p>
+    <section id="viewport" aria-label="Knowledge canvas" tabindex="0" hidden>
+      <div id="board"></div>
+      <button id="fit" class="canvas-overview">Show all</button>
+    </section>
+    <noscript><p>Enable JavaScript to explore the notes. The reading order is Design, Teach, Assess, then Feedback.</p></noscript>
+  </main>
+  <dialog class="area topic-dialog" id="topic-dialog" aria-labelledby="topic-title">
+    <header>
+      <h2 id="topic-title"></h2>
+      <form method="dialog"><button id="topic-close" aria-label="Close" autofocus><span aria-hidden="true">×</span></button></form>
+    </header>
+    <div id="topic-content"></div>
+  </dialog>
+  <dialog class="classroom-example" id="classroom-example" aria-labelledby="example-title">
+    <header class="example-header">
+      <span>Mock classroom example</span>
+      <form method="dialog"><button autofocus>Close</button></form>
+    </header>
+    <h2 id="example-title">When “more” looks like “better value”</h2>
+    <p>Illustrative classroom scenario with a sample quiz response and revision.</p>
+    <h3>What I noticed</h3>
+    <p>During a lesson on unit rates, a learner picked the plan with more sessions. The answer told me which option they preferred, and the explanation revealed that they were comparing the number of sessions instead of the cost per session.</p>
+    <h3>What I tried</h3>
+    <p>I asked the learner to find the cost of one session in each plan. That narrowed the task to the step they’d missed and left them to make the comparison.</p>
+    <h3>What I would check next</h3>
+    <p>The revised answer shows the comparison on this question. I’d give the learner a new example without a hint and look for the same reasoning there.</p>
+    <h3>Sample quiz and response</h3>
+    <dl class="example-artifact">
+      <dt>Quiz prompt</dt>
+      <dd>Four sessions cost 20. Five sessions cost 30. Which plan costs less per session? Explain how you know.</dd>
+      <dt>First attempt</dt>
+      <dd>I’d choose the second plan because I get more sessions.</dd>
+      <dt>Teacher’s hint</dt>
+      <dd>Find the cost of one session in each plan. What do you notice?</dd>
+      <dt>Second attempt</dt>
+      <dd>20 ÷ 4 = 5 and 30 ÷ 5 = 6. The first plan costs less per session.</dd>
+    </dl>
+  </dialog>
+</body>
+</html>

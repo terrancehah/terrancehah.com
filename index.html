@@ -170,6 +170,7 @@
              HERO BANNER - Silhouette background image
              ======================================== -->
 			<section id="hero" class="hero-section">
+				<div class="hero-stage">
 				<!-- Background image with overlay -->
 				<div class="hero-bg">
 					<img
@@ -183,6 +184,7 @@
 					 height="1080"
 					
 					  srcset="/resources/optimized/articles/tnbyy-my-first-camphike/silhouette-jpg-640.webp 640w, /resources/optimized/articles/tnbyy-my-first-camphike/silhouette-jpg-1280.webp 1280w, /resources/optimized/articles/tnbyy-my-first-camphike/silhouette-jpg-1920.webp 1920w" sizes="(max-width: 1536px) 100vw, 1536px"/>
+					<div class="hero-layers" aria-hidden="true"></div>
 					<div class="hero-overlay"></div>
 				</div>
 				<!-- Hero content -->
@@ -191,6 +193,15 @@
 					<p class="hero-subtitle fade-in-delay">
 						An Adventurer • A Runner • A Self-taught Programmer
 					</p>
+					</div>
+					<!-- Hero intro -->
+					<div class="hero-intro">
+						<p
+							class="section-intro-text typewriter"
+							data-typewriter>
+							I believe the world is full of amazing experiences waiting to be discovered.
+						</p>
+					</div>
 				</div>
 			</section>
 
@@ -200,15 +211,6 @@
              ======================================== -->
 			<section id="nature-section" class="w-full bg-nature-300">
 				<div class="max-w-6xl mx-auto">
-					<!-- Section Intro -->
-					<div class="section-intro scroll-fade">
-						<p
-							class="section-intro-text typewriter text-nature-900"
-							data-typewriter>
-							I believe the world is full of amazing experiences waiting to be discovered.
-						</p>
-					</div>
-
 					<!-- Chapter Card: Mount Kinabalu -->
 					<article class="chapter-card scroll-fade bg-nature-500">
 						<h2
@@ -837,7 +839,7 @@
 				//
 				// Cursor is a real inline element that moves after each visible
 				// character, then stays at the end when typing completes.
-				function runTypewriter(el) {
+				function runTypewriter(el, onComplete, speed = 22) {
 					// Cancel any in-flight run on this element
 					const prev = typewriterTokens.get(el);
 					if (prev) prev.cancelled = true;
@@ -868,7 +870,6 @@
 					const token = { cancelled: false };
 					typewriterTokens.set(el, token);
 
-					const speed = 22; // ms per character
 					let i = 0;
 
 					function tick() {
@@ -881,6 +882,7 @@
 							} else {
 								// Typing done — cursor stays at the end
 								el.appendChild(cursor);
+								onComplete?.();
 							}
 							i++;
 							setTimeout(tick, speed);
@@ -912,23 +914,111 @@
 					// Cursor is removed automatically by el.textContent = ''
 				}
 
-				// Subtle parallax effect for hero image
-				const heroSection = document.getElementById("hero");
-				const heroImage = heroSection.querySelector("img");
+				// Subtle parallax effect for the six photographic layers
+				const hero = document.getElementById("hero");
+				const scene = hero.querySelector(".hero-layers");
+				const motion = matchMedia("(prefers-reduced-motion: no-preference)");
+				const intro = hero.querySelector("[data-typewriter]");
+				let introStarted = false;
+				let introTyping = false;
+				let loading;
+				let frame = 0;
 
-				window.addEventListener(
-					"scroll",
-					function () {
-						const scrolled = window.pageYOffset;
-						const heroHeight = heroSection.offsetHeight;
+				function renderHero() {
+					frame = 0;
+					if (!motion.matches) return;
+					const bounds = hero.getBoundingClientRect();
+					const travel = hero.clientHeight - scene.clientHeight;
+					const distance = Math.min(Math.max(0, travel), Math.max(0, -bounds.top));
+					// Keep layer timing independent of the reading space below.
+					const motionTravel = scene.clientHeight * 0.85;
+					const hold = motionTravel * 0.05;
+					const greetingEnd = motionTravel * 0.24;
+					const fadeLength = Math.max(1, motionTravel * 0.14);
+					const greetingOpacity = Math.min(1, Math.max(0, (greetingEnd - distance) / fadeLength));
+					hero.style.setProperty("--greeting-opacity", greetingOpacity);
+					const progressAfterGreeting = Math.max(0, distance - greetingEnd - hold);
+					const layerDistance = Math.min(motionTravel,
+						Math.min(distance, greetingEnd) + progressAfterGreeting);
+					scene.style.setProperty("--hero-scroll", layerDistance + "px");
+					hero.classList.toggle("past-hero-greeting", travel > 0 && distance >= greetingEnd);
+					const showIntro = travel > 0 && distance >= greetingEnd + hold;
+					if (!introStarted && showIntro) {
+						hero.classList.add("show-hero-intro");
+						introStarted = true;
+						introTyping = true;
+						runTypewriter(intro, () => {
+							introTyping = false;
+							reserveReadingSpace();
+						}, 30);
+					} else if (introStarted && !showIntro) {
+						hero.classList.remove("show-hero-intro");
+						introStarted = false;
+						introTyping = false;
+						hero.style.removeProperty("--hero-reading-height");
+						resetTypewriter(intro);
+					}
+					if (introTyping) reserveReadingSpace();
+				}
 
-						if (scrolled < heroHeight) {
-							const parallaxSpeed = 0.5;
-							heroImage.style.transform = `translateY(${scrolled * parallaxSpeed}px)`;
+				function reserveReadingSpace() {
+					const bounds = hero.getBoundingClientRect();
+					const height = scene.clientHeight;
+					if (bounds.bottom <= 0 || height === 0) return;
+					// Leave half a screen of scrolling after the last character.
+					const required = Math.ceil(-bounds.top + height * 1.5);
+					if (required > hero.clientHeight) {
+						hero.style.setProperty("--hero-reading-height", required + "px");
+					}
+				}
+
+				function scheduleHero() {
+					if (!frame) frame = requestAnimationFrame(renderHero);
+				}
+
+				async function prepareLayer(name) {
+					const image = new Image(1672, 941);
+					image.className = "hero-layer hero-layer-" + name;
+					image.alt = "";
+					image.src = "/resources/hero-layers/" + name + ".webp";
+					await image.decode();
+					return image;
+				}
+
+				async function updateHero() {
+					if (!motion.matches) {
+						hero.classList.remove("hero-active", "show-hero-intro", "past-hero-greeting");
+						if (intro.dataset.originalText) {
+							resetTypewriter(intro);
+							intro.textContent = intro.dataset.originalText;
 						}
-					},
-					{ passive: true },
-				);
+						introStarted = false;
+						introTyping = false;
+						hero.style.removeProperty("--hero-reading-height");
+						scene.hidden = true;
+						window.removeEventListener("scroll", scheduleHero);
+						window.removeEventListener("resize", scheduleHero);
+						return;
+					}
+					try {
+						loading ??= Promise.all(["sky", "ridges-far", "ridges-middle", "ridges-near", "rocks", "hiker"].map(prepareLayer));
+						const layers = await loading;
+						if (!motion.matches) return;
+						if (!scene.childElementCount) scene.append(...layers);
+						if (!hero.classList.contains("hero-active")) resetTypewriter(intro);
+						hero.classList.add("hero-active");
+						scene.hidden = false;
+						renderHero();
+						window.addEventListener("scroll", scheduleHero, { passive: true });
+						window.addEventListener("resize", scheduleHero);
+					} catch {
+						// Keep the responsive photograph visible if any layer fails to load.
+						loading = null;
+					}
+				}
+
+				motion.addEventListener("change", updateHero);
+				updateHero();
 			});
 		</script>
 	</body>

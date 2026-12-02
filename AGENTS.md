@@ -9,6 +9,10 @@ This is a static HTML/CSS/vanilla JS personal website (terrancehah.com), deploye
 - Use SWE-2 as the implementation model for subagent code changes. Do not substitute another model that requires a fee or payment. If SWE-2 cannot be selected or confirmed, explain the limitation and ask the user before proceeding with delegated implementation.
 - Never add a serverless function to the Vercel deployment without the user's explicit permission. The Vercel Hobby plan has a limited serverless-function allowance; this applies to new function entry points and configuration changes that create additional deployed functions.
 
+## Website, SEO, and GEO References
+
+Use the user's [Sites board on Xiaohongshu (RedNote)](https://www.rednote.com/board/68f397c0000000001201943b) as a reference for website building, SEO, and generative engine optimization (GEO). The user adds relevant posts over time. When the user mentions Xiaohongshu or RedNote in this context, check this board. It may require signing in to RedNote in the built-in browser.
+
 ## Tech Stack
 
 - Static HTML pages (`index.html`, `articles.html`, `projects.html`, `playground.html`)

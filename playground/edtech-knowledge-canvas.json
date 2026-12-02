@@ -1,0 +1,371 @@
+[
+  {
+    "id": "design",
+    "title": "Design",
+    "summary": "Define what learners should be able to do.",
+    "cards": [
+      {
+        "id": "objectives",
+        "title": "Set learning objectives",
+        "note": "Choose an observable goal and decide what would count as evidence before planning the lesson.",
+        "related": [
+          {
+            "target": "assessment-planning",
+            "reason": "Plan the timing and scope of assessments alongside the learning objectives."
+          },
+          {
+            "target": "rubrics",
+            "reason": "The rubric translates the learning objective into criteria you can recognise in student work."
+          },
+          {
+            "target": "worksheet",
+            "reason": "The worksheet shows how to turn a learning objective into a task students can attempt."
+          }
+        ]
+      },
+      {
+        "id": "assessment-planning",
+        "title": "Plan assessment scope and timing",
+        "note": "Use the syllabus and assessment calendar to map what you expect to teach before each test. Set the timing and decide which topics or skills each assessment should cover. Use those checkpoints to pace lessons and plan the learning objectives along the way.",
+        "sections": [
+          {
+            "heading": "Match the assessment scope to the learning goal",
+            "text": "Before writing questions, decide what you want students to show. For a periodic test, identify the key learning goals across the chapters it covers. For a quiz focused on one skill, choose questions that let students demonstrate that skill directly."
+          }
+        ],
+        "related": [
+          {
+            "target": "objectives",
+            "reason": "Use the assessment plan to sequence what students should learn in each lesson or unit."
+          },
+          {
+            "target": "analytics",
+            "reason": "Review student work after the assessment to see what it shows about the intended skills."
+          }
+        ]
+      },
+      {
+        "id": "discovery",
+        "title": "Identify educator needs through product discovery",
+        "note": "Observe where the current workflow breaks down. Turn the need into a design requirement and test a small prototype with educators.",
+        "related": [
+          {
+            "target": "onboarding",
+            "reason": "A small pilot lets you see whether the proposed workflow solves the problem in a real classroom."
+          },
+          {
+            "target": "recommend",
+            "reason": "A written recommendation turns what you learned from educators into a change the product team can investigate."
+          }
+        ]
+      },
+      {
+        "id": "resources",
+        "title": "Design accessible learning materials",
+        "note": "Review accuracy, rigor, alignment, and access. Use visuals, audio, or text when each helps learners make sense of the idea.",
+        "related": [
+          {
+            "target": "game",
+            "reason": "The game and audio show two ways to present the same idea and prompt students to explain it."
+          },
+          {
+            "target": "worksheet",
+            "reason": "The worksheet gives you a concrete prompt to review for clarity, accessibility, and alignment with the objective."
+          }
+        ]
+      },
+      {
+        "id": "worksheet",
+        "title": "Write a worksheet prompt that tests reasoning",
+        "note": "Design one task that asks for a decision and its justification.",
+        "related": [
+          {
+            "target": "model",
+            "reason": "The worked example shows how to model the comparison students will make on the worksheet."
+          },
+          {
+            "target": "quiz",
+            "reason": "The digital quiz checks whether students can apply the reasoning from the worksheet to a new problem."
+          }
+        ],
+        "sample": [
+          "Sample worksheet",
+          "Plan A costs 12 for 3 sessions. Plan B costs 18 for 6. Which is better value? Show how you decided."
+        ],
+        "reference": {
+          "label": "Malaysia · SPM subject format reference",
+          "url": "https://www.moe.gov.my/index.php/lembaga-peperiksaan"
+        }
+      }
+    ]
+  },
+  {
+    "id": "teach",
+    "title": "Teach",
+    "summary": "Model the skill, support practice, and check understanding as you teach.",
+    "cards": [
+      {
+        "id": "model",
+        "title": "Model the skill and scaffold practice",
+        "note": "Show learners how to perform the skill and explain your thinking as you go. Guide their first attempts, then gradually reduce prompts as they become ready to practise on their own.",
+        "sections": [
+          {
+            "heading": "Example from maths",
+            "text": "Show how to compare two lesson plans by working out the cost per lesson. Ask learners to explain why you divide each total by the number of lessons, then give them a similar problem to solve on their own."
+          }
+        ],
+        "related": [
+          {
+            "target": "formative",
+            "reason": "A quick formative check shows whether students can explain the method once you remove the prompt."
+          },
+          {
+            "target": "game",
+            "reason": "The matching game gives students a different way to practise the strategy you just modelled."
+          }
+        ]
+      },
+      {
+        "id": "formative",
+        "title": "Check understanding with formative assessment",
+        "note": "Ask a question during learning to reveal current thinking and use the response to decide what support comes next.",
+        "related": [
+          {
+            "target": "next",
+            "reason": "Once a quick check reveals a misconception, actionable feedback gives the learner a specific way to address it."
+          },
+          {
+            "target": "rubrics",
+            "reason": "A rubric helps you decide what a response needs to show before you interpret the results of the check."
+          }
+        ],
+        "classroomExample": "See how one question surfaces a misconception during a lesson."
+      },
+      {
+        "id": "onboarding",
+        "title": "Set up platforms, onboard teachers, and track adoption",
+        "note": "Set up the platform around teachers’ everyday work, help them get started, and pilot it with a small group. Track whether teachers can complete key tasks and where they need support.",
+        "sections": [
+          {
+            "heading": "Example adoption check",
+            "text": "See whether teachers can assign their first activity and note where they get stuck."
+          }
+        ],
+        "related": [
+          {
+            "target": "analytics",
+            "reason": "Usage data can tell you whether teachers reach a first meaningful milestone, such as assigning an activity."
+          },
+          {
+            "target": "recommend",
+            "reason": "When several teachers get stuck at the same point, their experiences can support a specific product recommendation."
+          }
+        ]
+      },
+      {
+        "id": "tutoring",
+        "title": "Use tutoring to build lasting understanding",
+        "note": "Review whether a human or AI tutor elicits reasoning, responds to misconceptions, and helps learners apply the idea in a new situation.",
+        "related": [
+          {
+            "target": "next",
+            "reason": "A well-timed hint can help the learner take the next step while leaving the reasoning in their hands."
+          },
+          {
+            "target": "recommend",
+            "reason": "If the tutor repeatedly gives away the answer, you can document the pattern and propose a different hint to test."
+          }
+        ]
+      },
+      {
+        "id": "game",
+        "title": "Teach with a matching game and audio",
+        "note": "Use a short activity to make students explain why two representations match.",
+        "related": [
+          {
+            "target": "quiz",
+            "reason": "The quiz gives students a chance to apply the strategy on their own after practising it in the game."
+          },
+          {
+            "target": "model",
+            "reason": "The worked example introduces the reasoning students will need before you ask them to match cards."
+          }
+        ],
+        "sample": [
+          "Sample game and audio placeholder",
+          "Match each price card to its cost per session. Audio transcript placeholder: Divide the total cost by the number of sessions, then compare the costs for one session."
+        ]
+      }
+    ]
+  },
+  {
+    "id": "assess",
+    "title": "Assess",
+    "summary": "Gather and interpret evidence of what learners understood after instruction.",
+    "cards": [
+      {
+        "id": "rubrics",
+        "title": "Build rubrics for consistent grading",
+        "note": "Define the criteria and describe what the work should show at each score level. Have reviewers score the same sample and use any differences to clarify the criteria or score descriptions.",
+        "related": [
+          {
+            "target": "objectives",
+            "reason": "Checking each criterion against the objective helps you see whether the rubric measures the skill you meant to teach."
+          },
+          {
+            "target": "quiz",
+            "reason": "The quiz response gives you a concrete example to score and explain using the rubric."
+          }
+        ]
+      },
+      {
+        "id": "apply-rubrics",
+        "title": "Apply rubrics to score student work",
+        "note": "Score student work by matching the evidence in each response to the rubric’s criteria and score descriptions. Use sample answers to calibrate scoring.",
+        "sections": [
+          {
+            "heading": "When a response is ambiguous",
+            "text": "Look for evidence that meets the criteria even when the student explains their thinking differently from the sample. If the score is still unclear, ask another teacher to review the response and compare the evidence behind each score. If you still disagree, document both rationales so the team can review the case and score similar responses consistently."
+          }
+        ],
+        "related": [
+          {
+            "target": "rubrics",
+            "reason": "Clear criteria and score descriptions give reviewers a shared basis for judging the evidence."
+          }
+        ]
+      },
+      {
+        "id": "analytics",
+        "title": "Distinguish learning outcomes from usage signals",
+        "note": "Use students’ work to judge what they can do and explain against the learning goal. Review platform activity separately to see how students participate.",
+        "sections": [
+          {
+            "heading": "Example from a learning platform",
+            "text": "Logins and completed activities show participation. Review the answers and explanations to see what students understood."
+          },
+          {
+            "heading": "When the results leave a skill unclear",
+            "text": "After students finish, look at their responses to the questions that test the target skill. Completion tells you who took the quiz. An overall score summarises performance across the quiz. If too few questions test the skill you care about, use a short follow-up task before drawing conclusions about mastery."
+          }
+        ],
+        "related": [
+          {
+            "target": "assessment-planning",
+            "reason": "Check what the assessment was intended to cover when interpreting its results."
+          },
+          {
+            "target": "reteach",
+            "reason": "When several learners make the same mistake, that pattern can help you decide which step to reteach."
+          },
+          {
+            "target": "recommend",
+            "reason": "A recurring issue becomes easier for a product team to investigate when you document what happened and where."
+          }
+        ]
+      },
+      {
+        "id": "quiz",
+        "title": "Review student reasoning in a digital quiz",
+        "note": "Compare student reasoning with the success criteria.",
+        "related": [
+          {
+            "target": "revision",
+            "reason": "The second attempt shows how the learner used a targeted hint to improve their reasoning."
+          },
+          {
+            "target": "rubrics",
+            "reason": "The rubric helps you decide whether the explanation is convincing, even when the final answer is correct."
+          }
+        ],
+        "sample": [
+          "Sample quiz",
+          "4 sessions cost 20. 5 sessions cost 30. Which option is cheaper per session? Explain.\nSample response: 30 is better because I get more sessions."
+        ],
+        "reference": {
+          "label": "Malaysia · KPM guidance on PBD and UASA",
+          "url": "https://www.moe.gov.my/index.php/pentaksiran-berasaskan-sekolah"
+        },
+        "classroomExample": "See what the answer and explanation reveal about the learner’s reasoning."
+      }
+    ]
+  },
+  {
+    "id": "feedback",
+    "title": "Feedback",
+    "summary": "Give a next step and plan a revision.",
+    "cards": [
+      {
+        "id": "next",
+        "title": "Give actionable feedback",
+        "note": "Give a timely hint tied to the goal, then let the learner act on it in a fresh attempt.",
+        "related": [
+          {
+            "target": "revision",
+            "reason": "The before-and-after example shows what a learner can change after receiving one specific hint."
+          },
+          {
+            "target": "reteach",
+            "reason": "When several learners need the same hint, the pattern may point to a part of the lesson that needs reteaching."
+          }
+        ],
+        "classroomExample": "See how a targeted hint changes the learner’s next attempt."
+      },
+      {
+        "id": "reteach",
+        "title": "Decide what to reteach or revise",
+        "note": "Use patterns in student work to decide whether to adjust the explanation, add practice, or revise the assessment prompt.",
+        "related": [
+          {
+            "target": "objectives",
+            "reason": "Revisiting the learning objective helps you keep a revised lesson focused on the skill students need to develop."
+          },
+          {
+            "target": "model",
+            "reason": "A new worked example can make the step students found difficult easier to see and practise."
+          }
+        ]
+      },
+      {
+        "id": "recommend",
+        "title": "Document product and content improvements",
+        "note": "Record what went wrong, the evidence you observed, and what you would change. Try the change on a comparable task to see whether it addresses the issue.",
+        "sections": [
+          {
+            "heading": "Example from AI tutoring",
+            "text": "After revising a tutor’s hint, try it on a similar question and check whether it helps students explain their reasoning."
+          }
+        ],
+        "related": [
+          {
+            "target": "discovery",
+            "reason": "A recurring problem can lead you back to educator discovery to identify what need the workflow misses."
+          },
+          {
+            "target": "tutoring",
+            "reason": "Reviewing another tutoring interaction can show whether the revised hint gets learners to explain their thinking."
+          }
+        ]
+      },
+      {
+        "id": "revision",
+        "title": "Compare student responses before and after feedback",
+        "note": "Compare the first and revised responses to see whether learners used the feedback and improved the part they were working on.",
+        "related": [
+          {
+            "target": "objectives",
+            "reason": "The learning objective gives you a way to judge whether the revised answer demonstrates the intended skill."
+          },
+          {
+            "target": "worksheet",
+            "reason": "A follow-up worksheet lets students apply the same reasoning to another set of prices."
+          }
+        ],
+        "sample": [
+          "Sample feedback",
+          "Hint: Find the cost for one session in each plan.\nSecond attempt: 20 ÷ 4 = 5 and 30 ÷ 5 = 6. The first plan costs less per session."
+        ]
+      }
+    ]
+  }
+]
