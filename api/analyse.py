@@ -1,8 +1,12 @@
 """POST /api/analyse — Running posture analysis via GPT-4o Vision."""
 
-from fastapi import File, UploadFile, Form
+from fastapi import Request
+from starlette.datastructures import UploadFile
+from starlette.exceptions import HTTPException
+from PIL import Image
+from datetime import datetime, timezone
 from fastapi.responses import JSONResponse
-from typing import List
+
 import os
 import base64
 import json
@@ -12,7 +16,7 @@ from openai import AsyncOpenAI
 import sys, os
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
-from lib._shared import create_app
+from lib._shared import create_app, _redis
 
 # create_app() wraps the app with prefix-stripping + CORS middleware for
 # Vercel file-based mode (strips /api/analyse so routes at "/" match)
@@ -111,41 +115,99 @@ Return ONLY valid JSON in exactly this structure. No markdown, no extra text:
 If an element cannot be assessed from the available images, note this briefly in the observation field."""
 
 
+MAX_BODY = 4 * 1024 * 1024
+MAX_FILE = 3 * 1024 * 1024
+MAX_PIXELS = 16_000_000
+
+
+def error(status, message):
+    return JSONResponse(status_code=status, content={"error": message})
+
+
+def validated_image(upload):
+    # Detect the format from the bytes and fully decode before forwarding.
+    with Image.open(upload.file, formats=("JPEG", "PNG", "WEBP")) as image:
+        if image.width * image.height > MAX_PIXELS or getattr(image, "is_animated", False):
+            raise ValueError("Unsupported image dimensions or animation")
+        image.load()
+        mime = Image.MIME[image.format]
+    upload.file.seek(0)
+    encoded = base64.b64encode(upload.file.read()).decode("ascii")
+    return {"type": "image_url", "image_url": {
+        "url": f"data:{mime};base64,{encoded}", "detail": "high"
+    }}
+
+
+def reserve_analysis():
+    limit = int(os.getenv("POSTURE_DAILY_LIMIT", "20"))
+    if limit <= 0:
+        return False
+    day = datetime.now(timezone.utc).date().isoformat()
+    key = f"posture:analyses:{day}"
+    # INCR is atomic across workers. A failed provider attempt keeps its slot.
+    count = _redis.incr(key)
+    if count == 1:
+        _redis.expire(key, 172800)
+    return count <= limit
+
+
 @app.post("/")
-async def analyse_posture(
-    images: List[UploadFile] = File(...),
-    profile: str = Form(default='{}')
-):
-    """Accept up to 4 side-view running photos and a JSON runner profile, return GPT-4o posture analysis."""
-    api_key = os.getenv("OPENAI_API_KEY")
-    if not api_key:
-        return JSONResponse(status_code=500, content={"error": "OPENAI_API_KEY is not configured."})
-
-    capped_images = images[:4]
-    if not capped_images:
-        return JSONResponse(status_code=400, content={"error": "At least one image is required."})
-
-    image_content = []
-    for image_file in capped_images:
-        image_bytes = await image_file.read()
-        mime = image_file.content_type or "image/jpeg"
-        b64 = base64.b64encode(image_bytes).decode("utf-8")
-        image_content.append({
-            "type": "image_url",
-            "image_url": {"url": f"data:{mime};base64,{b64}", "detail": "high"}
-        })
-
+async def analyse_posture(request: Request):
+    if request.headers.get("content-type", "").split(";")[0].lower() != "multipart/form-data":
+        return error(415, "Send the photos as a multipart upload.")
+    too_large = "Photos together must fit in a 4 MiB upload."
     try:
-        profile_obj = json.loads(profile)
-    except (json.JSONDecodeError, TypeError):
-        profile_obj = {}
+        if int(request.headers.get("content-length", "0")) > MAX_BODY:
+            return error(413, too_large)
+    except ValueError:
+        return error(400, "Invalid upload length.")
 
-    profile_text = build_profile_text(profile_obj)
-    prompt_text = build_posture_prompt(profile_text, len(capped_images))
+    # Count actual bytes before giving the multipart parser any data.
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > MAX_BODY:
+            return error(413, too_large)
+        body.extend(chunk)
+
+    async def receive():
+        return {"type": "http.request", "body": bytes(body), "more_body": False}
+
+    bounded = Request(request.scope, receive)
+    try:
+        async with bounded.form(max_files=4, max_fields=1, max_part_size=8192) as form:
+            images = form.getlist("images")
+            if not images or any(k not in ("images", "profile") for k in form):
+                return error(400, "Upload one to four photos.")
+            profile = json.loads(form.get("profile", "{}"))
+            if not isinstance(profile, dict):
+                return error(400, "Invalid runner profile.")
+            profile_text = build_profile_text(profile)
+            image_content = []
+            for upload in images:
+                if not isinstance(upload, UploadFile):
+                    return error(400, "Choose a photo file.")
+                if upload.size > MAX_FILE:
+                    return error(413, "Each photo must be 3 MiB or smaller.")
+                try:
+                    image_content.append(validated_image(upload))
+                except Exception:
+                    return error(400, "Choose a valid, still JPG, PNG or WebP photo of up to 16 megapixels.")
+    except (HTTPException, ValueError, TypeError, AttributeError, KeyError):
+        return error(400, "Invalid upload or runner profile.")
+
+    api_key = os.getenv("OPENAI_API_KEY")
+    try:
+        if not api_key or _redis is None:
+            return error(503, "Analysis is temporarily unavailable.")
+        if not reserve_analysis():
+            return error(429, "Today's analysis limit has been reached. Try again after midnight UTC.")
+    except Exception:
+        return error(503, "Analysis is temporarily unavailable.")
+    prompt_text = build_posture_prompt(profile_text, len(image_content))
     user_content = [{"type": "text", "text": prompt_text}] + image_content
 
     try:
-        client = AsyncOpenAI(api_key=api_key)
+        client = AsyncOpenAI(api_key=api_key, max_retries=0)
         response = await client.chat.completions.create(
             model="gpt-4o",
             messages=[
@@ -158,7 +220,5 @@ async def analyse_posture(
         )
         result = json.loads(response.choices[0].message.content)
         return JSONResponse(content=result)
-    except json.JSONDecodeError as e:
-        return JSONResponse(status_code=500, content={"error": "AI returned unparseable JSON.", "detail": str(e)})
-    except Exception as e:
-        return JSONResponse(status_code=500, content={"error": str(e)})
+    except Exception:
+        return error(502, "The analysis service could not complete this request.")
