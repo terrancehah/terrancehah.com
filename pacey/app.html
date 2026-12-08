@@ -42,7 +42,7 @@
             new URLSearchParams(window.location.search).get('entry');
         window.paceyCanonicalizeAppUrl = function () {
             // Only hashes that name a page the app actually has ride along.
-            var hash = /#(overview|activities|readiness|plan)$/.test(window.location.hash)
+            var hash = /#(overview|activities(?:\/\d+)?|readiness|plan)$/.test(window.location.hash)
                 ? window.location.hash : '';
             try { history.replaceState(history.state, '', '/pacey' + hash); } catch (e) {}
         };
@@ -134,7 +134,7 @@
          styling stays self-contained and easy to revert independently. They
          load after the shared theme above, so they win on equal specificity. -->
     <link href="/pacey/pinboard-activities.css" rel="stylesheet">
-    <link href="/pacey/pinboard-readiness.css" rel="stylesheet">
+    <link href="/pacey/pinboard-readiness.css?v=20261209" rel="stylesheet">
     <link href="/pacey/pinboard-plan.css" rel="stylesheet">
     <link href="/pacey/pinboard-overlays.css" rel="stylesheet">
     <link href="/pacey/pinboard-course.css" rel="stylesheet">
@@ -679,6 +679,7 @@
                                 <img class="pacey-project-logo" src="/pacey/assets/icons/pacey-icon-192.png" alt="" width="46" height="46">
                                 <h1 class="pacey-project-title">Pacey</h1>
                             </div>
+                            <p class="pacey-demo-phone-intro">How your training lines up with race day.</p>
                             <p class="pacey-project-intro">Your race-readiness companion — can you hit your time, what's the limiter, and what to do until race day.</p>
                         </div>
 
@@ -1056,7 +1057,7 @@
                             </div>
                             <div>
                                 <h3 class="pacey-card-title pacey-card-title--with-action">Last 5 Activities
-                                    <button class="pacey-btn pacey-btn-secondary pacey-show-more-btn" id="pacey-show-more-activities">Show more</button>
+                                    <button class="pacey-btn pacey-btn-secondary pacey-show-more-btn" id="pacey-show-more-activities">View all activities</button>
                                 </h3>
                                 <div class="pacey-activities-list" id="pacey-activities-list"></div>
                             </div>

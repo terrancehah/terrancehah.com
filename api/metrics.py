@@ -315,6 +315,7 @@ async def metrics(token: str = ""):
             "ui_scanned_count": len(summaries),
             # The baseline the cached tags were computed against.
             "classification_pace_ms": classification_pace_ms,
+            "structured_run_tags": True,
             "weekly_mileage": weekly_mileage,
         })
     except Exception:

@@ -116,7 +116,7 @@ async def activities(token: str = "", limit: int = 10, offset: int = 0, mode: st
         cached = _get_cached_garmin_data(token)
         if cached and "ui_source_offsets" in cached:
             raw = cached["ui_activity_summaries"][:limit]
-            if cached.get("classification_pace_ms") == classification_pace_ms:
+            if cached.get("structured_run_tags") and cached.get("classification_pace_ms") == classification_pace_ms:
                 slim = cached["ui_activities"][:limit]
             else:
                 if any(_needs_tag_laps(a, classification_pace_ms) for a in raw):

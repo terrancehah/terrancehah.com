@@ -22,8 +22,9 @@ def lap(seconds, pace, intensity="ACTIVE"):
     return {"duration": seconds, "averageSpeed": 1000 / pace, "intensityType": intensity}
 
 
-for name in ("Easy 400m elevation", "Route 800", "200 km milestone", "Speedway loop"):
-    assert tag(run(name)) == "Easy", name
+assert tag(run("Easy 400m elevation")) == "Easy"
+for name in ("Route 800", "200 km milestone", "Speedway loop"):
+    assert tag(run(name)) == "Run", name
 for name in ("6 × 400m", "10x400", "400m repeats"):
     assert tag(run(name)) == "Speedwork", name
 assert tag(run("Tempo session")) == "Tempo"
@@ -36,9 +37,10 @@ assert tag(run("Easy", 12)) == "LSD"
 steady = run("Long steady", 15, 313, anaerobicTrainingEffect=1.5)
 assert tag(steady) == "Race Pace Long"
 assert tag(run("Long", 12, 328)) == "Race Pace Long"
-assert tag(run("Long", 12, 329)) == "LSD"
-assert tag(run("Long", 12, 303)) == "Tempo Long"
-assert tag(run("Long", 12), 0) == "LSD"
+assert tag(run("Long", 12, 329)) == "Long Run"
+assert tag(run("Long", 12, 303)) == "Long Run"
+assert tag(run("Long tempo", 12, 303)) == "Tempo Long"
+assert tag(run("Long", 12), 0) == "Long Run"
 
 client = Mock()
 for laps, expected in [
@@ -55,3 +57,14 @@ client.get_activity_splits.side_effect = TimeoutError
 assert tag(shared._with_tag_laps(client, steady, goal)) == "Race Pace Long"
 assert tag(shared._with_tag_laps(client, run("Track race", 1.5), goal)) == "Run"
 print("Activity tag conditions and Garmin lap fallbacks passed.")
+
+# Screenshot-like summaries: the runner's goal is 4:58/km.
+for distance, pace, hr in [(5.18, 293, 169), (6.01, 295, 168), (7.03, 293, 174)]:
+    assert tag(run("Cheras Running", distance, pace, averageHR=hr), 1000 / 298) == "Race Pace"
+assert tag(run("Cheras Running", 5, 349), 1000 / 298) == "Run"
+assert tag(run("Running", trainingEffectLabel="LACTATE_THRESHOLD")) == "Tempo"
+assert tag(run("Running", trainingEffectLabel="RECOVERY")) == "Recovery"
+assert tag(run("Running", duration=1800, hrTimeInZone_2=1600)) == "Easy"
+assert tag(run("Running", duration=1800, hrTimeInZone_2=60)) == "Run"
+assert tag(run("Running", lapDTOs=[lap(120, 285), lap(60, 400, "RECOVERY"), lap(120, 285)])) == "Speedwork"
+assert tag(run("Running", lapDTOs=[lap(300, 330), lap(300, 330)])) == "Run"
