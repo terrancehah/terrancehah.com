@@ -39,7 +39,7 @@ class ScriptCheck(HTMLParser):
 
 # --- script includes -----------------------------------------------------
 article_pages = sorted(glob.glob("articles/*.html"))
-assert len(article_pages) == 14, f"expected 14 articles, got {len(article_pages)}"
+assert len(article_pages) == 15, f"expected 15 articles, got {len(article_pages)}"
 for p in article_pages:
     parser = ScriptCheck()
     parser.feed(open(p, errors="ignore").read())

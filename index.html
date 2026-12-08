@@ -191,7 +191,7 @@
 				<div class="hero-content">
 					<h1 class="hero-title fade-in">Hi, I am Terrance!</h1>
 					<p class="hero-subtitle fade-in-delay">
-						An Adventurer • A Runner • A Self-taught Programmer
+						An Adventurer • A Runner<span class="hero-role-separator"> • </span> <span class="hero-programmer-role">A Self-taught Programmer</span>
 					</p>
 					</div>
 					<!-- Hero intro -->
@@ -839,14 +839,14 @@
 				//
 				// Cursor is a real inline element that moves after each visible
 				// character, then stays at the end when typing completes.
-				function runTypewriter(el, onComplete, speed = 22) {
+				function runTypewriter(el, speed = 22) {
 					// Cancel any in-flight run on this element
 					const prev = typewriterTokens.get(el);
 					if (prev) prev.cancelled = true;
 
 					// Cache the original text once so we can always restart cleanly
 					if (!el.dataset.originalText) {
-						el.dataset.originalText = el.textContent.trim();
+						el.dataset.originalText = el.textContent.trim().replace(/\s+/g, " ");
 					}
 					const fullText = el.dataset.originalText;
 
@@ -882,7 +882,6 @@
 							} else {
 								// Typing done — cursor stays at the end
 								el.appendChild(cursor);
-								onComplete?.();
 							}
 							i++;
 							setTimeout(tick, speed);
@@ -899,7 +898,7 @@
 
 					// Keep the original text cached; just clear rendered content
 					if (!el.dataset.originalText) {
-						el.dataset.originalText = el.textContent.trim();
+						el.dataset.originalText = el.textContent.trim().replace(/\s+/g, " ");
 					}
 
 					// Rebuild invisible char spans so the block keeps its size
@@ -920,7 +919,6 @@
 				const motion = matchMedia("(prefers-reduced-motion: no-preference)");
 				const intro = hero.querySelector("[data-typewriter]");
 				let introStarted = false;
-				let introTyping = false;
 				let loading;
 				let frame = 0;
 
@@ -946,29 +944,11 @@
 					if (!introStarted && showIntro) {
 						hero.classList.add("show-hero-intro");
 						introStarted = true;
-						introTyping = true;
-						runTypewriter(intro, () => {
-							introTyping = false;
-							reserveReadingSpace();
-						}, 30);
+						runTypewriter(intro, 30);
 					} else if (introStarted && !showIntro) {
 						hero.classList.remove("show-hero-intro");
 						introStarted = false;
-						introTyping = false;
-						hero.style.removeProperty("--hero-reading-height");
 						resetTypewriter(intro);
-					}
-					if (introTyping) reserveReadingSpace();
-				}
-
-				function reserveReadingSpace() {
-					const bounds = hero.getBoundingClientRect();
-					const height = scene.clientHeight;
-					if (bounds.bottom <= 0 || height === 0) return;
-					// Leave half a screen of scrolling after the last character.
-					const required = Math.ceil(-bounds.top + height * 1.5);
-					if (required > hero.clientHeight) {
-						hero.style.setProperty("--hero-reading-height", required + "px");
 					}
 				}
 
@@ -993,8 +973,6 @@
 							intro.textContent = intro.dataset.originalText;
 						}
 						introStarted = false;
-						introTyping = false;
-						hero.style.removeProperty("--hero-reading-height");
 						scene.hidden = true;
 						window.removeEventListener("scroll", scheduleHero);
 						window.removeEventListener("resize", scheduleHero);

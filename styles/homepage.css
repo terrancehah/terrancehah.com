@@ -311,7 +311,7 @@ body.home-page {
 }
 
 .hero-active {
-    min-height: max(225svh, var(--hero-reading-height, 0px));
+    min-height: 225svh;
 }
 
 .hero-active .hero-stage {
@@ -368,14 +368,23 @@ body.home-page {
 .hero-layer-hiker { --layer-speed: 0.42; }
 .hero-layer-rocks { --layer-speed: 0.38; }
 
+/* @media (min-width: 1024px) {
+    .hero-layer-hiker,
+    .hero-layer-rocks {
+        inset: auto 15% 0;
+        width: 70%;
+        height: 70%;
+    }
+
+    .hero-layer-rocks {
+        mask-image: linear-gradient(to right, transparent, black 5%, black 95%, transparent);
+    }
+} */
+
 .hero-overlay {
     position: absolute;
     inset: 0;
-    background: linear-gradient(
-        135deg,
-        rgba(30, 70, 32, 0.55) 0%,
-        rgba(12, 35, 64, 0.65) 100%
-    );
+    background: rgba(24, 24, 24, 0.42);
 }
 
 .hero-content {
@@ -641,6 +650,12 @@ body.home-page {
     border-radius: 1.2rem;
     padding: 2rem 1.5rem;
     box-shadow: 0 10px 40px rgba(0, 0, 0, 0.08);
+}
+
+@media (max-width: 767px) {
+    .hero-role-separator { display: none; }
+    .hero-programmer-role { display: block; }
+    .section-intro-text { text-wrap: balance; }
 }
 
 @media (max-width: 767px) and (orientation: portrait) {
