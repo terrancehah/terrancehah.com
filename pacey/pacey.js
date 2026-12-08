@@ -549,7 +549,19 @@ document.addEventListener('DOMContentLoaded', function () {
     // Hash-based page routing
     function getPageFromHash() {
         const hash = window.location.hash.replace('#', '');
-        return hash || 'overview';
+        return hash.startsWith('activities/') ? 'activities' : hash || 'overview';
+    }
+
+    let recentRunReturn = null;
+
+    function revealLinkedActivity() {
+        const match = /^#activities\/(\d+)$/.exec(location.hash);
+        if (!match) return;
+        const header = activitiesFull?.querySelector(`[data-activity-id="${match[1]}"] .pacey-activity-header`);
+        if (!header) return;
+        if (header.getAttribute('aria-expanded') === 'false') header.click();
+        header.focus({ preventScroll: true });
+        header.scrollIntoView({ block: 'center' });
     }
 
     function navigateTo(page) {
@@ -590,6 +602,13 @@ document.addEventListener('DOMContentLoaded', function () {
         const content = $('#pacey-content');
         if (content) content.scrollTop = 0;
         window.scrollTo(0, 0);
+        if (page === 'activities') revealLinkedActivity();
+        if (page === 'overview' && recentRunReturn) {
+            recentRunReturn.link.focus({ preventScroll: true });
+            window.scrollTo(0, recentRunReturn.y);
+        }
+        // Retain the return position only while visiting the selected run.
+        if (page !== 'activities' || !location.hash.startsWith('#activities/')) recentRunReturn = null;
         // Position the sliding indicators behind the now-active items
         positionIndicators();
     }
@@ -1002,7 +1021,7 @@ document.addEventListener('DOMContentLoaded', function () {
             { type: 'running', icon: 'RUN', basePace: 390, baseHR: 149, cadence: 166, maxPaceRatio: 1.1, anaerobic: 0.6, tag: 'LSD' },  // Long 6:30/km
             { type: 'running', icon: 'RUN', basePace: 350, baseHR: 158, cadence: 172, maxPaceRatio: 1.12, anaerobic: 1.6, tag: 'Speedwork' },  // Tempo 5:50/km
             { type: 'running', icon: 'RUN', basePace: 300, baseHR: 166, cadence: 176, maxPaceRatio: 1.3, anaerobic: 2.5, tag: 'Speedwork' },  // Interval 5:00/km
-            { type: 'running', icon: 'RUN', basePace: 430, baseHR: 138, cadence: 164, maxPaceRatio: 1.1, anaerobic: 0.4, tag: 'Easy' }, // Recovery 7:10/km
+            { type: 'running', icon: 'RUN', basePace: 430, baseHR: 138, cadence: 164, maxPaceRatio: 1.1, anaerobic: 0.4, tag: 'Recovery' }, // Recovery 7:10/km
         ];
 
         // Distances aligned to the type cycle: easy 6-9km, long 16-21km,
@@ -1071,14 +1090,13 @@ document.addEventListener('DOMContentLoaded', function () {
         }
 
         // No race activity: the demo's goal race is still ahead, so there is no
-        // finished race for the activity list or recap to describe. The Twincity
-        // route has not been verified, so the demo leaves the course card empty.
+        // finished race for the activity list or recap to describe. The course preview is from the previous edition.
         return activities;
     }
 
     function getMockMetrics() {
         return {
-            vo2max: 52, vo2max_date: '2026-11-28',
+            vo2max: 52, vo2max_date: '2026-12-08',
             fitness_age: 25,
             training_readiness_score: 72, training_readiness_level: 'MODERATE',
             recovery_time_hrs: 18,
@@ -1161,18 +1179,18 @@ document.addEventListener('DOMContentLoaded', function () {
             // Summary paragraph — the coach's opening assessment. Kept to two
             // or three sentences: the verdict, why the gap is closeable, and the
             // list of what has to change. The pillar cards carry the detail.
-            summary: 'Your training gives you a useful base, but 1:50 asks for a sustained step up in pace. Build longer threshold work, practise goal pace under fatigue, and add strength work.',
+            summary: 'You have the distance for a 1:50 half marathon. Holding goal pace late in the race is the next test.',
             // Key takeaways — the single biggest strength and biggest gap
             topStrength: {
                 label: 'Aerobic Endurance',
-                note: 'Your weekly volume has reached 38km, with long runs up to 21km. That base supports a half marathon.',
+                note: 'A 38 km week and a 21 km long run give you the endurance for race day.',
             },
             topGap: {
                 label: 'Lactate Threshold',
-                note: 'Your threshold blocks are too short to prove you can hold race pace tired.',
+                note: 'Your threshold blocks are still too short to show how well you hold pace as you tire.',
             },
             // What to focus on next — the single most impactful action
-            focus: 'Your threshold. It is the one gap worth fixing first.',
+            focus: 'Gradually extend the time you spend at threshold in your next few tempo sessions.',
         };
     }
 
@@ -1228,8 +1246,7 @@ document.addEventListener('DOMContentLoaded', function () {
         // Show demo CTAs across all pages
         const demoCta = $('#pacey-demo-cta');
         if (demoCta) demoCta.hidden = false;
-        // Keep the optional course card empty until a verified Twincity route
-        // is available; do not show another race's course as a stand-in.
+        // Use the previous Putrajaya edition as a historical course preview.
         loadDemoCourse();
         showDashboard();
     }
@@ -1759,6 +1776,7 @@ document.addEventListener('DOMContentLoaded', function () {
         updateAvatar();
         // Show demo banner only in demo mode
         demoBanner.hidden = !window.__demoMode;
+        dashboardScreen.classList.toggle('pacey-demo-dashboard', Boolean(window.__demoMode));
         // Show "Connect Garmin" footer CTA only in demo mode — hide it
         // for real Garmin sessions so users don't see a redundant prompt
         const demoCta = $('#pacey-demo-cta');
@@ -1873,7 +1891,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // Local YYYY-MM-DD. toISOString() is UTC, which would put a runner in UTC+8
     // on the previous day for the first eight hours of their race morning.
-    const DEMO_SNAPSHOT_DATE = new Date(2026, 10, 29, 12, 0, 0);
+    const DEMO_SNAPSHOT_DATE = new Date(2026, 11, 9, 12, 0, 0);
     function demoClockNow() {
         return window.__demoMode ? new Date(DEMO_SNAPSHOT_DATE) : new Date();
     }
@@ -3955,6 +3973,7 @@ document.addEventListener('DOMContentLoaded', function () {
      * better, so neither is used.
      */
     function courseDisplayName() {
+        if (window.__demoMode && courseRecord?.meta.demoEdition === 2026) return 'Twincity Half Marathon · 2026 course';
         if (raceGoal && raceGoal.race_name) return raceGoal.race_name;
         return 'Race course';
     }
@@ -5001,18 +5020,6 @@ document.addEventListener('DOMContentLoaded', function () {
     // and cached there by email. Demo mode has no server, so it stands in a
     // fixed read written against the sample course.
 
-    // Written against the real KL Standard Chartered Half route the demo loads
-    // (21.4 km, 314 m of climbing, 14.7 m/km — hilly on the road scale; hardest
-    // kilometre 3.5–4.5 km at 38 m, fastest descent 8.8–9.8 km at 41 m), and
-    // shaped like the read the coach now produces: overview, what to notice,
-    // how it compares with the runner's training, and what to do about it.
-    // Kept tight — the numbers carry it, so the sentences around them don't have
-    // to.
-    const DEMO_COURSE_INSIGHT =
-        'Hilly for a road half — 314 m of climbing over 21.4 km. The hard kilometre comes early: '
-        + '3.5–4.5 km, 38 m at nearly 4%. There is a fast descent at 9 km worth running, not braking. '
-        + 'Your training has been far flatter, so get hill work in before race day.';
-
     function renderCourseInsight(rec) {
         const el = courseEls();
         if (!el.insight) return;
@@ -5029,8 +5036,12 @@ document.addEventListener('DOMContentLoaded', function () {
         }
 
         if (window.__demoMode) {
-            courseInsight = { text: DEMO_COURSE_INSIGHT, fingerprint };
-            el.insightText.textContent = DEMO_COURSE_INSIGHT;
+            const distance = rec.stats.distanceKm.toFixed(1);
+            const text = rec.meta.hasElevation
+                ? `The mapped route covers ${distance} km with ${rec.stats.gainM} m of climbing. Allow your pace to ease on the climbs.`
+                : `The mapped route covers ${distance} km. This file has no elevation profile.`;
+            courseInsight = { text, fingerprint };
+            el.insightText.textContent = text;
             el.insightText.hidden = false;
             el.insightLoading.hidden = true;
             return;
@@ -5209,11 +5220,9 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     }
 
-    // Twincity's 2027 route has not been verified for this demo. Keep the
-    // optional course card empty instead of showing another race's route or an
-    // invented profile. Clear only this in-memory demo view; never clear an
-    // account's saved course as a side effect of opening the demo.
-    function loadDemoCourse() {
+    // Official GPX from the 2026 edition, bundled so the demo works independently
+    // of the organizer's download host. The 2027 goal keeps its own race date.
+    async function loadDemoCourse() {
         const el = courseEls();
         courseRecord = null;
         courseInsight = null;
@@ -5224,6 +5233,24 @@ document.addEventListener('DOMContentLoaded', function () {
         if (el.insight) el.insight.hidden = true;
         if (el.loaded) el.loaded.hidden = true;
         if (el.drop) el.drop.hidden = false;
+        const demoGoal = raceGoal;
+        const fileName = 'twincity-half-2026.gpx';
+        try {
+            const response = await fetch('/pacey/assets/' + fileName);
+            if (!response.ok) throw new Error('Course unavailable');
+            const gpx = await response.text();
+            if (!window.__demoMode || raceGoal !== demoGoal || courseRecord) return;
+            const parsed = PaceyCourse.parseGpx(gpx);
+            courseRecord = makeCourseRecord(PaceyCourse.computeCourse(parsed.points), parsed.points, {
+                name: parsed.name, fileName, source: parsed.source,
+            });
+            courseRecord.meta.demoEdition = 2026;
+            renderCourseRecord();
+        } catch (error) {
+            if (window.__demoMode && raceGoal === demoGoal && !courseRecord) {
+                showCourseError('The sample course could not be loaded.');
+            }
+        }
     }
 
     /**
@@ -5867,15 +5894,16 @@ document.addEventListener('DOMContentLoaded', function () {
         const extraTiles = tiles.slice(MOBILE_PRIMARY_VITALS);
 
         const renderTile = (t) => {
+            const displayLabel = metricDisplayLabel(t.label);
             const color = getMetricZoneColor(t.label, t.value);
             const valueStyle = color ? `style="color: ${color};"` : '';
             return `
             <div class="pacey-metric-tile" data-metric-label="${t.label}"
                  role="button" tabindex="0" aria-haspopup="dialog"
-                 aria-label="${t.label}: ${t.value}${t.unit ? ' ' + t.unit : ''}. Select for details.">
+                 aria-label="${displayLabel}: ${t.value}${t.unit ? ' ' + t.unit : ''}. Select for details.">
                 <div class="pacey-metric-top">
                     <span class="pacey-metric-icon">${METRIC_ICONS[t.label] || ''}</span>
-                    <span class="pacey-metric-label">${t.label}</span>
+                    <span class="pacey-metric-label">${displayLabel}</span>
                     <svg class="pacey-metric-info" width="14" height="14" viewBox="0 0 16 16"
                          fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"
                          aria-hidden="true" focusable="false">
@@ -5968,6 +5996,10 @@ document.addEventListener('DOMContentLoaded', function () {
         if (metricPopupTrigger) metricPopupTrigger.focus();
     }
 
+    function metricDisplayLabel(label) {
+        return window.__demoMode && label === 'Readiness' ? 'Training readiness' : label;
+    }
+
     function openMetricPopup(label, currentValue) {
         const meta = METRIC_META[label];
         if (!meta) return;
@@ -6055,7 +6087,7 @@ document.addEventListener('DOMContentLoaded', function () {
         metricPopupContent.innerHTML = `
             <div class="pacey-metric-popup-header">
                 <span class="pacey-metric-popup-icon">${METRIC_ICONS[label] || ''}</span>
-                <h3 class="pacey-metric-popup-title">${label}</h3>
+                <h3 class="pacey-metric-popup-title">${metricDisplayLabel(label)}</h3>
             </div>
             <div class="pacey-metric-popup-value-row">
                 <span class="pacey-metric-popup-value">${currentValue !== null ? currentValue : '--'}</span>
@@ -6523,7 +6555,7 @@ document.addEventListener('DOMContentLoaded', function () {
             if (isNaN(d.getTime())) return;
             if (d.getMonth() === month && d.getFullYear() === year) {
                 const day = d.getDate();
-                const tag = a.run_tag || 'Easy';
+                const tag = a.run_tag || 'Run';
                 (dayRuns[day] = dayRuns[day] || []).push({
                     name: a.name || 'Run',
                     tag,
@@ -6710,15 +6742,19 @@ document.addEventListener('DOMContentLoaded', function () {
         raceGoalPaceMs = raceGoal ? computeGoalPaceMs(raceGoal) : 0;
 
         // Overview: 5 latest as a flat list — no month headers or totals
-        activitiesList.innerHTML = buildActivityListHtml(runningOnly.slice(0, 5), false, false);
+        activitiesList.innerHTML = runningOnly.slice(0, 5).map((a, i) => buildActivityItem(a, i, true)).join('');
+        activitiesList.querySelectorAll('a').forEach(link => link.addEventListener('click', () => {
+            recentRunReturn = { link, y: window.scrollY };
+        }));
         // Full page: all activities, grouped by month — show month totals
         if (activitiesFull) activitiesFull.innerHTML = buildActivityListHtml(runningOnly, true);
 
         // Wire up expand/collapse handlers on all activity headers.
         // Replaces the old inline onclick approach — now supports keyboard
         // (Enter/Space) and updates aria-expanded for screen readers.
-        attachActivityHeaderHandlers(activitiesList);
+
         if (activitiesFull) attachActivityHeaderHandlers(activitiesFull);
+        revealLinkedActivity();
     }
 
     // Attach click + keyboard handlers to all activity headers within a container.
@@ -6822,12 +6858,23 @@ document.addEventListener('DOMContentLoaded', function () {
     // sends run_tag with every activity and we only map the label to CSS.
     // Run type → CSS class. Non-running tags use a neutral grey style so
     // they're visually distinct from run-specific tags.
+    function runTagName(tag) {
+        const names = {
+            'Long Run': 'Long run', 'LSD': 'Long run', 'Race Pace Long': 'Race-pace long run',
+            'Tempo Long': 'Long tempo', 'Speedwork': 'Intervals',
+            'Race Pace': 'Race pace', 'Warmup': 'Warm-up',
+        };
+        return names[tag] || tag || 'Run';
+    }
+
     const RUN_TAG_CLASS = {
         'Run': 'pacey-run-tag--easy',
         'Warmup': 'pacey-run-tag--warmup',
         'Tempo Long': 'pacey-run-tag--tempo-long',
         'Tempo': 'pacey-run-tag--tempo-long',
+        'Race Pace': 'pacey-run-tag--race-pace-long',
         'Race Pace Long': 'pacey-run-tag--race-pace-long',
+        'Long Run': 'pacey-run-tag--lsd',
         'LSD': 'pacey-run-tag--lsd',
         'Speedwork': 'pacey-run-tag--speedwork',
         'Easy': 'pacey-run-tag--easy',
@@ -6853,7 +6900,9 @@ document.addEventListener('DOMContentLoaded', function () {
         'Warmup': cssVar('--pacey-run-warmup', '#7a7a7a'),
         'Tempo Long': cssVar('--pacey-run-tempo', '#8a6313'),
         'Tempo': cssVar('--pacey-run-tempo', '#8a6313'),
+        'Race Pace': cssVar('--pacey-run-race-pace', '#2f6fb0'),
         'Race Pace Long': cssVar('--pacey-run-race-pace', '#2f6fb0'),
+        'Long Run': cssVar('--pacey-run-lsd', '#5d6db0'),
         'LSD': cssVar('--pacey-run-lsd', '#5d6db0'),
         'Speedwork': cssVar('--pacey-run-speedwork', '#c44b4b'),
         // Non-running activities share a neutral colour
@@ -6907,7 +6956,7 @@ document.addEventListener('DOMContentLoaded', function () {
     };
     resolveMetricZoneColors();
 
-    function buildActivityItem(a, i) {
+    function buildActivityItem(a, i, preview = false) {
         // Remember the full record by id so the insight button can hand it to
         // the API without re-querying the DOM (the rendered row keeps only the
         // figures it displays).
@@ -6921,21 +6970,24 @@ document.addEventListener('DOMContentLoaded', function () {
         const elapsedMin = a.elapsed_duration ? a.elapsed_duration : a.duration;
         const elapsed = elapsedMin ? formatDuration(elapsedMin) : '--';
         // Render the tag computed server-side by the single classifier
-        const runTagLabel = a.run_tag || 'Easy';
+        const runTagLabel = a.run_tag || 'Run';
         const runTag = {
-            label: runTagLabel,
+            label: runTagName(runTagLabel),
             className: RUN_TAG_CLASS[runTagLabel] || 'pacey-run-tag--easy',
         };
 
-        return `
-            <div class="pacey-activity-item" data-index="${i}" data-activity-id="${a.id != null ? a.id : ''}">
-                <div class="pacey-activity-header" role="button" tabindex="0" aria-expanded="false"
-                     aria-label="${escapeHtml(a.name)} on ${date}, ${a.distance} km at ${pace} per km. Select to expand details.">
+        const activityId = a.id != null ? String(a.id) : '';
+        const href = /^\d+$/.test(activityId) ? '#activities/' + activityId : '#activities';
+        const description = `${escapeHtml(a.name)} on ${date}, ${a.distance} km at ${pace} per km.`;
+        const header = preview
+            ? `<a class="pacey-activity-header" href="${href}" aria-label="${description} View in Activities.">`
+            : `<div class="pacey-activity-header" role="button" tabindex="0" aria-expanded="false" aria-label="${description} Select to expand details.">`;
+        const summary = `
                     <div class="pacey-activity-summary">
                         <div class="pacey-activity-icon">${iconSvg}</div>
                         <span class="pacey-activity-name">${escapeHtml(a.name)}</span>
                         <span class="pacey-activity-date">${date}</span>
-                        <span class="pacey-run-tag ${runTag.className}">${runTag.label}</span>
+                        <span class="pacey-run-tag ${runTag.className}">${escapeHtml(runTag.label)}</span>
                     </div>
                     <div class="pacey-activity-meta">
                         <div class="pacey-activity-stat">
@@ -6955,8 +7007,10 @@ document.addEventListener('DOMContentLoaded', function () {
                             <span class="pacey-activity-stat-label">ascent</span>
                         </div>
                     </div>
-                    <svg class="pacey-activity-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
-                </div>
+                    <svg class="pacey-activity-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="${preview ? '9 6 15 12 9 18' : '6 9 12 15 18 9'}"/></svg>`;
+        const item = `<div class="pacey-activity-item" data-index="${i}" data-activity-id="${escapeHtml(activityId)}">`;
+        if (preview) return `${item}${header}${summary}</a></div>`;
+        return `${item}${header}${summary}</div>
                 <div class="pacey-activity-detail pacey-disclosure" inert aria-hidden="true">
                     <div class="pacey-disclosure-inner">
                     <div class="pacey-activity-detail-inner">
@@ -7529,14 +7583,27 @@ document.addEventListener('DOMContentLoaded', function () {
     // data-pillar-index. Same scroll-and-highlight either way.
     function scrollToPillarCard(chart, idx) {
         const modal = chart.canvas.closest('#pacey-readiness-review-modal');
+        if (window.__demoMode && chart.canvas.closest('#pacey-page-overview')) {
+            window.addEventListener('hashchange', () => {
+                if (location.hash === '#readiness') {
+                    const card = document.querySelector(`#pacey-page-readiness [data-pillar-index="${idx}"]`);
+                    if (card) highlightPillarCard(card);
+                }
+            }, { once: true });
+            location.hash = 'readiness';
+            return;
+        }
         const scope = modal || document.querySelector('.pacey-page:not([hidden])');
         if (!scope) return;
         const selector = modal
             ? `.pacey-pillar-card[data-pillar-index="${idx}"]`
             : `.pacey-pillars-content .pacey-pillar-card[data-pillar-index="${idx}"]`;
         const pillar = scope.querySelector(selector);
-        if (!pillar) return;
-        pillar.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        if (pillar) highlightPillarCard(pillar);
+    }
+
+    function highlightPillarCard(pillar) {
+        pillar.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
         pillar.classList.add('pacey-pillar-highlight');
         setTimeout(() => pillar.classList.remove('pacey-pillar-highlight'), 2000);
     }
@@ -7564,7 +7631,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
         tooltipEl.innerHTML = `
             <a class="pacey-radar-tooltip-link" href="#" data-pillar-index="${dimIndex}">
-                ${escapeHtml(dimName)}
+                ${escapeHtml(dimName)}${window.__demoMode && chart.canvas.closest('#pacey-page-overview') ? ' · View details' : ''}
             </a>
             <span class="pacey-radar-tooltip-score">${score}/10</span>
         `;
@@ -7651,7 +7718,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
             tooltipEl.innerHTML = `
                 <a class="pacey-radar-tooltip-link" href="#readiness" data-pillar-index="${dimIndex}">
-                    ${escapeHtml(dimName)}
+                    ${escapeHtml(dimName)}${window.__demoMode && chart.canvas.closest('#pacey-page-overview') ? ' · View details' : ''}
                 </a>
                 <span class="pacey-radar-tooltip-score">${score}/10</span>
             `;
@@ -10419,9 +10486,9 @@ document.addEventListener('DOMContentLoaded', function () {
         // Intervals/Speedwork→Speedwork, Easy→Easy/Warmup, Recovery→Recovery,
         // Race→LSD/Tempo Long/Race Pace Long.
         const tagMap = {
-            'Long Run': ['LSD', 'Race Pace Long'], 'Tempo': ['Tempo Long', 'Tempo'], 'Intervals': ['Speedwork'],
+            'Long Run': ['Long Run', 'LSD', 'Race Pace Long'], 'Tempo': ['Tempo Long', 'Tempo'], 'Intervals': ['Speedwork'],
             'Speedwork': ['Speedwork'], 'Easy': ['Easy', 'Warmup'], 'Recovery': ['Recovery'],
-            'Race': ['LSD', 'Tempo Long', 'Race Pace Long'],
+            'Race': ['Long Run', 'LSD', 'Tempo Long', 'Race Pace Long'],
         };
         let similarText = '';
         const history = coachPlanData && coachPlanData.history ? coachPlanData.history : [];
@@ -11337,7 +11404,7 @@ document.addEventListener('DOMContentLoaded', function () {
             <div class="pacey-cal-card pacey-cal-card--past">
                 <div class="pacey-cal-card-title-row">
                     <span class="pacey-cal-card-title">${escapeHtml(r.name || 'Run')}</span>
-                    <span class="pacey-run-tag ${tagClass}">${escapeHtml(r.run_tag || 'Easy')}</span>
+                    <span class="pacey-run-tag ${tagClass}">${escapeHtml(runTagName(r.run_tag))}</span>
                 </div>
                 <div class="pacey-cal-card-row">
                     <span class="pacey-cal-card-meta">${r.distance} km · ${pace}/km</span>

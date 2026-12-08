@@ -1005,3 +1005,44 @@
     box-shadow: 0 0.125rem 0.5rem rgba(0, 0, 0, 0.3);
     color: var(--pacey-navy);
 }
+
+
+.pacey-demo-phone-intro,
+.pacey-demo-dashboard #pacey-overview-pillars-section,
+.pacey-demo-dashboard #pacey-overview-radar-insight {
+    display: none;
+}
+
+@media (max-width: 48rem) {
+    .pacey-demo-dashboard #pacey-content .pacey-content-header {
+        display: grid;
+        grid-template-columns: 2.75rem minmax(0, 1fr);
+        column-gap: .65rem;
+        align-items: center;
+        padding: .65rem 1rem;
+    }
+    .pacey-demo-dashboard #pacey-content .pacey-project-heading { display: contents; }
+    .pacey-demo-dashboard #pacey-content .pacey-project-logo {
+        grid-row: 1 / 3;
+        width: 2.75rem;
+        height: 2.75rem;
+    }
+    .pacey-demo-dashboard #pacey-content .pacey-project-title { line-height: 1.1; }
+    .pacey-demo-dashboard #pacey-content .pacey-project-intro { display: none; }
+    .pacey-demo-dashboard #pacey-content .pacey-demo-phone-intro {
+        display: block;
+        grid-column: 2;
+        font-family: var(--font-fuzzy);
+        margin: 0;
+        font-size: var(--pacey-text-body);
+    }
+}
+
+/* Centre the sync timestamp against the whole heading, including its underline. */
+#pacey-content .pacey-section-title:has(.pacey-metrics-date) {
+    padding-bottom: 0;
+    align-items: center;
+}
+#pacey-content .pacey-section-title:has(.pacey-metrics-date) .pacey-section-title-text {
+    margin-bottom: .55rem;
+}

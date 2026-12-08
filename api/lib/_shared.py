@@ -1820,9 +1820,9 @@ REPETITION_NAME = re.compile(
 WARMUP_NAME = re.compile(r"\bwarm[\s-]*up\b", re.I)
 
 
-def _near_goal_long(a, goal_pace_ms):
+def _near_reference_pace(a, goal_pace_ms):
     speed = a.get("averageSpeed") or 0
-    if (a.get("distance") or 0) < 12000 or min(speed, goal_pace_ms) <= 0:
+    if min(speed, goal_pace_ms) <= 0:
         return False
     difference = 1000 / speed - 1000 / goal_pace_ms
     return -QUALITY_PACE_MARGIN_SEC < difference <= RACE_PACE_LONG_TOLERANCE_SEC
@@ -1833,7 +1833,8 @@ def _needs_tag_laps(a, goal_pace_ms):
     short = 0 < distance < 2000 and not WARMUP_NAME.search(a.get("activityName") or "")
     return ("lapDTOs" not in a and a.get("activityId")
             and ((a.get("activityType") or {}).get("typeKey") or "").lower() in RUNNING_TYPES
-            and (short or _near_goal_long(a, goal_pace_ms)))
+            and (short or (distance >= 12000 and _near_reference_pace(a, goal_pace_ms))
+                 or _is_interval_shaped(a) or (a.get("anaerobicTrainingEffect") or 0) >= 2.0))
 
 
 def _with_tag_laps(client, a, goal_pace_ms):
@@ -1871,10 +1872,7 @@ def _has_quality_laps(laps, goal_pace_ms):
 
 
 def _classify_run(a: dict, goal_pace_ms: float) -> str:
-    """Full run classification — the SINGLE classifier for the UI tag and the
-    AI lap-selection. Returns one of: Run / Warmup / Tempo Long / Race Pace
-    Long / LSD / Speedwork / Tempo / Easy.
-    """
+    """Classify from workout structure, Garmin benefit and observed pace, in that order."""
     avg_speed = a.get("averageSpeed") or 0
     dist_km = (a.get("distance") or 0) / 1000
     name = a.get("activityName") or ""
@@ -1887,18 +1885,40 @@ def _classify_run(a: dict, goal_pace_ms: float) -> str:
         return "Run"
     if avg_speed <= 0 or dist_km <= 0:
         return "Run"
-    if _near_goal_long(a, goal_pace_ms):
-        return "Tempo Long" if _has_quality_laps(laps, goal_pace_ms) else "Race Pace Long"
-    quality = _is_speedwork_candidate(a, goal_pace_ms)
-    if dist_km >= 12:
-        return "Tempo Long" if quality else "LSD"
-    if not quality:
-        return "Easy"
-    # Short quality runs split by SHAPE, not distance: interval reps (fast pace
-    # spikes + HR swings within the session) are Speedwork; a continuous
-    # sustained effort with a steady pace/HR is Tempo. This is the real
-    # coaching distinction the old distance cutoff could not make.
-    return "Speedwork" if _is_interval_shaped(a) or REPETITION_NAME.search(name) else "Tempo"
+    long_run = dist_km >= 12
+    benefit = str(a.get("trainingEffectLabel") or "").upper()
+    # ACTIVE is also used for ordinary automatic kilometre laps. Require a
+    # recovery between work bouts before treating manual splits as intervals.
+    work_seen = recovery_seen = False
+    for lap in laps:
+        stage = str(lap.get("intensityType") or "").upper()
+        if stage in ("REST", "RECOVERY") and work_seen:
+            recovery_seen = True
+        elif stage in ("INTERVAL", "ACTIVE") and (lap.get("movingDuration") or lap.get("duration") or 0) > 0:
+            if recovery_seen:
+                return "Speedwork"
+            work_seen = True
+    if REPETITION_NAME.search(name):
+        return "Speedwork"
+    if benefit in ("TEMPO", "LACTATE_THRESHOLD", "THRESHOLD") or re.search(r"\b(?:tempo|threshold)\b", name, re.I):
+        return "Tempo Long" if long_run else "Tempo"
+    if _is_interval_shaped(a) and (a.get("anaerobicTrainingEffect") or 0) >= 2.0:
+        return "Speedwork"
+    if _near_reference_pace(a, goal_pace_ms):
+        if long_run:
+            return "Tempo Long" if _has_quality_laps(laps, goal_pace_ms) else "Race Pace Long"
+        return "Race Pace"
+    if benefit == "RECOVERY" or re.search(r"\brecovery\b", name, re.I):
+        return "Recovery"
+    if benefit in ("BASE", "AEROBIC_BASE") or re.search(r"\beasy\b", name, re.I):
+        return "LSD" if long_run else "Easy"
+    # Use recorded personal zones only when they cover most of the session.
+    zones = [a.get(f"hrTimeInZone_{i}") or 0 for i in range(1, 6)]
+    duration = a.get("movingDuration") or a.get("duration") or 0
+    recorded = sum(zones)
+    if duration > 0 and recorded >= duration * 0.8 and sum(zones[:2]) >= recorded * 0.8:
+        return "LSD" if long_run else "Easy"
+    return "Long Run" if long_run else "Run"
 
 
 def _compute_weekly_mileage(client, weeks: int = 12) -> list[dict]:
@@ -2048,43 +2068,6 @@ def _mileage_prompt_lines(race_goal: dict | None, weekly_mileage=None, activitie
 # How many speedwork sessions we fetch lap details for (keeps Garmin request
 # count low — details are per-activity API calls)
 LAP_DETAIL_CAP = 10
-
-
-def _is_speedwork_candidate(a: dict, goal_pace_ms: float) -> bool:
-    """Detect likely tempo/interval sessions from summary fields only.
-
-    Decision hierarchy (shared with the frontend tag — same goal, same rule):
-      - pace signal alone: avg pace >= 10s/km faster than goal (primary)
-      - anaerobic signal alone: Garmin's anaerobic training effect >= 1.5
-      - ratio AND spread together: max/avg speed ratio >= 1.15 AND
-        maxHR - avgHR >= 30 — the interval-rep signature. Neither decides
-        alone: max HR spikes and pace drift (fast finishing lap, downhill)
-        are common in easy runs, so they only count when both fire together.
-      - name keyword: last resort.
-    """
-    avg_speed = a.get("averageSpeed") or 0
-    anaerobic = a.get("anaerobicTrainingEffect") or 0
-    name = (a.get("activityName") or "").lower()
-
-    # Primary: pace >= 10s/km faster than goal pace (m/s threshold)
-    if goal_pace_ms > 0 and avg_speed > 0:
-        goal_sec_per_km = 1000 / goal_pace_ms
-        speedwork_sec_per_km = goal_sec_per_km - QUALITY_PACE_MARGIN_SEC
-        if speedwork_sec_per_km > 0 and avg_speed >= 1000 / speedwork_sec_per_km:
-            return True
-
-    # Strong standalone: Garmin's anaerobic training effect
-    if anaerobic >= 1.5:
-        return True
-
-    # Weak pair — must BOTH fire (interval-rep signature: pace spikes AND
-    # HR swings in the same session). A fast last km or a hilly drift trips
-    # only one of them and stays classified as easy.
-    if _is_interval_shaped(a):
-        return True
-
-    # Last resort: name keywords (user-set names can be unreliable alone)
-    return bool(REPETITION_NAME.search(name) or re.search(r"\b(?:tempo|threshold|speed)\b", name))
 
 
 def _is_interval_shaped(a: dict) -> bool:
@@ -2794,19 +2777,10 @@ def _fitness_samples(history: list[dict]) -> tuple:
         if not pace_ms or pace_ms <= 0:
             continue
         sec = 1000 / pace_ms
-        # Quality = the classifier's hard sessions; everything else counts as
-        # easy. This must cover _classify_run's FULL output domain
-        # (Run / Warmup / Tempo Long / Race Pace Long / LSD / Speedwork /
-        # Tempo / Easy). A Race Pace Long stays in the easy bucket on purpose:
-        # it is a long run, and the goal-pace "proof" signal accounts for its
-        # pace separately. Previously the easy bucket only accepted
-        # Easy/Recovery/Warmup/LSD, so a run tagged "Run" (emitted whenever the
-        # activity carries no speed data) was dropped from BOTH buckets and
-        # surfaced in the UI as "no recent easy/quality runs — goal-based
-        # reference only".
+        # Only supported easy or quality tags should anchor training paces.
         if tag in ("Speedwork", "Tempo", "Tempo Long"):
             fast.append({"sec": sec, "run": a})
-        else:
+        elif tag in ("Easy", "Recovery", "Warmup", "LSD"):
             easy.append({"sec": sec, "run": a})
     return easy, fast
 
