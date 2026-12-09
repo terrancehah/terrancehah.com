@@ -1008,28 +1008,34 @@
 
 
 .pacey-demo-phone-intro,
-.pacey-demo-dashboard #pacey-overview-pillars-section,
-.pacey-demo-dashboard #pacey-overview-radar-insight {
+#pacey-overview-pillars-section,
+#pacey-overview-radar-insight {
     display: none;
 }
 
 @media (max-width: 48rem) {
-    .pacey-demo-dashboard #pacey-content .pacey-content-header {
+    .pacey-page#pacey-page-overview #pacey-content .pacey-content-header,
+    #pacey-page-overview .pacey-content-header {
         display: grid;
         grid-template-columns: 2.75rem minmax(0, 1fr);
         column-gap: .65rem;
         align-items: center;
         padding: .65rem 1rem;
     }
-    .pacey-demo-dashboard #pacey-content .pacey-project-heading { display: contents; }
-    .pacey-demo-dashboard #pacey-content .pacey-project-logo {
+    .pacey-page#pacey-page-overview #pacey-content .pacey-project-heading,
+    #pacey-page-overview .pacey-project-heading { display: contents; }
+    .pacey-page#pacey-page-overview #pacey-content .pacey-project-logo,
+    #pacey-page-overview .pacey-project-logo {
         grid-row: 1 / 3;
         width: 2.75rem;
         height: 2.75rem;
     }
-    .pacey-demo-dashboard #pacey-content .pacey-project-title { line-height: 1.1; }
-    .pacey-demo-dashboard #pacey-content .pacey-project-intro { display: none; }
-    .pacey-demo-dashboard #pacey-content .pacey-demo-phone-intro {
+    .pacey-page#pacey-page-overview #pacey-content .pacey-project-title,
+    #pacey-page-overview .pacey-project-title { line-height: 1.1; }
+    .pacey-page#pacey-page-overview #pacey-content .pacey-project-intro,
+    #pacey-page-overview .pacey-project-intro { display: none; }
+    .pacey-page#pacey-page-overview #pacey-content .pacey-demo-phone-intro,
+    #pacey-page-overview .pacey-demo-phone-intro {
         display: block;
         grid-column: 2;
         font-family: var(--font-fuzzy);
