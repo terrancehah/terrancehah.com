@@ -5997,7 +5997,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function metricDisplayLabel(label) {
-        return window.__demoMode && label === 'Readiness' ? 'Training readiness' : label;
+        return label === 'Readiness' ? 'Training readiness' : label;
     }
 
     function openMetricPopup(label, currentValue) {
