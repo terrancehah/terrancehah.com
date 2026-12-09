@@ -318,6 +318,8 @@ body.home-page {
     position: sticky;
     top: 0;
     min-height: 100svh;
+    /* Fill the space Safari reveals when its toolbar collapses. */
+    min-height: 100dvh;
 }
 
 .hero-bg {

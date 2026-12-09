@@ -106,6 +106,9 @@
   "resources/optimized/articles/mount-kinabalu/white-flowers-jpeg-1280.webp": "resources/articles/mount-kinabalu/white-flowers.jpeg",
   "resources/optimized/articles/mount-kinabalu/white-flowers-jpeg-1920.webp": "resources/articles/mount-kinabalu/white-flowers.jpeg",
   "resources/optimized/articles/mount-kinabalu/white-flowers-jpeg-640.webp": "resources/articles/mount-kinabalu/white-flowers.jpeg",
+  "resources/optimized/articles/muscle-tension-dysphonia/josh-eckstein-634kbk3axna-unsplash-jpg-320.webp": "resources/articles/muscle-tension-dysphonia/josh-eckstein-634KBk3AXNA-unsplash.jpg",
+  "resources/optimized/articles/muscle-tension-dysphonia/josh-eckstein-634kbk3axna-unsplash-jpg-480.webp": "resources/articles/muscle-tension-dysphonia/josh-eckstein-634KBk3AXNA-unsplash.jpg",
+  "resources/optimized/articles/muscle-tension-dysphonia/josh-eckstein-634kbk3axna-unsplash-jpg-640.webp": "resources/articles/muscle-tension-dysphonia/josh-eckstein-634KBk3AXNA-unsplash.jpg",
   "resources/optimized/articles/rethinking-relationship-between-human-and-nature/half-trunk-jpeg-1024.webp": "resources/articles/rethinking-relationship-between-human-and-nature/half_trunk.jpeg",
   "resources/optimized/articles/rethinking-relationship-between-human-and-nature/half-trunk-jpeg-640.webp": "resources/articles/rethinking-relationship-between-human-and-nature/half_trunk.jpeg",
   "resources/optimized/articles/rethinking-relationship-between-human-and-nature/tree-sign-jpeg-1024.webp": "resources/articles/rethinking-relationship-between-human-and-nature/tree_sign.jpeg",
@@ -1835,6 +1838,49 @@
      "height": 1920,
      "path": "resources/optimized/articles/mount-kinabalu/white-flowers-jpeg-1920.webp",
      "width": 1080
+    }
+   ]
+  },
+  "resources/articles/muscle-tension-dysphonia/josh-eckstein-634KBk3AXNA-unsplash.jpg": {
+   "bytes": 38729,
+   "orig_height": 427,
+   "orig_width": 640,
+   "recipe": {
+    "format": "webp",
+    "frame": 0,
+    "ladder": [
+     320,
+     480,
+     640
+    ],
+    "method": 6,
+    "quality": 72,
+    "source_format": "JPEG",
+    "version": 3
+   },
+   "sha256": "4cde383a65e201e267cf7109fd26fdd7e73a522b11db7eaff0a1922ebefd25fd",
+   "skipped_variants": [],
+   "variants": [
+    {
+     "bytes": 5000,
+     "edge": 320,
+     "height": 214,
+     "path": "resources/optimized/articles/muscle-tension-dysphonia/josh-eckstein-634kbk3axna-unsplash-jpg-320.webp",
+     "width": 320
+    },
+    {
+     "bytes": 7578,
+     "edge": 480,
+     "height": 320,
+     "path": "resources/optimized/articles/muscle-tension-dysphonia/josh-eckstein-634kbk3axna-unsplash-jpg-480.webp",
+     "width": 480
+    },
+    {
+     "bytes": 10308,
+     "edge": 640,
+     "height": 427,
+     "path": "resources/optimized/articles/muscle-tension-dysphonia/josh-eckstein-634kbk3axna-unsplash-jpg-640.webp",
+     "width": 640
     }
    ]
   },
