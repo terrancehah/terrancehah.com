@@ -657,8 +657,25 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     }
 
-    // Listen for hash changes
-    window.addEventListener('hashchange', () => navigateTo(getPageFromHash()));
+    // Listen for hash changes. Switching tabs swaps one sheet on the board for
+    // another: a same-document view transition cross-fades the content with a
+    // small lift (styles in pacey.css), while the tab bar, sidebar and their
+    // sliding indicator stay put. Browsers without view transitions, and
+    // runners who prefer reduced motion, keep the instant swap.
+    function visiblePageName() {
+        const visible = document.querySelector('.pacey-page:not([hidden])');
+        return visible ? visible.id.replace('pacey-page-', '') : null;
+    }
+    window.addEventListener('hashchange', () => {
+        const page = getPageFromHash();
+        const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        if (!document.startViewTransition || reducedMotion || document.hidden
+                || visiblePageName() === page) {
+            navigateTo(page);
+            return;
+        }
+        document.startViewTransition(() => navigateTo(page));
+    });
 
     // Re-tap active tab scrolls to top — when the user taps the tab that
     // is already active, the hash doesn't change so hashchange never fires.
@@ -9939,6 +9956,8 @@ document.addEventListener('DOMContentLoaded', function () {
     const planPaceFastRunsEl = $('#pacey-pace-fast-runs');
     const planInsightEl = $('#pacey-plan-insight');
     const planTrajectoryEl = $('#pacey-plan-trajectory');
+    const planRouteEl = $('#pacey-plan-route');
+    const planRaceSkeletonEl = $('#pacey-plan-race-skeleton');
     const coachBuildStatusEl = $('#pacey-coach-build-status');
     const workoutSheet = $('#pacey-workout-sheet');
     const workoutSheetClose = $('#pacey-workout-sheet-close');
@@ -9960,6 +9979,15 @@ document.addEventListener('DOMContentLoaded', function () {
     // has moved on stops writing: its progress text, calendar, cache and
     // coachLoaded flag all belong to a plan nobody is looking at any more.
     let coachBuildId = 0;
+    // While a build is in flight, the progress line shown on the pinned note
+    // over the upcoming weeks (null when no build is showing one), and
+    // whether that build failed. Kept here so every re-render of the calendar
+    // during the build redraws the note with the latest text.
+    let coachPendingLabel = null;
+    let coachPendingFailed = false;
+    // Plan dates already drawn with a workout during this build, so only
+    // weeks that have just arrived play the reveal as they land.
+    const coachShownPlanDates = new Set();
     let coachEditingDate = null; // the day currently in edit mode (or null)
     // date -> workout fingerprint already synced to Garmin. Storing the
     // fingerprint (not just the date) lets edited workouts be re-synced: a
@@ -9975,6 +10003,8 @@ document.addEventListener('DOMContentLoaded', function () {
     function cancelCoachBuild() {
         coachBuildId++;
         coachGenerating = false;
+        coachPendingLabel = null;
+        coachPendingFailed = false;
         if (coachBuildStatusEl) coachBuildStatusEl.hidden = true;
     }
 
@@ -10693,6 +10723,73 @@ document.addEventListener('DOMContentLoaded', function () {
         `;
     }
 
+    // The block's outline before any week is built: dates, race day and phase
+    // boundaries all follow from the goal (the same arithmetic the server
+    // uses — see getPlanWeekStarts and mockPhaseBoundaries), and the past
+    // weeks come from the runs already loaded. Marked provisional so the race
+    // card shows its summary skeleton rather than fitness it does not have.
+    function provisionalPlanData() {
+        if (!raceGoal || !raceGoal.race_date) return null;
+        const today = demoClockNow();
+        today.setHours(0, 0, 0, 0);
+        const raceDate = parseDate(raceGoal.race_date + 'T00:00:00');
+        if (!(raceDate > today)) return null;
+        const maxEnd = new Date(today);
+        maxEnd.setDate(today.getDate() + MOCK_MAX_PLAN_DAYS);
+        const planEnd = raceDate > maxEnd ? maxEnd : raceDate;
+        const totalDays = Math.round((planEnd - today) / 86400000) + 1;
+        const daysToRace = Math.round((raceDate - today) / 86400000);
+        const boundaries = mockPhaseBoundaries(goalDistanceKm(raceGoal), totalDays);
+        return {
+            history: postRacePlanData().history,
+            plan: {
+                provisional: true,
+                plan_start: localDateKey(today),
+                plan_end: localDateKey(planEnd),
+                total_plan_days: totalDays,
+                race_date: raceGoal.race_date,
+                days_to_race: daysToRace,
+                race_phase: mockPhase(daysToRace, boundaries),
+                phase_boundaries: boundaries,
+                days: [],
+            },
+        };
+    }
+
+    // Update the progress line on the loading note in place — the calendar
+    // underneath is not re-rendered for a text change.
+    function setCoachPendingLabel(text) {
+        coachPendingLabel = text;
+        updateCoachPendingNote();
+    }
+    function updateCoachPendingNote() {
+        const note = coachCalendarEl && coachCalendarEl.querySelector('.pacey-cal-pending-note');
+        if (!note) return;
+        const progress = note.querySelector('.pacey-cal-pending-progress');
+        const title = note.querySelector('.pacey-cal-pending-title');
+        if (coachPendingFailed) {
+            note.classList.add('pacey-cal-pending-note--failed');
+            if (title) title.textContent = coachPendingLabel || "Couldn't build your plan";
+            if (progress) progress.textContent = 'Reload to try again.';
+        } else if (progress) {
+            progress.textContent = coachPendingLabel || '';
+        }
+    }
+
+    // Lay the loading veil over the upcoming weeks: from the first day still
+    // waiting for its workout to the bottom of the calendar. One veil and one
+    // pinned note for the whole section, not a spinner per week. Positioned
+    // from the rendered rows, so it is re-measured when the layout changes.
+    function placeCoachPendingVeil() {
+        const veil = coachCalendarEl && coachCalendarEl.querySelector('.pacey-cal-pending-veil');
+        if (!veil) return;
+        const first = coachCalendarEl.querySelector('.pacey-cal-row--pending');
+        if (!first) { veil.remove(); return; }
+        const top = first.getBoundingClientRect().top - coachCalendarEl.getBoundingClientRect().top;
+        veil.style.top = `${Math.max(0, Math.round(top))}px`;
+    }
+    window.addEventListener('resize', placeCoachPendingVeil);
+
     async function generateCoachPlan(prefs, force) {
         // History-only modes — post-race and no-goal — have no block to build.
         // Guarded here as well as at the callers so nothing — a prefs save, a
@@ -10720,7 +10817,21 @@ document.addEventListener('DOMContentLoaded', function () {
 
         coachErrorEl.hidden = true;
         if (coachBuildStatusEl) coachBuildStatusEl.hidden = true;
-        coachCalendarEl.innerHTML = coachLoadingMarkup('Preparing your weeks…');
+        coachShownPlanDates.clear();
+        coachPendingFailed = false;
+        // With a race date the page takes its full shape straight away: the
+        // race card from the goal, the past weeks from the runs already
+        // loaded, and every upcoming week drawn under one blurred loading
+        // section that clears week by week. Without one (the short-window
+        // fallback) there is no block to outline, so the loading box stays.
+        const provisional = provisionalPlanData();
+        if (provisional) {
+            coachPendingLabel = 'Preparing your weeks…';
+            renderCoachCalendar(provisional, { pending: true });
+        } else {
+            coachPendingLabel = null;
+            coachCalendarEl.innerHTML = coachLoadingMarkup('Preparing your weeks…');
+        }
 
         // An explicit rebuild replaces the whole block. Drop the local copy
         // of the old one now — if the rebuild is interrupted, a reload must
@@ -10741,8 +10852,9 @@ document.addEventListener('DOMContentLoaded', function () {
             coachGenerating = true;
             setTimeout(() => {
                 if (!isCurrentBuild()) return;
+                coachPendingLabel = null;
                 coachPlanData = { history: getMockCoachHistory(), plan: getMockCoachPlan(coachPrefs) };
-                renderCoachCalendar(coachPlanData);
+                renderCoachCalendar(coachPlanData, { arriving: true });
                 coachLoaded = true;
                 coachLoadedWeekKey = currentPlanWeekKey();
                 coachGenerating = false;
@@ -10759,6 +10871,7 @@ document.addEventListener('DOMContentLoaded', function () {
             if (cached && cached.plan && cached.plan.days && cached.plan.total_plan_days
                     && cached.plan.days.length >= cached.plan.total_plan_days) {
                 adoptPlanPreferences(cached.plan);
+                coachPendingLabel = null;
                 coachPlanData = cached;
                 renderCoachCalendar(coachPlanData);
                 coachLoaded = true;
@@ -10801,6 +10914,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 coachPlanData = data;
                 adoptPlanPreferences(data.plan);
                 applyCoachSyncHistory(data);
+                coachPendingLabel = null;
                 renderCoachCalendar(coachPlanData);
                 coachLoaded = true;
                 coachLoadedWeekKey = currentPlanWeekKey();
@@ -10821,10 +10935,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 // so far — not which requests are in flight, so it never
                 // claims progress that has not happened yet. (Each request is
                 // one calendar week; only the first can be partial.)
-                if (i > 0 && coachBuildStatusEl) {
-                    coachBuildStatusEl.textContent = `${i} of ${weekStarts.length} weeks ready…`;
-                    coachBuildStatusEl.hidden = false;
-                }
+                if (i > 0) setCoachPendingLabel(`${i} of ${weekStarts.length} weeks ready`);
                 const results = await Promise.all(batch.map(async (ws) => {
                     // Pass force=1 when the user explicitly regenerates so the
                     // server skips its persistent cache for every week.
@@ -10865,7 +10976,9 @@ document.addEventListener('DOMContentLoaded', function () {
                 const plan = meta ? { ...meta, days: Object.keys(daysByDate).sort().map(k => daysByDate[k]), zones_by_date: zonesByDate } : {};
                 complete = !!(meta && meta.total_plan_days && Object.keys(daysByDate).length >= meta.total_plan_days);
                 coachPlanData = { history: history || [], plan };
-                renderCoachCalendar(coachPlanData);
+                const moreToCome = !complete && i + batchSize < weekStarts.length;
+                if (!moreToCome) coachPendingLabel = null;
+                renderCoachCalendar(coachPlanData, { pending: moreToCome, arriving: true });
                 renderedAny = true;
                 // Stop early when the block is already complete (e.g. the
                 // server returned the full cached plan on the first call).
@@ -10875,6 +10988,10 @@ document.addEventListener('DOMContentLoaded', function () {
             }
 
             if (coachBuildStatusEl) coachBuildStatusEl.hidden = true;
+            if (coachPendingLabel !== null) {
+                coachPendingLabel = null;
+                renderCoachCalendar(coachPlanData);
+            }
             writeCoachCache(coachPlanData);
             coachLoaded = true;
             coachLoadedWeekKey = currentPlanWeekKey();
@@ -10884,12 +11001,24 @@ document.addEventListener('DOMContentLoaded', function () {
             // screen: the status line would otherwise keep counting, and a
             // failed first batch would leave the loading box spinning.
             if (coachBuildStatusEl) coachBuildStatusEl.hidden = true;
-            if (!renderedAny) coachCalendarEl.innerHTML = '';
+            // The weeks that never arrived stay outlined under the loading
+            // section, whose note now says the build stopped — the past
+            // weeks and any weeks that did land stay readable.
             console.warn('Coach plan build failed:', err);
-            coachErrorEl.textContent = renderedAny
-                ? 'Some weeks didn\'t load. Reload to try again.'
-                : 'Failed to build your plan.';
-            coachErrorEl.hidden = false;
+            const pendingNote = coachPendingLabel !== null
+                && coachCalendarEl.querySelector('.pacey-cal-pending-note');
+            if (pendingNote) {
+                coachPendingFailed = true;
+                coachPendingLabel = renderedAny ? "Some weeks didn't load" : "Couldn't build your plan";
+                updateCoachPendingNote();
+            } else {
+                coachPendingLabel = null;
+                if (!renderedAny) coachCalendarEl.innerHTML = '';
+                coachErrorEl.textContent = renderedAny
+                    ? 'Some weeks didn\'t load. Reload to try again.'
+                    : 'Failed to build your plan.';
+                coachErrorEl.hidden = false;
+            }
         } finally {
             // Only the current build owns the in-flight flag — a superseded
             // build finishing late must not clear it under the new one.
@@ -11056,10 +11185,16 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
-    function renderCoachCalendar(data) {
+    function renderCoachCalendar(data, opts = {}) {
         if (!coachCalendarEl) return;
         const history = data.history || [];
         const plan = data.plan || {};
+        // pending: a build is still filling the block — days inside it that
+        // have no workout yet are drawn as outlines under the loading veil.
+        // arriving: this render belongs to a build, so days whose workout is
+        // new since the last render play the reveal.
+        const pending = !!opts.pending && !historyOnlyPlanMode();
+        const arriving = !!opts.arriving;
         // History-only modes — post-race or no-goal — carry no workouts. The
         // calendar still renders (the training history is what it is for now),
         // but a session beyond the block would be advice about a plan that no
@@ -11123,6 +11258,18 @@ document.addEventListener('DOMContentLoaded', function () {
             weeks.push(week);
         }
 
+        // Which days still wait for their workout: from today through the end
+        // of the block, any day the build has not delivered yet. Past days
+        // are never pending — they keep their usual history rendering.
+        const pendingTodayKey = localDateKey(today);
+        const planEndKey = plan.plan_end || null;
+        const isPendingDay = (day) => pending && planEndKey
+            && day.date >= pendingTodayKey && day.date <= planEndKey && !day.plan;
+        weeks.forEach(week => week.forEach(day => {
+            day.pending = isPendingDay(day);
+            day.arrived = arriving && !!day.plan && !coachShownPlanDates.has(day.date);
+        }));
+
         // Each week block gets its own "Sync week" row, so the user pushes
         // workouts week by week instead of all at once, plus a heading that
         // names the week, its date range, and the training phase (derived
@@ -11161,8 +11308,9 @@ document.addEventListener('DOMContentLoaded', function () {
             // is something to sync — future weeks are preview-only and show
             // no button at all (a disabled one would just confuse the runner).
             const showButton = inSyncWindow && sendable.length > 0;
+            const weekPending = week.some(day => day.pending);
             return `
-                <div class="pacey-cal-week-block">
+                <div class="pacey-cal-week-block${weekPending ? ' pacey-cal-week-block--pending' : ''}">
                     <div class="pacey-cal-week-head">
                         <span class="pacey-cal-week-title">${weekLabel}</span>
                         ${phaseLabel ? `<span class="pacey-cal-week-phase">${phaseLabel}</span>` : ''}
@@ -11179,7 +11327,20 @@ document.addEventListener('DOMContentLoaded', function () {
                     </div>` : ''}
                 </div>
             `;
-        }).join('');
+        }).join('') + (pending && coachPendingLabel !== null ? `
+                <div class="pacey-cal-pending-veil" aria-hidden="true">
+                    <div class="pacey-cal-pending-note">
+                        <span class="pacey-cal-pending-title">Building your plan</span>
+                        <span class="pacey-cal-pending-progress"></span>
+                    </div>
+                </div>` : '');
+        coachCalendarEl.classList.toggle('pacey-coach-calendar--pending', pending);
+        coachCalendarEl.setAttribute('aria-busy', pending ? 'true' : 'false');
+        updateCoachPendingNote();
+        placeCoachPendingVeil();
+        weeks.forEach(week => week.forEach(day => {
+            if (day.plan) coachShownPlanDates.add(day.date);
+        }));
         renderPlanRaceCard(plan);
 
         // "Show more" appears while there are still older weeks to page back to.
@@ -11190,7 +11351,9 @@ document.addEventListener('DOMContentLoaded', function () {
         // oldest date the server sent, so "is there anything older?" was false
         // by construction.
         if (planShowMoreBtn) {
-            const hasOlder = !!(oldestMonday && oldestMonday < desiredStart);
+            // Not while the block is still an outline: "Show more" re-renders
+            // the loaded plan, which does not exist yet.
+            const hasOlder = !!(oldestMonday && oldestMonday < desiredStart) && !plan.provisional;
             planShowMoreBtn.hidden = !hasOlder;
             planShowMoreBtn.textContent = 'Show more';
             planShowMoreBtn.disabled = false;
@@ -11211,6 +11374,8 @@ document.addEventListener('DOMContentLoaded', function () {
         // the page leads with a small training-log note instead of the card.
         if (isNoGoalMode()) {
             planRaceCardEl.hidden = true;
+            if (planRouteEl) planRouteEl.hidden = true;
+            if (planRaceSkeletonEl) planRaceSkeletonEl.hidden = true;
             renderFitnessDrawer({});
             renderTrajectoryNote({});
             if (planInsightEl) { planInsightEl.hidden = true; planInsightEl.textContent = ''; }
@@ -11225,6 +11390,8 @@ document.addEventListener('DOMContentLoaded', function () {
         // and it no longer depends on a plan — there is no plan to depend on, so
         // every figure comes from the goal and the result instead.
         if (postRace.isPostRace) {
+            if (planRouteEl) planRouteEl.hidden = true;
+            if (planRaceSkeletonEl) planRaceSkeletonEl.hidden = true;
             planRaceNameEl.textContent = (raceGoal && raceGoal.race_name) || 'Your race';
             planRaceMetaEl.textContent = [
                 raceGoal ? goalDistanceLabel(raceGoal) : '',
@@ -11272,11 +11439,135 @@ document.addEventListener('DOMContentLoaded', function () {
             phaseLabel,
         ].filter(Boolean).join(' · ');
 
+        renderPlanRoute(plan);
+
+        // Before the first week lands the card is drawn from the goal alone.
+        // Paces, the coach line and the trajectory need the built plan, so a
+        // skeleton holds their place (unless a coach line from the plan being
+        // rebuilt is still showing) and nothing is asked of the AI yet.
+        if (plan.provisional) {
+            renderFitnessDrawer({});
+            renderTrajectoryNote({});
+            if (planRaceSkeletonEl) {
+                planRaceSkeletonEl.hidden = !!(planInsightEl && !planInsightEl.hidden
+                    && planInsightEl.textContent.trim());
+            }
+            planRaceCardEl.hidden = false;
+            return;
+        }
+        if (planRaceSkeletonEl) planRaceSkeletonEl.hidden = true;
+
         renderFitnessDrawer(fitness);
         planRaceCardEl.hidden = false;
 
         renderTrajectoryNote(plan);
         loadPlanInsight();
+    }
+
+    // The block as a sketched route on the race card: a hand-drawn trail from
+    // two weeks ago to race day. The stretch already run is solid ink and the
+    // road ahead is dashed; a checkpoint ring marks where each phase begins,
+    // labelled with the phase and its start date, and a red circle marks
+    // today. Positions are true to the calendar, so phase lengths read
+    // honestly. Phase starts mirror phaseForDaysLeft: taper is the last
+    // taper_days before the race, sharpen the sharpen_days before that, then
+    // specificity; everything earlier is build.
+    function renderPlanRoute(plan) {
+        if (!planRouteEl) return;
+        if (!plan || !plan.race_date) { planRouteEl.hidden = true; return; }
+        const dayMs = 86400000;
+        const today = demoClockNow();
+        today.setHours(0, 0, 0, 0);
+        const race = parseDate(plan.race_date + 'T00:00:00');
+        if (!(race > today)) { planRouteEl.hidden = true; return; }
+        const start = new Date(today);
+        start.setDate(today.getDate() - 14);
+        const span = (race - start) / dayMs;
+        const frac = (d) => Math.min(1, Math.max(0, ((d - start) / dayMs) / span));
+
+        const b = plan.phase_boundaries || { taper_days: 7, sharpen_days: 14, specificity_days: 22 };
+        const offset = (days) => { const d = new Date(race); d.setDate(race.getDate() - days); return d; };
+        const taperStart = offset(b.taper_days);
+        const sharpenStart = offset(b.taper_days + b.sharpen_days);
+        const specStart = offset(b.taper_days + b.sharpen_days + (b.specificity_days || 0));
+        const short = (d) => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+        const checkpoints = [
+            { name: 'specificity', date: specStart, show: (b.specificity_days || 0) > 0 },
+            { name: 'sharpen', date: sharpenStart, show: b.sharpen_days > 0 },
+            { name: 'taper', date: taperStart, show: true },
+        ].filter(c => c.show && c.date > start && c.date < race);
+
+        // The trail: a gentle hand-drawn wave across the card.
+        const W = 340, H = 128, x0 = 14, x1 = W - 30, base = 70, amp = 13;
+        const pt = (f) => ({
+            x: x0 + f * (x1 - x0),
+            y: base + amp * Math.sin(f * Math.PI * 2.4 + 0.6) - f * 10,
+        });
+        const pathFor = (f0, f1) => {
+            const steps = Math.max(2, Math.ceil((f1 - f0) * 60));
+            let d = '';
+            for (let i = 0; i <= steps; i++) {
+                const p = pt(f0 + (f1 - f0) * (i / steps));
+                d += `${i ? 'L' : 'M'}${p.x.toFixed(1)} ${p.y.toFixed(1)} `;
+            }
+            return d.trim();
+        };
+        const fToday = frac(today);
+        const here = pt(fToday);
+        const end = pt(1);
+        const phaseNow = phaseForDaysLeft(Math.round((race - today) / dayMs), b);
+
+        // Labels alternate above and below the trail so neighbouring
+        // checkpoints (sharpen and taper sit a week apart) never collide.
+        // "You're here" takes the side below, so the first checkpoint
+        // label goes above.
+        const clampX = (x) => Math.min(W - 34, Math.max(34, x));
+        const marks = checkpoints.map((c, i) => {
+            const f = frac(c.date);
+            const p = pt(f);
+            // Flip a label above when it would land on "you're here".
+            const above = i % 2 === 0 || Math.abs(p.x - here.x) < 56;
+            const passed = c.date <= today;
+            const ly = above ? p.y - 22 : p.y + 26;
+            return `
+                <g class="pacey-route-checkpoint${passed ? ' is-passed' : ''}">
+                    <line class="pacey-route-tick" x1="${p.x.toFixed(1)}" y1="${p.y.toFixed(1)}" x2="${p.x.toFixed(1)}" y2="${(above ? p.y - 10 : p.y + 10).toFixed(1)}"/>
+                    <circle class="pacey-route-ring" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="4.5"/>
+                    <text class="pacey-route-label" x="${clampX(p.x).toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="middle">${c.name}</text>
+                    <text class="pacey-route-date" x="${clampX(p.x).toFixed(1)}" y="${(ly + 12).toFixed(1)}" text-anchor="middle">${short(c.date)}</text>
+                </g>`;
+        }).join('');
+
+        const filterId = 'pacey-route-rough';
+        planRouteEl.innerHTML = `
+            <svg class="pacey-route-svg" viewBox="0 0 ${W} ${H}" role="img"
+                 aria-label="${escapeHtml(`You are in the ${phaseNow} phase, ${plan.days_to_race != null ? plan.days_to_race : Math.round((race - today) / dayMs)} days to race.${checkpoints.map(c => ` ${c.name} starts ${short(c.date)}.`).join('')}`)}">
+                <defs>
+                    <filter id="${filterId}" x="-5%" y="-20%" width="110%" height="140%">
+                        <feTurbulence type="fractalNoise" baseFrequency="0.04" numOctaves="2" seed="3"/>
+                        <feDisplacementMap in="SourceGraphic" scale="2.2"/>
+                    </filter>
+                </defs>
+                <g filter="url(#${filterId})">
+                    <path class="pacey-route-ahead" d="${pathFor(fToday, 1)}"/>
+                    <path class="pacey-route-walked" d="${pathFor(0, fToday)}"/>
+                </g>
+                <text class="pacey-route-date pacey-route-date--start" x="${x0}" y="${(pt(0).y - 10).toFixed(1)}">2 wks ago</text>
+                ${marks}
+                <g class="pacey-route-finish" transform="translate(${end.x.toFixed(1)} ${end.y.toFixed(1)})">
+                    <line class="pacey-route-pole" x1="0" y1="0" x2="0" y2="-24"/>
+                    <path class="pacey-route-flag" d="M0 -24 L15 -20 L0 -15 Z"/>
+                    <text class="pacey-route-label" x="2" y="16" text-anchor="middle">race</text>
+                    <text class="pacey-route-date" x="2" y="28" text-anchor="middle">${short(race)}</text>
+                </g>
+                <g class="pacey-route-here">
+                    <ellipse class="pacey-route-here-ring" cx="${here.x.toFixed(1)}" cy="${here.y.toFixed(1)}" rx="13" ry="10.5"
+                             transform="rotate(-12 ${here.x.toFixed(1)} ${here.y.toFixed(1)})" filter="url(#${filterId})"/>
+                    <circle class="pacey-route-here-dot" cx="${here.x.toFixed(1)}" cy="${here.y.toFixed(1)}" r="3.2"/>
+                    <text class="pacey-route-here-label" x="${clampX(here.x).toFixed(1)}" y="${(here.y + 30).toFixed(1)}" text-anchor="middle">you're here</text>
+                </g>
+            </svg>`;
+        planRouteEl.hidden = false;
     }
 
     // Training paces drawer — a pace range per type plus the runs that
@@ -11456,9 +11747,16 @@ document.addEventListener('DOMContentLoaded', function () {
 
         const cards = day.history.map(r => renderHistoryCard(r));
         if (day.plan) cards.push(renderPlanCard(day.plan));
+        // A day still waiting for its workout gets a blank slip the size of a
+        // real one, so the week keeps its shape under the loading veil.
+        if (day.pending) cards.push('<div class="pacey-cal-card pacey-cal-card--pending" aria-hidden="true"><span class="pacey-skeleton-line"></span><span class="pacey-skeleton-line pacey-skeleton-line--short"></span></div>');
+        const stateClasses = [
+            day.pending ? 'pacey-cal-row--pending' : '',
+            day.arrived ? 'pacey-cal-row--arrived' : '',
+        ].filter(Boolean).join(' ');
 
         return `
-            <div class="pacey-cal-row ${isToday ? 'pacey-cal-row--today' : ''} ${isPast ? 'pacey-cal-row--past' : ''}" data-date="${day.date}">
+            <div class="pacey-cal-row ${isToday ? 'pacey-cal-row--today' : ''} ${isPast ? 'pacey-cal-row--past' : ''} ${stateClasses}" data-date="${day.date}">
                 <div class="pacey-cal-date">
                     <span class="pacey-cal-date-dow">${dow}</span>
                     <span class="pacey-cal-date-value">

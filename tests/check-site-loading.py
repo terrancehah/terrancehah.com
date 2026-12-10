@@ -195,9 +195,11 @@ for needle in ("site-page-leave", "site-page-enter",
     if needle not in motion:
         FAILS.append(f"site-motion.css missing {needle}")
 
-# no JS interception
+# no JS interception of the site's cross-document navigation. Pacey is a
+# separate single-page app (already in SKIP above): its tab switch is a
+# same-document transition inside one page, not a site navigation.
 bad_js = subprocess.run(
-    ["git", "grep", "-l", "startViewTransition", "--", "*.js"],
+    ["git", "grep", "-l", "startViewTransition", "--", "*.js", ":!pacey/"],
     capture_output=True, text=True).stdout.strip()
 if bad_js:
     FAILS.append(f"startViewTransition found in JS: {bad_js}")
