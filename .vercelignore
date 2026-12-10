@@ -91,3 +91,8 @@ api/index.py
 pyproject.toml
 uv.lock
 
+
+# Private personal page — kept in git but never deployed, so
+# /projects/anniversary and its photos return 404 on the public site.
+/projects/anniversary/
+/resources/projects/anniversary/
