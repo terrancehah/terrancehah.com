@@ -4,11 +4,13 @@ Welcome to my little corner of the internet.
 
 ## Who am I?
 
-I'm Terrance, an educator and self-taught programmer. I've spent about 12 years in education, including teaching hybrid classes and building quizzes, learning materials, and feedback into lessons.
+I'm Terrance, an educator and self-taught programmer. I spent 12 years in education, most recently as a tutor in Kuala Lumpur and Johor Bahru, running hybrid lessons and building quizzes, portals, teaching materials and feedback loops to improve how students learn.
 
-I'm now looking for opportunities in edtech and AI. I'm especially interested in designing evaluation rubrics and bringing what I've learned in the classroom to the way AI tools are built and evaluated.
+I'm now moving into edtech and AI. I'm most interested in designing evaluation rubrics and in being the bridge between how teaching works in a real classroom and how AI-driven learning tools are built and judged. I'm open to new roles, especially ones involving iterative lesson design, educational content, and improving how education systems work.
 
-I started this website because I wanted a space to document my learning, my thoughts, and the things I build along the way.
+Outside work, I'm building Pacey, a marathon race-readiness companion, and writing about running, hiking and getting my voice back after muscle tension dysphonia.
+
+I started this website as a space to document my learning, my thoughts, and the things I build along the way.
 It's messy, it's imperfect, and that's exactly how I like it.
 
 ## What's this site about?
