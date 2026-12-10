@@ -1210,6 +1210,18 @@
                                     <span class="pacey-plan-race-name" id="pacey-plan-race-name">—</span>
                                     <span class="pacey-plan-race-meta" id="pacey-plan-race-meta">—</span>
                                 </div>
+                                <!-- The block as a sketched route: two weeks
+                                     back to race day, a checkpoint where each
+                                     phase begins, and a red circle at today.
+                                     Drawn by renderPlanRoute. -->
+                                <div class="pacey-plan-route" id="pacey-plan-route" hidden></div>
+                                <!-- Holds the place of the paces and coach
+                                     line while the first weeks are built. -->
+                                <div class="pacey-plan-race-skeleton" id="pacey-plan-race-skeleton" aria-hidden="true" hidden>
+                                    <span class="pacey-skeleton-line"></span>
+                                    <span class="pacey-skeleton-line"></span>
+                                    <span class="pacey-skeleton-line pacey-skeleton-line--short"></span>
+                                </div>
                                 <!-- Training paces drawer — collapsible, shows the
                                      pace range per type and the runs behind them.
                                      Each run links to the activities page. -->
