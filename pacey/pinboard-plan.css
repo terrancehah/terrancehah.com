@@ -1633,6 +1633,9 @@ html[data-theme="dark"]:has(#pacey-dashboard-screen:not([hidden])) #pacey-conten
    each phase begins, and today circled in pushpin red, like the active tab.
    --------------------------------------------------------------------- */
 .pacey-plan-route {
+    /* Capped so the trail keeps phone proportions on a wide card instead
+       of scaling its handwriting up to headline size. */
+    max-width: 26rem;
     margin: 0.15rem -0.25rem 0;
 }
 .pacey-route-svg {
