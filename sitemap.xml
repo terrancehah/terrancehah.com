@@ -3,80 +3,111 @@
      intentionally absent: the shell and demo serve noindex content and the
      APIs are not public reference content. cleanUrls on Vercel serves these
      extensionless URLs. -->
+<!-- lastmod: an article's dateModified, otherwise the file's last commit.
+     Bump an article's dateModified (and its lastmod here) only when its
+     content changes, not for site-wide markup or style updates. -->
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
     <url>
         <loc>https://terrancehah.com/</loc>
+        <lastmod>2026-12-09</lastmod>
     </url>
     <url>
         <loc>https://terrancehah.com/projects</loc>
+        <lastmod>2026-11-23</lastmod>
     </url>
     <url>
         <loc>https://terrancehah.com/articles</loc>
+        <lastmod>2026-12-10</lastmod>
     </url>
     <url>
         <loc>https://terrancehah.com/playground</loc>
+        <lastmod>2026-12-02</lastmod>
     </url>
     <url>
         <loc>https://terrancehah.com/pacey</loc>
+        <lastmod>2026-11-29</lastmod>
     </url>
     <!-- Public articles and project pages — each carries a matching
-         canonical. Personal projects (anniversary, biwa-ride) and the
-         noindex app/demo/API surfaces stay out by design. -->
+         canonical. The Biwa ride companion (noindex) and the app/demo/API
+         surfaces stay out by design. -->
     <url>
         <loc>https://terrancehah.com/articles/about-writing</loc>
+        <lastmod>2025-05-20</lastmod>
     </url>
     <url>
         <loc>https://terrancehah.com/articles/alter-ego</loc>
+        <lastmod>2021-11-22</lastmod>
     </url>
     <url>
         <loc>https://terrancehah.com/articles/dear-privacy</loc>
+        <lastmod>2021-05-25</lastmod>
     </url>
     <url>
         <loc>https://terrancehah.com/articles/how-to-be-indistractable</loc>
+        <lastmod>2021-06-23</lastmod>
     </url>
     <url>
         <loc>https://terrancehah.com/articles/making-things-look-easy-is-hard</loc>
+        <lastmod>2021-12-19</lastmod>
     </url>
     <url>
         <loc>https://terrancehah.com/articles/metaverse-the-next-big-thing-or-a-gimmick</loc>
+        <lastmod>2021-11-03</lastmod>
     </url>
     <url>
         <loc>https://terrancehah.com/articles/mount-kinabalu</loc>
+        <lastmod>2026-04-12</lastmod>
+    </url>
+    <url>
+        <loc>https://terrancehah.com/articles/muscle-tension-dysphonia</loc>
+        <lastmod>2026-12-10</lastmod>
     </url>
     <url>
         <loc>https://terrancehah.com/articles/my-first-article</loc>
+        <lastmod>2021-12-21</lastmod>
     </url>
     <url>
         <loc>https://terrancehah.com/articles/my-learning-environment</loc>
+        <lastmod>2021-04-11</lastmod>
     </url>
     <url>
         <loc>https://terrancehah.com/articles/my-website-style-guide</loc>
+        <lastmod>2026-10-19</lastmod>
     </url>
     <url>
         <loc>https://terrancehah.com/articles/rethinking-relationship-between-human-and-nature</loc>
+        <lastmod>2025-06-01</lastmod>
     </url>
     <url>
         <loc>https://terrancehah.com/articles/rpe-in-running</loc>
+        <lastmod>2026-10-16</lastmod>
     </url>
     <url>
         <loc>https://terrancehah.com/articles/the-art-of-writing</loc>
+        <lastmod>2021-07-07</lastmod>
     </url>
     <url>
         <loc>https://terrancehah.com/articles/tnbyy-my-first-camphike</loc>
+        <lastmod>2025-09-11</lastmod>
     </url>
     <url>
         <loc>https://terrancehah.com/projects/career-plan</loc>
+        <lastmod>2026-11-23</lastmod>
     </url>
     <url>
         <loc>https://terrancehah.com/projects/foodtracker</loc>
+        <lastmod>2026-10-19</lastmod>
     </url>
     <url>
         <loc>https://terrancehah.com/projects/form-a-story</loc>
+        <lastmod>2026-10-19</lastmod>
     </url>
     <url>
         <loc>https://terrancehah.com/projects/running-posture-analyser</loc>
+        <lastmod>2026-10-19</lastmod>
     </url>
     <url>
         <loc>https://terrancehah.com/projects/teaching-syllabus-template</loc>
+        <lastmod>2026-10-20</lastmod>
     </url>
 </urlset>
