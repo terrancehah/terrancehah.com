@@ -11498,7 +11498,7 @@ document.addEventListener('DOMContentLoaded', function () {
         ].filter(c => c.show && c.date > start && c.date < race);
 
         // The trail: a gentle hand-drawn wave across the card.
-        const W = 340, H = 128, x0 = 14, x1 = W - 30, base = 70, amp = 13;
+        const W = 340, H = 136, x0 = 14, x1 = W - 30, base = 72, amp = 16;
         const pt = (f) => ({
             x: x0 + f * (x1 - x0),
             y: base + amp * Math.sin(f * Math.PI * 2.4 + 0.6) - f * 10,
@@ -11528,13 +11528,13 @@ document.addEventListener('DOMContentLoaded', function () {
             // Flip a label above when it would land on "you're here".
             const above = i % 2 === 0 || Math.abs(p.x - here.x) < 56;
             const passed = c.date <= today;
-            const ly = above ? p.y - 22 : p.y + 26;
+            const ly = above ? p.y - 26 : p.y + 28;
             return `
                 <g class="pacey-route-checkpoint${passed ? ' is-passed' : ''}">
                     <line class="pacey-route-tick" x1="${p.x.toFixed(1)}" y1="${p.y.toFixed(1)}" x2="${p.x.toFixed(1)}" y2="${(above ? p.y - 10 : p.y + 10).toFixed(1)}"/>
                     <circle class="pacey-route-ring" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="4.5"/>
                     <text class="pacey-route-label" x="${clampX(p.x).toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="middle">${c.name}</text>
-                    <text class="pacey-route-date" x="${clampX(p.x).toFixed(1)}" y="${(ly + 12).toFixed(1)}" text-anchor="middle">${short(c.date)}</text>
+                    <text class="pacey-route-date" x="${clampX(p.x).toFixed(1)}" y="${(ly + 14).toFixed(1)}" text-anchor="middle">${short(c.date)}</text>
                 </g>`;
         }).join('');
 
@@ -11557,14 +11557,16 @@ document.addEventListener('DOMContentLoaded', function () {
                 <g class="pacey-route-finish" transform="translate(${end.x.toFixed(1)} ${end.y.toFixed(1)})">
                     <line class="pacey-route-pole" x1="0" y1="0" x2="0" y2="-24"/>
                     <path class="pacey-route-flag" d="M0 -24 L15 -20 L0 -15 Z"/>
-                    <text class="pacey-route-label" x="2" y="16" text-anchor="middle">race</text>
-                    <text class="pacey-route-date" x="2" y="28" text-anchor="middle">${short(race)}</text>
+                    <text class="pacey-route-label" x="2" y="19" text-anchor="middle">race</text>
+                    <text class="pacey-route-date" x="2" y="33" text-anchor="middle">${short(race)}</text>
                 </g>
                 <g class="pacey-route-here">
-                    <ellipse class="pacey-route-here-ring" cx="${here.x.toFixed(1)}" cy="${here.y.toFixed(1)}" rx="13" ry="10.5"
-                             transform="rotate(-12 ${here.x.toFixed(1)} ${here.y.toFixed(1)})" filter="url(#${filterId})"/>
+                    <g filter="url(#${filterId})">
+                        <ellipse class="pacey-route-here-ring" cx="${here.x.toFixed(1)}" cy="${here.y.toFixed(1)}" rx="14" ry="11"
+                                 transform="rotate(-12 ${here.x.toFixed(1)} ${here.y.toFixed(1)})"/>
+                    </g>
                     <circle class="pacey-route-here-dot" cx="${here.x.toFixed(1)}" cy="${here.y.toFixed(1)}" r="3.2"/>
-                    <text class="pacey-route-here-label" x="${clampX(here.x).toFixed(1)}" y="${(here.y + 30).toFixed(1)}" text-anchor="middle">you're here</text>
+                    <text class="pacey-route-here-label" x="${clampX(here.x).toFixed(1)}" y="${(here.y + 32).toFixed(1)}" text-anchor="middle">you're here</text>
                 </g>
             </svg>`;
         planRouteEl.hidden = false;

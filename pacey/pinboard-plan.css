@@ -1648,9 +1648,9 @@ html[data-theme="dark"]:has(#pacey-dashboard-screen:not([hidden])) #pacey-conten
     stroke-linecap: round;
     stroke-linejoin: round;
 }
-.pacey-route-walked { stroke-width: 2.4; }
+.pacey-route-walked { stroke-width: 2.8; }
 .pacey-route-ahead {
-    stroke-width: 1.9;
+    stroke-width: 2.1;
     stroke-dasharray: 6 6;
 }
 .pacey-route-ring {
@@ -1666,12 +1666,12 @@ html[data-theme="dark"]:has(#pacey-dashboard-screen:not([hidden])) #pacey-conten
 .pacey-route-label {
     font-family: var(--font-caveat);
     font-weight: 700;
-    font-size: 15px;
+    font-size: 17px;
     fill: var(--pinboard-ink);
 }
 .pacey-route-date {
     font-family: var(--font-caveat);
-    font-size: 12.5px;
+    font-size: 14px;
     fill: var(--pinboard-muted);
 }
 .pacey-route-pole {
@@ -1683,13 +1683,13 @@ html[data-theme="dark"]:has(#pacey-dashboard-screen:not([hidden])) #pacey-conten
 .pacey-route-here-ring {
     fill: none;
     stroke: var(--pinboard-pin);
-    stroke-width: 2;
+    stroke-width: 2.2;
 }
 .pacey-route-here-dot { fill: var(--pinboard-ink); }
 .pacey-route-here-label {
     font-family: var(--font-caveat);
     font-weight: 700;
-    font-size: 16px;
+    font-size: 18px;
     fill: var(--pinboard-pin);
 }
 /* The trail draws itself in once, the way a pen would cross the card. */
