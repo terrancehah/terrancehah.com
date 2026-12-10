@@ -2509,6 +2509,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!demoEphemeral) localStorage.removeItem('pacey_race_goal');
         clearAICache();
         clearCoachCache();
+        cancelCoachBuild();
         coachLoaded = false;
         coachLoadedWeekKey = '';
         coachPlanData = null;
@@ -9179,6 +9180,7 @@ document.addEventListener('DOMContentLoaded', function () {
             // (openPlanPage re-renders coachPlanData whenever coachLoaded is
             // true, and generateCoachPlan early-returns on it).
             clearCoachCache();
+            cancelCoachBuild();
             coachLoaded = false;
             coachLoadedWeekKey = '';
             coachPlanData = null;
@@ -9872,6 +9874,7 @@ document.addEventListener('DOMContentLoaded', function () {
         lastPaceDistActivities = null;
         lastHrPaceActivities = null;
         // Reset coach plan state so the Plan page loads fresh after re-login
+        cancelCoachBuild();
         coachLoaded = false;
         coachLoadedWeekKey = '';
         coachPlanData = null;
@@ -9952,6 +9955,11 @@ document.addEventListener('DOMContentLoaded', function () {
     // week makes the loaded block stale and forces regeneration.
     let coachLoadedWeekKey = '';
     let coachGenerating = false; // whether a generation is in flight (guards re-entry)
+    // Build token — bumped every time a build starts or the plan state is
+    // reset (goal change, no-goal, sign-out). A build that finds the token
+    // has moved on stops writing: its progress text, calendar, cache and
+    // coachLoaded flag all belong to a plan nobody is looking at any more.
+    let coachBuildId = 0;
     let coachEditingDate = null; // the day currently in edit mode (or null)
     // date -> workout fingerprint already synced to Garmin. Storing the
     // fingerprint (not just the date) lets edited workouts be re-synced: a
@@ -9960,6 +9968,15 @@ document.addEventListener('DOMContentLoaded', function () {
     // server's persistent sync receipts (see applyCoachSyncHistory) so
     // badges survive reloads and appear on other devices.
     const coachSyncedDates = new Map();
+
+    // Abandon any plan build in flight — called wherever the plan state is
+    // reset, so a build for the old goal or the old account cannot land
+    // afterwards and the next openPlanPage is free to start a fresh one.
+    function cancelCoachBuild() {
+        coachBuildId++;
+        coachGenerating = false;
+        if (coachBuildStatusEl) coachBuildStatusEl.hidden = true;
+    }
 
     // Fold the server's sync receipts into coachSyncedDates. The payload
     // shape is {date: {fingerprint, workout_id, synced_at}} under
@@ -10053,6 +10070,24 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     }
     let coachPrefs = readCoachPrefs();
+
+    // Plan settings are account-wide: the server builds with the account's
+    // saved ones and returns them on the plan. Adopt them here so this
+    // device's settings form and later requests match the plan on screen.
+    function adoptPlanPreferences(plan) {
+        const p = plan && plan.preferences;
+        if (!p || !p.days_per_week) return;
+        const next = {
+            days_per_week: Number(p.days_per_week) || coachPrefs.days_per_week,
+            intensity: p.intensity || coachPrefs.intensity,
+            distance_adj: p.distance_adj || coachPrefs.distance_adj,
+        };
+        if (next.days_per_week === coachPrefs.days_per_week
+                && next.intensity === coachPrefs.intensity
+                && next.distance_adj === coachPrefs.distance_adj) return;
+        coachPrefs = next;
+        writeCoachPrefs(next);
+    }
 
     // The Monday that owns the current calendar week — the plan's weekly
     // review-cycle key. Both the local cache below and the server's
@@ -10677,8 +10712,26 @@ document.addEventListener('DOMContentLoaded', function () {
             };
         }
 
+        // A new build supersedes any build still in flight (an explicit
+        // rebuild bypasses the guard above): the older one sees the token
+        // move on and stops writing to the page and the cache.
+        const buildId = ++coachBuildId;
+        const isCurrentBuild = () => buildId === coachBuildId;
+
         coachErrorEl.hidden = true;
+        if (coachBuildStatusEl) coachBuildStatusEl.hidden = true;
         coachCalendarEl.innerHTML = coachLoadingMarkup('Preparing your weeks…');
+
+        // An explicit rebuild replaces the whole block. Drop the local copy
+        // of the old one now — if the rebuild is interrupted, a reload must
+        // not bring the old plan back from this device's cache — and give
+        // the rebuild an id the server uses to keep its weeks apart from
+        // the old plan's until the rebuild is finished.
+        let rebuildId = '';
+        if (force) {
+            clearCoachCache();
+            rebuildId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+        }
 
         // Demo mode uses local mocks — no API calls. A 3-second delay
         // (matching DEMO_CHART_LOADING_MS) lets the shimmer loading state
@@ -10687,6 +10740,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (window.__demoMode) {
             coachGenerating = true;
             setTimeout(() => {
+                if (!isCurrentBuild()) return;
                 coachPlanData = { history: getMockCoachHistory(), plan: getMockCoachPlan(coachPrefs) };
                 renderCoachCalendar(coachPlanData);
                 coachLoaded = true;
@@ -10704,6 +10758,7 @@ document.addEventListener('DOMContentLoaded', function () {
             const cached = readCoachCache();
             if (cached && cached.plan && cached.plan.days && cached.plan.total_plan_days
                     && cached.plan.days.length >= cached.plan.total_plan_days) {
+                adoptPlanPreferences(cached.plan);
                 coachPlanData = cached;
                 renderCoachCalendar(coachPlanData);
                 coachLoaded = true;
@@ -10715,6 +10770,12 @@ document.addEventListener('DOMContentLoaded', function () {
         // Real network generation — mark as in-flight so tab switches don't
         // kick off a second generation while the first is still running.
         coachGenerating = true;
+        // Whether any part of the plan has reached the page yet — decides
+        // whether a failure clears the loading box or keeps the weeks shown.
+        let renderedAny = false;
+        // The runner's own calendar date, so the server starts the block and
+        // picks the review week by the runner's day rather than UTC's.
+        const clientToday = localDateIso();
         try {
             // Full-block plans are generated week by week — one AI call per
             // week — so no single request exceeds the Hobby 60s function cap.
@@ -10723,10 +10784,11 @@ document.addEventListener('DOMContentLoaded', function () {
             const weekStarts = getPlanWeekStarts();
             if (!weekStarts) {
                 // Short-window fallback (no future race date) — single request.
-                const body = { ...coachPrefs };
-                if (force) body.force = '1';
-                const resp = await apiCall('POST', 'coach-plan', body);
+                const body = { ...coachPrefs, today: clientToday };
+                if (force) { body.force = '1'; body.rebuild_id = rebuildId; }
+                const resp = await apiCallWithAuthRetry('POST', 'coach-plan', body);
                 const data = await resp.json();
+                if (!isCurrentBuild()) return;
                 if (!resp.ok) {
                     // Coach-language error — log the raw server message instead
                     // of surfacing implementation details to the runner.
@@ -10737,6 +10799,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     return;
                 }
                 coachPlanData = data;
+                adoptPlanPreferences(data.plan);
                 applyCoachSyncHistory(data);
                 renderCoachCalendar(coachPlanData);
                 coachLoaded = true;
@@ -10752,38 +10815,37 @@ document.addEventListener('DOMContentLoaded', function () {
             let complete = false;
             for (let i = 0; i < weekStarts.length; i += batchSize) {
                 const batch = weekStarts.slice(i, i + batchSize);
-                const done = Math.min(i + batch.length, weekStarts.length);
-                // Chunks are AI calls, not calendar weeks — the first chunk
-                // can be a partial week, so label them "parts".
-                // The headline stroke above already says "Building your plan",
-                // so this line carries only the progress — repeating the words
-                // read as two competing loading messages.
-                const partLabel = weekStarts.length === 1
-                    ? 'Preparing your weeks…'
-                    : `Part ${i + 1}–${done} of ${weekStarts.length}…`;
-                if (i === 0) {
-                    // First batch — show the loading skeleton while the first
-                    // weeks generate.
-                    coachCalendarEl.innerHTML = coachLoadingMarkup(partLabel);
-                } else if (coachBuildStatusEl) {
-                    // The calendar is already visible (history + first weeks)
-                    // — keep a slim status line instead of the skeleton.
-                    coachBuildStatusEl.textContent = partLabel;
+                // The first batch runs under the "Preparing your weeks…"
+                // skeleton set above. Once the calendar is on the page, the
+                // slim status line reports what has FINISHED — weeks ready
+                // so far — not which requests are in flight, so it never
+                // claims progress that has not happened yet. (Each request is
+                // one calendar week; only the first can be partial.)
+                if (i > 0 && coachBuildStatusEl) {
+                    coachBuildStatusEl.textContent = `${i} of ${weekStarts.length} weeks ready…`;
                     coachBuildStatusEl.hidden = false;
                 }
                 const results = await Promise.all(batch.map(async (ws) => {
                     // Pass force=1 when the user explicitly regenerates so the
                     // server skips its persistent cache for every week.
-                    const body = { ...coachPrefs, week_start: ws };
-                    if (force) body.force = '1';
-                    const resp = await apiCall('POST', 'coach-plan', body);
+                    const body = { ...coachPrefs, week_start: ws, today: clientToday };
+                    if (force) { body.force = '1'; body.rebuild_id = rebuildId; }
+                    // A sign-in token can rotate mid-build; retry a 401 once
+                    // rather than failing that week.
+                    const resp = await apiCallWithAuthRetry('POST', 'coach-plan', body);
                     const data = await resp.json();
                     if (!resp.ok) throw new Error('Failed to build your plan.');
                     return data;
                 }));
+                // Superseded while this batch was in flight — leave the page
+                // and the cache to the build that replaced this one.
+                if (!isCurrentBuild()) return;
                 for (const data of results) {
                     if (!history && data.history) history = data.history;
-                    if (!meta && data.plan) meta = data.plan;
+                    if (!meta && data.plan) {
+                        meta = data.plan;
+                        adoptPlanPreferences(meta);
+                    }
                     // Every chunk response carries the account's sync
                     // receipts — apply them live so badges are current as
                     // the block fills in. They are not copied into
@@ -10804,6 +10866,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 complete = !!(meta && meta.total_plan_days && Object.keys(daysByDate).length >= meta.total_plan_days);
                 coachPlanData = { history: history || [], plan };
                 renderCoachCalendar(coachPlanData);
+                renderedAny = true;
                 // Stop early when the block is already complete (e.g. the
                 // server returned the full cached plan on the first call).
                 if (complete) {
@@ -10816,10 +10879,21 @@ document.addEventListener('DOMContentLoaded', function () {
             coachLoaded = true;
             coachLoadedWeekKey = currentPlanWeekKey();
         } catch (err) {
-            coachErrorEl.textContent = (err && err.message) || 'Network error.';
+            if (!isCurrentBuild()) return;
+            // Clear the in-progress chrome so the error is the only state on
+            // screen: the status line would otherwise keep counting, and a
+            // failed first batch would leave the loading box spinning.
+            if (coachBuildStatusEl) coachBuildStatusEl.hidden = true;
+            if (!renderedAny) coachCalendarEl.innerHTML = '';
+            console.warn('Coach plan build failed:', err);
+            coachErrorEl.textContent = renderedAny
+                ? 'Some weeks didn\'t load. Reload to try again.'
+                : 'Failed to build your plan.';
             coachErrorEl.hidden = false;
         } finally {
-            coachGenerating = false;
+            // Only the current build owns the in-flight flag — a superseded
+            // build finishing late must not clear it under the new one.
+            if (isCurrentBuild()) coachGenerating = false;
         }
     }
 
@@ -12014,7 +12088,7 @@ document.addEventListener('DOMContentLoaded', function () {
         }
 
         try {
-            const resp = await apiCall('POST', 'coach-plan', { action: 'schedule', days });
+            const resp = await apiCall('POST', 'coach-plan', { action: 'schedule', days, today: localDateIso() });
             const data = await resp.json();
             if (!resp.ok) {
                 console.warn('Schedule request failed:', data.error || resp.status);
@@ -12096,6 +12170,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
         clearAICache();
         clearCoachCache();
+        cancelCoachBuild();
         coachLoaded = false;
         coachLoadedWeekKey = '';
         coachPlanData = null;
