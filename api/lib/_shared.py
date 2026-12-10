@@ -1189,7 +1189,7 @@ def _get_course_insight(email: str, fingerprint: str) -> str | None:
     return entry.get("insight")
 
 
-def _save_persistent_coach_cache(email: str, data: dict, week_start: str = "", preferences: dict = None, race_date: str = ""):
+def _save_persistent_coach_cache(email: str, data: dict, week_start: str = "", preferences: dict = None, race_date: str = "", rebuild_id: str = ""):
     """Store a coach plan keyed by email so it syncs across devices.
 
     Called by coach-plan.py after a successful plan generation. Stores the
@@ -1205,6 +1205,9 @@ def _save_persistent_coach_cache(email: str, data: dict, week_start: str = "", p
         "week_start": week_start,
         "race_date": race_date,
         "preferences": preferences or {},
+        # Which explicit rebuild produced these weeks ("" for an ordinary
+        # build) — see _coach_chunk_signature.
+        "rebuild_id": rebuild_id or "",
     }
     if _redis:
         _redis.set(key, json.dumps(entry))
@@ -1246,10 +1249,14 @@ COACH_CHUNK_PREFIX = "race:coach-chunks:"
 COACH_CHUNK_TTL = 8 * 24 * 60 * 60  # one review week plus a day of slack
 
 
-def _coach_chunk_signature(review_week_start: str, race_date: str, preferences: dict) -> str:
-    """Short stable id for one block: review week + race date + preferences."""
+def _coach_chunk_signature(review_week_start: str, race_date: str, preferences: dict,
+                           rebuild_id: str = "") -> str:
+    """Short stable id for one block: review week + race date + preferences,
+    plus the explicit rebuild that made it. A rebuild gets its own id, so its
+    weeks never mix with the weeks of the plan it replaces — even when it is
+    interrupted and finished on a later visit."""
     raw = json.dumps({"week": review_week_start, "race_date": race_date,
-                      "prefs": preferences or {}}, sort_keys=True)
+                      "prefs": preferences or {}, "rebuild": rebuild_id or ""}, sort_keys=True)
     return hashlib.sha256(raw.encode()).hexdigest()[:16]
 
 
@@ -1292,6 +1299,50 @@ def _save_coach_chunk(email: str, signature: str, week_start: str, days: list):
             _redis.expire(key, COACH_CHUNK_TTL)
         else:
             _local_sessions.setdefault(key, {})[week_start] = days
+    except Exception:
+        pass
+
+
+# --- Account-wide plan preferences (Redis, keyed by email) ---
+#
+# Days per week, intensity and distance change shape the whole block. They
+# used to live only in each device's localStorage, so two devices with
+# different settings each regenerated the shared plan for their own settings.
+# The last explicit Save & Rebuild now sets them for the account.
+
+COACH_PREFS_PREFIX = "race:coach-prefs:"
+
+
+def _get_persistent_coach_prefs(email: str) -> dict | None:
+    """The account's plan preferences, or None if none were ever saved."""
+    if not email:
+        return None
+    key = f"{COACH_PREFS_PREFIX}{email}"
+    try:
+        raw = _redis.get(key) if _redis else _local_sessions.get(key)
+    except Exception:
+        return None
+    if not raw:
+        return None
+    if isinstance(raw, bytes):
+        raw = raw.decode()
+    try:
+        prefs = json.loads(raw) if isinstance(raw, str) else raw
+    except (ValueError, TypeError):
+        return None
+    return prefs if isinstance(prefs, dict) else None
+
+
+def _save_persistent_coach_prefs(email: str, prefs: dict):
+    """Store the account's plan preferences. Best effort."""
+    if not email or not isinstance(prefs, dict):
+        return
+    key = f"{COACH_PREFS_PREFIX}{email}"
+    try:
+        if _redis:
+            _redis.set(key, json.dumps(prefs))
+        else:
+            _local_sessions[key] = prefs
     except Exception:
         pass
 

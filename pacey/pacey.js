@@ -10071,6 +10071,24 @@ document.addEventListener('DOMContentLoaded', function () {
     }
     let coachPrefs = readCoachPrefs();
 
+    // Plan settings are account-wide: the server builds with the account's
+    // saved ones and returns them on the plan. Adopt them here so this
+    // device's settings form and later requests match the plan on screen.
+    function adoptPlanPreferences(plan) {
+        const p = plan && plan.preferences;
+        if (!p || !p.days_per_week) return;
+        const next = {
+            days_per_week: Number(p.days_per_week) || coachPrefs.days_per_week,
+            intensity: p.intensity || coachPrefs.intensity,
+            distance_adj: p.distance_adj || coachPrefs.distance_adj,
+        };
+        if (next.days_per_week === coachPrefs.days_per_week
+                && next.intensity === coachPrefs.intensity
+                && next.distance_adj === coachPrefs.distance_adj) return;
+        coachPrefs = next;
+        writeCoachPrefs(next);
+    }
+
     // The Monday that owns the current calendar week — the plan's weekly
     // review-cycle key. Both the local cache below and the server's
     // persistent cache are keyed on this Monday, so a plan stays valid for
@@ -10704,6 +10722,17 @@ document.addEventListener('DOMContentLoaded', function () {
         if (coachBuildStatusEl) coachBuildStatusEl.hidden = true;
         coachCalendarEl.innerHTML = coachLoadingMarkup('Preparing your weeks…');
 
+        // An explicit rebuild replaces the whole block. Drop the local copy
+        // of the old one now — if the rebuild is interrupted, a reload must
+        // not bring the old plan back from this device's cache — and give
+        // the rebuild an id the server uses to keep its weeks apart from
+        // the old plan's until the rebuild is finished.
+        let rebuildId = '';
+        if (force) {
+            clearCoachCache();
+            rebuildId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+        }
+
         // Demo mode uses local mocks — no API calls. A 3-second delay
         // (matching DEMO_CHART_LOADING_MS) lets the shimmer loading state
         // appear so the placeholder is visible instead of flashing away
@@ -10729,6 +10758,7 @@ document.addEventListener('DOMContentLoaded', function () {
             const cached = readCoachCache();
             if (cached && cached.plan && cached.plan.days && cached.plan.total_plan_days
                     && cached.plan.days.length >= cached.plan.total_plan_days) {
+                adoptPlanPreferences(cached.plan);
                 coachPlanData = cached;
                 renderCoachCalendar(coachPlanData);
                 coachLoaded = true;
@@ -10755,8 +10785,8 @@ document.addEventListener('DOMContentLoaded', function () {
             if (!weekStarts) {
                 // Short-window fallback (no future race date) — single request.
                 const body = { ...coachPrefs, today: clientToday };
-                if (force) body.force = '1';
-                const resp = await apiCall('POST', 'coach-plan', body);
+                if (force) { body.force = '1'; body.rebuild_id = rebuildId; }
+                const resp = await apiCallWithAuthRetry('POST', 'coach-plan', body);
                 const data = await resp.json();
                 if (!isCurrentBuild()) return;
                 if (!resp.ok) {
@@ -10769,6 +10799,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     return;
                 }
                 coachPlanData = data;
+                adoptPlanPreferences(data.plan);
                 applyCoachSyncHistory(data);
                 renderCoachCalendar(coachPlanData);
                 coachLoaded = true;
@@ -10798,8 +10829,10 @@ document.addEventListener('DOMContentLoaded', function () {
                     // Pass force=1 when the user explicitly regenerates so the
                     // server skips its persistent cache for every week.
                     const body = { ...coachPrefs, week_start: ws, today: clientToday };
-                    if (force) body.force = '1';
-                    const resp = await apiCall('POST', 'coach-plan', body);
+                    if (force) { body.force = '1'; body.rebuild_id = rebuildId; }
+                    // A sign-in token can rotate mid-build; retry a 401 once
+                    // rather than failing that week.
+                    const resp = await apiCallWithAuthRetry('POST', 'coach-plan', body);
                     const data = await resp.json();
                     if (!resp.ok) throw new Error('Failed to build your plan.');
                     return data;
@@ -10809,7 +10842,10 @@ document.addEventListener('DOMContentLoaded', function () {
                 if (!isCurrentBuild()) return;
                 for (const data of results) {
                     if (!history && data.history) history = data.history;
-                    if (!meta && data.plan) meta = data.plan;
+                    if (!meta && data.plan) {
+                        meta = data.plan;
+                        adoptPlanPreferences(meta);
+                    }
                     // Every chunk response carries the account's sync
                     // receipts — apply them live so badges are current as
                     // the block fills in. They are not copied into

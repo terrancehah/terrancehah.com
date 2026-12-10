@@ -28,6 +28,7 @@ from lib._shared import (
     _compile_workout,
     _get_persistent_coach_cache, _save_persistent_coach_cache, _delete_persistent_coach_cache,
     _coach_chunk_signature, _get_coach_chunks, _save_coach_chunk,
+    _get_persistent_coach_prefs, _save_persistent_coach_prefs,
     _get_persistent_plan_syncs, _save_persistent_plan_syncs,
     _get_persistent_ai_cache, _get_cached_garmin_data, _get_fitness_snapshot,
     _get_race_history,
@@ -913,6 +914,7 @@ class CoachPlanRequest(BaseModel):
     week_start: str = ""          # ISO date of a block week: when set, generate ONLY
                                   # that week (Hobby-friendly single-call mode)
     today: str = ""               # the runner's local date (YYYY-MM-DD); see _request_today
+    rebuild_id: str = ""          # one explicit rebuild's id, the same on all its week requests
     # --- compile ---
     workout: Optional[dict] = None
     zones: Optional[dict] = None
@@ -1790,6 +1792,37 @@ async def _generate_plan(body: CoachPlanRequest):
     race_date_str = race_goal.get("race_date") if race_goal else None
     email = sess.get("email", "")
 
+    # Plan preferences belong to the account, not the device. An explicit
+    # Save & Rebuild (force) records the ones it was sent; every other
+    # request builds with the account's saved ones, so two devices with
+    # different local settings share one plan instead of each regenerating
+    # it. The response carries them back and the device adopts them.
+    if body.force in ("1", "true", "yes"):
+        _save_persistent_coach_prefs(email, {
+            "days_per_week": days_per_week,
+            "intensity": intensity,
+            "distance_adj": distance_adj,
+        })
+    else:
+        account_prefs = _get_persistent_coach_prefs(email)
+        if account_prefs:
+            try:
+                days_per_week = max(2, min(6, int(account_prefs.get("days_per_week") or days_per_week)))
+            except (ValueError, TypeError):
+                pass
+            if account_prefs.get("intensity") in ("easy", "moderate", "hard"):
+                intensity = account_prefs["intensity"]
+            if account_prefs.get("distance_adj") in ("reduce", "keep", "increase"):
+                distance_adj = account_prefs["distance_adj"]
+        elif email:
+            # No account settings yet — this device's become the account's,
+            # so the next device builds the same plan instead of its own.
+            _save_persistent_coach_prefs(email, {
+                "days_per_week": days_per_week,
+                "intensity": intensity,
+                "distance_adj": distance_adj,
+            })
+
     # With no active goal — the explicit no-goal tombstone, or none ever set —
     # there is no block to build and no AI call to make. The calendar still
     # gets the cached activity history so the Plan page reads as a training
@@ -2377,8 +2410,22 @@ async def _generate_plan(body: CoachPlanRequest):
         # dropped request — rebuilt every week from scratch on the next
         # visit, and the weeks the runner had already seen came back
         # different. An explicit rebuild (force) always regenerates.
+        # An explicit rebuild carries its own id on every week request. Any
+        # other request continues whichever build the saved plan came from,
+        # so an interrupted rebuild is finished with rebuilt weeks rather
+        # than topped up with the weeks of the plan it replaced.
+        if forceRefresh:
+            rebuild_id = "".join(ch for ch in (body.rebuild_id or "") if ch.isalnum())[:32]
+        else:
+            rebuild_id = ""
+            saved_entry = _get_persistent_coach_cache(email) if email else None
+            if (saved_entry
+                    and saved_entry.get("week_start") == review_week_start.isoformat()
+                    and (saved_entry.get("race_date") or "") == (race_date_str or "")
+                    and (saved_entry.get("preferences") or {}) == current_prefs):
+                rebuild_id = saved_entry.get("rebuild_id") or ""
         chunk_signature = _coach_chunk_signature(
-            review_week_start.isoformat(), race_date_str or "", current_prefs)
+            review_week_start.isoformat(), race_date_str or "", current_prefs, rebuild_id)
         stored_chunk = None
         if email and not forceRefresh:
             stored_chunk = _get_coach_chunks(email, chunk_signature).get(w_start.isoformat())
@@ -2482,28 +2529,32 @@ async def _generate_plan(body: CoachPlanRequest):
         # block accumulates across requests and other devices.
         if email:
             cached = _get_persistent_coach_cache(email)
-            merged = response_data
-            if cached:
-                cached_data = cached.get("data") or {}
-                if (cached.get("week_start") == review_week_start.isoformat()
-                        and (cached.get("race_date") or "") == (race_date_str or "")
-                        and (cached.get("preferences") or {}) == current_prefs):
-                    merged = dict(cached_data)
-                    merged_plan = dict(merged.get("plan") or {})
-                    merged_days = {d.get("date"): d for d in merged_plan.get("days") or []}
-                    # Fold in every week stored for this block, not just the
-                    # one read above. Week requests run two at a time, and a
-                    # plain read-modify-write let the slower one drop the
-                    # faster one's week — the block then never counted as
-                    # complete, so it was regenerated on the next visit.
-                    for stored_days in _get_coach_chunks(email, chunk_signature).values():
-                        for d in stored_days or []:
-                            if isinstance(d, dict) and d.get("date"):
-                                merged_days[d["date"]] = d
-                    for d in chunk_days:
+            # Start from the saved entry only when it is this same build;
+            # otherwise (a new week, goal, settings or rebuild) start from
+            # this response. Either way every stored week of the build is
+            # folded in below.
+            same_build = bool(cached
+                              and cached.get("week_start") == review_week_start.isoformat()
+                              and (cached.get("race_date") or "") == (race_date_str or "")
+                              and (cached.get("preferences") or {}) == current_prefs
+                              and (cached.get("rebuild_id") or "") == rebuild_id)
+            cached_data = (cached.get("data") or {}) if same_build else response_data
+            merged = dict(cached_data)
+            merged_plan = dict(merged.get("plan") or {})
+            merged_days = {d.get("date"): d for d in merged_plan.get("days") or []}
+            # Fold in every week stored for this block, not just the
+            # one read above. Week requests run two at a time, and a
+            # plain read-modify-write let the slower one drop the
+            # faster one's week — the block then never counted as
+            # complete, so it was regenerated on the next visit.
+            for stored_days in _get_coach_chunks(email, chunk_signature).values():
+                for d in stored_days or []:
+                    if isinstance(d, dict) and d.get("date"):
                         merged_days[d["date"]] = d
-                    merged_plan["days"] = [merged_days[k] for k in sorted(merged_days)]
-                    merged["plan"] = merged_plan
+            for d in chunk_days:
+                merged_days[d["date"]] = d
+            merged_plan["days"] = [merged_days[k] for k in sorted(merged_days)]
+            merged["plan"] = merged_plan
             # The trajectory verdict is transient — it reflects CURRENT
             # fitness and is recomputed on every read (warm Garmin cache),
             # so it must never be persisted with the plan. Storing it would
@@ -2521,6 +2572,7 @@ async def _generate_plan(body: CoachPlanRequest):
                 week_start=review_week_start.isoformat(),
                 preferences=current_prefs,
                 race_date=race_date_str or "",
+                rebuild_id=rebuild_id,
             )
         return JSONResponse(content=response_data)
 
