@@ -51,14 +51,15 @@ There is no build step — the main site is static; serve the folder over
 HTTP with any static file server (pages reference root-absolute assets,
 so opening files directly won't work).
 
-A legacy `npm run dev` launcher exists for the persona generator
-experiment; it is intended to expose:
+`npm run dev` runs `start-dev.sh`, which starts every `api/*.py`
+function on one FastAPI process (port 8000) and `proxy-server.js` to
+mimic Vercel's routing:
 
-- Static site on `http://localhost:3000`
-- Persona generator at `http://localhost:3000/projects/persona`
+- Static site and clean URLs on `http://localhost:3000`
+- API routes (Pacey, Biwa, running posture analyser) proxied from `/api/*`
 
-It may require the Python API setup below and isn't needed for the main
-site — verify API setup first, and don't launch it automatically.
+It needs the Python API setup below and isn't needed for the static
+pages — verify API setup first, and don't launch it automatically.
 
 ```bash
 npm run dev
