@@ -4,11 +4,13 @@ Welcome to my little corner of the internet.
 
 ## Who am I?
 
-I'm Terrance, an educator and self-taught programmer. I've spent about 12 years in education, including teaching hybrid classes and building quizzes, learning materials, and feedback into lessons.
+I'm Terrance, an educator and self-taught programmer. I spent 12 years in education, most recently as a tutor in Kuala Lumpur and Johor Bahru, running hybrid lessons and building quizzes, portals, teaching materials and feedback loops to improve how students learn.
 
-I'm now looking for opportunities in edtech and AI. I'm especially interested in designing evaluation rubrics and bringing what I've learned in the classroom to the way AI tools are built and evaluated.
+I'm now moving into edtech and AI. I'm most interested in designing evaluation rubrics and in being the bridge between how teaching works in a real classroom and how AI-driven learning tools are built and judged. I'm open to new roles, especially ones involving iterative lesson design, educational content, and improving how education systems work.
 
-I started this website because I wanted a space to document my learning, my thoughts, and the things I build along the way.
+Outside work, I'm building Pacey, a marathon race-readiness companion, and writing about running, hiking and getting my voice back after muscle tension dysphonia.
+
+I started this website as a space to document my learning, my thoughts, and the things I build along the way.
 It's messy, it's imperfect, and that's exactly how I like it.
 
 ## What's this site about?
@@ -17,9 +19,24 @@ It's messy, it's imperfect, and that's exactly how I like it.
 
 This is where I:
 
-- **Write articles** about things that matter to me — education, technology, writing, and nature
+- **Write articles** about things that matter to me — running, hiking, education, technology and writing
 - **Build projects** that help me learn new skills and solve problems
 - **Play around** with ideas that spark my curiosity
+
+## Latest Writing
+
+- [Muscle Tension Dysphonia](https://terrancehah.com/articles/muscle-tension-dysphonia) — losing my voice as a tuition teacher, and getting it back (December 2026)
+- [RPE in Running: What Pace and Heart Rate Don’t Tell You](https://terrancehah.com/articles/rpe-in-running) (October 2026)
+- [Mount Kinabalu, 30-31 March 2026](https://terrancehah.com/articles/mount-kinabalu) (April 2026)
+- [TNBYY: My First Camphike](https://terrancehah.com/articles/tnbyy-my-first-camphike) (September 2025)
+
+All articles: [terrancehah.com/articles](https://terrancehah.com/articles) · RSS: [feed.xml](https://terrancehah.com/feed.xml)
+
+## What I'm Building
+
+- [Pacey](https://terrancehah.com/pacey) — a marathon race-readiness companion that compares your Garmin data with your goal time and plans the block to race day
+- [Notion Syllabus Planner](https://terrancehah.com/projects/teaching-syllabus-template) — a teaching syllabus and lesson-planning template for tutors
+- [Running Posture Analyser](https://terrancehah.com/projects/running-posture-analyser) — structured feedback on running form from side-view photos
 
 ## The Journey
 
@@ -51,14 +68,15 @@ There is no build step — the main site is static; serve the folder over
 HTTP with any static file server (pages reference root-absolute assets,
 so opening files directly won't work).
 
-A legacy `npm run dev` launcher exists for the persona generator
-experiment; it is intended to expose:
+`npm run dev` runs `start-dev.sh`, which starts every `api/*.py`
+function on one FastAPI process (port 8000) and `proxy-server.js` to
+mimic Vercel's routing:
 
-- Static site on `http://localhost:3000`
-- Persona generator at `http://localhost:3000/projects/persona`
+- Static site and clean URLs on `http://localhost:3000`
+- API routes (Pacey, Biwa, running posture analyser) proxied from `/api/*`
 
-It may require the Python API setup below and isn't needed for the main
-site — verify API setup first, and don't launch it automatically.
+It needs the Python API setup below and isn't needed for the static
+pages — verify API setup first, and don't launch it automatically.
 
 ```bash
 npm run dev
@@ -98,4 +116,4 @@ If you're reading this, thank you for being part of the journey.
 
 ---
 
-**Last updated: November 2026**
+**Last updated: December 2026**
