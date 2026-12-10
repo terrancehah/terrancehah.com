@@ -18,6 +18,7 @@ Session storage architecture:
 """
 
 import os
+import hashlib
 import json
 import re
 import uuid
@@ -1230,6 +1231,69 @@ def _get_persistent_coach_cache(email: str) -> dict | None:
         return json.loads(raw)
     else:
         return _local_sessions.get(key)
+
+
+# --- Per-week coach plan chunks (Redis hash, keyed by email + block) ---
+#
+# The block is built one week per request, two requests at a time. Each week
+# is written to its own field of a hash, which Redis updates atomically, so a
+# parallel request can never drop another's week the way a read-modify-write
+# of the single cache entry above can. The signature names the exact block
+# (review week, race date and every preference), so a changed goal or a new
+# week starts from an empty hash; old hashes expire on their own.
+
+COACH_CHUNK_PREFIX = "race:coach-chunks:"
+COACH_CHUNK_TTL = 8 * 24 * 60 * 60  # one review week plus a day of slack
+
+
+def _coach_chunk_signature(review_week_start: str, race_date: str, preferences: dict) -> str:
+    """Short stable id for one block: review week + race date + preferences."""
+    raw = json.dumps({"week": review_week_start, "race_date": race_date,
+                      "prefs": preferences or {}}, sort_keys=True)
+    return hashlib.sha256(raw.encode()).hexdigest()[:16]
+
+
+def _get_coach_chunks(email: str, signature: str) -> dict:
+    """Every stored week of a block, as {week_start: [day, ...]}."""
+    if not email or not signature:
+        return {}
+    key = f"{COACH_CHUNK_PREFIX}{email}:{signature}"
+    try:
+        if _redis:
+            raw = _redis.hgetall(key) or {}
+        else:
+            raw = _local_sessions.get(key) or {}
+    except Exception:
+        return {}
+    chunks = {}
+    for field, value in raw.items():
+        if isinstance(field, bytes):
+            field = field.decode()
+        if isinstance(value, bytes):
+            value = value.decode()
+        try:
+            days = json.loads(value) if isinstance(value, str) else value
+        except (ValueError, TypeError):
+            continue
+        if isinstance(days, list):
+            chunks[field] = days
+    return chunks
+
+
+def _save_coach_chunk(email: str, signature: str, week_start: str, days: list):
+    """Store one generated week of a block. Best effort — a failed write only
+    means the week is generated again next time."""
+    if not email or not signature or not week_start:
+        return
+    key = f"{COACH_CHUNK_PREFIX}{email}:{signature}"
+    try:
+        if _redis:
+            _redis.hset(key, week_start, json.dumps(days))
+            _redis.expire(key, COACH_CHUNK_TTL)
+        else:
+            _local_sessions.setdefault(key, {})[week_start] = days
+    except Exception:
+        pass
 
 
 def _delete_persistent_coach_cache(email: str):

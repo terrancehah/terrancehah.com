@@ -27,6 +27,7 @@ from lib._shared import (
     _compute_pace_zones, _build_running_workout, _flatten_workout_steps,
     _compile_workout,
     _get_persistent_coach_cache, _save_persistent_coach_cache, _delete_persistent_coach_cache,
+    _coach_chunk_signature, _get_coach_chunks, _save_coach_chunk,
     _get_persistent_plan_syncs, _save_persistent_plan_syncs,
     _get_persistent_ai_cache, _get_cached_garmin_data, _get_fitness_snapshot,
     _get_race_history,
@@ -73,6 +74,27 @@ def _peak_long_km(race_distance_km):
 def _calendar_week_start(day):
     """Monday that identifies the weekly plan review cycle."""
     return day - timedelta(days=day.weekday())
+
+
+def _request_today(client_today: str = ""):
+    """The runner's calendar date, falling back to the server's.
+
+    Vercel runs in UTC, so for a runner in UTC+8 the server's date.today() is
+    still yesterday from midnight to 8 AM. Left alone, that shifts the block
+    start, the Monday review week and the Garmin sync window by a day — on a
+    Monday morning the client asks for this week while the server builds and
+    caches last week's. The browser sends its local date; it is trusted only
+    within one day of the server's, which covers every real time zone and
+    stops a wrong device clock from moving the plan.
+    """
+    server_today = date.today()
+    try:
+        candidate = _dt.strptime(client_today or "", "%Y-%m-%d").date()
+    except (ValueError, TypeError):
+        return server_today
+    if abs((candidate - server_today).days) <= 1:
+        return candidate
+    return server_today
 
 # The AI's weeks are trusted for their scheduling shape — no backfill. The one
 # mechanical override is long-run distance, capped during compilation (see
@@ -890,6 +912,7 @@ class CoachPlanRequest(BaseModel):
     force: str = ""               # when "1", skip the persistent cache and regenerate
     week_start: str = ""          # ISO date of a block week: when set, generate ONLY
                                   # that week (Hobby-friendly single-call mode)
+    today: str = ""               # the runner's local date (YYYY-MM-DD); see _request_today
     # --- compile ---
     workout: Optional[dict] = None
     zones: Optional[dict] = None
@@ -1502,7 +1525,9 @@ async def _schedule_plan_action(body: CoachPlanRequest):
     # hints at: only the remaining days of the current Mon-Sun calendar week
     # may be scheduled. Today through Sunday all pass, so an initial partial
     # week still works; past days and future-week previews are rejected.
-    today = date.today()
+    # "Today" is the runner's date, so a Monday-morning send in UTC+8 is not
+    # judged against the server's Sunday.
+    today = _request_today(body.today)
     sync_week_end = _calendar_week_start(today) + timedelta(days=6)
 
     scheduled = []
@@ -1779,7 +1804,9 @@ async def _generate_plan(body: CoachPlanRequest):
     # The plan's review cycle is the Monday-Sunday calendar week: the block
     # starts today, is cached under this week's Monday, and is regenerated at
     # most once per week (first load of a new week) rather than daily.
-    today = date.today()
+    # "Today" is the runner's calendar date (see _request_today), so the
+    # block, the review week and the client's own week list agree.
+    today = _request_today(body.today)
     review_week_start = _calendar_week_start(today)
 
     # --- Persistent coach plan cache check (keyed by email, shared across devices) ---
@@ -1870,7 +1897,7 @@ async def _generate_plan(body: CoachPlanRequest):
                         if race_date_str:
                             try:
                                 days_left = (_dt.strptime(race_date_str, "%Y-%m-%d").date()
-                                             - date.today()).days
+                                             - today).days
                             except (ValueError, TypeError):
                                 days_left = None
                         trajectory = _build_trajectory(
@@ -1945,7 +1972,7 @@ async def _generate_plan(body: CoachPlanRequest):
     # Previous weekly mileage = distance summed over the last 7 days; the
     # distance slider moves up/down relative to this baseline.
     prev_week_km = 0.0
-    week_ago = date.today() - timedelta(days=7)
+    week_ago = today - timedelta(days=7)
     for a in history:
         start = a.get("start_time") or ""
         try:
@@ -2010,7 +2037,7 @@ async def _generate_plan(body: CoachPlanRequest):
     if race_date_str:
         try:
             race_date = _dt.strptime(race_date_str, "%Y-%m-%d").date()
-            days_to_race = (race_date - date.today()).days
+            days_to_race = (race_date - today).days
         except (ValueError, TypeError):
             pass
 
@@ -2344,43 +2371,72 @@ async def _generate_plan(body: CoachPlanRequest):
             intensity_text, days_per_week, mix_guide, distance_guide, physio_text, chunk_zones,
             history, targets_text, goal_pace_text, _honesty_rules(peak_long_km),
         )
-        plan_chunk = None
-        for attempt in range(2):
-            try:
-                plan_chunk = await _call_ai(prompt, api_key)
-                break
-            except json.JSONDecodeError:
+        # A week already built for this exact block (same review week, race
+        # date and preferences) is reused rather than sent to the AI again.
+        # Without this, a build interrupted part-way — a closed tab, a
+        # dropped request — rebuilt every week from scratch on the next
+        # visit, and the weeks the runner had already seen came back
+        # different. An explicit rebuild (force) always regenerates.
+        chunk_signature = _coach_chunk_signature(
+            review_week_start.isoformat(), race_date_str or "", current_prefs)
+        stored_chunk = None
+        if email and not forceRefresh:
+            stored_chunk = _get_coach_chunks(email, chunk_signature).get(w_start.isoformat())
+            if not (isinstance(stored_chunk, list) and len(stored_chunk) == chunk_days_count):
+                stored_chunk = None
+        if stored_chunk is not None:
+            chunk_days = stored_chunk
+        else:
+            plan_chunk = None
+            for attempt in range(2):
+                try:
+                    plan_chunk = await _call_ai(prompt, api_key)
+                except json.JSONDecodeError:
+                    if attempt == 0:
+                        continue
+                    return JSONResponse(status_code=500, content={"error": "AI returned unparseable response."})
+                except Exception as e:
+                    if attempt == 0:
+                        continue
+                    return JSONResponse(status_code=500, content={"error": f"Coach plan failed: {str(e)}"})
+                # A reply with no days would otherwise be padded into a whole
+                # week of rest days below, cached, and shown as a real week.
+                # Treat it like an unparseable reply: retry once, then fail
+                # so the runner can try again instead of trusting an empty week.
+                if (isinstance(plan_chunk, dict) and isinstance(plan_chunk.get("days"), list)
+                        and plan_chunk.get("days")):
+                    break
                 if attempt == 0:
                     continue
-                return JSONResponse(status_code=500, content={"error": "AI returned unparseable response."})
-            except Exception as e:
-                if attempt == 0:
-                    continue
-                return JSONResponse(status_code=500, content={"error": f"Coach plan failed: {str(e)}"})
-        if not isinstance(plan_chunk, dict):
-            plan_chunk = {}
-        chunk_days = plan_chunk.get("days") or []
-        if not isinstance(chunk_days, list):
-            chunk_days = []
-        # Defensive: fix missing or incorrect dates from the known window
-        # so the frontend can always schedule each day reliably.
-        for i in range(chunk_days_count):
-            expected_date = (w_start + timedelta(days=i)).isoformat()
-            if i < len(chunk_days) and isinstance(chunk_days[i], dict):
-                chunk_days[i]["date"] = expected_date
-            elif i < len(chunk_days):
-                chunk_days[i] = {"date": expected_date, "day_of_week": None, "is_rest": True, "workout": None}
-            else:
-                chunk_days.append({"date": expected_date, "day_of_week": None, "is_rest": True, "workout": None})
-        chunk_days = chunk_days[:chunk_days_count]
-        # Trust the AI's week for its scheduling shape — no backfill. The one
-        # mechanical override is long-run distance, capped during compilation
-        # inside _attach_workout_details. Only complete the schema so the
-        # frontend contract (is_rest = no workout) holds.
-        for d in chunk_days:
-            if isinstance(d, dict):
-                d["is_rest"] = not bool(d.get("workout"))
-        _attach_workout_details(chunk_days, chunk_zones, peak_long_km)
+                return JSONResponse(status_code=500, content={"error": "AI returned an empty week."})
+            if not isinstance(plan_chunk, dict):
+                plan_chunk = {}
+            chunk_days = plan_chunk.get("days") or []
+            if not isinstance(chunk_days, list):
+                chunk_days = []
+            # Defensive: fix missing or incorrect dates from the known window
+            # so the frontend can always schedule each day reliably.
+            for i in range(chunk_days_count):
+                expected_date = (w_start + timedelta(days=i)).isoformat()
+                if i < len(chunk_days) and isinstance(chunk_days[i], dict):
+                    chunk_days[i]["date"] = expected_date
+                elif i < len(chunk_days):
+                    chunk_days[i] = {"date": expected_date, "day_of_week": None, "is_rest": True, "workout": None}
+                else:
+                    chunk_days.append({"date": expected_date, "day_of_week": None, "is_rest": True, "workout": None})
+            chunk_days = chunk_days[:chunk_days_count]
+            # Trust the AI's week for its scheduling shape — no backfill. The one
+            # mechanical override is long-run distance, capped during compilation
+            # inside _attach_workout_details. Only complete the schema so the
+            # frontend contract (is_rest = no workout) holds.
+            for d in chunk_days:
+                if isinstance(d, dict):
+                    d["is_rest"] = not bool(d.get("workout"))
+            _attach_workout_details(chunk_days, chunk_zones, peak_long_km)
+            # Each week is stored on its own so parallel week requests never
+            # overwrite each other (see _save_coach_chunk).
+            if email:
+                _save_coach_chunk(email, chunk_signature, w_start.isoformat(), chunk_days)
 
         plan = {
             "week_start": plan_start.isoformat(),
@@ -2435,6 +2491,15 @@ async def _generate_plan(body: CoachPlanRequest):
                     merged = dict(cached_data)
                     merged_plan = dict(merged.get("plan") or {})
                     merged_days = {d.get("date"): d for d in merged_plan.get("days") or []}
+                    # Fold in every week stored for this block, not just the
+                    # one read above. Week requests run two at a time, and a
+                    # plain read-modify-write let the slower one drop the
+                    # faster one's week — the block then never counted as
+                    # complete, so it was regenerated on the next visit.
+                    for stored_days in _get_coach_chunks(email, chunk_signature).values():
+                        for d in stored_days or []:
+                            if isinstance(d, dict) and d.get("date"):
+                                merged_days[d["date"]] = d
                     for d in chunk_days:
                         merged_days[d["date"]] = d
                     merged_plan["days"] = [merged_days[k] for k in sorted(merged_days)]
