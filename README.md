@@ -17,9 +17,24 @@ It's messy, it's imperfect, and that's exactly how I like it.
 
 This is where I:
 
-- **Write articles** about things that matter to me — education, technology, writing, and nature
+- **Write articles** about things that matter to me — running, hiking, education, technology and writing
 - **Build projects** that help me learn new skills and solve problems
 - **Play around** with ideas that spark my curiosity
+
+## Latest Writing
+
+- [Muscle Tension Dysphonia](https://terrancehah.com/articles/muscle-tension-dysphonia) — losing my voice as a tuition teacher, and getting it back (December 2026)
+- [RPE in Running: What Pace and Heart Rate Don’t Tell You](https://terrancehah.com/articles/rpe-in-running) (October 2026)
+- [Mount Kinabalu, 30-31 March 2026](https://terrancehah.com/articles/mount-kinabalu) (April 2026)
+- [TNBYY: My First Camphike](https://terrancehah.com/articles/tnbyy-my-first-camphike) (September 2025)
+
+All articles: [terrancehah.com/articles](https://terrancehah.com/articles) · RSS: [feed.xml](https://terrancehah.com/feed.xml)
+
+## What I'm Building
+
+- [Pacey](https://terrancehah.com/pacey) — a marathon race-readiness companion that compares your Garmin data with your goal time and plans the block to race day
+- [Notion Syllabus Planner](https://terrancehah.com/projects/teaching-syllabus-template) — a teaching syllabus and lesson-planning template for tutors
+- [Running Posture Analyser](https://terrancehah.com/projects/running-posture-analyser) — structured feedback on running form from side-view photos
 
 ## The Journey
 
@@ -99,4 +114,4 @@ If you're reading this, thank you for being part of the journey.
 
 ---
 
-**Last updated: November 2026**
+**Last updated: December 2026**
