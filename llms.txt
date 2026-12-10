@@ -1,13 +1,42 @@
 # Terrance Hah
 
-> Personal website and projects by Terrance Hah. Pacey is a race-readiness web application.
+> Personal website of Terrance Hah: a runner, adventurer and self-taught programmer, and a former English tuition teacher. He writes about running, hiking, learning and education, and builds Pacey, a marathon race-readiness web application.
 
-## Public pages
+## About
 
-- [Home](https://terrancehah.com/): About Terrance Hah.
+- [Home](https://terrancehah.com/): Who Terrance is, his hikes (Mount Kinabalu, the TNBYY camphike), coding and education.
+- Elsewhere: [GitHub](https://github.com/terrancehah), [LinkedIn](https://www.linkedin.com/in/terrancehah/), [X](https://x.com/terrance_hah), [Instagram](https://instagram.com/terrancehah/), [Facebook](https://facebook.com/terrancehah/)
+- [RSS feed](https://terrancehah.com/feed.xml): All articles, newest first.
+
+## Articles
+
+- [Articles](https://terrancehah.com/articles): Full list of personal writing.
+- [Muscle Tension Dysphonia](https://terrancehah.com/articles/muscle-tension-dysphonia): How muscle tension dysphonia (MTD) took his voice as a tuition teacher, and what speech therapy, psychotherapy and a Botox injection did to bring it back.
+- [RPE in Running: What Pace and Heart Rate Don’t Tell You](https://terrancehah.com/articles/rpe-in-running): How he uses perceived exertion alongside pace and heart rate to keep easy runs easy and make training notes more useful.
+- [Mount Kinabalu, 30-31 March 2026](https://terrancehah.com/articles/mount-kinabalu): Trip report from climbing Mount Kinabalu, a hike he expected to be ordinary.
+- [TNBYY (Tok Nenek – Bubu – Yong Yap) - My First Camphike](https://terrancehah.com/articles/tnbyy-my-first-camphike): A beginner’s 3D2N camphike through Tok Nenek, Bubu and Yong Yap: nerves, 15kg pack training and unfiltered river water.
+- [Rethinking the Relationship Between Human and Nature](https://terrancehah.com/articles/rethinking-relationship-between-human-and-nature): How jungle trekking made him question the relationship between people and nature.
+- [About Writing](https://terrancehah.com/articles/about-writing): Why he stopped being embarrassed about his writing, and how letting emotion into it changed it.
+- [My First Article](https://terrancehah.com/articles/my-first-article): An introduction as an English tuition teacher and tuition centre co-founder, on how the education system trains children to obey.
+- [Making Things Look Easy is Hard](https://terrancehah.com/articles/making-things-look-easy-is-hard): Why making things look easy takes years of practice, and why the craft behind a skill deserves respect.
+- [Alter Ego: Are we lost in our digital selves?](https://terrancehah.com/articles/alter-ego): How online alter egos pull us away from the people beside us.
+- [Metaverse: The Next Big Thing or a Gimmick?](https://terrancehah.com/articles/metaverse-the-next-big-thing-or-a-gimmick): Why big tech bet on the metaverse in 2021, and its promise and risks for the next generation.
+- [The Art of Writing](https://terrancehah.com/articles/the-art-of-writing): Why he keeps writing: it organises his thoughts, improves his English and records what he learns.
+- [How to be Indistractable](https://terrancehah.com/articles/how-to-be-indistractable): Three takeaways from Nir Eyal's Indistractable: build focus in small steps, use tools like Screen Time and Forest, and delay rewards.
+- [Dear Privacy](https://terrancehah.com/articles/dear-privacy): What Google Analytics collects about visitors, and why he doesn't use it on his website.
+- [My Learning Environment](https://terrancehah.com/articles/my-learning-environment): The laptop, Codecademy course and editor setup he used while learning to code.
+- [My Website Style Guide](https://terrancehah.com/articles/my-website-style-guide): The colours, typography and layouts behind terrancehah.com.
+
+## Projects
+
 - [Projects](https://terrancehah.com/projects): Project directory.
 - [Pacey](https://terrancehah.com/pacey): Race readiness, Garmin metrics, GPX course analysis, training plans and post-race reviews.
 - [Pacey questions](https://terrancehah.com/pacey#questions): Garmin requirements, readiness, training sync and course uploads.
+- [Notion Syllabus Planner](https://terrancehah.com/projects/teaching-syllabus-template): A reusable Notion teaching syllabus and lesson-planning template for tutors and educators.
+- [Running Posture Analyser](https://terrancehah.com/projects/running-posture-analyser): Upload side-view running photos and get a structured read on running form.
+- [Food Tracker](https://terrancehah.com/projects/foodtracker): A personal collection of food places, browsable by cuisine.
+- [Career Plan](https://terrancehah.com/projects/career-plan): A learning roadmap for web development and machine learning.
+- [Travel-Rizz](https://www.travelrizz.app/): An AI travel planner.
 
 ## Pacey facts
 
