@@ -1625,3 +1625,206 @@ html[data-theme="dark"]:has(#pacey-dashboard-screen:not([hidden])) #pacey-conten
 @media (prefers-reduced-motion: reduce) {
     #pacey-content .pacey-cal-card--suggested:hover { transform: none; }
 }
+
+/* ---------------------------------------------------------------------
+   10. SKETCHED ROUTE — the block on the race card
+   A hand-drawn trail from two weeks back to race day (renderPlanRoute).
+   Run so far in solid ink, the road ahead dashed, a ring checkpoint where
+   each phase begins, and today circled in pushpin red, like the active tab.
+   --------------------------------------------------------------------- */
+.pacey-plan-route {
+    /* Capped so the trail keeps phone proportions on a wide card instead
+       of scaling its handwriting up to headline size. */
+    max-width: 26rem;
+    margin: 0.15rem -0.25rem 0;
+}
+.pacey-route-svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    overflow: visible;
+}
+.pacey-route-walked,
+.pacey-route-ahead {
+    fill: none;
+    stroke: var(--pinboard-ink);
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+.pacey-route-walked { stroke-width: 2.8; }
+.pacey-route-ahead {
+    stroke-width: 2.1;
+    stroke-dasharray: 6 6;
+}
+.pacey-route-ring {
+    fill: var(--pinboard-paper);
+    stroke: var(--pinboard-ink);
+    stroke-width: 1.6;
+}
+.pacey-route-checkpoint.is-passed .pacey-route-ring { fill: var(--pinboard-ink); }
+.pacey-route-tick {
+    stroke: var(--pinboard-muted);
+    stroke-width: 1;
+}
+.pacey-route-label {
+    font-family: var(--font-caveat);
+    font-weight: 700;
+    font-size: 17px;
+    fill: var(--pinboard-ink);
+}
+.pacey-route-date {
+    font-family: var(--font-caveat);
+    font-size: 14px;
+    fill: var(--pinboard-muted);
+}
+.pacey-route-pole {
+    stroke: var(--pinboard-ink);
+    stroke-width: 1.6;
+    stroke-linecap: round;
+}
+.pacey-route-flag { fill: var(--pinboard-pin); }
+.pacey-route-here-ring {
+    fill: none;
+    stroke: var(--pinboard-pin);
+    stroke-width: 2.2;
+}
+.pacey-route-here-dot { fill: var(--pinboard-ink); }
+.pacey-route-here-label {
+    font-family: var(--font-caveat);
+    font-weight: 700;
+    font-size: 18px;
+    fill: var(--pinboard-pin);
+}
+/* The trail draws itself in once, the way a pen would cross the card. */
+@media (prefers-reduced-motion: no-preference) {
+    .pacey-route-walked,
+    .pacey-route-here-ring {
+        stroke-dasharray: 600;
+        stroke-dashoffset: 600;
+        animation: pacey-route-draw 0.9s cubic-bezier(0.22, 1, 0.36, 1) 0.1s forwards;
+    }
+}
+@keyframes pacey-route-draw {
+    to { stroke-dashoffset: 0; }
+}
+
+/* Summary skeleton — holds the place of the paces and coach line on the
+   race card until the first weeks of the plan land. */
+.pacey-plan-race-skeleton {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    padding: 0.2rem 0 0.1rem;
+}
+
+/* ---------------------------------------------------------------------
+   11. LOADING SECTION — the upcoming weeks while the block is built
+   Past weeks render exactly as usual. From the first day still waiting for
+   its workout to the end of the block, the days are outlined with blank
+   slips and softly blurred, under one veil with a single pinned note — a
+   loading section, not a spinner per week. Each day un-blurs as its week
+   lands (.pacey-cal-row--arrived).
+   --------------------------------------------------------------------- */
+.pacey-coach-calendar { position: relative; }
+.pacey-cal-row--pending .pacey-cal-cards {
+    filter: blur(2.5px);
+    opacity: 0.65;
+}
+.pacey-cal-row--pending { pointer-events: none; }
+.pacey-cal-week-block--pending .pacey-cal-week-send { display: none; }
+.pacey-cal-card--pending {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.4rem;
+    min-height: 2.9rem;
+    justify-content: center;
+    background: color-mix(in srgb, var(--pinboard-paper) 70%, transparent);
+    border: 0.0625rem dashed var(--pinboard-line);
+}
+.pacey-cal-card--pending .pacey-skeleton-line { width: 70%; }
+.pacey-cal-card--pending .pacey-skeleton-line--short { width: 40%; }
+
+.pacey-cal-pending-veil {
+    position: absolute;
+    left: -0.4rem;
+    right: -0.4rem;
+    bottom: 0;
+    border-radius: var(--pacey-radius);
+    background: color-mix(in srgb, var(--pinboard-cork) 28%, transparent);
+    pointer-events: none;
+    z-index: 2;
+}
+/* The note rides down the section as the runner scrolls, so it is always
+   in view while any of the block is still being written. */
+.pacey-cal-pending-note {
+    position: sticky;
+    top: 38vh;
+    margin: 3.5rem auto 0;
+    width: max-content;
+    max-width: calc(100% - 2rem);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.15rem;
+    padding: 0.75rem 1.2rem 0.6rem;
+    background-color: var(--pinboard-paper);
+    background-image: var(--pinboard-paper-noise);
+    background-size: 140px 140px;
+    border-radius: 3px 10px 4px 12px / 12px 4px 10px 3px;
+    box-shadow: var(--pinboard-shadow);
+    transform: rotate(-1.5deg);
+    text-align: center;
+}
+.pacey-cal-pending-note::before {
+    content: "";
+    position: absolute;
+    top: -0.4rem;
+    left: 50%;
+    width: 0.85rem;
+    height: 0.85rem;
+    margin-left: -0.425rem;
+    border-radius: 50%;
+    background: radial-gradient(circle at 34% 30%, #ff9b8f 0%, var(--pinboard-pin) 58%, #6f1f17 100%);
+    box-shadow: 0 0.18rem 0.25rem rgba(0, 0, 0, 0.4), inset 0 -0.08rem 0.1rem rgba(0, 0, 0, 0.3);
+}
+.pacey-cal-pending-title {
+    font-family: var(--font-caveat);
+    font-weight: 700;
+    font-size: 1.45rem;
+    line-height: 1.1;
+    color: var(--pinboard-ink);
+}
+/* Three dots write themselves after the title while the build runs. */
+.pacey-cal-pending-title::after {
+    content: "…";
+    display: inline-block;
+    width: 1.1em;
+    text-align: left;
+}
+.pacey-cal-pending-progress {
+    font-family: var(--font-fuzzy);
+    font-size: var(--pacey-text-label);
+    color: var(--pinboard-muted);
+    min-height: 1em;
+}
+.pacey-cal-pending-note--failed .pacey-cal-pending-title::after { content: none; }
+.pacey-cal-pending-note--failed .pacey-cal-pending-title { color: var(--pinboard-pin); }
+@media (prefers-reduced-motion: no-preference) {
+    .pacey-cal-pending-title::after {
+        animation: pacey-pending-dots 1.6s steps(4, end) infinite;
+        overflow: hidden;
+        white-space: nowrap;
+        vertical-align: bottom;
+    }
+    .pacey-cal-row--arrived .pacey-cal-cards {
+        animation: pacey-week-arrive 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+}
+@keyframes pacey-pending-dots {
+    from { width: 0; }
+    to { width: 1.1em; }
+}
+@keyframes pacey-week-arrive {
+    from { filter: blur(2.5px); opacity: 0.65; }
+    to { filter: none; opacity: 1; }
+}

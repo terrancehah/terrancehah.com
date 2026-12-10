@@ -87,6 +87,14 @@
 	display: none;
 }
 
+/* The dashboard starts at the top of the screen. .pacey-screen centres its
+   content for the sign-in and onboarding cards, but on the dashboard that
+   centring pushed a short page (the plan while it loads) down into the
+   middle of the viewport, leaving a large empty band above it. */
+#pacey-dashboard-screen {
+	align-items: flex-start;
+}
+
 /* Global guard for the hidden attribute.
    `[hidden]` only sets display:none through the browser's own stylesheet, so
    ANY component rule that sets a display value silently defeats it. That has
@@ -2768,4 +2776,39 @@ header.pacey-header-offset.pacey-header-collapsed {
 }
 @media (max-width: 48rem) {
     /* .pacey-return-visit .pacey-project-intro { display: none; } */
+}
+
+/* ---- Page transitions ----
+   Switching tabs swaps one sheet on the board for another (see the
+   hashchange handler in pacey.js): the old page fades out with a slight
+   rise and the new one settles in from just below. Only #pacey-content
+   takes part — the tab bar, sidebar and their sliding indicator stay
+   still, because the root snapshot does not animate. */
+#pacey-content {
+	view-transition-name: pacey-page;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+	animation: none;
+}
+::view-transition-old(pacey-page) {
+	animation: pacey-page-out 140ms ease-in both;
+}
+::view-transition-new(pacey-page) {
+	animation: pacey-page-in 240ms cubic-bezier(0.22, 1, 0.36, 1) 60ms both;
+}
+::view-transition-group(pacey-page) {
+	animation-duration: 0s;
+}
+@keyframes pacey-page-out {
+	to { opacity: 0; transform: translateY(-0.25rem); }
+}
+@keyframes pacey-page-in {
+	from { opacity: 0; transform: translateY(0.5rem); }
+}
+@media (prefers-reduced-motion: reduce) {
+	::view-transition-old(pacey-page),
+	::view-transition-new(pacey-page) {
+		animation: none;
+	}
 }
