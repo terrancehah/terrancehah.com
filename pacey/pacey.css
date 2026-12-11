@@ -2014,6 +2014,64 @@ header.pacey-header-offset.pacey-header-collapsed {
 	inset: 0;
 }
 
+/* ---- Chart board: Training Trends, Body & Recovery, Training Log ----
+   Below 90rem the wrapper is display: contents, so the three sections stack
+   as three titled rows of two, exactly as before. On wide screens, once the
+   Body & Recovery cards are showing, it becomes one three-column grid of two
+   titled rows, grouped by the question each row answers:
+     Training Log    — Weekly Mileage, Calendar, Pace Breakdown
+     Body & Fitness  — Heart Rate vs Pace, Recovery, Fitness
+   followed by Last 5 Activities at full width. The sections and their chart
+   rows become display: contents so every card is a grid item, and `order`
+   places them; the Training Trends title is not needed there. If the body
+   trends are still hidden (older cached metrics), the board stays stacked. */
+.pacey-chart-board {
+	display: contents;
+}
+.pacey-title-wide {
+	display: none;
+}
+@media (min-width: 90rem) {
+	.pacey-chart-board:has(#pacey-body-trends:not([hidden])) {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: var(--pacey-space-md) clamp(0.75rem, 1.5vw, 1rem);
+		margin-top: var(--pacey-space-xl);
+	}
+	.pacey-chart-board:has(#pacey-body-trends:not([hidden])) > .pacey-section,
+	.pacey-chart-board:has(#pacey-body-trends:not([hidden])) .pacey-charts-row {
+		display: contents;
+	}
+	.pacey-chart-board:has(#pacey-body-trends:not([hidden])) .pacey-section-title,
+	.pacey-chart-board:has(#pacey-body-trends:not([hidden])) .pacey-recent-activities {
+		grid-column: 1 / -1;
+	}
+	.pacey-chart-board:has(#pacey-body-trends:not([hidden])) #pacey-training-trends > .pacey-section-title {
+		display: none;
+	}
+	.pacey-chart-board:has(#pacey-body-trends:not([hidden])) #pacey-body-trends .pacey-title-default {
+		display: none;
+	}
+	.pacey-chart-board:has(#pacey-body-trends:not([hidden])) #pacey-body-trends .pacey-title-wide {
+		display: inline;
+	}
+	.pacey-chart-board:has(#pacey-body-trends:not([hidden])) #pacey-training-log > .pacey-section-title { order: 1; }
+	.pacey-chart-board:has(#pacey-body-trends:not([hidden])) #pacey-training-log .pacey-chart-card:not(.pacey-chart-card--calendar) { order: 2; }
+	.pacey-chart-board:has(#pacey-body-trends:not([hidden])) .pacey-chart-card--calendar { order: 3; }
+	.pacey-chart-board:has(#pacey-body-trends:not([hidden])) .pacey-chart-card--pace { order: 4; }
+	.pacey-chart-board:has(#pacey-body-trends:not([hidden])) #pacey-body-trends > .pacey-section-title {
+		order: 5;
+		margin-top: var(--pacey-space-lg);
+	}
+	.pacey-chart-board:has(#pacey-body-trends:not([hidden])) .pacey-chart-card--hr-pace { order: 6; }
+	.pacey-chart-board:has(#pacey-body-trends:not([hidden])) #pacey-recovery-card { order: 7; }
+	.pacey-chart-board:has(#pacey-body-trends:not([hidden])) #pacey-fitness-card { order: 8; }
+	.pacey-chart-board:has(#pacey-body-trends:not([hidden])) .pacey-recent-activities {
+		order: 9;
+		margin-top: var(--pacey-space-md);
+	}
+}
+
 /* Constrain the mileage chart so bars don't over-stretch on wide tablet screens */
 #pacey-mileage-chart {
 	max-width: 100%;
