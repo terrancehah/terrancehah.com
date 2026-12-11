@@ -6112,11 +6112,13 @@ document.addEventListener('DOMContentLoaded', function () {
     const metricYarn = {
         svg: null, section: null, rows: [], width: 0, gridLeft: 0,
         // spring state: a = extra sag (px), p = sideways pull of the
-        // line's low point (px), s = note swing (deg); v* = velocities
-        a: 0, va: 0, p: 0, vp: 0, s: 0, vs: 0,
+        // line's low point (px); v* = velocities. Each note swings on its
+        // own spring (see notes), so they don't all move in step.
+        a: 0, va: 0, p: 0, vp: 0, notes: [],
         frame: 0, lastScrollLeft: 0, lastScrollY: 0,
     };
     const YARN_BASE_SAG = { phone: 14, desk: 11 };
+    const METRIC_SWING_MAX = 2.2; // degrees: a gentle sway, not a flap
 
     function layoutMetricYarn() {
         const y = metricYarn;
@@ -6132,6 +6134,7 @@ document.addEventListener('DOMContentLoaded', function () {
             y.svg?.remove();
             y.svg = null;
             y.rows = [];
+            y.notes = [];
             return;
         }
         const secRect = section.getBoundingClientRect();
@@ -6148,6 +6151,17 @@ document.addEventListener('DOMContentLoaded', function () {
         y.width = Math.round(paneRect.width);
         y.gridLeft = gridRect.left - paneRect.left + metricsGrid.clientLeft;
         y.rows = [...byTop.entries()].map(([top, rowTiles]) => ({ y0: gridTop + top - 4, top, tiles: rowTiles, paths: [] }));
+        // Every note gets its own weight: a slightly different natural
+        // swing speed, damping and how hard a tug catches it, fixed per
+        // position so the line looks the same each visit.
+        const rnd = (i, salt) => { const v = Math.sin((i + 1) * 12.9898 + salt * 78.233) * 43758.5453; return v - Math.floor(v); };
+        const prev = new Map(y.notes.map(n => [n.tile, n]));
+        y.notes = tiles.map((tile, i) => prev.get(tile) || {
+            tile, s: 0, vs: 0,
+            k: 0.055 + rnd(i, 1) * 0.06,
+            d: 0.84 + rnd(i, 2) * 0.07,
+            g: 0.6 + rnd(i, 3) * 0.8,
+        });
         if (!y.svg || !y.svg.isConnected) {
             y.svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
             y.svg.setAttribute('class', 'pacey-metric-yarn');
@@ -6196,9 +6210,9 @@ document.addEventListener('DOMContentLoaded', function () {
                 const x = y.gridLeft + tile.offsetLeft - scrollLeft + tile.offsetWidth / 2;
                 const t = tAt(x);
                 tile.style.setProperty('--hang', `${(4 * sag * t * (1 - t)).toFixed(1)}px`);
-                tile.style.setProperty('--swing', `${y.s.toFixed(2)}deg`);
             });
         });
+        y.notes.forEach(n => n.tile.style.setProperty('--swing', `${n.s.toFixed(2)}deg`));
     }
 
     // Spring step; keeps running until the line has settled
@@ -6206,16 +6220,20 @@ document.addEventListener('DOMContentLoaded', function () {
         const y = metricYarn;
         y.va = (y.va - 0.07 * y.a) * 0.86;
         y.vp = (y.vp - 0.05 * y.p) * 0.88;
-        y.vs = (y.vs - 0.09 * y.s) * 0.87;
         y.a = Math.max(-6, Math.min(16, y.a + y.va));
         y.p = Math.max(-y.width * 0.18, Math.min(y.width * 0.18, y.p + y.vp));
-        y.s = Math.max(-7, Math.min(7, y.s + y.vs));
+        let moving = [y.a, y.va, y.p, y.vp].some(v => Math.abs(v) > 0.02);
+        y.notes.forEach(n => {
+            n.vs = (n.vs - n.k * n.s) * n.d;
+            n.s = Math.max(-METRIC_SWING_MAX, Math.min(METRIC_SWING_MAX, n.s + n.vs));
+            if (Math.abs(n.s) > 0.01 || Math.abs(n.vs) > 0.01) moving = true;
+        });
         renderMetricYarn();
-        const moving = [y.a, y.va, y.p, y.vp, y.s, y.vs].some(v => Math.abs(v) > 0.02);
         if (moving) {
             y.frame = requestAnimationFrame(stepMetricYarn);
         } else {
-            y.a = y.va = y.p = y.vp = y.s = y.vs = 0;
+            y.a = y.va = y.p = y.vp = 0;
+            y.notes.forEach(n => { n.s = n.vs = 0; });
             renderMetricYarn();
             y.frame = 0;
             metricsGrid.classList.remove('is-swaying');
@@ -6227,12 +6245,13 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!y.rows.length) return;
         if (metricFlightReducedMotion()) { renderMetricYarn(); return; }
         // Sideways scroll: the line is dragged the way the notes travel and
-        // the notes, hanging from it, lag behind: their bottoms trail.
+        // the notes, hanging from it, lag behind: their bottoms trail. Each
+        // note takes the tug by its own weight, so they fall out of step.
         y.vp += -dx * 0.35;
-        y.vs += -dx * 0.05;
         // Page scroll: the line dips and bounces
         y.va += Math.max(-3, Math.min(3, Math.abs(dy) * 0.05));
-        y.vs += Math.max(-1.2, Math.min(1.2, dy * 0.02));
+        const tug = -dx * 0.015 + Math.max(-0.36, Math.min(0.36, dy * 0.006));
+        y.notes.forEach(n => { n.vs += tug * n.g; });
         metricsGrid.classList.add('is-swaying');
         if (!y.frame) y.frame = requestAnimationFrame(stepMetricYarn);
     }
@@ -6274,24 +6293,29 @@ document.addEventListener('DOMContentLoaded', function () {
     //   1. Off the peg: the note is drawn down out of the peg's jaws, with a
     //      little swing, until it comes free. The backdrop stays down.
     //   2. Page turn: the backdrop fades in and the note turns over like a
-    //      book page about its left edge, bending as it goes: the sheet is
-    //      cut into vertical strips, each turned a little less than the one
-    //      before it, so the free edge lags behind the spine and the paper
-    //      curls, then flattens as it lands. It grows into the card's box on
-    //      the way. The front is the note; the back is the card in outline
-    //      (so text is never drawn blown-up), and each strip is shaded by how
-    //      far it has turned from the light. The real card fades in on top.
+    //      thin sheet of paper about its left edge. The sheet is cut into
+    //      narrow vertical strips, each nested in the one before and turned a
+    //      little against it; the turn bends most towards the free edge, so
+    //      the edge trails behind the spine in a soft curl, then whips past
+    //      it and wobbles flat as the page lands, the way paper settles. The
+    //      sheet grows into the card's box mostly in the second half, once
+    //      the back is showing. Neither face is ever re-laid-out while it
+    //      grows (that reflow was what flickered): the front is the note at
+    //      its own size, the back is the card in outline at the card's size,
+    //      each centred on the sheet. Each strip is shaded by how far it has
+    //      turned from the light. The real card fades in as the page lands.
     // Closing plays it all backwards and clips the note back on its peg.
     // Returns a Promise that settles once the copy is gone; it never throws,
     // so a failed animation can't strand a dialog or a hidden note.
     const METRIC_DETACH_MS = 320;
-    const METRIC_TRAVEL_MS = 760;
-    const METRIC_RETURN_MS = 560;
+    const METRIC_TRAVEL_MS = 820;
+    const METRIC_RETURN_MS = 600;
     const METRIC_REPEG_MS = 260;
     const METRIC_DROP_PX = 28;
-    const METRIC_PAGE_STRIPS = 8;
-    const METRIC_PAGE_CURL = 48; // degrees the free edge lags at mid-turn
-    function flyMetricNote(tile, cardRect, { reverse = false, onFree = null } = {}) {
+    const METRIC_PAGE_STRIPS = 12;
+    const METRIC_PAGE_CURL = 80;   // degrees the free edge trails at mid-turn
+    const METRIC_PAGE_FLUTTER = 16; // degrees it whips past as it lands
+    function flyMetricNote(tile, cardRect, { reverse = false, onFree = null, onLanded = null } = {}) {
         const content = document.getElementById('pacey-content') || document.body;
         // Read the note's own paper while it is still showing: a picked tile
         // has gone transparent (only its empty peg stays on the line).
@@ -6305,7 +6329,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const tilt = parseFloat(style.getPropertyValue('--tilt')) || 0;
         tile.classList.add('is-picked');
 
-        // Faces, built once and cloned into every strip
+        // Faces, built once at their own fixed size and cloned into every strip
         const frontFace = tile.cloneNode(true);
         frontFace.classList.remove('is-picked');
         frontFace.classList.add('pacey-metric-flyer-content');
@@ -6322,32 +6346,43 @@ document.addEventListener('DOMContentLoaded', function () {
             <span class="pacey-skeleton-line"></span>
             <span class="pacey-skeleton-line"></span>
             <span class="pacey-skeleton-line pacey-skeleton-line--short"></span>`;
+        const cw = Math.round(cardRect.width);
+        const ch = Math.round(cardRect.height);
 
         const N = METRIC_PAGE_STRIPS;
         const flyer = document.createElement('div');
         flyer.className = 'pacey-metric-flyer';
         flyer.setAttribute('aria-hidden', 'true');
-        // Each strip is nested in the one before it, so its turn adds to its
-        // parent's: that chain is what lets the sheet bend.
         const strips = [];
+        const panes = [];
         let parent = flyer;
         for (let k = 0; k < N; k++) {
             const strip = document.createElement('div');
             strip.className = 'pacey-metric-flyer-strip';
             if (k === 0) Object.assign(strip.style, { left: '0', width: `${100 / N}%` });
-            const sides = [['front', frontFace, k], ['back', backFace, N - 1 - k]].map(([side, face, slice]) => {
+            // The back is the mirror image, so the back of strip k carries
+            // slice N-1-k of the card face.
+            const shades = [['front', frontFace, k, w, h, paper], ['back', backFace, N - 1 - k, cw, ch, '']].map(([side, face, slice, fw, fh, bg]) => {
                 const pane = document.createElement('div');
                 pane.className = `pacey-metric-flyer-face pacey-metric-flyer-${side}`;
+                if (bg) pane.style.backgroundColor = bg;
                 const copy = face.cloneNode(true);
-                Object.assign(copy.style, { left: `${-slice * 100}%`, width: `${N * 100}%` });
+                // Fixed pixel size, centred on the whole sheet, shifted so
+                // this strip shows its own slice of it
+                Object.assign(copy.style, {
+                    width: `${fw}px`, height: `${fh}px`,
+                    left: `calc(${N * 50 - slice * 100}% - ${fw / 2}px)`,
+                    top: `calc(50% - ${fh / 2}px)`,
+                });
                 const shade = document.createElement('span');
                 shade.className = 'pacey-metric-flyer-shade';
                 pane.append(copy, shade);
                 strip.appendChild(pane);
+                panes.push(pane);
                 return shade;
             });
             parent.appendChild(strip);
-            strips.push({ el: strip, shades: sides });
+            strips.push({ el: strip, shades });
             parent = strip;
         }
 
@@ -6369,38 +6404,49 @@ document.addEventListener('DOMContentLoaded', function () {
             { transform: `translateY(${drop * 0.55}px) rotate(${tilt - 1}deg)`, offset: 0.7 },
             { transform: `translateY(${drop}px) rotate(-1.5deg)`, offset: 1 },
         ];
-        // Step 2, sampled: the spine of the page sits on the sheet's left
-        // edge, so a fully turned sheet lies to the LEFT of its box. The box
-        // therefore travels from the note to just right of the card.
-        const SAMPLES = 18;
+        // Step 2, sampled. The spine sits on the sheet's left edge, so a
+        // fully turned sheet lies to the LEFT of its box: the box travels
+        // from the note to just right of the card.
+        const SAMPLES = 36;
         const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
         const lerp = (a, b, t) => a + (b - a) * t;
         const from = { l: left, t: top + drop, w, h };
         const to = { l: cardRect.left + cardRect.width, t: cardRect.top, w: cardRect.width, h: cardRect.height };
+        // How the bend is shared out: more towards the free edge
+        const weights = strips.map((_, k) => (k === 0 ? 0 : Math.pow(k, 1.4)));
+        const wSum = weights.reduce((a, b) => a + b, 0) || 1;
         const boxFrames = [];
         const stripFrames = strips.map(() => []);
-        const shadeFrames = strips.map(() => [[], []]);
+        const shadeFrames = strips.map(() => []);
         for (let i = 0; i <= SAMPLES; i++) {
             const u = i / SAMPLES;
             const e = ease(u);
+            // Grows late: mostly once the back is round
+            const g = e * e * (3 - 2 * e) * e;
             boxFrames.push({
                 offset: u,
                 left: `${lerp(from.l, to.l, e)}px`, top: `${lerp(from.t, to.t, e)}px`,
-                width: `${lerp(from.w, to.w, e)}px`, height: `${lerp(from.h, to.h, e)}px`,
+                width: `${lerp(from.w, to.w, g)}px`, height: `${lerp(from.h, to.h, g)}px`,
                 transform: `rotate(${lerp(-1.5, 0, e)}deg)`,
             });
-            const bend = Math.sin(Math.PI * e);
-            const lead = -180 * e - (METRIC_PAGE_CURL / 2) * bend;   // spine strip
-            const lag = (METRIC_PAGE_CURL / (N - 1)) * bend;          // each next strip
+            // Edge lag: trails through the turn, then a damped flutter past
+            // flat as it lands (both zero at the ends)
+            let lag = METRIC_PAGE_CURL * Math.pow(Math.sin(Math.PI * e), 0.85);
+            if (u > 0.72) {
+                const v = (u - 0.72) / 0.28;
+                lag -= METRIC_PAGE_FLUTTER * Math.sin(2 * Math.PI * v) * (1 - v) * (1 - v);
+            }
+            const lift = Math.sin(Math.PI * e);
             let total = 0;
             strips.forEach((s, k) => {
-                const rel = k === 0 ? lead : lag;
+                const rel = k === 0 ? -180 * e : lag * (weights[k] / wSum);
                 total += rel;
-                // A slight lift towards the viewer mid-turn reads as paper
-                stripFrames[k].push({ offset: u, transform: `rotateY(${rel.toFixed(2)}deg)${k === 0 ? ` rotateX(${(5 * bend).toFixed(2)}deg)` : ''}` });
-                const turnedAway = Math.abs(Math.sin((total * Math.PI) / 180));
-                shadeFrames[k][0].push({ offset: u, opacity: (0.5 * turnedAway).toFixed(3) });
-                shadeFrames[k][1].push({ offset: u, opacity: (0.5 * turnedAway).toFixed(3) });
+                const tf = k === 0
+                    ? `rotateY(${rel.toFixed(2)}deg) rotateX(${(4 * lift).toFixed(2)}deg)`
+                    // the far corner droops a touch, like a sheet held by one side
+                    : `rotateY(${rel.toFixed(2)}deg) rotateX(${(-0.35 * lift * (k / N)).toFixed(2)}deg)`;
+                stripFrames[k].push({ offset: u, transform: tf });
+                shadeFrames[k].push({ offset: u, opacity: (0.55 * Math.abs(Math.sin((total * Math.PI) / 180))).toFixed(3) });
             });
         }
 
@@ -6427,17 +6473,20 @@ document.addEventListener('DOMContentLoaded', function () {
             return Promise.all([
                 run(flyer, boxFrames, opts),
                 ...strips.map((s, k) => run(s.el, stripFrames[k], opts)),
-                ...strips.flatMap((s, k) => s.shades.map((shade, side) => run(shade, shadeFrames[k][side], opts))),
+                ...strips.flatMap((s, k) => s.shades.map(shade => run(shade, shadeFrames[k], opts))),
             ]);
         };
+        // Fade the sheet out on its faces: opacity on the 3D parents would
+        // flatten the bent sheet into one plane for a frame (a visible flash)
+        const fadeOut = () => Promise.all(panes.map(p => run(p, [{ opacity: 1 }, { opacity: 0 }], { duration: 200, delay: 40, direction: 'normal' })));
         try {
             if (!reverse) {
                 run(flyer, detachFrames, { duration: METRIC_DETACH_MS, easing: 'cubic-bezier(0.5, 0, 0.75, 0.3)' })
                     .then(() => { if (onFree) onFree(); return turn(METRIC_TRAVEL_MS); })
-                    // Held at the card's spot, under the real card fading in
-                    .then(() => run(flyer, [{ opacity: 1 }, { opacity: 0 }], { duration: 180, delay: 60, direction: 'normal' }))
+                    // Landed: the real card fades in over the held sheet
+                    .then(() => { if (onLanded) onLanded(); return fadeOut(); })
                     .then(done, done);
-                setTimeout(done, METRIC_DETACH_MS + METRIC_TRAVEL_MS + 900);
+                setTimeout(() => { if (!settled && onLanded) onLanded(); done(); }, METRIC_DETACH_MS + METRIC_TRAVEL_MS + 1000);
             } else {
                 // Backwards: the page turns back into the note, then it is
                 // pushed up into the peg's jaws
@@ -6447,6 +6496,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 setTimeout(done, METRIC_RETURN_MS + METRIC_REPEG_MS + 800);
             }
         } catch (e) {
+            if (!reverse && onLanded) onLanded();
             done();
         }
         return doneP;
@@ -6581,11 +6631,13 @@ document.addEventListener('DOMContentLoaded', function () {
                 onFree: () => {
                     if (metricFlight !== flight || metricPopup.hidden) return;
                     metricPopup.classList.remove('pacey-metric-popup--held');
-                    setTimeout(() => {
-                        if (metricFlight !== flight || metricPopup.hidden) return;
-                        metricPopup.classList.add('pacey-metric-popup--landing');
-                        metricPopup.classList.remove('pacey-metric-popup--flying');
-                    }, METRIC_TRAVEL_MS);
+                },
+                // Tied to the page actually landing, not a timer, so the
+                // card never shows early or leaves a gap after the sheet
+                onLanded: () => {
+                    if (metricFlight !== flight || metricPopup.hidden) return;
+                    metricPopup.classList.add('pacey-metric-popup--landing');
+                    metricPopup.classList.remove('pacey-metric-popup--flying');
                 },
             });
         }

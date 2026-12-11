@@ -706,6 +706,8 @@
         position: relative;
         row-gap: 2.4rem;
         padding-top: 1.4rem;
+        /* room under the last row for its sag and its swing */
+        padding-bottom: 2rem;
     }
     #pacey-content .pacey-metrics-grid--line .pacey-metric-tile {
         z-index: 1;
@@ -826,7 +828,9 @@
         background: rgba(43, 38, 32, 0.6);
         pointer-events: none;
     }
-    #pacey-content .pacey-metric-flyer-cardface .pacey-skeleton-line { width: 100%; flex: none; }
+    /* still lines on the sheet: a shimmer in every strip would be dozens of
+       extra animations during the turn */
+    #pacey-content .pacey-metric-flyer-cardface .pacey-skeleton-line { width: 100%; flex: none; animation: none; }
     #pacey-content .pacey-metric-flyer-cardface .pacey-skeleton-line--short { width: 60%; }
     #pacey-content .pacey-metric-flyer-cardface .pacey-metric-flyer-sk-title { width: 40%; height: 1.2rem; }
     #pacey-content .pacey-metric-flyer-cardface .pacey-metric-flyer-sk-value { width: 28%; height: 1.6rem; }
@@ -844,6 +848,9 @@
         #pacey-content .pacey-metrics-grid.pacey-metrics-grid--line {
             row-gap: 2.1rem;
             padding-top: 1.5rem;
+            /* the carousel clips its own overflow, so the bottom row needs
+               real room to drop onto the sag and sway */
+            padding-bottom: 2.25rem;
         }
         #pacey-content .pacey-metrics-grid--line .pacey-metric-tile { padding-top: 1.35rem; }
     }
