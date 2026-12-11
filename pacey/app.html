@@ -1016,20 +1016,29 @@
                             </button>
                         </section>
 
+                        <!-- ===== Chart board (4, 4b, 5) =====
+                             Wraps Training Trends, Body & Recovery and Training Log.
+                             It is display: contents below 90rem, so the three
+                             sections stack exactly as before. On wide screens it
+                             becomes a three-column grid of two titled rows (see
+                             .pacey-chart-board in pacey.css): Training Log
+                             (Mileage, Calendar, Pace Breakdown) and Body & Fitness
+                             (Heart Rate vs Pace, Recovery, Fitness). -->
+                        <div class="pacey-chart-board" id="pacey-chart-board">
                         <!-- ===== 4. Training Trends =====
                              Charts that show how training is progressing over time:
                              pace distribution vs goal pace, and HR vs pace trend.
                              Each chart card has its own h3 title inside.
                              Spaced — marks a topic shift from today's status to trends. -->
-                        <section class="pacey-section pacey-section--spaced">
+                        <section class="pacey-section pacey-section--spaced" id="pacey-training-trends">
                             <h2 class="pacey-section-title"><span class="pacey-section-title-text">Training Trends</span></h2>
                             <div class="pacey-charts-row">
-                                <div class="pacey-chart-card pacey-chart-card--equal">
+                                <div class="pacey-chart-card pacey-chart-card--equal pacey-chart-card--pace">
                                     <h3 class="pacey-card-title">Pace Breakdown</h3>
                                     <p class="pacey-card-sub">How your runs split across pace ranges. Green is goal pace — cluster there and your training is on target.</p>
                                     <canvas class="pacey-chart-canvas" id="pacey-pace-distribution-chart"></canvas>
                                 </div>
-                                <div class="pacey-chart-card pacey-chart-card--equal">
+                                <div class="pacey-chart-card pacey-chart-card--equal pacey-chart-card--hr-pace">
                                     <h3 class="pacey-card-title">Heart Rate vs Pace</h3>
                                     <p class="pacey-card-sub">Each dot is a run. Darker is older. Drifting down and right over time means your fitness is improving.</p>
                                     <canvas class="pacey-chart-canvas" id="pacey-hr-pace-scatter"></canvas>
@@ -1048,7 +1057,7 @@
                              cached metrics never show two empty cards.
                              Tight — continues the Training Trends topic. -->
                         <section class="pacey-section pacey-section--tight" id="pacey-body-trends" hidden>
-                            <h2 class="pacey-section-title"><span class="pacey-section-title-text">Body &amp; Recovery</span></h2>
+                            <h2 class="pacey-section-title"><span class="pacey-section-title-text"><span class="pacey-title-default">Body &amp; Recovery</span><span class="pacey-title-wide">Body &amp; Fitness</span></span></h2>
                             <div class="pacey-charts-row">
                                 <div class="pacey-chart-card pacey-chart-card--equal" id="pacey-recovery-card">
                                     <h3 class="pacey-card-title">Recovery</h3>
@@ -1072,7 +1081,7 @@
                              "what have I been doing lately?"
                              Tight — closely related to Training Trends (both "what
                              have I been doing"). -->
-                        <section class="pacey-section pacey-section--tight">
+                        <section class="pacey-section pacey-section--tight" id="pacey-training-log">
                             <h2 class="pacey-section-title"><span class="pacey-section-title-text">Training Log</span></h2>
                             <div class="pacey-charts-row">
                                 <div class="pacey-chart-card">
@@ -1088,13 +1097,14 @@
                                     <p class="pacey-trend-note" id="pacey-calendar-note"></p>
                                 </div>
                             </div>
-                            <div>
+                            <div class="pacey-recent-activities">
                                 <h3 class="pacey-card-title pacey-card-title--with-action">Last 5 Activities
                                     <button class="pacey-btn pacey-btn-secondary pacey-show-more-btn" id="pacey-show-more-activities">View all activities</button>
                                 </h3>
                                 <div class="pacey-activities-list" id="pacey-activities-list"></div>
                             </div>
                         </section>
+                        </div>
 
                         <!-- ===== 6. What to Work On =====
                              AI breakdown across six performance areas.
