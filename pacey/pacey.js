@@ -7630,13 +7630,15 @@ document.addEventListener('DOMContentLoaded', function () {
     // own 60-day average, so three different units sit on one axis. Resting HR
     // is flipped (lower is better) so "up" means "more recovered" for all three.
     const RECOVERY_SERIES = [
-        { key: 'hrv', label: 'HRV', unit: 'ms', invert: false, token: '--pacey-accent-purple', fallback: '#9b6dd0' },
+        // Amber, not purple: purple sat too close to sleep's blue on a small screen
+        { key: 'hrv', label: 'HRV', unit: 'ms', invert: false, token: '--pacey-accent-amber', fallback: '#d4a017' },
         { key: 'resting_hr', label: 'Resting HR', unit: 'bpm', invert: true, token: '--pacey-accent-red', fallback: '#c44b4b' },
         { key: 'sleep_score', label: 'Sleep', unit: '', invert: false, token: '--pinboard-pin-blue', fallback: '#2f6fb0' },
     ];
     const FITNESS_SERIES = [
         { key: 'vo2max', label: 'VO2 max', decimals: 1, token: '--pacey-accent-green', fallback: '#3f7b4f' },
-        { key: 'endurance_score', label: 'Endurance score', decimals: 0, token: '--pacey-accent-amber', fallback: '#d4a017' },
+        // Navy, so it doesn't share HRV's amber in the card beside it
+        { key: 'endurance_score', label: 'Endurance score', decimals: 0, token: '--pacey-navy', fallback: '#1d3557' },
     ];
 
     function clearBodyTrends() {
@@ -7853,6 +7855,25 @@ document.addEventListener('DOMContentLoaded', function () {
                     <div class="pacey-fitness-chart"><canvas id="pacey-fitness-${s.key}"></canvas></div>
                 </div>`;
         }).join('');
+
+        // Plain-language read of the 60-day direction, same idea as the
+        // Recovery note: computed here from the numbers, not written by the AI.
+        const note = document.getElementById('pacey-fitness-note');
+        if (note) {
+            const dirs = rows.map(s => {
+                const d = s.pairs[s.pairs.length - 1][1] - s.pairs[0][1];
+                return Math.abs(d) < (s.decimals ? 0.5 : 50) ? 0 : Math.sign(d);
+            });
+            const up = dirs.filter(d => d > 0).length;
+            const down = dirs.filter(d => d < 0).length;
+            let text = '';
+            if (rows.length && up === rows.length) text = 'Both climbing over 60 days. Your aerobic base is building.';
+            else if (rows.length === 1 && up) text = 'Climbing over 60 days. Your aerobic base is building.';
+            else if (down && !up) text = 'Drifting down over 60 days. Worth checking recovery and easy volume.';
+            else if (up && down) text = 'Mixed over 60 days: one is climbing while the other slips.';
+            else text = 'Holding steady over 60 days. Fitness is being maintained.';
+            note.textContent = text;
+        }
 
         rows.forEach(s => {
             const canvas = document.getElementById(`pacey-fitness-${s.key}`);
