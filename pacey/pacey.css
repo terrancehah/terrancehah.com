@@ -1914,6 +1914,97 @@ header.pacey-header-offset.pacey-header-collapsed {
 	max-width: 100%;
 	margin: 0 auto;
 }
+/* ---- Body & Recovery cards (overview) ----
+   The Recovery card's value legend and note, and the Fitness card's two
+   stacked mini charts. Colours come from tokens; each legend item gets its
+   line colour through --pacey-trend-color, set inline from the same token
+   the chart reads, so the swatch always matches its line. */
+.pacey-trend-legend {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.35rem 1rem;
+	list-style: none;
+	margin: 0 0 0.5rem;
+	padding: 0;
+}
+.pacey-trend-legend-item {
+	display: inline-flex;
+	align-items: baseline;
+	gap: 0.35rem;
+	font-size: var(--pacey-text-label);
+	color: var(--pacey-muted);
+}
+.pacey-trend-legend-swatch {
+	align-self: center;
+	width: 0.9rem;
+	height: 0.2rem;
+	border-radius: 0.1rem;
+	background: var(--pacey-trend-color, var(--pacey-muted));
+}
+.pacey-trend-legend-value {
+	font-weight: 700;
+	color: var(--pacey-text);
+}
+/* Fills the card so it matches its neighbour's height in the row */
+.pacey-trend-wrap {
+	flex: 1 1 auto;
+	height: auto;
+	min-height: clamp(10rem, 20vw, 14rem);
+}
+.pacey-trend-note {
+	margin: 0.6rem 0 0;
+	font-size: var(--pacey-text-label);
+	color: var(--pacey-muted);
+	line-height: 1.4;
+}
+.pacey-fitness-rows {
+	display: flex;
+	flex-direction: column;
+	flex: 1 1 auto;
+	gap: 0.75rem;
+}
+.pacey-fitness-row {
+	display: flex;
+	flex-direction: column;
+	flex: 1 1 0;
+	min-height: 0;
+}
+.pacey-fitness-head {
+	display: flex;
+	align-items: baseline;
+	flex-wrap: wrap;
+	gap: 0.25rem 0.6rem;
+}
+.pacey-fitness-label {
+	font-size: var(--pacey-text-label);
+	color: var(--pacey-muted);
+}
+.pacey-fitness-value {
+	font-size: var(--pacey-text-heading);
+	font-weight: 700;
+	color: var(--pacey-text);
+	line-height: 1.1;
+}
+.pacey-fitness-delta {
+	font-size: var(--pacey-text-label);
+	color: var(--pacey-muted);
+}
+.pacey-fitness-delta.is-up { color: var(--pacey-accent-green); }
+.pacey-fitness-delta.is-down { color: var(--pacey-accent-red); }
+.pacey-fitness-chart {
+	position: relative;
+	flex: 1 1 auto;
+	min-height: 5.5rem;
+}
+/* Canvases sit out of flow so their pixel size never feeds back into the
+   card's height (the circular growth noted on .pacey-chart-card--equal):
+   the wraps are sized by the card, and Chart.js fills them. */
+.pacey-trend-wrap canvas,
+.pacey-fitness-chart canvas {
+	position: absolute;
+	inset: 0;
+}
+
 /* Constrain the mileage chart so bars don't over-stretch on wide tablet screens */
 #pacey-mileage-chart {
 	max-width: 100%;

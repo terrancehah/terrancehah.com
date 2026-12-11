@@ -504,7 +504,12 @@
     #pacey-content .pacey-activity-stat-label,
     #pacey-content .pacey-pillar-summary,
     #pacey-content .pacey-pillar-note,
-    #pacey-content .pacey-pillar-view-details { font-family: var(--font-fuzzy); }
+    #pacey-content .pacey-pillar-view-details,
+    #pacey-content .pacey-trend-legend-item,
+    #pacey-content .pacey-trend-note,
+    #pacey-content .pacey-fitness-label,
+    #pacey-content .pacey-fitness-value,
+    #pacey-content .pacey-fitness-delta { font-family: var(--font-fuzzy); }
 
     #pacey-content .pacey-project-intro,
     #pacey-content .pacey-overall-insight-summary,

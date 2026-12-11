@@ -160,6 +160,9 @@ document.addEventListener('DOMContentLoaded', function () {
     let lastPaceDistActivities = null; // stored for theme-change re-render
     let hrPaceScatter = null; // HR vs Pace scatter plot
     let lastHrPaceActivities = null; // stored for theme-change re-render
+    let recoveryChart = null; // Body & Recovery: HRV / resting HR / sleep vs normal
+    let fitnessCharts = []; // Body & Recovery: VO2 max + endurance mini charts
+    let lastBodyTrends = null; // stored for theme-change re-render
     let lastHrvStatus = null; // Garmin HRV status string — used for color-coding
 
     // Track when training vitals were last fetched from the API, so the
@@ -526,6 +529,9 @@ document.addEventListener('DOMContentLoaded', function () {
             }
             if (lastHrPaceActivities) {
                 renderHrPaceScatter(lastHrPaceActivities);
+            }
+            if (lastBodyTrends) {
+                renderBodyTrends(lastBodyTrends);
             }
             // Course elevation profile — re-render so its grid/label colours
             // follow the new theme like the other charts.
@@ -1133,6 +1139,43 @@ document.addEventListener('DOMContentLoaded', function () {
             // Pacey's own fetch time — diagnostics only, never shown
             fetched_at: DEMO_SNAPSHOT_DATE.toISOString(),
         };
+    }
+
+    // 60 days of mock body trends in the same shape metrics.trends uses:
+    // date-sorted [YYYY-MM-DD, value] pairs. Deterministic (sine "noise", no
+    // Math.random) so the demo reads the same on every visit. The story: a
+    // hard block three weeks ago dents recovery, then it rebounds past normal
+    // while VO2 max and endurance creep up. Last values match the demo vitals
+    // tiles (HRV 34, resting HR 48, sleep 81, VO2 max 52).
+    function getMockBodyTrends() {
+        const DAYS = 60;
+        const end = demoClockNow();
+        const days = Array.from({ length: DAYS }, (_, i) => {
+            const d = new Date(end);
+            d.setDate(d.getDate() - (DAYS - 1 - i));
+            return localDateIso(d);
+        });
+        const wobble = (i, a, b) => Math.sin(i * a) * 0.6 + Math.sin(i * b + 1.3) * 0.4;
+        // 0 → 1 → 0 bump centred on the hard block (days ~36–44 of 60)
+        const strain = (i) => Math.max(0, 1 - Math.abs(i - 40) / 6);
+        const last = DAYS - 1;
+        const hrv = [], rhr = [], sleep = [], vo2 = [], endurance = [];
+        days.forEach((day, i) => {
+            const t = i / last;
+            const tail = i === last;
+            hrv.push([day, tail ? 34 : Math.round(30 + t * 3 + wobble(i, 0.9, 2.3) * 2.2 - strain(i) * 6)]);
+            rhr.push([day, tail ? 48 : Math.round(50 - t * 1.5 + wobble(i, 1.1, 1.7) * 1.2 + strain(i) * 4)]);
+            // Garmin skips sleep on nights the watch is off — leave two gaps
+            if (i !== 12 && i !== 27) {
+                sleep.push([day, tail ? 81 : Math.round(76 + t * 3 + wobble(i, 1.3, 2.9) * 6 - strain(i) * 12)]);
+            }
+            // VO2 max updates in steps after qualifying runs, not daily
+            if (i % 4 === 0 || tail) {
+                vo2.push([day, tail ? 52 : Math.round((49.4 + t * 2.6 + Math.sin(i) * 0.2) * 10) / 10]);
+            }
+            endurance.push([day, Math.round(5620 + t * 540 + wobble(i, 0.7, 1.9) * 25 - strain(i) * 40)]);
+        });
+        return { hrv, resting_hr: rhr, sleep_score: sleep, vo2max: vo2, endurance_score: endurance };
     }
 
     // Generate 12 weeks of mock weekly mileage data matching the
@@ -5433,6 +5476,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 renderMileageChart(getMockWeeklyMileage());
                 renderPaceDistribution(mockActs);
                 renderHrPaceScatter(mockActs);
+                renderBodyTrends(getMockBodyTrends());
                 // Post-race there is no six-area analysis left to show: the radar
                 // and the pillars stay down and the recap paragraph takes their
                 // place. Demo mode never reaches loadAISummary, which is where the
@@ -5466,6 +5510,7 @@ document.addEventListener('DOMContentLoaded', function () {
         lastPaceDistActivities = null;
         if (hrPaceScatter) { hrPaceScatter.destroy(); hrPaceScatter = null; }
         lastHrPaceActivities = null;
+        clearBodyTrends();
         showRadarSkeleton(true);
         // Hide pillars content until real AI data arrives
         pillarsContents.forEach(el => el.hidden = true);
@@ -5871,6 +5916,9 @@ document.addEventListener('DOMContentLoaded', function () {
         // Store HRV status for color-coding — Garmin uses a personal baseline
         // status (BALANCED/UNBALANCED/LOW/POOR) rather than absolute ms ranges
         lastHrvStatus = m.hrv_status || null;
+        // Body & Recovery trends ride along on the metrics response (and its
+        // cache), so every path that renders metrics renders them too.
+        if (m.trends) renderBodyTrends(m.trends);
 
         // "Last Garmin sync" — when the WATCH last uploaded to Garmin, never
         // when Pacey fetched it. Our own check time says nothing here: if the
@@ -7570,6 +7618,296 @@ document.addEventListener('DOMContentLoaded', function () {
                     }
                 }
             }
+        });
+    }
+
+    // =========================================================================
+    // Body & Recovery — Garmin's 60-day body signals (metrics.trends)
+    // =========================================================================
+
+    // Each series arrives as date-sorted [YYYY-MM-DD, value] pairs. HRV,
+    // resting HR and sleep share one chart by plotting each as a % against its
+    // own 60-day average, so three different units sit on one axis. Resting HR
+    // is flipped (lower is better) so "up" means "more recovered" for all three.
+    const RECOVERY_SERIES = [
+        { key: 'hrv', label: 'HRV', unit: 'ms', invert: false, token: '--pacey-accent-purple', fallback: '#9b6dd0' },
+        { key: 'resting_hr', label: 'Resting HR', unit: 'bpm', invert: true, token: '--pacey-accent-red', fallback: '#c44b4b' },
+        { key: 'sleep_score', label: 'Sleep', unit: '', invert: false, token: '--pinboard-pin-blue', fallback: '#2f6fb0' },
+    ];
+    const FITNESS_SERIES = [
+        { key: 'vo2max', label: 'VO2 max', decimals: 1, token: '--pacey-accent-green', fallback: '#3f7b4f' },
+        { key: 'endurance_score', label: 'Endurance score', decimals: 0, token: '--pacey-accent-amber', fallback: '#d4a017' },
+    ];
+
+    function clearBodyTrends() {
+        if (recoveryChart) { recoveryChart.destroy(); recoveryChart = null; }
+        fitnessCharts.forEach(c => c.destroy());
+        fitnessCharts = [];
+        lastBodyTrends = null;
+        const section = document.getElementById('pacey-body-trends');
+        if (section) section.hidden = true;
+    }
+
+    // Shared look for the trend charts: the standard tooltip and quiet axes.
+    function bodyTrendChartStyle(canvas) {
+        const style = getComputedStyle(canvas);
+        const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+        return {
+            style,
+            fonts: pinboardChartFonts(canvas),
+            muted: style.getPropertyValue('--pacey-muted').trim() || '#5a7184',
+            grid: style.getPropertyValue('--pacey-border').trim() || '#dce8f2',
+            surface: style.getPropertyValue('--pacey-surface').trim() || '#ffffff',
+            text: style.getPropertyValue('--pacey-text').trim() || '#1d3557',
+            tooltipBorder: isDark ? '#4a4034' : '#ddd0b6',
+        };
+    }
+
+    function bodyTrendTooltip(c, callbacks) {
+        return {
+            backgroundColor: c.surface,
+            titleColor: c.text,
+            bodyColor: c.text,
+            borderColor: c.tooltipBorder,
+            borderWidth: 1,
+            titleFont: { family: c.fonts.heading, size: 12 },
+            bodyFont: { family: c.fonts.body, size: 14 },
+            padding: 8,
+            cornerRadius: 3,
+            titleSpacing: 4,
+            titleMarginBottom: 10,
+            bodySpacing: 10,
+            callbacks,
+        };
+    }
+
+    function trendDayLabel(iso) {
+        const d = new Date(`${iso}T00:00:00`);
+        return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    }
+
+    function renderBodyTrends(trends) {
+        const section = document.getElementById('pacey-body-trends');
+        if (!section || !trends || typeof Chart === 'undefined') return;
+        lastBodyTrends = trends;
+        const hasRecovery = RECOVERY_SERIES.some(s => (trends[s.key] || []).length >= 2);
+        const hasFitness = FITNESS_SERIES.some(s => (trends[s.key] || []).length >= 2);
+        const recoveryCard = document.getElementById('pacey-recovery-card');
+        const fitnessCard = document.getElementById('pacey-fitness-card');
+        if (recoveryCard) recoveryCard.hidden = !hasRecovery;
+        if (fitnessCard) fitnessCard.hidden = !hasFitness;
+        section.hidden = !hasRecovery && !hasFitness;
+        if (hasRecovery) renderRecoveryChart(trends);
+        if (hasFitness) renderFitnessRows(trends);
+    }
+
+    function renderRecoveryChart(trends) {
+        const canvas = document.getElementById('pacey-recovery-chart');
+        if (!canvas) return;
+        if (recoveryChart) { recoveryChart.destroy(); recoveryChart = null; }
+        const c = bodyTrendChartStyle(canvas);
+
+        // One shared day axis covering every date any series reports
+        const allDays = [...new Set(RECOVERY_SERIES.flatMap(s => (trends[s.key] || []).map(p => p[0])))].sort();
+        const series = RECOVERY_SERIES
+            .map(s => {
+                const pairs = (trends[s.key] || []).filter(p => Number.isFinite(p[1]) && p[1] > 0);
+                if (pairs.length < 2) return null;
+                const byDay = new Map(pairs);
+                const avg = pairs.reduce((sum, p) => sum + p[1], 0) / pairs.length;
+                const pct = (v) => ((v - avg) / avg) * 100 * (s.invert ? -1 : 1);
+                // 3-day trailing average so one bad night doesn't spike the line
+                const raw = allDays.map(d => (byDay.has(d) ? byDay.get(d) : null));
+                const smooth = raw.map((v, i) => {
+                    if (v == null) return null;
+                    const win = raw.slice(Math.max(0, i - 2), i + 1).filter(x => x != null);
+                    return Math.round(pct(win.reduce((a, b) => a + b, 0) / win.length) * 10) / 10;
+                });
+                const latest = pairs[pairs.length - 1][1];
+                const recent = pairs.slice(-7).map(p => p[1]);
+                const recentAvg = recent.reduce((a, b) => a + b, 0) / recent.length;
+                const color = c.style.getPropertyValue(s.token).trim() || s.fallback;
+                return { ...s, raw, smooth, avg, latest, recentAvg, color };
+            })
+            .filter(Boolean);
+
+        // Legend: today's real value for each line, in its line colour
+        const legend = document.getElementById('pacey-recovery-legend');
+        if (legend) {
+            legend.innerHTML = series.map(s => `
+                <li class="pacey-trend-legend-item" style="--pacey-trend-color: ${s.color}">
+                    <span class="pacey-trend-legend-swatch" aria-hidden="true"></span>
+                    <span class="pacey-trend-legend-label">${s.label}</span>
+                    <span class="pacey-trend-legend-value">${Math.round(s.latest)}${s.unit ? ` ${s.unit}` : ''}</span>
+                </li>`).join('');
+        }
+
+        // Plain-language read of the last 7 days against the 60-day normal
+        const note = document.getElementById('pacey-recovery-note');
+        if (note) {
+            const phrase = (s) => {
+                const diff = s.recentAvg - s.avg;
+                if (s.key === 'resting_hr') {
+                    const bpm = Math.round(Math.abs(diff));
+                    return bpm < 1 ? 'resting HR steady' : `resting HR ${bpm} bpm ${diff < 0 ? 'lower' : 'higher'}`;
+                }
+                const p = Math.round((diff / s.avg) * 100);
+                if (Math.abs(p) < 3) return `${s.label === 'HRV' ? 'HRV' : 'sleep'} about normal`;
+                return `${s.label === 'HRV' ? 'HRV' : 'sleep'} ${p > 0 ? 'up' : 'down'} ${Math.abs(p)}%`;
+            };
+            note.textContent = series.length
+                ? `Last 7 days vs normal: ${series.map(phrase).join(', ')}.`
+                : '';
+        }
+
+        // Symmetric y range so the "normal" line sits in the middle
+        const extent = Math.max(10, ...series.flatMap(s => s.smooth.filter(v => v != null).map(Math.abs)));
+        const yMax = Math.ceil(extent / 5) * 5;
+
+        recoveryChart = new Chart(canvas, {
+            type: 'line',
+            data: {
+                labels: allDays.map(trendDayLabel),
+                datasets: series.map(s => ({
+                    label: s.label,
+                    data: s.smooth,
+                    borderColor: s.color,
+                    backgroundColor: s.color,
+                    borderWidth: 2,
+                    pointRadius: 0,
+                    pointHoverRadius: 4,
+                    pointHitRadius: 10,
+                    tension: 0.35,
+                    spanGaps: true,
+                    fill: false,
+                })),
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                animation: { duration: 600, easing: 'easeOutQuart' },
+                interaction: { mode: 'index', intersect: false },
+                plugins: {
+                    legend: { display: false },
+                    tooltip: bodyTrendTooltip(c, {
+                        // Real values in the tooltip; the % is only for drawing
+                        label: (ctx) => {
+                            const s = series[ctx.datasetIndex];
+                            const v = s.raw[ctx.dataIndex];
+                            if (v == null) return null;
+                            return `${s.label}: ${Math.round(v)}${s.unit ? ` ${s.unit}` : ''}`;
+                        },
+                    }),
+                },
+                scales: {
+                    x: {
+                        ticks: { font: { family: c.fonts.heading, size: 12 }, color: c.muted, maxTicksLimit: 5, maxRotation: 0 },
+                        grid: { display: false },
+                    },
+                    y: {
+                        min: -yMax,
+                        max: yMax,
+                        ticks: {
+                            font: { family: c.fonts.heading, size: 12 },
+                            color: c.muted,
+                            stepSize: yMax,
+                            callback: (v) => (v === 0 ? 'normal' : v > 0 ? 'better' : 'worse'),
+                        },
+                        // Only the "normal" line gets a rule, drawn stronger
+                        grid: {
+                            color: (ctx) => (ctx.tick && ctx.tick.value === 0 ? c.muted : 'transparent'),
+                            lineWidth: 1,
+                        },
+                    },
+                },
+            },
+        });
+    }
+
+    function renderFitnessRows(trends) {
+        const host = document.getElementById('pacey-fitness-rows');
+        if (!host) return;
+        fitnessCharts.forEach(ch => ch.destroy());
+        fitnessCharts = [];
+        const c = bodyTrendChartStyle(host);
+        const rows = FITNESS_SERIES
+            .map(s => ({ ...s, pairs: (trends[s.key] || []).filter(p => Number.isFinite(p[1]) && p[1] > 0) }))
+            .filter(s => s.pairs.length >= 2);
+
+        const fmt = (v, d) => v.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+        host.innerHTML = rows.map(s => {
+            const first = s.pairs[0][1];
+            const latest = s.pairs[s.pairs.length - 1][1];
+            const delta = latest - first;
+            const step = s.decimals ? 0.1 : 1;
+            const trend = Math.abs(delta) < step ? 'steady'
+                : `${delta > 0 ? '▲' : '▼'} ${fmt(Math.abs(delta), s.decimals)} in 60 days`;
+            const cls = Math.abs(delta) < step ? '' : delta > 0 ? ' is-up' : ' is-down';
+            return `
+                <div class="pacey-fitness-row">
+                    <div class="pacey-fitness-head">
+                        <span class="pacey-fitness-label">${s.label}</span>
+                        <span class="pacey-fitness-value">${fmt(latest, s.decimals)}</span>
+                        <span class="pacey-fitness-delta${cls}">${trend}</span>
+                    </div>
+                    <div class="pacey-fitness-chart"><canvas id="pacey-fitness-${s.key}"></canvas></div>
+                </div>`;
+        }).join('');
+
+        rows.forEach(s => {
+            const canvas = document.getElementById(`pacey-fitness-${s.key}`);
+            if (!canvas) return;
+            const color = c.style.getPropertyValue(s.token).trim() || s.fallback;
+            const values = s.pairs.map(p => p[1]);
+            const lo = Math.min(...values);
+            const hi = Math.max(...values);
+            const pad = Math.max((hi - lo) * 0.25, s.decimals ? 0.5 : 20);
+            fitnessCharts.push(new Chart(canvas, {
+                type: 'line',
+                data: {
+                    labels: s.pairs.map(p => trendDayLabel(p[0])),
+                    datasets: [{
+                        data: values,
+                        borderColor: color,
+                        backgroundColor: color,
+                        borderWidth: 2,
+                        // VO2 max changes in steps, so draw it as steps
+                        stepped: s.key === 'vo2max' ? 'before' : false,
+                        tension: s.key === 'vo2max' ? 0 : 0.3,
+                        pointRadius: (ctx) => (ctx.dataIndex === values.length - 1 ? 3.5 : 0),
+                        pointHoverRadius: 4,
+                        pointHitRadius: 10,
+                        fill: false,
+                    }],
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    animation: { duration: 600, easing: 'easeOutQuart' },
+                    interaction: { mode: 'index', intersect: false },
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: bodyTrendTooltip(c, {
+                            label: (ctx) => `${s.label}: ${fmt(ctx.parsed.y, s.decimals)}`,
+                        }),
+                    },
+                    scales: {
+                        x: { display: false },
+                        y: {
+                            min: lo - pad,
+                            max: hi + pad,
+                            ticks: {
+                                font: { family: c.fonts.heading, size: 11 },
+                                color: c.muted,
+                                maxTicksLimit: 3,
+                                callback: (v) => fmt(v, s.decimals),
+                            },
+                            grid: { color: c.grid },
+                            border: { display: false },
+                        },
+                    },
+                },
+            }));
         });
     }
 
@@ -9885,6 +10223,7 @@ document.addEventListener('DOMContentLoaded', function () {
         radarCharts.forEach(c => c.destroy()); radarCharts = [];
         if (paceDistChart) { paceDistChart.destroy(); paceDistChart = null; }
         if (hrPaceScatter) { hrPaceScatter.destroy(); hrPaceScatter = null; }
+        clearBodyTrends();
         // Reset stored chart data so theme-toggle doesn't re-render stale charts
         lastMileageWeeks = null;
         lastRadarData = null;
