@@ -747,36 +747,54 @@
         box-shadow: none;
     }
     #pacey-content .pacey-metric-tile.is-picked > :not(.pacey-metric-peg) { visibility: hidden; }
-    /* The flying copy: fixed above the modal backdrop while it travels */
-    #pacey-content .pacey-metric-tile.pacey-metric-flyer {
+    /* The flying sheet: fixed above the modal backdrop while it travels.
+       Two faces back to back so it can turn over like a page: the front is
+       the note as it hung on the line, the back is the card in outline. */
+    .pacey-metric-flyer {
         position: fixed;
         z-index: 300;
         margin: 0;
         pointer-events: none;
-        transition: none;
-        will-change: transform, opacity;
-        box-sizing: border-box;
-        overflow: hidden;
+        transform-style: preserve-3d;
+        will-change: transform, left, top, width, height;
     }
-    /* The card in outline while the note's box grows into it: title, value,
-       gauge bar, legend and explanation lines, at the card's own sizes. */
-    .pacey-metric-flyer-skeleton {
+    #pacey-content .pacey-metric-flyer-face {
         position: absolute;
         inset: 0;
+        box-sizing: border-box;
+        overflow: hidden;
+        margin: 0;
+        border-radius: 2px;
+        backface-visibility: hidden;
+        -webkit-backface-visibility: hidden;
+        box-shadow: 0 2px 3px rgba(0, 0, 0, 0.16), 0 1.4rem 2.2rem rgba(0, 0, 0, 0.26);
+        transform: none;
+        transition: none;
+    }
+    #pacey-content .pacey-metric-flyer-back {
+        transform: rotateY(180deg);
+        background-color: var(--pinboard-note-blue);
         padding: clamp(1.5rem, 3vw, 2rem);
         display: flex;
         flex-direction: column;
         gap: 0.7rem;
-        opacity: 0;
         color: var(--pinboard-ink);
+    }
+    /* Light across the turning paper: darkens the face turning away and
+       lifts off the one coming round (opacity animated in pacey.js). */
+    .pacey-metric-flyer-shade {
+        position: absolute;
+        inset: 0;
+        opacity: 0;
+        background: linear-gradient(90deg, rgba(43, 38, 32, 0.05), rgba(43, 38, 32, 0.55));
         pointer-events: none;
     }
-    .pacey-metric-flyer-skeleton .pacey-skeleton-line { width: 100%; flex: none; }
-    .pacey-metric-flyer-skeleton .pacey-skeleton-line--short { width: 60%; }
-    .pacey-metric-flyer-skeleton .pacey-metric-flyer-sk-title { width: 40%; height: 1.2rem; }
-    .pacey-metric-flyer-skeleton .pacey-metric-flyer-sk-value { width: 28%; height: 1.6rem; }
-    .pacey-metric-flyer-skeleton .pacey-metric-flyer-sk-gauge { height: 0.5rem; margin-top: 0.4rem; }
-    .pacey-metric-flyer-skeleton .pacey-metric-flyer-sk-legend { width: 65%; height: 0.55rem; margin-bottom: 0.4rem; }
+    .pacey-metric-flyer-back .pacey-skeleton-line { width: 100%; flex: none; }
+    .pacey-metric-flyer-back .pacey-skeleton-line--short { width: 60%; }
+    .pacey-metric-flyer-back .pacey-metric-flyer-sk-title { width: 40%; height: 1.2rem; }
+    .pacey-metric-flyer-back .pacey-metric-flyer-sk-value { width: 28%; height: 1.6rem; }
+    .pacey-metric-flyer-back .pacey-metric-flyer-sk-gauge { height: 0.5rem; margin-top: 0.4rem; }
+    .pacey-metric-flyer-back .pacey-metric-flyer-sk-legend { width: 65%; height: 0.55rem; margin-bottom: 0.4rem; }
     @media (prefers-reduced-motion: reduce) {
         #pacey-content .pacey-metrics-grid--line .pacey-metric-tile:hover {
             transform: translateY(var(--hang, 0px)) rotate(var(--tilt));

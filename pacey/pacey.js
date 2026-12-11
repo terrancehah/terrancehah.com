@@ -6076,18 +6076,23 @@ document.addEventListener('DOMContentLoaded', function () {
         // tile while the backdrop fades, then show the tile again.
         const tile = metricPopupSourceTile;
         metricPopupSourceTile = null;
-        // A note still on its way in is dropped; the return trip replaces it
+        // Close the dialog first, so nothing below can leave it stuck open
+        const card = metricPopup.querySelector('.pacey-metric-popup-card');
+        const from = card.getBoundingClientRect();
+        metricFlight = null;
+        metricPopup.classList.remove('pacey-metric-popup--flying', 'pacey-metric-popup--landing', 'pacey-metric-popup--held');
+        metricPopup.hidden = true;
+        // A note still on its way in is dropped; the return trip replaces it.
+        // Any other note left picked (an interrupted flight) goes back up.
         document.querySelectorAll('.pacey-metric-flyer').forEach(el => el.remove());
-        if (tile && tile.isConnected && !metricFlightReducedMotion()) {
-            const card = metricPopup.querySelector('.pacey-metric-popup-card');
-            const from = card.getBoundingClientRect();
+        metricsGrid?.querySelectorAll('.pacey-metric-tile.is-picked').forEach(el => {
+            if (el !== tile) el.classList.remove('is-picked');
+        });
+        if (tile && tile.isConnected && !metricFlightReducedMotion() && from.width > 0) {
             flyMetricNote(tile, from, { reverse: true });
         } else if (tile) {
             tile.classList.remove('is-picked');
         }
-        metricFlight = null;
-        metricPopup.classList.remove('pacey-metric-popup--flying', 'pacey-metric-popup--landing', 'pacey-metric-popup--held');
-        metricPopup.hidden = true;
         // Return focus to the metric tile that opened the popup
         if (metricPopupTrigger) metricPopupTrigger.focus({ preventScroll: true });
     }
@@ -6150,27 +6155,29 @@ document.addEventListener('DOMContentLoaded', function () {
         return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     }
 
-    // Move a copy of a note between its peg and the modal card, in two steps:
+    // Move a note between its peg and the modal card, in two steps:
     //   1. Off the peg: the note is drawn down out of the peg's jaws, with a
     //      little swing, until it comes free. The backdrop stays down.
-    //   2. To the front: the backdrop fades in and the note's box (not its
-    //      text) grows into the card's box. The tile's own words fade out
-    //      early and a skeleton of the card (title, value, gauge, legend,
-    //      explanation lines) fades in, so nothing is ever drawn at a
-    //      blown-up size. The real card then fades in on top.
-    // Closing runs the same two steps backwards and clips it back on.
-    // `cardRect` is where the modal card sits. Returns a Promise that settles
-    // when the copy is gone. `onFree` runs between the two steps.
+    //   2. Page turn: the backdrop fades in and the note turns over like a
+    //      page, growing into the card's box as it goes. The front is the
+    //      note as it hung on the line; the back is the card in outline
+    //      (title, value, gauge, legend, explanation lines), so text is never
+    //      drawn blown-up. Light catches the paper mid-turn: the face turning
+    //      away darkens and the one coming round brightens. The real card then
+    //      fades in on top of the back face.
+    // Closing plays the same animations backwards and clips it back on.
+    // `cardRect` is where the modal card sits. `onFree` runs between the
+    // steps. Returns a Promise that settles once the copy is gone; it never
+    // throws, so a failed animation can't strand a dialog or a hidden note.
     const METRIC_DETACH_MS = 320;
-    const METRIC_TRAVEL_MS = 460;
-    const METRIC_RETURN_MS = 380;
+    const METRIC_TRAVEL_MS = 620;
+    const METRIC_RETURN_MS = 480;
     const METRIC_REPEG_MS = 260;
     const METRIC_DROP_PX = 28;
     function flyMetricNote(tile, cardRect, { reverse = false, onFree = null } = {}) {
         const content = document.getElementById('pacey-content') || document.body;
         // Read the note's own paper while it is still showing: a picked tile
         // has gone transparent (only its empty peg stays on the line).
-        const wasPicked = tile.classList.contains('is-picked');
         tile.classList.remove('is-picked');
         const rect = tile.getBoundingClientRect();
         const style = getComputedStyle(tile);
@@ -6181,17 +6188,19 @@ document.addEventListener('DOMContentLoaded', function () {
         const tilt = parseFloat(style.getPropertyValue('--tilt')) || 0;
         tile.classList.add('is-picked');
 
-        const flyer = tile.cloneNode(true);
-        flyer.classList.remove('is-picked');
-        flyer.classList.add('pacey-metric-flyer');
-        flyer.removeAttribute('tabindex');
-        flyer.removeAttribute('role');
+        // The flyer is a two-sided sheet: front = the note, back = the card
+        const flyer = document.createElement('div');
+        flyer.className = 'pacey-metric-flyer';
         flyer.setAttribute('aria-hidden', 'true');
-        flyer.querySelector('.pacey-metric-peg')?.remove();
-        // The card in outline, shown while the box grows
-        const skeleton = document.createElement('div');
-        skeleton.className = 'pacey-metric-flyer-skeleton';
-        skeleton.innerHTML = `
+        const front = tile.cloneNode(true);
+        front.classList.remove('is-picked');
+        front.classList.add('pacey-metric-flyer-face', 'pacey-metric-flyer-front');
+        ['tabindex', 'role', 'aria-label', 'aria-haspopup'].forEach(a => front.removeAttribute(a));
+        front.querySelector('.pacey-metric-peg')?.remove();
+        Object.assign(front.style, { backgroundColor: paper, padding });
+        const back = document.createElement('div');
+        back.className = 'pacey-metric-flyer-face pacey-metric-flyer-back';
+        back.innerHTML = `
             <span class="pacey-skeleton-line pacey-metric-flyer-sk-title"></span>
             <span class="pacey-skeleton-line pacey-metric-flyer-sk-value"></span>
             <span class="pacey-skeleton-line pacey-metric-flyer-sk-gauge"></span>
@@ -6199,48 +6208,56 @@ document.addEventListener('DOMContentLoaded', function () {
             <span class="pacey-skeleton-line"></span>
             <span class="pacey-skeleton-line"></span>
             <span class="pacey-skeleton-line pacey-skeleton-line--short"></span>`;
-        flyer.appendChild(skeleton);
-        const words = [...flyer.children].filter(el => el !== skeleton);
+        const frontShade = document.createElement('span');
+        frontShade.className = 'pacey-metric-flyer-shade';
+        front.appendChild(frontShade);
+        const backShade = document.createElement('span');
+        backShade.className = 'pacey-metric-flyer-shade';
+        back.appendChild(backShade);
+        flyer.append(front, back);
 
         const left = rect.left + rect.width / 2 - w / 2;
         const top = rect.top + rect.height / 2 - h / 2;
-        Object.assign(flyer.style, {
-            left: `${left}px`, top: `${top}px`, width: `${w}px`, height: `${h}px`,
-            backgroundColor: paper, padding, transformOrigin: '50% 0',
-        });
+        Object.assign(flyer.style, { left: `${left}px`, top: `${top}px`, width: `${w}px`, height: `${h}px` });
         content.appendChild(flyer);
         // #pacey-content carries a view-transition-name for the tab
         // transitions, which makes it its own stacking context, so a child
         // could never rise above the modal backdrop. Lift that for the flight.
         content.classList.add('is-note-flying');
 
-        const near = '0 1px 1px rgba(0,0,0,0.14), 0 0.5rem 0.75rem rgba(0,0,0,0.22)';
-        const held = '0 2px 3px rgba(0,0,0,0.16), 0 1.4rem 2.2rem rgba(0,0,0,0.26)';
         const drop = METRIC_DROP_PX;
         // Step 1, off the peg: eased in (it resists, then slips free) with a
-        // small swing against the jaws and back.
+        // small swing against the jaws.
         const detachFrames = [
-            { transform: `translateY(0px) rotate(${tilt}deg)`, boxShadow: near, offset: 0 },
-            { transform: `translateY(${drop * 0.3}px) rotate(${tilt + 2.2}deg)`, boxShadow: near, offset: 0.45 },
-            { transform: `translateY(${drop * 0.55}px) rotate(${tilt - 1}deg)`, boxShadow: near, offset: 0.7 },
-            { transform: `translateY(${drop}px) rotate(-1.5deg)`, boxShadow: held, offset: 1 },
+            { transform: `translateY(0px) rotate(${tilt}deg)`, offset: 0 },
+            { transform: `translateY(${drop * 0.3}px) rotate(${tilt + 2.2}deg)`, offset: 0.45 },
+            { transform: `translateY(${drop * 0.55}px) rotate(${tilt - 1}deg)`, offset: 0.7 },
+            { transform: `translateY(${drop}px) rotate(-1.5deg)`, offset: 1 },
         ];
-        // Step 2, to the front: the box grows from where the note came free
-        const boxFrom = { left: `${left}px`, top: `${top + drop}px`, width: `${w}px`, height: `${h}px` };
-        const boxTo = {
-            left: `${cardRect.left}px`, top: `${cardRect.top}px`,
-            width: `${cardRect.width}px`, height: `${cardRect.height}px`,
-        };
-        const travelFrames = [
-            { ...boxFrom, transform: 'translateY(0px) rotate(-1.5deg)', boxShadow: held },
-            { ...boxTo, transform: 'translateY(0px) rotate(0deg)', boxShadow: held },
+        // Step 2, the page turn: the box grows from where the note came free
+        // to the card while the sheet turns over about its vertical axis,
+        // leaning back a touch at the middle of the turn like a page does.
+        const box = (l, t, bw, bh) => ({ left: `${l}px`, top: `${t}px`, width: `${bw}px`, height: `${bh}px` });
+        const turnFrames = [
+            { ...box(left, top + drop, w, h), transform: 'perspective(1600px) translateY(0px) rotate(-1.5deg) rotateY(0deg) rotateX(0deg)', offset: 0 },
+            { transform: 'perspective(1600px) translateY(0px) rotate(-0.5deg) rotateY(-90deg) rotateX(6deg)', offset: 0.5 },
+            { ...box(cardRect.left, cardRect.top, cardRect.width, cardRect.height), transform: 'perspective(1600px) translateY(0px) rotate(0deg) rotateY(-180deg) rotateX(0deg)', offset: 1 },
         ];
-        const travelEase = 'cubic-bezier(0.25, 0.9, 0.3, 1)';
-        const wordsOut = [{ opacity: 1 }, { opacity: 0, offset: 0.3 }, { opacity: 0 }];
-        const skeletonIn = [{ opacity: 0 }, { opacity: 0, offset: 0.25 }, { opacity: 1, offset: 0.75 }, { opacity: 1 }];
+        // Fill the middle keyframe's box so every frame animates the same set
+        turnFrames[1] = { ...box(
+            (left + cardRect.left) / 2, (top + drop + cardRect.top) / 2,
+            (w + cardRect.width) / 2, (h + cardRect.height) / 2,
+        ), ...turnFrames[1] };
+        const turnEase = 'cubic-bezier(0.45, 0.05, 0.25, 1)';
+        const frontShadeFrames = [{ opacity: 0 }, { opacity: 0.35 }];
+        const backShadeFrames = [{ opacity: 0.35 }, { opacity: 0 }];
 
         const all = [];
-        const run = (el, frames, opts) => { const a = el.animate(frames, { fill: 'both', ...opts }); all.push(a); return a.finished; };
+        const run = (el, frames, opts) => {
+            const a = el.animate(frames, { fill: 'both', direction: reverse ? 'reverse' : 'normal', ...opts });
+            all.push(a);
+            return a.finished;
+        };
         let settled = false;
         let resolveDone;
         const doneP = new Promise(r => { resolveDone = r; });
@@ -6253,32 +6270,29 @@ document.addEventListener('DOMContentLoaded', function () {
             if (reverse) tile.classList.remove('is-picked');
             resolveDone();
         };
-
-        if (!reverse) {
-            run(flyer, detachFrames, { duration: METRIC_DETACH_MS, easing: 'cubic-bezier(0.5, 0, 0.75, 0.3)' })
-                .then(() => {
-                    if (onFree) onFree();
-                    // The box now drives position, so drop the step-1 offset
-                    return Promise.all([
-                        run(flyer, travelFrames, { duration: METRIC_TRAVEL_MS, easing: travelEase }),
-                        ...words.map(el => run(el, wordsOut, { duration: METRIC_TRAVEL_MS })),
-                        run(skeleton, skeletonIn, { duration: METRIC_TRAVEL_MS }),
-                    ]);
-                })
-                // Held at the card's spot, under the real card fading in
-                .then(() => run(flyer, [{ opacity: 1 }, { opacity: 0 }], { duration: 180, delay: 60 }))
-                .then(done, done);
-            setTimeout(done, METRIC_DETACH_MS + METRIC_TRAVEL_MS + 700);
-        } else {
-            // Backwards: from the card's box down to the note, then up into the peg
-            Promise.all([
-                run(flyer, [...travelFrames].reverse(), { duration: METRIC_RETURN_MS, easing: travelEase }),
-                ...words.map(el => run(el, [...wordsOut].reverse(), { duration: METRIC_RETURN_MS })),
-                run(skeleton, [...skeletonIn].reverse(), { duration: METRIC_RETURN_MS }),
-            ])
-                .then(() => run(flyer, [...detachFrames].reverse(), { duration: METRIC_REPEG_MS, easing: 'cubic-bezier(0.2, 0.7, 0.3, 1)' }))
-                .then(done, done);
-            setTimeout(done, METRIC_RETURN_MS + METRIC_REPEG_MS + 600);
+        const turn = (ms) => Promise.all([
+            run(flyer, turnFrames, { duration: ms, easing: turnEase }),
+            run(frontShade, frontShadeFrames, { duration: ms / 2, easing: 'ease-in' }),
+            run(backShade, backShadeFrames, { duration: ms / 2, delay: reverse ? 0 : ms / 2, endDelay: reverse ? ms / 2 : 0, easing: 'ease-out' }),
+        ]);
+        try {
+            if (!reverse) {
+                run(flyer, detachFrames, { duration: METRIC_DETACH_MS, easing: 'cubic-bezier(0.5, 0, 0.75, 0.3)' })
+                    .then(() => { if (onFree) onFree(); return turn(METRIC_TRAVEL_MS); })
+                    // Held at the card's spot, under the real card fading in
+                    .then(() => run(flyer, [{ opacity: 1 }, { opacity: 0 }], { duration: 180, delay: 60, direction: 'normal' }))
+                    .then(done, done);
+                setTimeout(done, METRIC_DETACH_MS + METRIC_TRAVEL_MS + 800);
+            } else {
+                // Backwards: the page turns back into the note, then it is
+                // pushed up into the peg's jaws
+                turn(METRIC_RETURN_MS)
+                    .then(() => run(flyer, detachFrames, { duration: METRIC_REPEG_MS, easing: 'cubic-bezier(0.2, 0.7, 0.3, 1)' }))
+                    .then(done, done);
+                setTimeout(done, METRIC_RETURN_MS + METRIC_REPEG_MS + 700);
+            }
+        } catch (e) {
+            done();
         }
         return doneP;
     }
