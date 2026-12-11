@@ -6880,6 +6880,34 @@ document.addEventListener('DOMContentLoaded', function () {
     };
     if (window.Chart) window.Chart.register(paceyTooltipDivider);
 
+    // Plain-language read under the Weekly Mileage chart: the last four
+    // full weeks against the four before them, plus this week so far. The
+    // current week is still in progress, so it never counts as a full week.
+    function renderMileageNote(weeks) {
+        const note = document.getElementById('pacey-mileage-note');
+        if (!note) return;
+        const last = weeks[weeks.length - 1];
+        const weekEnd = last ? new Date(last.date.getTime() + 7 * 86400000) : null;
+        const inProgress = !!(weekEnd && demoClockNow() < weekEnd);
+        const full = inProgress ? weeks.slice(0, -1) : weeks;
+        const avg = (list) => list.reduce((sum, w) => sum + w.total, 0) / list.length;
+        const parts = [];
+        if (full.length >= 8) {
+            const recent = avg(full.slice(-4));
+            const before = avg(full.slice(-8, -4));
+            const p = before > 0 ? Math.round(((recent - before) / before) * 100) : 0;
+            const change = before <= 0 || Math.abs(p) < 5
+                ? 'about the same as the 4 before'
+                : `${p > 0 ? 'up' : 'down'} ${Math.abs(p)}% on the 4 before`;
+            parts.push(`Last 4 weeks averaged ${Math.round(recent)} km, ${change}.`);
+        } else if (full.length) {
+            const n = Math.min(4, full.length);
+            parts.push(`Last ${n} week${n !== 1 ? 's' : ''} averaged ${Math.round(avg(full.slice(-n)))} km.`);
+        }
+        if (inProgress) parts.push(`This week so far: ${Math.round(last.total)} km.`);
+        note.textContent = parts.join(' ');
+    }
+
     function renderMileageChart(weekData) {
         const canvas = document.getElementById('pacey-mileage-chart');
         if (!canvas) return;
@@ -6897,6 +6925,7 @@ document.addEventListener('DOMContentLoaded', function () {
         }));
 
         const values = weeks.map(w => Math.round(w.total));
+        renderMileageNote(weeks);
         const maxVal = Math.max(...values, 10);
         const stepSize = maxVal > 60 ? 20 : maxVal > 30 ? 10 : 5;
         // Headroom above the tallest bar, so the tooltip has somewhere to sit
@@ -7219,6 +7248,19 @@ document.addEventListener('DOMContentLoaded', function () {
 
         html += '</div>';
         calendarEl.innerHTML = html;
+
+        // Plain-language read under the calendar: active days so far this
+        // month and the distance they add up to.
+        const calendarNote = document.getElementById('pacey-calendar-note');
+        if (calendarNote) {
+            const activeDays = Object.keys(dayRuns).length;
+            const runCount = Object.values(dayRuns).reduce((n, runs) => n + runs.length, 0);
+            const km = Object.values(dayRuns).flat().reduce((sum, r) => sum + (Number(r.distance) || 0), 0);
+            const sofar = `${today} day${today !== 1 ? 's' : ''}`;
+            calendarNote.textContent = activeDays
+                ? `Ran on ${activeDays} of ${sofar} so far this month: ${runCount} run${runCount !== 1 ? 's' : ''}, ${Math.round(km)} km.`
+                : `No runs yet this month.`;
+        }
 
         // Wire click handlers on dots that have runs — show a tooltip
         // listing the day's runs (display-only, standardized styling).
