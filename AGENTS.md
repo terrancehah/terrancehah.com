@@ -55,7 +55,7 @@ Consensus: marathon pre-race companion. Diagnosis is six-area fitness vs the typ
 Pacey's UI also follows the CSS design system already in place, which is the practical expression of that context:
 
 - Every token lives in `pacey/pacey-tokens.css` — never hardcode a colour in a component style.
-- The board's materials (cork, paper, post-its, pushpins, handwriting faces) live in `pacey/pinboard-theme.css`.
+- The board's materials (cork, paper, post-its, pushpins, yarn and pegs, handwriting faces) live in `pacey/pinboard-theme.css`. The washing line and the metric page-curl flight are described under Overview Controls in `pacey/.impeccable.md`.
 - Page-specific rules belong in the `pacey/pinboard-<page>.css` files; `pacey/pacey.css` holds only the shell and shared primitives.
 - The board and the paper-context modals pin their own `--pacey-*` palette because those surfaces stay light in both themes. Buttons inside them are outside `#pacey-content`, so board rules scoped there do not reach them — apply the treatment explicitly.
 

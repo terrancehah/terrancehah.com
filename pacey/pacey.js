@@ -160,6 +160,19 @@ document.addEventListener('DOMContentLoaded', function () {
     let lastPaceDistActivities = null; // stored for theme-change re-render
     let hrPaceScatter = null; // HR vs Pace scatter plot
     let lastHrPaceActivities = null; // stored for theme-change re-render
+    let recoveryChart = null; // Body & Recovery: HRV / resting HR / sleep vs normal
+    let fitnessCharts = []; // Body & Recovery: VO2 max + endurance mini charts
+    let lastBodyTrends = null; // stored for theme-change re-render
+
+    // Wooden clothes peg, drawn upright: two jaws and a steel spring.
+    // Colours come from the --pinboard-peg-* tokens via the classes.
+    const METRIC_PEG_SVG = `<svg class="pacey-metric-peg" viewBox="0 0 16 42" aria-hidden="true" focusable="false">
+                    <rect class="pacey-metric-peg-jaw" x="1" y="0" width="6.6" height="42" rx="2.6"/>
+                    <rect class="pacey-metric-peg-jaw" x="8.4" y="0" width="6.6" height="42" rx="2.6"/>
+                    <path class="pacey-metric-peg-grain" d="M2.2 4 H6.6 M9.4 4 H13.8"/>
+                    <rect class="pacey-metric-peg-spring" x="0" y="14" width="16" height="5.5" rx="1.5"/>
+                    <path class="pacey-metric-peg-coil" d="M2 14.5 v4.5 M5 14.5 v4.5 M8 14.5 v4.5 M11 14.5 v4.5 M14 14.5 v4.5"/>
+                </svg>`;
     let lastHrvStatus = null; // Garmin HRV status string — used for color-coding
 
     // Track when training vitals were last fetched from the API, so the
@@ -526,6 +539,9 @@ document.addEventListener('DOMContentLoaded', function () {
             }
             if (lastHrPaceActivities) {
                 renderHrPaceScatter(lastHrPaceActivities);
+            }
+            if (lastBodyTrends) {
+                renderBodyTrends(lastBodyTrends);
             }
             // Course elevation profile — re-render so its grid/label colours
             // follow the new theme like the other charts.
@@ -1133,6 +1149,43 @@ document.addEventListener('DOMContentLoaded', function () {
             // Pacey's own fetch time — diagnostics only, never shown
             fetched_at: DEMO_SNAPSHOT_DATE.toISOString(),
         };
+    }
+
+    // 60 days of mock body trends in the same shape metrics.trends uses:
+    // date-sorted [YYYY-MM-DD, value] pairs. Deterministic (sine "noise", no
+    // Math.random) so the demo reads the same on every visit. The story: a
+    // hard block three weeks ago dents recovery, then it rebounds past normal
+    // while VO2 max and endurance creep up. Last values match the demo vitals
+    // tiles (HRV 34, resting HR 48, sleep 81, VO2 max 52).
+    function getMockBodyTrends() {
+        const DAYS = 60;
+        const end = demoClockNow();
+        const days = Array.from({ length: DAYS }, (_, i) => {
+            const d = new Date(end);
+            d.setDate(d.getDate() - (DAYS - 1 - i));
+            return localDateIso(d);
+        });
+        const wobble = (i, a, b) => Math.sin(i * a) * 0.6 + Math.sin(i * b + 1.3) * 0.4;
+        // 0 → 1 → 0 bump centred on the hard block (days ~36–44 of 60)
+        const strain = (i) => Math.max(0, 1 - Math.abs(i - 40) / 6);
+        const last = DAYS - 1;
+        const hrv = [], rhr = [], sleep = [], vo2 = [], endurance = [];
+        days.forEach((day, i) => {
+            const t = i / last;
+            const tail = i === last;
+            hrv.push([day, tail ? 34 : Math.round(30 + t * 3 + wobble(i, 0.9, 2.3) * 2.2 - strain(i) * 6)]);
+            rhr.push([day, tail ? 48 : Math.round(50 - t * 1.5 + wobble(i, 1.1, 1.7) * 1.2 + strain(i) * 4)]);
+            // Garmin skips sleep on nights the watch is off — leave two gaps
+            if (i !== 12 && i !== 27) {
+                sleep.push([day, tail ? 81 : Math.round(76 + t * 3 + wobble(i, 1.3, 2.9) * 6 - strain(i) * 12)]);
+            }
+            // VO2 max updates in steps after qualifying runs, not daily
+            if (i % 4 === 0 || tail) {
+                vo2.push([day, tail ? 52 : Math.round((49.4 + t * 2.6 + Math.sin(i) * 0.2) * 10) / 10]);
+            }
+            endurance.push([day, Math.round(5620 + t * 540 + wobble(i, 0.7, 1.9) * 25 - strain(i) * 40)]);
+        });
+        return { hrv, resting_hr: rhr, sleep_score: sleep, vo2max: vo2, endurance_score: endurance };
     }
 
     // Generate 12 weeks of mock weekly mileage data matching the
@@ -5433,6 +5486,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 renderMileageChart(getMockWeeklyMileage());
                 renderPaceDistribution(mockActs);
                 renderHrPaceScatter(mockActs);
+                renderBodyTrends(getMockBodyTrends());
                 // Post-race there is no six-area analysis left to show: the radar
                 // and the pillars stay down and the recap paragraph takes their
                 // place. Demo mode never reaches loadAISummary, which is where the
@@ -5466,6 +5520,7 @@ document.addEventListener('DOMContentLoaded', function () {
         lastPaceDistActivities = null;
         if (hrPaceScatter) { hrPaceScatter.destroy(); hrPaceScatter = null; }
         lastHrPaceActivities = null;
+        clearBodyTrends();
         showRadarSkeleton(true);
         // Hide pillars content until real AI data arrives
         pillarsContents.forEach(el => el.hidden = true);
@@ -5871,6 +5926,9 @@ document.addEventListener('DOMContentLoaded', function () {
         // Store HRV status for color-coding — Garmin uses a personal baseline
         // status (BALANCED/UNBALANCED/LOW/POOR) rather than absolute ms ranges
         lastHrvStatus = m.hrv_status || null;
+        // Body & Recovery trends ride along on the metrics response (and its
+        // cache), so every path that renders metrics renders them too.
+        if (m.trends) renderBodyTrends(m.trends);
 
         // "Last Garmin sync" — when the WATCH last uploaded to Garmin, never
         // when Pacey fetched it. Our own check time says nothing here: if the
@@ -5919,6 +5977,7 @@ document.addEventListener('DOMContentLoaded', function () {
             <div class="pacey-metric-tile" data-metric-label="${t.label}"
                  role="button" tabindex="0" aria-haspopup="dialog"
                  aria-label="${displayLabel}: ${t.value}${t.unit ? ' ' + t.unit : ''}. Select for details.">
+                ${METRIC_PEG_SVG}
                 <div class="pacey-metric-top">
                     <span class="pacey-metric-icon">${METRIC_ICONS[t.label] || ''}</span>
                     <span class="pacey-metric-label">${displayLabel}</span>
@@ -5969,6 +6028,10 @@ document.addEventListener('DOMContentLoaded', function () {
         // the pinboard carousel's display:contents layout).
         syncVitalsDisclosure();
 
+        // Hang the notes on the washing line (see layoutMetricYarn)
+        metricsGrid.classList.add('pacey-metrics-grid--line');
+        layoutMetricYarn();
+
         // Attach click + keyboard handlers to each metric tile for the popup.
         // Keyboard: Enter and Space both trigger the same popup as a click.
         metricsGrid.querySelectorAll('.pacey-metric-tile').forEach(tile => {
@@ -5976,7 +6039,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 const label = tile.getAttribute('data-metric-label');
                 const valueEl = tile.querySelector('.pacey-metric-value');
                 const value = valueEl ? parseFloat(valueEl.textContent) : null;
-                openMetricPopup(label, isNaN(value) ? null : value);
+                openMetricPopup(label, isNaN(value) ? null : value, tile);
             };
             tile.addEventListener('click', openTile);
             tile.addEventListener('keydown', (e) => {
@@ -6009,16 +6072,513 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 
     function closeMetricPopup() {
+        // The note goes back on its peg: fly a copy from the card to the
+        // tile while the backdrop fades, then show the tile again.
+        const tile = metricPopupSourceTile;
+        metricPopupSourceTile = null;
+        // Close the dialog first, so nothing below can leave it stuck open
+        const card = metricPopup.querySelector('.pacey-metric-popup-card');
+        const from = card.getBoundingClientRect();
+        metricFlight = null;
+        metricPopup.classList.remove('pacey-metric-popup--flying', 'pacey-metric-popup--landing', 'pacey-metric-popup--held');
         metricPopup.hidden = true;
+        // A note still on its way in is dropped; the return trip replaces it.
+        // Any other note left picked (an interrupted flight) goes back up.
+        document.querySelectorAll('.pacey-metric-flyer').forEach(el => el.remove());
+        metricsGrid?.querySelectorAll('.pacey-metric-tile.is-picked').forEach(el => {
+            if (el !== tile) el.classList.remove('is-picked');
+        });
+        if (tile && tile.isConnected && !metricFlightReducedMotion() && from.width > 0) {
+            flyMetricNote(tile, from, { reverse: true });
+        } else if (tile) {
+            tile.classList.remove('is-picked');
+        }
         // Return focus to the metric tile that opened the popup
-        if (metricPopupTrigger) metricPopupTrigger.focus();
+        if (metricPopupTrigger) metricPopupTrigger.focus({ preventScroll: true });
+    }
+
+    // =========================================================================
+    // Vitals washing line — yarn per row, notes hung on pegs
+    // (the peg markup is METRIC_PEG_SVG, near the top)
+    // =========================================================================
+
+    // The yarn is one SVG layer on the metrics section, spanning the full
+    // width of the content pane (edge to edge on a phone), with one sagging
+    // line per row of notes. It sits outside the notes' scroller, so on a
+    // phone the notes slide along a line that stays put, and each note drops
+    // onto the sag wherever it currently is. A small spring model makes the
+    // line react to scrolling: sideways scrolling drags the line and swings
+    // the notes, page scrolling bounces the sag.
+    const metricYarn = {
+        svg: null, section: null, rows: [], width: 0, gridLeft: 0,
+        // spring state: a = extra sag (px), va its velocity. Each note has
+        // its own springs (see notes): swing, and where its peg pinches the
+        // yarn (lx sideways, dy down), so they don't all move in step.
+        a: 0, va: 0, notes: [],
+        frame: 0, lastScrollLeft: 0, lastScrollY: 0,
+    };
+    const YARN_BASE_SAG = { phone: 5, desk: 11 }; // phone: a near-straight line across the screen
+    const METRIC_SWING_MAX = 2.2; // degrees: a gentle sway, not a flap
+
+    function layoutMetricYarn() {
+        const y = metricYarn;
+        if (!metricsGrid || !metricsGrid.classList.contains('pacey-metrics-grid--line')) return;
+        metricsGrid.querySelectorAll('.pacey-metric-yarn').forEach(el => el.remove());
+        const section = metricsGrid.parentElement;
+        const pane = document.getElementById('pacey-content') || section;
+        if (!section || !metricsGrid.offsetWidth) return;
+        section.classList.add('pacey-metrics-section--line');
+        const tiles = [...metricsGrid.querySelectorAll('.pacey-metric-tile')].filter(el => el.offsetWidth > 0);
+        if (!tiles.length) {
+            // Nothing on the line (signed out, no data): take the line down
+            y.svg?.remove();
+            y.svg = null;
+            y.rows = [];
+            y.notes = [];
+            return;
+        }
+        const secRect = section.getBoundingClientRect();
+        const paneRect = pane.getBoundingClientRect();
+        const gridRect = metricsGrid.getBoundingClientRect();
+        // Rows from the notes' own offsets inside the grid
+        const byTop = new Map();
+        tiles.forEach(tile => {
+            const top = tile.offsetTop;
+            const key = [...byTop.keys()].find(k => Math.abs(k - top) < 8);
+            if (key == null) byTop.set(top, [tile]); else byTop.get(key).push(tile);
+        });
+        const gridTop = gridRect.top - secRect.top + metricsGrid.clientTop;
+        y.width = Math.round(paneRect.width);
+        y.gridLeft = gridRect.left - paneRect.left + metricsGrid.clientLeft;
+        y.rows = [...byTop.entries()].map(([top, rowTiles]) => ({ y0: gridTop + top - 4, top, tiles: rowTiles, paths: [] }));
+        // Every note gets its own weight: a slightly different natural
+        // swing speed, damping and how hard a tug catches it, fixed per
+        // position so the line looks the same each visit.
+        const rnd = (i, salt) => { const v = Math.sin((i + 1) * 12.9898 + salt * 78.233) * 43758.5453; return v - Math.floor(v); };
+        const prev = new Map(y.notes.map(n => [n.tile, n]));
+        y.notes = tiles.map((tile, i) => prev.get(tile) || {
+            tile, s: 0, vs: 0, lx: 0, vlx: 0, dy: 0, vdy: 0,
+            k: 0.055 + rnd(i, 1) * 0.06,
+            d: 0.84 + rnd(i, 2) * 0.07,
+            g: 0.6 + rnd(i, 3) * 0.8,
+        });
+        if (!y.svg || !y.svg.isConnected) {
+            y.svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+            y.svg.setAttribute('class', 'pacey-metric-yarn');
+            y.svg.setAttribute('aria-hidden', 'true');
+            section.appendChild(y.svg);
+        }
+        y.section = section;
+        Object.assign(y.svg.style, { left: `${paneRect.left - secRect.left}px`, width: `${y.width}px`, height: `${section.offsetHeight}px` });
+        y.svg.setAttribute('width', y.width);
+        y.svg.setAttribute('height', section.offsetHeight);
+        y.svg.innerHTML = '';
+        y.rows.forEach(row => {
+            row.paths = ['pacey-metric-yarn-shadow', 'pacey-metric-yarn-strand', 'pacey-metric-yarn-twist'].map(cls => {
+                const el = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+                el.setAttribute('class', cls);
+                if (cls === 'pacey-metric-yarn-shadow') el.setAttribute('transform', 'translate(0 3)');
+                y.svg.appendChild(el);
+                return el;
+            });
+        });
+        y.lastScrollLeft = metricsGrid.scrollLeft;
+        renderMetricYarn();
+    }
+
+    // Draw the lines from the current spring state. The yarn is not a fixed
+    // curve the notes slide along: each peg pinches it and its note's weight
+    // pulls it down there, so the line runs edge to peg to peg to edge, with
+    // a small sag in every span. As the notes scroll, the pinch points travel
+    // with them and the whole line reshapes, so the notes read as hanging
+    // from it.
+    function renderMetricYarn() {
+        const y = metricYarn;
+        if (!y.rows.length || !y.width) return;
+        const W = y.width;
+        const phone = window.matchMedia('(max-width: 48rem)').matches;
+        const sag = (phone ? YARN_BASE_SAG.phone : YARN_BASE_SAG.desk) + y.a;
+        const weight = phone ? 2.5 : 2;          // extra dip at a peg
+        const scrollLeft = metricsGrid.scrollLeft;
+        const byTile = new Map(y.notes.map(n => [n.tile, n]));
+        const baseAt = (x) => { const t = Math.min(1, Math.max(0, x / W)); return 4 * sag * t * (1 - t); };
+        y.rows.forEach(row => {
+            const pegs = row.tiles.map(tile => {
+                const n = byTile.get(tile) || { lx: 0, dy: 0 };
+                const x = y.gridLeft + tile.offsetLeft - scrollLeft + tile.offsetWidth / 2 + n.lx;
+                const drop = baseAt(x) + (x > 0 && x < W ? weight : 0) + n.dy;
+                return { tile, x, y: row.y0 + drop, n };
+            });
+            // Hang each note from where its peg sits on the line
+            pegs.forEach(p => p.tile.style.setProperty('--hang', `${(p.y - row.y0).toFixed(1)}px`));
+            // The line: edge, the pegs on screen, edge; each span sags a
+            // little more than a straight line between its two supports
+            const pts = [{ x: 0, y: row.y0 }]
+                .concat(pegs.filter(p => p.x > 1 && p.x < W - 1).sort((a, b) => a.x - b.x))
+                .concat([{ x: W, y: row.y0 }]);
+            let d = `M${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
+            for (let i = 1; i < pts.length; i++) {
+                const a = pts[i - 1];
+                const b = pts[i];
+                const span = b.x - a.x;
+                const slack = Math.min(phone ? 3 : 4, span * 0.025);
+                d += ` Q${((a.x + b.x) / 2).toFixed(1)} ${((a.y + b.y) / 2 + 2 * slack).toFixed(1)} ${b.x.toFixed(1)} ${b.y.toFixed(1)}`;
+            }
+            row.paths.forEach(el => el.setAttribute('d', d));
+        });
+        y.notes.forEach(n => n.tile.style.setProperty('--swing', `${n.s.toFixed(2)}deg`));
+    }
+
+    // Spring step; keeps running until the line has settled
+    function stepMetricYarn() {
+        const y = metricYarn;
+        y.va = (y.va - 0.07 * y.a) * 0.86;
+        y.a = Math.max(-4, Math.min(10, y.a + y.va));
+        let moving = Math.abs(y.a) > 0.02 || Math.abs(y.va) > 0.02;
+        y.notes.forEach(n => {
+            n.vs = (n.vs - n.k * n.s) * n.d;
+            // soft limit: eases into the maximum instead of hitting a wall
+            n.s = METRIC_SWING_MAX * Math.tanh((n.s + n.vs) / METRIC_SWING_MAX);
+            // the peg's pinch point drags behind along the yarn, and bobs
+            n.vlx = (n.vlx - 0.09 * n.lx) * 0.82;
+            n.lx = 18 * Math.tanh((n.lx + n.vlx) / 18);
+            n.vdy = (n.vdy - (n.k + 0.04) * n.dy) * 0.8;
+            n.dy = Math.max(-4, Math.min(7, n.dy + n.vdy));
+            if ([n.s, n.vs, n.lx, n.vlx, n.dy, n.vdy].some(v => Math.abs(v) > 0.02)) moving = true;
+        });
+        renderMetricYarn();
+        if (moving) {
+            y.frame = requestAnimationFrame(stepMetricYarn);
+        } else {
+            y.a = y.va = 0;
+            y.notes.forEach(n => { n.s = n.vs = n.lx = n.vlx = n.dy = n.vdy = 0; });
+            renderMetricYarn();
+            y.frame = 0;
+            metricsGrid.classList.remove('is-swaying');
+        }
+    }
+
+    function nudgeMetricYarn({ dx = 0, dy = 0 }) {
+        const y = metricYarn;
+        if (!y.rows.length) return;
+        if (metricFlightReducedMotion()) { renderMetricYarn(); return; }
+        // Sideways scroll: each peg drags its stretch of yarn along, the
+        // pinch trailing behind the note and dipping as the yarn takes the
+        // tug; the notes, hanging from it, lag behind: their bottoms trail.
+        // Each note takes the tug by its own weight, so they fall out of
+        // step (capped per event, so a fling doesn't pin them in lockstep).
+        const pull = Math.max(-1, Math.min(1, -dx / 12));
+        y.notes.forEach(n => {
+            n.vlx += pull * 1.6 * n.g;
+            n.vdy += Math.abs(pull) * 0.9 * n.g;
+            n.vs += Math.max(-0.5, Math.min(0.5, -dx * 0.015)) * n.g;
+        });
+        // Page scroll: the line dips and bounces
+        if (dy) {
+            y.va += Math.max(-2, Math.min(2, Math.abs(dy) * 0.04));
+            const tug = Math.max(-0.36, Math.min(0.36, dy * 0.006));
+            y.notes.forEach(n => { n.vs += tug * n.g; });
+        }
+        metricsGrid.classList.add('is-swaying');
+        if (!y.frame) y.frame = requestAnimationFrame(stepMetricYarn);
+    }
+
+    if (metricsGrid) {
+        metricsGrid.addEventListener('scroll', () => {
+            const dx = metricsGrid.scrollLeft - metricYarn.lastScrollLeft;
+            metricYarn.lastScrollLeft = metricsGrid.scrollLeft;
+            if (dx) nudgeMetricYarn({ dx });
+            else renderMetricYarn();
+        }, { passive: true });
+        metricYarn.lastScrollY = window.scrollY;
+        window.addEventListener('scroll', () => {
+            const dy = window.scrollY - metricYarn.lastScrollY;
+            metricYarn.lastScrollY = window.scrollY;
+            const section = metricYarn.section;
+            if (!dy || !section || !metricYarn.rows.length) return;
+            const r = section.getBoundingClientRect();
+            if (r.bottom < 0 || r.top > window.innerHeight) return;
+            nudgeMetricYarn({ dy });
+        }, { passive: true });
+    }
+
+    if (metricsGrid && typeof ResizeObserver !== 'undefined') {
+        let yarnFrame = 0;
+        const relayout = () => {
+            cancelAnimationFrame(yarnFrame);
+            yarnFrame = requestAnimationFrame(layoutMetricYarn);
+        };
+        new ResizeObserver(relayout).observe(metricsGrid);
+        window.addEventListener('resize', relayout);
+    }
+
+    function metricFlightReducedMotion() {
+        return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    }
+
+    // Move a note between its peg and the modal card, in two steps:
+    //   1. Off the peg: the note is drawn down out of the peg's jaws, with a
+    //      little swing, until it comes free. The backdrop stays down.
+    //   2. Page turn, the way book-flip effects draw it (turn.js, StPageFlip,
+    //      the 20 Things I Learned page flip): the sheet is hinged on its
+    //      left edge like a book page and its bottom-right corner is lifted
+    //      and carried over in an arc to the far side. The fold is the line
+    //      halfway between where the corner was and where it is now: the part
+    //      of the note past the fold is cut away, and the same part is drawn
+    //      folded over it (mirrored across the fold) showing the page's back,
+    //      the card in outline. A dark crease, a light roll just past it and
+    //      a shadow under the flap make the fold read as curved paper. The
+    //      corner peels first, the fold sweeps diagonally across, and the
+    //      sheet lands flat on the card's spot as it grows into the card's
+    //      size. Neither face is re-laid-out while it grows (that reflow was
+    //      what flickered): the front is the note at its own size and the
+    //      back is the card outline at the card's size, each centred.
+    // Closing plays it all backwards and clips the note back on its peg.
+    // Returns a Promise that settles once the copy is gone; it never throws,
+    // so a failed animation can't strand a dialog or a hidden note.
+    const METRIC_DETACH_MS = 320;
+    const METRIC_TRAVEL_MS = 900;
+    const METRIC_RETURN_MS = 650;
+    const METRIC_REPEG_MS = 260;
+    const METRIC_DROP_PX = 28;
+    const METRIC_CORNER_LIFT = 0.5; // how high the corner arcs, x page width
+
+    // Clip a polygon to the half-plane (p - m)·n <= 0 (Sutherland–Hodgman)
+    function clipPolygonToHalfPlane(points, m, n) {
+        const side = (p) => (p[0] - m[0]) * n[0] + (p[1] - m[1]) * n[1];
+        const out = [];
+        points.forEach((p, i) => {
+            const q = points[(i + 1) % points.length];
+            const sp = side(p);
+            const sq = side(q);
+            if (sp <= 0) out.push(p);
+            if ((sp < 0 && sq > 0) || (sp > 0 && sq < 0)) {
+                const t = sp / (sp - sq);
+                out.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]);
+            }
+        });
+        return out;
+    }
+    const polygonCss = (pts) => (pts.length
+        ? `polygon(${pts.map(p => `${p[0].toFixed(2)}px ${p[1].toFixed(2)}px`).join(', ')})`
+        : 'polygon(0 0, 0 0, 0 0)');
+
+    function flyMetricNote(tile, cardRect, { reverse = false, onFree = null, onLanded = null } = {}) {
+        const content = document.getElementById('pacey-content') || document.body;
+        // Read the note's own paper while it is still showing: a picked tile
+        // has gone transparent (only its empty peg stays on the line).
+        tile.classList.remove('is-picked');
+        const rect = tile.getBoundingClientRect();
+        const style = getComputedStyle(tile);
+        const paper = style.backgroundColor;
+        const padding = style.padding;
+        const w = tile.offsetWidth;
+        const h = tile.offsetHeight;
+        const tilt = parseFloat(style.getPropertyValue('--tilt')) || 0;
+        tile.classList.add('is-picked');
+        const cw = Math.round(cardRect.width);
+        const ch = Math.round(cardRect.height);
+
+        const flyer = document.createElement('div');
+        flyer.className = 'pacey-metric-flyer';
+        flyer.setAttribute('aria-hidden', 'true');
+        // Front: the note as it hung on the line, at its own size
+        const front = document.createElement('div');
+        front.className = 'pacey-metric-flyer-page pacey-metric-flyer-front';
+        front.style.backgroundColor = paper;
+        const frontFace = tile.cloneNode(true);
+        frontFace.classList.remove('is-picked');
+        frontFace.classList.add('pacey-metric-flyer-content');
+        ['tabindex', 'role', 'aria-label', 'aria-haspopup', 'style'].forEach(a => frontFace.removeAttribute(a));
+        frontFace.querySelector('.pacey-metric-peg')?.remove();
+        Object.assign(frontFace.style, {
+            backgroundColor: paper, padding,
+            width: `${w}px`, height: `${h}px`, left: `calc(50% - ${w / 2}px)`, top: `calc(50% - ${h / 2}px)`,
+        });
+        front.appendChild(frontFace);
+        // Flap: the folded-over part, showing the back of the page. Its own
+        // box is the page; it is cut to the folded region and then mirrored
+        // across the fold. The back face inside is pre-mirrored so it reads
+        // the right way round once folded.
+        const flapWrap = document.createElement('div');
+        flapWrap.className = 'pacey-metric-flyer-flapwrap';
+        const flap = document.createElement('div');
+        flap.className = 'pacey-metric-flyer-page pacey-metric-flyer-flap';
+        const backMirror = document.createElement('div');
+        backMirror.className = 'pacey-metric-flyer-mirror';
+        const backFace = document.createElement('div');
+        backFace.className = 'pacey-metric-flyer-content pacey-metric-flyer-cardface';
+        backFace.innerHTML = `
+            <span class="pacey-skeleton-line pacey-metric-flyer-sk-title"></span>
+            <span class="pacey-skeleton-line pacey-metric-flyer-sk-value"></span>
+            <span class="pacey-skeleton-line pacey-metric-flyer-sk-gauge"></span>
+            <span class="pacey-skeleton-line pacey-metric-flyer-sk-legend"></span>
+            <span class="pacey-skeleton-line"></span>
+            <span class="pacey-skeleton-line"></span>
+            <span class="pacey-skeleton-line pacey-skeleton-line--short"></span>`;
+        Object.assign(backFace.style, {
+            width: `${cw}px`, height: `${ch}px`, left: `calc(50% - ${cw / 2}px)`, top: `calc(50% - ${ch / 2}px)`,
+        });
+        backMirror.appendChild(backFace);
+        // Light on the fold: crease, roll highlight, then shade to the corner
+        const roll = document.createElement('span');
+        roll.className = 'pacey-metric-flyer-roll';
+        flap.append(backMirror, roll);
+        flap.style.clipPath = polygonCss([]); // nothing folded yet
+        flapWrap.appendChild(flap);
+        // Shade on the front just inside the fold, where the page bends up
+        const bend = document.createElement('span');
+        bend.className = 'pacey-metric-flyer-bend';
+        front.appendChild(bend);
+        flyer.append(front, flapWrap);
+
+        const left = rect.left + rect.width / 2 - w / 2;
+        const top = rect.top + rect.height / 2 - h / 2;
+        Object.assign(flyer.style, { left: `${left}px`, top: `${top}px`, width: `${w}px`, height: `${h}px` });
+        content.appendChild(flyer);
+        // #pacey-content carries a view-transition-name for the tab
+        // transitions, which makes it its own stacking context, so a child
+        // could never rise above the modal backdrop. Lift that for the flight.
+        content.classList.add('is-note-flying');
+
+        const drop = METRIC_DROP_PX;
+        const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+        const lerp = (a, b, t) => a + (b - a) * t;
+        const from = { l: left, t: top + drop, w, h };
+        // The spine is the page's left edge, so the turned page lies to the
+        // LEFT of its box: the box travels to just right of the card.
+        const to = { l: cardRect.left + cardRect.width, t: cardRect.top, w: cardRect.width, h: cardRect.height };
+
+        // Draw the page at progress u (0 = flat note, 1 = turned onto card)
+        const pose = (u) => {
+            const e = ease(u);
+            const g = e * e * (3 - 2 * e);     // grows late, once the back shows
+            const W = lerp(from.w, to.w, g);
+            const H = lerp(from.h, to.h, g);
+            Object.assign(flyer.style, {
+                left: `${lerp(from.l, to.l, e)}px`, top: `${lerp(from.t, to.t, e)}px`,
+                width: `${W}px`, height: `${H}px`, transform: `rotate(${lerp(-1.5, 0, e)}deg)`,
+            });
+            // The lifted corner arcs over the spine's foot: from (W,H) to (-W,H)
+            const phi = Math.PI * e;
+            const C = [W, H];
+            const P = [W * Math.cos(phi), H - W * METRIC_CORNER_LIFT * Math.sin(phi)];
+            const dx = C[0] - P[0];
+            const dy = C[1] - P[1];
+            const len = Math.hypot(dx, dy);
+            const page = [[0, 0], [W, 0], [W, H], [0, H]];
+            if (len < 0.5) {
+                front.style.clipPath = 'none';
+                flap.style.clipPath = polygonCss([]);
+                return;
+            }
+            const n = [dx / len, dy / len];               // fold normal, towards the corner
+            const M = [(C[0] + P[0]) / 2, (C[1] + P[1]) / 2]; // on the fold
+            // Front keeps the side away from the corner; the flap is the rest
+            front.style.clipPath = polygonCss(clipPolygonToHalfPlane(page, M, n));
+            flap.style.clipPath = polygonCss(clipPolygonToHalfPlane(page, M, [-n[0], -n[1]]));
+            // Mirror across the fold: X -> M + L(X - M), L = I - 2nn^T
+            const a = 1 - 2 * n[0] * n[0];
+            const b = -2 * n[0] * n[1];
+            const d = 1 - 2 * n[1] * n[1];
+            const ex = M[0] - (a * M[0] + b * M[1]);
+            const fy = M[1] - (b * M[0] + d * M[1]);
+            flap.style.transform = `matrix(${a}, ${b}, ${b}, ${d}, ${ex}, ${fy})`;
+            // Crease and roll run along the fold, across the flap's depth
+            const depth = len / 2;
+            const ang = Math.atan2(n[1], n[0]) * 180 / Math.PI;
+            const strength = Math.sin(Math.PI * e);
+            const span = Math.hypot(W, H) * 2;
+            Object.assign(roll.style, {
+                left: `${M[0]}px`, top: `${M[1] - span / 2}px`, width: `${depth + 2}px`, height: `${span}px`,
+                transform: `rotate(${ang}deg)`, opacity: (0.35 + 0.65 * strength).toFixed(3),
+            });
+            Object.assign(bend.style, {
+                left: `${M[0]}px`, top: `${M[1] - span / 2}px`, width: `${Math.min(W * 0.35, depth + 24)}px`, height: `${span}px`,
+                transform: `rotate(${ang + 180}deg)`, opacity: strength.toFixed(3),
+            });
+        };
+
+        const all = [];
+        let raf = 0;
+        let settled = false;
+        let resolveDone;
+        const doneP = new Promise(r => { resolveDone = r; });
+        const done = () => {
+            if (settled) return;
+            settled = true;
+            cancelAnimationFrame(raf);
+            all.forEach(a => { try { a.cancel(); } catch (e) { /* already gone */ } });
+            flyer.remove();
+            if (!content.querySelector('.pacey-metric-flyer')) content.classList.remove('is-note-flying');
+            if (reverse) tile.classList.remove('is-picked');
+            resolveDone();
+        };
+        // Step 1, off the peg: eased in (it resists, then slips free) with a
+        // small swing against the jaws.
+        const detachFrames = [
+            { transform: `translateY(0px) rotate(${tilt}deg)`, offset: 0 },
+            { transform: `translateY(${drop * 0.3}px) rotate(${tilt + 2.2}deg)`, offset: 0.45 },
+            { transform: `translateY(${drop * 0.55}px) rotate(${tilt - 1}deg)`, offset: 0.7 },
+            { transform: `translateY(${drop}px) rotate(-1.5deg)`, offset: 1 },
+        ];
+        const detach = (ms, easing, dir) => {
+            const a = flyer.animate(detachFrames, { duration: ms, easing, fill: 'both', direction: dir });
+            all.push(a);
+            return a.finished.then(() => { a.cancel(); all.splice(all.indexOf(a), 1); });
+        };
+        // Step 2, frame by frame: the fold has to be recomputed each frame
+        const turn = (ms, from0, to1) => new Promise(resolve => {
+            const t0 = performance.now();
+            const tick = (now) => {
+                if (settled) return resolve();
+                const k = Math.min(1, (now - t0) / ms);
+                pose(lerp(from0, to1, k));
+                if (k < 1) raf = requestAnimationFrame(tick); else resolve();
+            };
+            pose(from0);
+            raf = requestAnimationFrame(tick);
+        });
+        try {
+            if (!reverse) {
+                detach(METRIC_DETACH_MS, 'cubic-bezier(0.5, 0, 0.75, 0.3)', 'normal')
+                    .then(() => { if (onFree) onFree(); return turn(METRIC_TRAVEL_MS, 0, 1); })
+                    // Landed flat: the real card fades in over the held sheet
+                    .then(() => {
+                        if (onLanded) onLanded();
+                        const a = flyer.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, delay: 40, fill: 'both' });
+                        all.push(a);
+                        return a.finished;
+                    })
+                    .then(done, done);
+                setTimeout(() => { if (!settled && onLanded) onLanded(); done(); }, METRIC_DETACH_MS + METRIC_TRAVEL_MS + 1000);
+            } else {
+                // Backwards: the page turns back into the note, then it is
+                // pushed up into the peg's jaws
+                turn(METRIC_RETURN_MS, 1, 0)
+                    .then(() => {
+                        flyer.style.transform = '';
+                        Object.assign(flyer.style, { left: `${left}px`, top: `${top}px` });
+                        return detach(METRIC_REPEG_MS, 'cubic-bezier(0.2, 0.7, 0.3, 1)', 'reverse');
+                    })
+                    .then(done, done);
+                setTimeout(done, METRIC_RETURN_MS + METRIC_REPEG_MS + 800);
+            }
+        } catch (e) {
+            if (!reverse && onLanded) onLanded();
+            done();
+        }
+        return doneP;
     }
 
     function metricDisplayLabel(label) {
         return label === 'Readiness' ? 'Training readiness' : label;
     }
 
-    function openMetricPopup(label, currentValue) {
+    let metricPopupSourceTile = null;
+    let metricFlight = null; // the open flight, so a stale timer can tell it was closed
+
+    function openMetricPopup(label, currentValue, sourceTile = null) {
         const meta = METRIC_META[label];
         if (!meta) return;
 
@@ -6122,10 +6682,37 @@ document.addEventListener('DOMContentLoaded', function () {
         // Store the element that triggered this popup so we can return
         // focus to it when the popup closes
         metricPopupTrigger = document.activeElement;
+        // Picked off the washing line: the overlay opens with its backdrop
+        // held down and the card invisible (so the flight knows where to
+        // land). The backdrop fades in once the note is free of its peg, and
+        // the card fades in as the note's box reaches it.
+        const fly = sourceTile && sourceTile.isConnected && !metricFlightReducedMotion()
+            && typeof Element.prototype.animate === 'function';
+        metricPopup.classList.remove('pacey-metric-popup--landing');
+        metricPopup.classList.toggle('pacey-metric-popup--flying', !!fly);
+        metricPopup.classList.toggle('pacey-metric-popup--held', !!fly);
         metricPopup.hidden = false;
+        if (fly) {
+            metricPopupSourceTile = sourceTile;
+            const card = metricPopup.querySelector('.pacey-metric-popup-card');
+            const flight = metricFlight = {};
+            flyMetricNote(sourceTile, card.getBoundingClientRect(), {
+                onFree: () => {
+                    if (metricFlight !== flight || metricPopup.hidden) return;
+                    metricPopup.classList.remove('pacey-metric-popup--held');
+                },
+                // Tied to the page actually landing, not a timer, so the
+                // card never shows early or leaves a gap after the sheet
+                onLanded: () => {
+                    if (metricFlight !== flight || metricPopup.hidden) return;
+                    metricPopup.classList.add('pacey-metric-popup--landing');
+                    metricPopup.classList.remove('pacey-metric-popup--flying');
+                },
+            });
+        }
         // Move focus to the close button so keyboard users can dismiss
         // the popup immediately without tabbing through the full content
-        metricPopupClose.focus();
+        metricPopupClose.focus({ preventScroll: true });
     }
 
     // =========================================================================
@@ -7574,6 +8161,319 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     // =========================================================================
+    // Body & Recovery — Garmin's 60-day body signals (metrics.trends)
+    // =========================================================================
+
+    // Each series arrives as date-sorted [YYYY-MM-DD, value] pairs. HRV,
+    // resting HR and sleep share one chart by plotting each as a % against its
+    // own 60-day average, so three different units sit on one axis. Resting HR
+    // is flipped (lower is better) so "up" means "more recovered" for all three.
+    const RECOVERY_SERIES = [
+        // Orangey yellow, not purple: purple sat too close to sleep's blue on a small screen
+        { key: 'hrv', label: 'HRV', unit: 'ms', invert: false, token: '--pacey-trend-hrv', fallback: '#f0a81c' },
+        { key: 'resting_hr', label: 'Resting HR', unit: 'bpm', invert: true, token: '--pacey-accent-red', fallback: '#c44b4b' },
+        { key: 'sleep_score', label: 'Sleep', unit: '', invert: false, token: '--pinboard-pin-blue', fallback: '#2f6fb0' },
+    ];
+    const FITNESS_SERIES = [
+        { key: 'vo2max', label: 'VO2 max', decimals: 1, token: '--pacey-accent-purple', fallback: '#9b6dd0' },
+        // Purple and green, so neither shares a colour with the Recovery lines beside it
+        { key: 'endurance_score', label: 'Endurance score', decimals: 0, token: '--pacey-accent-green', fallback: '#3f7b4f' },
+    ];
+
+    function clearBodyTrends() {
+        if (recoveryChart) { recoveryChart.destroy(); recoveryChart = null; }
+        fitnessCharts.forEach(c => c.destroy());
+        fitnessCharts = [];
+        lastBodyTrends = null;
+        const section = document.getElementById('pacey-body-trends');
+        if (section) section.hidden = true;
+    }
+
+    // Shared look for the trend charts: the standard tooltip and quiet axes.
+    function bodyTrendChartStyle(canvas) {
+        const style = getComputedStyle(canvas);
+        const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+        return {
+            style,
+            fonts: pinboardChartFonts(canvas),
+            muted: style.getPropertyValue('--pacey-muted').trim() || '#5a7184',
+            grid: style.getPropertyValue('--pacey-border').trim() || '#dce8f2',
+            surface: style.getPropertyValue('--pacey-surface').trim() || '#ffffff',
+            text: style.getPropertyValue('--pacey-text').trim() || '#1d3557',
+            tooltipBorder: isDark ? '#4a4034' : '#ddd0b6',
+        };
+    }
+
+    function bodyTrendTooltip(c, callbacks) {
+        return {
+            backgroundColor: c.surface,
+            titleColor: c.text,
+            bodyColor: c.text,
+            borderColor: c.tooltipBorder,
+            borderWidth: 1,
+            titleFont: { family: c.fonts.heading, size: 12 },
+            bodyFont: { family: c.fonts.body, size: 14 },
+            padding: 8,
+            cornerRadius: 3,
+            titleSpacing: 4,
+            titleMarginBottom: 10,
+            bodySpacing: 10,
+            callbacks,
+        };
+    }
+
+    function trendDayLabel(iso) {
+        const d = new Date(`${iso}T00:00:00`);
+        return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    }
+
+    function renderBodyTrends(trends) {
+        const section = document.getElementById('pacey-body-trends');
+        if (!section || !trends || typeof Chart === 'undefined') return;
+        lastBodyTrends = trends;
+        const hasRecovery = RECOVERY_SERIES.some(s => (trends[s.key] || []).length >= 2);
+        const hasFitness = FITNESS_SERIES.some(s => (trends[s.key] || []).length >= 2);
+        const recoveryCard = document.getElementById('pacey-recovery-card');
+        const fitnessCard = document.getElementById('pacey-fitness-card');
+        if (recoveryCard) recoveryCard.hidden = !hasRecovery;
+        if (fitnessCard) fitnessCard.hidden = !hasFitness;
+        section.hidden = !hasRecovery && !hasFitness;
+        if (hasRecovery) renderRecoveryChart(trends);
+        if (hasFitness) renderFitnessRows(trends);
+    }
+
+    function renderRecoveryChart(trends) {
+        const canvas = document.getElementById('pacey-recovery-chart');
+        if (!canvas) return;
+        if (recoveryChart) { recoveryChart.destroy(); recoveryChart = null; }
+        const c = bodyTrendChartStyle(canvas);
+
+        // One shared day axis covering every date any series reports
+        const allDays = [...new Set(RECOVERY_SERIES.flatMap(s => (trends[s.key] || []).map(p => p[0])))].sort();
+        const series = RECOVERY_SERIES
+            .map(s => {
+                const pairs = (trends[s.key] || []).filter(p => Number.isFinite(p[1]) && p[1] > 0);
+                if (pairs.length < 2) return null;
+                const byDay = new Map(pairs);
+                const avg = pairs.reduce((sum, p) => sum + p[1], 0) / pairs.length;
+                const pct = (v) => ((v - avg) / avg) * 100 * (s.invert ? -1 : 1);
+                // 3-day trailing average so one bad night doesn't spike the line
+                const raw = allDays.map(d => (byDay.has(d) ? byDay.get(d) : null));
+                const smooth = raw.map((v, i) => {
+                    if (v == null) return null;
+                    const win = raw.slice(Math.max(0, i - 2), i + 1).filter(x => x != null);
+                    return Math.round(pct(win.reduce((a, b) => a + b, 0) / win.length) * 10) / 10;
+                });
+                const latest = pairs[pairs.length - 1][1];
+                const recent = pairs.slice(-7).map(p => p[1]);
+                const recentAvg = recent.reduce((a, b) => a + b, 0) / recent.length;
+                const color = c.style.getPropertyValue(s.token).trim() || s.fallback;
+                return { ...s, raw, smooth, avg, latest, recentAvg, color };
+            })
+            .filter(Boolean);
+
+        // Legend: today's real value for each line, in its line colour
+        const legend = document.getElementById('pacey-recovery-legend');
+        if (legend) {
+            legend.innerHTML = series.map(s => `
+                <li class="pacey-trend-legend-item" style="--pacey-trend-color: ${s.color}">
+                    <span class="pacey-trend-legend-swatch" aria-hidden="true"></span>
+                    <span class="pacey-trend-legend-label">${s.label}</span>
+                    <span class="pacey-trend-legend-value">${Math.round(s.latest)}${s.unit ? ` ${s.unit}` : ''}</span>
+                </li>`).join('');
+        }
+
+        // Plain-language read of the last 7 days against the 60-day normal
+        const note = document.getElementById('pacey-recovery-note');
+        if (note) {
+            const phrase = (s) => {
+                const diff = s.recentAvg - s.avg;
+                if (s.key === 'resting_hr') {
+                    const bpm = Math.round(Math.abs(diff));
+                    return bpm < 1 ? 'resting HR steady' : `resting HR ${bpm} bpm ${diff < 0 ? 'lower' : 'higher'}`;
+                }
+                const p = Math.round((diff / s.avg) * 100);
+                if (Math.abs(p) < 3) return `${s.label === 'HRV' ? 'HRV' : 'sleep'} about normal`;
+                return `${s.label === 'HRV' ? 'HRV' : 'sleep'} ${p > 0 ? 'up' : 'down'} ${Math.abs(p)}%`;
+            };
+            note.textContent = series.length
+                ? `Last 7 days vs normal: ${series.map(phrase).join(', ')}.`
+                : '';
+        }
+
+        // Symmetric y range so the "normal" line sits in the middle
+        const extent = Math.max(10, ...series.flatMap(s => s.smooth.filter(v => v != null).map(Math.abs)));
+        const yMax = Math.ceil(extent / 5) * 5;
+
+        recoveryChart = new Chart(canvas, {
+            type: 'line',
+            data: {
+                labels: allDays.map(trendDayLabel),
+                datasets: series.map(s => ({
+                    label: s.label,
+                    data: s.smooth,
+                    borderColor: s.color,
+                    backgroundColor: s.color,
+                    borderWidth: 2,
+                    pointRadius: 0,
+                    pointHoverRadius: 4,
+                    pointHitRadius: 10,
+                    tension: 0.35,
+                    spanGaps: true,
+                    fill: false,
+                })),
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                animation: { duration: 600, easing: 'easeOutQuart' },
+                interaction: { mode: 'index', intersect: false },
+                plugins: {
+                    legend: { display: false },
+                    tooltip: bodyTrendTooltip(c, {
+                        // Real values in the tooltip; the % is only for drawing
+                        label: (ctx) => {
+                            const s = series[ctx.datasetIndex];
+                            const v = s.raw[ctx.dataIndex];
+                            if (v == null) return null;
+                            return `${s.label}: ${Math.round(v)}${s.unit ? ` ${s.unit}` : ''}`;
+                        },
+                    }),
+                },
+                scales: {
+                    x: {
+                        ticks: { font: { family: c.fonts.heading, size: 12 }, color: c.muted, maxTicksLimit: 5, maxRotation: 0 },
+                        grid: { display: false },
+                    },
+                    y: {
+                        min: -yMax,
+                        max: yMax,
+                        ticks: {
+                            font: { family: c.fonts.heading, size: 12 },
+                            color: c.muted,
+                            stepSize: yMax,
+                            callback: (v) => (v === 0 ? 'normal' : v > 0 ? 'better' : 'worse'),
+                        },
+                        // Only the "normal" line gets a rule, drawn stronger
+                        grid: {
+                            color: (ctx) => (ctx.tick && ctx.tick.value === 0 ? c.muted : 'transparent'),
+                            lineWidth: 1,
+                        },
+                    },
+                },
+            },
+        });
+    }
+
+    function renderFitnessRows(trends) {
+        const host = document.getElementById('pacey-fitness-rows');
+        if (!host) return;
+        fitnessCharts.forEach(ch => ch.destroy());
+        fitnessCharts = [];
+        const c = bodyTrendChartStyle(host);
+        const rows = FITNESS_SERIES
+            .map(s => ({ ...s, pairs: (trends[s.key] || []).filter(p => Number.isFinite(p[1]) && p[1] > 0) }))
+            .filter(s => s.pairs.length >= 2);
+
+        const fmt = (v, d) => v.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+        host.innerHTML = rows.map(s => {
+            const first = s.pairs[0][1];
+            const latest = s.pairs[s.pairs.length - 1][1];
+            const delta = latest - first;
+            const step = s.decimals ? 0.1 : 1;
+            const trend = Math.abs(delta) < step ? 'steady'
+                : `${delta > 0 ? '▲' : '▼'} ${fmt(Math.abs(delta), s.decimals)} in 60 days`;
+            const cls = Math.abs(delta) < step ? '' : delta > 0 ? ' is-up' : ' is-down';
+            return `
+                <div class="pacey-fitness-row">
+                    <div class="pacey-fitness-head">
+                        <span class="pacey-fitness-label">${s.label}</span>
+                        <span class="pacey-fitness-value">${fmt(latest, s.decimals)}</span>
+                        <span class="pacey-fitness-delta${cls}">${trend}</span>
+                    </div>
+                    <div class="pacey-fitness-chart"><canvas id="pacey-fitness-${s.key}"></canvas></div>
+                </div>`;
+        }).join('');
+
+        // Plain-language read of the 60-day direction, same idea as the
+        // Recovery note: computed here from the numbers, not written by the AI.
+        const note = document.getElementById('pacey-fitness-note');
+        if (note) {
+            const dirs = rows.map(s => {
+                const d = s.pairs[s.pairs.length - 1][1] - s.pairs[0][1];
+                return Math.abs(d) < (s.decimals ? 0.5 : 50) ? 0 : Math.sign(d);
+            });
+            const up = dirs.filter(d => d > 0).length;
+            const down = dirs.filter(d => d < 0).length;
+            let text = '';
+            if (rows.length && up === rows.length) text = 'Both climbing over 60 days. Your aerobic base is building.';
+            else if (rows.length === 1 && up) text = 'Climbing over 60 days. Your aerobic base is building.';
+            else if (down && !up) text = 'Drifting down over 60 days. Worth checking recovery and easy volume.';
+            else if (up && down) text = 'Mixed over 60 days: one is climbing while the other slips.';
+            else text = 'Holding steady over 60 days. Fitness is being maintained.';
+            note.textContent = text;
+        }
+
+        rows.forEach(s => {
+            const canvas = document.getElementById(`pacey-fitness-${s.key}`);
+            if (!canvas) return;
+            const color = c.style.getPropertyValue(s.token).trim() || s.fallback;
+            const values = s.pairs.map(p => p[1]);
+            const lo = Math.min(...values);
+            const hi = Math.max(...values);
+            const pad = Math.max((hi - lo) * 0.25, s.decimals ? 0.5 : 20);
+            fitnessCharts.push(new Chart(canvas, {
+                type: 'line',
+                data: {
+                    labels: s.pairs.map(p => trendDayLabel(p[0])),
+                    datasets: [{
+                        data: values,
+                        borderColor: color,
+                        backgroundColor: color,
+                        borderWidth: 2,
+                        // VO2 max changes in steps, so draw it as steps
+                        stepped: s.key === 'vo2max' ? 'before' : false,
+                        tension: s.key === 'vo2max' ? 0 : 0.3,
+                        pointRadius: (ctx) => (ctx.dataIndex === values.length - 1 ? 3.5 : 0),
+                        pointHoverRadius: 4,
+                        pointHitRadius: 10,
+                        fill: false,
+                    }],
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    animation: { duration: 600, easing: 'easeOutQuart' },
+                    interaction: { mode: 'index', intersect: false },
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: bodyTrendTooltip(c, {
+                            label: (ctx) => `${s.label}: ${fmt(ctx.parsed.y, s.decimals)}`,
+                        }),
+                    },
+                    scales: {
+                        x: { display: false },
+                        y: {
+                            // Round the ends so the edge ticks read as clean
+                            // numbers (50, not 48.8) rather than padded extremes
+                            min: Math.floor((lo - pad) / (s.decimals ? 1 : 100)) * (s.decimals ? 1 : 100),
+                            max: Math.ceil((hi + pad) / (s.decimals ? 1 : 100)) * (s.decimals ? 1 : 100),
+                            ticks: {
+                                font: { family: c.fonts.heading, size: 11 },
+                                color: c.muted,
+                                maxTicksLimit: 3,
+                                callback: (v) => fmt(v, 0),
+                            },
+                            grid: { color: c.grid },
+                            border: { display: false },
+                        },
+                    },
+                },
+            }));
+        });
+    }
+
+    // =========================================================================
     // Radar chart — non-AI, uses /race-goal/radar (calculated from metrics)
     // =========================================================================
 
@@ -8454,7 +9354,101 @@ document.addEventListener('DOMContentLoaded', function () {
             });
         }
 
+        addBodyTrendsLoading(chartGridColor);
+
         startChartMorph();
+    }
+
+    // Body & Recovery loading state: the section shows straight away with its
+    // real titles, the legend/values/notes as shimmer lines, and loose lines
+    // that wander on the same morph loop as the other loading charts. Line
+    // colours are the real series colours, faded, so nothing jumps when the
+    // data lands.
+    function addBodyTrendsLoading(chartGridColor) {
+        const section = document.getElementById('pacey-body-trends');
+        if (!section || typeof Chart === 'undefined') return;
+        section.hidden = false;
+        ['pacey-recovery-card', 'pacey-fitness-card'].forEach(id => {
+            const card = document.getElementById(id);
+            if (card) card.hidden = false;
+        });
+        if (recoveryChart) { recoveryChart.destroy(); recoveryChart = null; }
+        fitnessCharts.forEach(c => c.destroy());
+        fitnessCharts = [];
+
+        const POINTS = 12;
+        const fade = (hex) => (/^#[0-9a-f]{6}$/i.test(hex) ? `${hex}66` : hex);
+        const wander = (min, max) => Array.from({ length: POINTS }, () => min + Math.random() * (max - min));
+        const lineOptions = (yMin, yMax) => ({
+            responsive: true,
+            maintainAspectRatio: false,
+            animation: false,
+            plugins: { legend: { display: false }, tooltip: { enabled: false } },
+            scales: {
+                x: { display: false },
+                y: { min: yMin, max: yMax, ticks: { display: false }, grid: { color: chartGridColor }, border: { display: false } },
+            },
+        });
+        const lineDataset = (data, color) => ({
+            data, borderColor: color, borderWidth: 2, pointRadius: 0, tension: 0.4, fill: false,
+        });
+        const shimmer = (cls = '') => `<span class="pacey-skeleton-line${cls}" aria-hidden="true"></span>`;
+
+        const legend = document.getElementById('pacey-recovery-legend');
+        if (legend) legend.innerHTML = RECOVERY_SERIES.map(() => `<li class="pacey-trend-legend-item pacey-trend-legend-item--loading">${shimmer()}</li>`).join('');
+        const recoveryNote = document.getElementById('pacey-recovery-note');
+        if (recoveryNote) recoveryNote.innerHTML = shimmer();
+        const fitnessNote = document.getElementById('pacey-fitness-note');
+        if (fitnessNote) fitnessNote.innerHTML = shimmer();
+
+        const recoveryCanvas = document.getElementById('pacey-recovery-chart');
+        if (recoveryCanvas) {
+            const style = getComputedStyle(recoveryCanvas);
+            const series = RECOVERY_SERIES.map(s => ({
+                color: fade(style.getPropertyValue(s.token).trim() || s.fallback),
+                data: wander(-12, 12),
+            }));
+            const chart = new Chart(recoveryCanvas, {
+                type: 'line',
+                data: { labels: Array(POINTS).fill(''), datasets: series.map(s => lineDataset(s.data.slice(), s.color)) },
+                options: lineOptions(-20, 20),
+            });
+            loadingCharts.push(chart);
+            series.forEach((s, i) => chartMorphStates.push({
+                chart, type: 'line', dataset: i,
+                current: s.data.slice(), targets: wander(-12, 12),
+                holds: Array(POINTS).fill(0), min: -15, max: 15,
+            }));
+        }
+
+        const rowsHost = document.getElementById('pacey-fitness-rows');
+        if (rowsHost) {
+            rowsHost.innerHTML = FITNESS_SERIES.map(s => `
+                <div class="pacey-fitness-row">
+                    <div class="pacey-fitness-head">
+                        <span class="pacey-fitness-label">${s.label}</span>
+                        <span class="pacey-fitness-loading">${shimmer()}</span>
+                    </div>
+                    <div class="pacey-fitness-chart"><canvas id="pacey-fitness-loading-${s.key}"></canvas></div>
+                </div>`).join('');
+            FITNESS_SERIES.forEach(s => {
+                const canvas = document.getElementById(`pacey-fitness-loading-${s.key}`);
+                if (!canvas) return;
+                const color = fade(getComputedStyle(canvas).getPropertyValue(s.token).trim() || s.fallback);
+                const data = wander(30, 70);
+                const chart = new Chart(canvas, {
+                    type: 'line',
+                    data: { labels: Array(POINTS).fill(''), datasets: [lineDataset(data.slice(), color)] },
+                    options: lineOptions(0, 100),
+                });
+                loadingCharts.push(chart);
+                chartMorphStates.push({
+                    chart, type: 'line',
+                    current: data.slice(), targets: wander(30, 70),
+                    holds: Array(POINTS).fill(0), min: 20, max: 80,
+                });
+            });
+        }
     }
 
     // Morph loop — eases each chart's data values toward random targets,
@@ -8468,7 +9462,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     if (state.holds[i] > 0) {
                         state.holds[i]--;
                         if (state.holds[i] === 0) {
-                            if (state.type === 'bar') {
+                            if (state.type !== 'scatter') {
                                 state.targets[i] = state.min + Math.random() * (state.max - state.min);
                             } else {
                                 state.targets[i] = {
@@ -8478,7 +9472,7 @@ document.addEventListener('DOMContentLoaded', function () {
                             }
                         }
                     } else {
-                        if (state.type === 'bar') {
+                        if (state.type !== 'scatter') {
                             const diff = state.targets[i] - state.current[i];
                             state.current[i] += diff * CHART_MORPH_EASE;
                             if (Math.abs(diff) < 0.5) {
@@ -8499,8 +9493,10 @@ document.addEventListener('DOMContentLoaded', function () {
                 if (changed) {
                     // Update chart data in place — 'none' skips Chart.js animation
                     // so the morph loop controls all motion via requestAnimationFrame
-                    state.chart.data.datasets[0].data = state.current.map(c =>
-                        state.type === 'bar' ? c : { x: c.x, y: c.y }
+                    // `dataset` picks the line on multi-line loading charts
+                    // (the Recovery skeleton morphs three lines on one chart)
+                    state.chart.data.datasets[state.dataset || 0].data = state.current.map(c =>
+                        state.type !== 'scatter' ? c : { x: c.x, y: c.y }
                     );
                     state.chart.update('none');
                 }
@@ -9885,6 +10881,7 @@ document.addEventListener('DOMContentLoaded', function () {
         radarCharts.forEach(c => c.destroy()); radarCharts = [];
         if (paceDistChart) { paceDistChart.destroy(); paceDistChart = null; }
         if (hrPaceScatter) { hrPaceScatter.destroy(); hrPaceScatter = null; }
+        clearBodyTrends();
         // Reset stored chart data so theme-toggle doesn't re-render stale charts
         lastMileageWeeks = null;
         lastRadarData = null;

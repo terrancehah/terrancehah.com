@@ -1615,19 +1615,29 @@
     --pacey-btn-primary-text: #ffffff;
     color: var(--pinboard-ink);
 }
-/* Pushpin, same treatment as the other pinned sheets */
+/* No pushpin: the note arrives here unpegged from the vitals washing line,
+   held up to the eye rather than pinned to the board. */
 #pacey-metric-popup .pacey-metric-popup-card::before {
-    content: "";
-    position: absolute;
-    top: 0.6rem;
-    left: 50%;
-    width: 0.8rem;
-    height: 0.8rem;
-    margin-left: -0.4rem;
-    border-radius: 50%;
-    background: radial-gradient(circle at 34% 30%, #ff9b8f 0%, var(--pinboard-pin) 58%, #6f1f17 100%);
-    box-shadow: 0 0.18rem 0.25rem rgba(0, 0, 0, 0.4), inset 0 -0.08rem 0.1rem rgba(0, 0, 0, 0.3);
-    z-index: 4;
+    content: none;
+}
+/* While a note is flying in from the line, the real card waits invisible in
+   its final spot (so the flight knows where to land) and fades in as the
+   flying copy arrives. Its usual rise-and-settle is switched off so the two
+   line up exactly. */
+#pacey-metric-popup.pacey-metric-popup--flying > .pacey-metric-popup-card {
+    opacity: 0;
+    transform: none;
+    transition: none;
+}
+/* While the note is still coming off its peg the backdrop stays down; it
+   fades in (the overlay's own opacity transition) once the note is free. */
+#pacey-metric-popup.pacey-metric-popup--held {
+    opacity: 0;
+}
+#pacey-metric-popup.pacey-metric-popup--landing > .pacey-metric-popup-card {
+    opacity: 1;
+    transform: none;
+    transition: opacity 0.18s ease;
 }
 /* Heading + copy in the handwriting faces */
 #pacey-metric-popup .pacey-metric-popup-header { margin-top: 0.35rem; }
