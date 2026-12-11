@@ -1507,14 +1507,17 @@ def _fetch_physio_trends(client, days: int = 60) -> dict:
     try:
         hrv_range = client.get_hrv_data_range(start_str, today_str)
         hrv_trend = []
-        # Range endpoint typically returns {"hrvSummaryList": [...]} — also
-        # accept a plain list or a single "hrvSummary" dict as fallbacks so
-        # shape differences across API revisions never silently drop the trend.
+        # The range endpoint (/hrv-service/hrv/daily/{start}/{end}, up to 90
+        # days) returns {"hrvSummaries": [...]}. Reading only "hrvSummaryList"
+        # left the trend empty, so the Recovery chart had no HRV line. Keep
+        # the older keys, a plain list and a single "hrvSummary" dict as
+        # fallbacks so shape differences never silently drop the trend.
         if isinstance(hrv_range, list):
             hrv_entries = hrv_range
         elif isinstance(hrv_range, dict):
             hrv_entries = (
-                hrv_range.get("hrvSummaryList")
+                hrv_range.get("hrvSummaries")
+                or hrv_range.get("hrvSummaryList")
                 or hrv_range.get("values")
                 or ([hrv_range["hrvSummary"]] if hrv_range.get("hrvSummary") else [])
             )
@@ -1559,11 +1562,24 @@ def _fetch_physio_trends(client, days: int = 60) -> dict:
         sleep_trend = []
         if isinstance(sleep_daily, list):
             for entry in sleep_daily:
+                if not isinstance(entry, dict):
+                    continue
                 cal_date = entry.get("calendarDate", "")
                 score = None
-                duration_sec = entry.get("sleepTimeSeconds") or entry.get("sleepDuration")
+                # get_sleep_daily returns the sleep-stats "individualStats"
+                # rows, which nest the night under "values" ({"sleepScore",
+                # "totalSleepTimeInSeconds", ...}). Reading only top-level
+                # keys left the trend empty, so the Recovery chart had no
+                # sleep line. Top-level keys stay as fallbacks.
+                values = entry.get("values")
+                if isinstance(values, dict):
+                    score = values.get("sleepScore")
+                    duration_sec = values.get("totalSleepTimeInSeconds")
+                else:
+                    duration_sec = None
+                duration_sec = duration_sec or entry.get("sleepTimeSeconds") or entry.get("sleepDuration")
                 scores = entry.get("sleepScores", {})
-                if isinstance(scores, dict):
+                if score is None and isinstance(scores, dict):
                     overall = scores.get("overall", {})
                     score = overall.get("value") if isinstance(overall, dict) else overall
                 if score is None:
