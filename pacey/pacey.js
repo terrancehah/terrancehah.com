@@ -6111,13 +6111,13 @@ document.addEventListener('DOMContentLoaded', function () {
     // the notes, page scrolling bounces the sag.
     const metricYarn = {
         svg: null, section: null, rows: [], width: 0, gridLeft: 0,
-        // spring state: a = extra sag (px), p = sideways pull of the
-        // line's low point (px); v* = velocities. Each note swings on its
-        // own spring (see notes), so they don't all move in step.
-        a: 0, va: 0, p: 0, vp: 0, notes: [],
+        // spring state: a = extra sag (px), va its velocity. Each note has
+        // its own springs (see notes): swing, and where its peg pinches the
+        // yarn (lx sideways, dy down), so they don't all move in step.
+        a: 0, va: 0, notes: [],
         frame: 0, lastScrollLeft: 0, lastScrollY: 0,
     };
-    const YARN_BASE_SAG = { phone: 14, desk: 11 };
+    const YARN_BASE_SAG = { phone: 5, desk: 11 }; // phone: a near-straight line across the screen
     const METRIC_SWING_MAX = 2.2; // degrees: a gentle sway, not a flap
 
     function layoutMetricYarn() {
@@ -6157,7 +6157,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const rnd = (i, salt) => { const v = Math.sin((i + 1) * 12.9898 + salt * 78.233) * 43758.5453; return v - Math.floor(v); };
         const prev = new Map(y.notes.map(n => [n.tile, n]));
         y.notes = tiles.map((tile, i) => prev.get(tile) || {
-            tile, s: 0, vs: 0,
+            tile, s: 0, vs: 0, lx: 0, vlx: 0, dy: 0, vdy: 0,
             k: 0.055 + rnd(i, 1) * 0.06,
             d: 0.84 + rnd(i, 2) * 0.07,
             g: 0.6 + rnd(i, 3) * 0.8,
@@ -6186,31 +6186,45 @@ document.addEventListener('DOMContentLoaded', function () {
         renderMetricYarn();
     }
 
-    // Draw the lines from the current spring state and hang each note on its
-    // line at the note's current on-screen x.
+    // Draw the lines from the current spring state. The yarn is not a fixed
+    // curve the notes slide along: each peg pinches it and its note's weight
+    // pulls it down there, so the line runs edge to peg to peg to edge, with
+    // a small sag in every span. As the notes scroll, the pinch points travel
+    // with them and the whole line reshapes, so the notes read as hanging
+    // from it.
     function renderMetricYarn() {
         const y = metricYarn;
         if (!y.rows.length || !y.width) return;
         const W = y.width;
         const phone = window.matchMedia('(max-width: 48rem)').matches;
         const sag = (phone ? YARN_BASE_SAG.phone : YARN_BASE_SAG.desk) + y.a;
-        const cx = W / 2 + y.p;
-        // x(t) = 2t(1-t)cx + t²W for the quadratic, solved for t
-        const tAt = (x) => {
-            const A = W - 2 * cx;
-            if (Math.abs(A) < 1e-3) return Math.min(1, Math.max(0, x / (2 * cx)));
-            const t = (-2 * cx + Math.sqrt(Math.max(0, 4 * cx * cx + 4 * A * x))) / (2 * A);
-            return Math.min(1, Math.max(0, t));
-        };
+        const weight = phone ? 2.5 : 2;          // extra dip at a peg
         const scrollLeft = metricsGrid.scrollLeft;
+        const byTile = new Map(y.notes.map(n => [n.tile, n]));
+        const baseAt = (x) => { const t = Math.min(1, Math.max(0, x / W)); return 4 * sag * t * (1 - t); };
         y.rows.forEach(row => {
-            const d = `M0 ${row.y0.toFixed(1)} Q ${cx.toFixed(1)} ${(row.y0 + 2 * sag).toFixed(1)} ${W} ${row.y0.toFixed(1)}`;
-            row.paths.forEach(el => el.setAttribute('d', d));
-            row.tiles.forEach(tile => {
-                const x = y.gridLeft + tile.offsetLeft - scrollLeft + tile.offsetWidth / 2;
-                const t = tAt(x);
-                tile.style.setProperty('--hang', `${(4 * sag * t * (1 - t)).toFixed(1)}px`);
+            const pegs = row.tiles.map(tile => {
+                const n = byTile.get(tile) || { lx: 0, dy: 0 };
+                const x = y.gridLeft + tile.offsetLeft - scrollLeft + tile.offsetWidth / 2 + n.lx;
+                const drop = baseAt(x) + (x > 0 && x < W ? weight : 0) + n.dy;
+                return { tile, x, y: row.y0 + drop, n };
             });
+            // Hang each note from where its peg sits on the line
+            pegs.forEach(p => p.tile.style.setProperty('--hang', `${(p.y - row.y0).toFixed(1)}px`));
+            // The line: edge, the pegs on screen, edge; each span sags a
+            // little more than a straight line between its two supports
+            const pts = [{ x: 0, y: row.y0 }]
+                .concat(pegs.filter(p => p.x > 1 && p.x < W - 1).sort((a, b) => a.x - b.x))
+                .concat([{ x: W, y: row.y0 }]);
+            let d = `M${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
+            for (let i = 1; i < pts.length; i++) {
+                const a = pts[i - 1];
+                const b = pts[i];
+                const span = b.x - a.x;
+                const slack = Math.min(phone ? 3 : 4, span * 0.025);
+                d += ` Q${((a.x + b.x) / 2).toFixed(1)} ${((a.y + b.y) / 2 + 2 * slack).toFixed(1)} ${b.x.toFixed(1)} ${b.y.toFixed(1)}`;
+            }
+            row.paths.forEach(el => el.setAttribute('d', d));
         });
         y.notes.forEach(n => n.tile.style.setProperty('--swing', `${n.s.toFixed(2)}deg`));
     }
@@ -6219,22 +6233,25 @@ document.addEventListener('DOMContentLoaded', function () {
     function stepMetricYarn() {
         const y = metricYarn;
         y.va = (y.va - 0.07 * y.a) * 0.86;
-        y.vp = (y.vp - 0.05 * y.p) * 0.88;
-        y.a = Math.max(-6, Math.min(16, y.a + y.va));
-        y.p = Math.max(-y.width * 0.18, Math.min(y.width * 0.18, y.p + y.vp));
-        let moving = [y.a, y.va, y.p, y.vp].some(v => Math.abs(v) > 0.02);
+        y.a = Math.max(-4, Math.min(10, y.a + y.va));
+        let moving = Math.abs(y.a) > 0.02 || Math.abs(y.va) > 0.02;
         y.notes.forEach(n => {
             n.vs = (n.vs - n.k * n.s) * n.d;
             // soft limit: eases into the maximum instead of hitting a wall
             n.s = METRIC_SWING_MAX * Math.tanh((n.s + n.vs) / METRIC_SWING_MAX);
-            if (Math.abs(n.s) > 0.01 || Math.abs(n.vs) > 0.01) moving = true;
+            // the peg's pinch point drags behind along the yarn, and bobs
+            n.vlx = (n.vlx - 0.09 * n.lx) * 0.82;
+            n.lx = 18 * Math.tanh((n.lx + n.vlx) / 18);
+            n.vdy = (n.vdy - (n.k + 0.04) * n.dy) * 0.8;
+            n.dy = Math.max(-4, Math.min(7, n.dy + n.vdy));
+            if ([n.s, n.vs, n.lx, n.vlx, n.dy, n.vdy].some(v => Math.abs(v) > 0.02)) moving = true;
         });
         renderMetricYarn();
         if (moving) {
             y.frame = requestAnimationFrame(stepMetricYarn);
         } else {
-            y.a = y.va = y.p = y.vp = 0;
-            y.notes.forEach(n => { n.s = n.vs = 0; });
+            y.a = y.va = 0;
+            y.notes.forEach(n => { n.s = n.vs = n.lx = n.vlx = n.dy = n.vdy = 0; });
             renderMetricYarn();
             y.frame = 0;
             metricsGrid.classList.remove('is-swaying');
@@ -6245,16 +6262,23 @@ document.addEventListener('DOMContentLoaded', function () {
         const y = metricYarn;
         if (!y.rows.length) return;
         if (metricFlightReducedMotion()) { renderMetricYarn(); return; }
-        // Sideways scroll: the line is dragged the way the notes travel and
-        // the notes, hanging from it, lag behind: their bottoms trail. Each
-        // note takes the tug by its own weight, so they fall out of step.
-        y.vp += -dx * 0.35;
+        // Sideways scroll: each peg drags its stretch of yarn along, the
+        // pinch trailing behind the note and dipping as the yarn takes the
+        // tug; the notes, hanging from it, lag behind: their bottoms trail.
+        // Each note takes the tug by its own weight, so they fall out of
+        // step (capped per event, so a fling doesn't pin them in lockstep).
+        const pull = Math.max(-1, Math.min(1, -dx / 12));
+        y.notes.forEach(n => {
+            n.vlx += pull * 1.6 * n.g;
+            n.vdy += Math.abs(pull) * 0.9 * n.g;
+            n.vs += Math.max(-0.5, Math.min(0.5, -dx * 0.015)) * n.g;
+        });
         // Page scroll: the line dips and bounces
-        y.va += Math.max(-3, Math.min(3, Math.abs(dy) * 0.05));
-        // (capped per event, so a fling doesn't pin every note at the limit
-        // in lockstep)
-        const tug = Math.max(-0.5, Math.min(0.5, -dx * 0.015)) + Math.max(-0.36, Math.min(0.36, dy * 0.006));
-        y.notes.forEach(n => { n.vs += tug * n.g; });
+        if (dy) {
+            y.va += Math.max(-2, Math.min(2, Math.abs(dy) * 0.04));
+            const tug = Math.max(-0.36, Math.min(0.36, dy * 0.006));
+            y.notes.forEach(n => { n.vs += tug * n.g; });
+        }
         metricsGrid.classList.add('is-swaying');
         if (!y.frame) y.frame = requestAnimationFrame(stepMetricYarn);
     }
