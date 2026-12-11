@@ -854,6 +854,17 @@
             /* the carousel clips its own overflow, so the bottom row needs
                real room to drop onto the sag and sway */
             padding-bottom: 2.25rem;
+            /* Let the notes slide out to the screen edge, like the yarn,
+               instead of vanishing at the content padding. The scroller is
+               pulled out by the content pane's side padding (1.5rem at this
+               width, see .pacey-content in pacey.css) and the same amount is
+               added back inside it, so its content box, the 42% columns and
+               every note's resting position stay exactly where they were. */
+            --pacey-metrics-bleed: 1.5rem;
+            margin-inline: calc(-1 * var(--pacey-metrics-bleed));
+            padding-inline-start: calc(0.5rem + var(--pacey-metrics-bleed));
+            padding-inline-end: calc(0.3rem + var(--pacey-metrics-bleed));
+            scroll-padding-inline-start: calc(0.5rem + var(--pacey-metrics-bleed));
         }
         #pacey-content .pacey-metrics-grid--line .pacey-metric-tile { padding-top: 1.35rem; }
     }
