@@ -755,7 +755,28 @@
         pointer-events: none;
         transition: none;
         will-change: transform, opacity;
+        box-sizing: border-box;
+        overflow: hidden;
     }
+    /* The card in outline while the note's box grows into it: title, value,
+       gauge bar, legend and explanation lines, at the card's own sizes. */
+    .pacey-metric-flyer-skeleton {
+        position: absolute;
+        inset: 0;
+        padding: clamp(1.5rem, 3vw, 2rem);
+        display: flex;
+        flex-direction: column;
+        gap: 0.7rem;
+        opacity: 0;
+        color: var(--pinboard-ink);
+        pointer-events: none;
+    }
+    .pacey-metric-flyer-skeleton .pacey-skeleton-line { width: 100%; flex: none; }
+    .pacey-metric-flyer-skeleton .pacey-skeleton-line--short { width: 60%; }
+    .pacey-metric-flyer-skeleton .pacey-metric-flyer-sk-title { width: 40%; height: 1.2rem; }
+    .pacey-metric-flyer-skeleton .pacey-metric-flyer-sk-value { width: 28%; height: 1.6rem; }
+    .pacey-metric-flyer-skeleton .pacey-metric-flyer-sk-gauge { height: 0.5rem; margin-top: 0.4rem; }
+    .pacey-metric-flyer-skeleton .pacey-metric-flyer-sk-legend { width: 65%; height: 0.55rem; margin-bottom: 0.4rem; }
     @media (prefers-reduced-motion: reduce) {
         #pacey-content .pacey-metrics-grid--line .pacey-metric-tile:hover {
             transform: translateY(var(--hang, 0px)) rotate(var(--tilt));

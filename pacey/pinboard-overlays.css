@@ -1629,6 +1629,11 @@
     transform: none;
     transition: none;
 }
+/* While the note is still coming off its peg the backdrop stays down; it
+   fades in (the overlay's own opacity transition) once the note is free. */
+#pacey-metric-popup.pacey-metric-popup--held {
+    opacity: 0;
+}
 #pacey-metric-popup.pacey-metric-popup--landing > .pacey-metric-popup-card {
     opacity: 1;
     transform: none;

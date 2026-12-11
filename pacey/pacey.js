@@ -6076,6 +6076,8 @@ document.addEventListener('DOMContentLoaded', function () {
         // tile while the backdrop fades, then show the tile again.
         const tile = metricPopupSourceTile;
         metricPopupSourceTile = null;
+        // A note still on its way in is dropped; the return trip replaces it
+        document.querySelectorAll('.pacey-metric-flyer').forEach(el => el.remove());
         if (tile && tile.isConnected && !metricFlightReducedMotion()) {
             const card = metricPopup.querySelector('.pacey-metric-popup-card');
             const from = card.getBoundingClientRect();
@@ -6083,7 +6085,8 @@ document.addEventListener('DOMContentLoaded', function () {
         } else if (tile) {
             tile.classList.remove('is-picked');
         }
-        metricPopup.classList.remove('pacey-metric-popup--flying', 'pacey-metric-popup--landing');
+        metricFlight = null;
+        metricPopup.classList.remove('pacey-metric-popup--flying', 'pacey-metric-popup--landing', 'pacey-metric-popup--held');
         metricPopup.hidden = true;
         // Return focus to the metric tile that opened the popup
         if (metricPopupTrigger) metricPopupTrigger.focus({ preventScroll: true });
@@ -6147,14 +6150,23 @@ document.addEventListener('DOMContentLoaded', function () {
         return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     }
 
-    // Fly a copy of a note between its peg and the modal card.
-    //   Open:   a tug down on the peg, a pop off it, then the note travels to
-    //           the front, growing as it comes towards the screen, and fades
-    //           into the real card as it lands.
-    //   Close (reverse): the same path backwards, ending with the note
-    //           clipped back on its peg.
-    // `cardRect` is where the modal card sits. Returns the Animation.
-    function flyMetricNote(tile, cardRect, { reverse = false } = {}) {
+    // Move a copy of a note between its peg and the modal card, in two steps:
+    //   1. Off the peg: the note is drawn down out of the peg's jaws, with a
+    //      little swing, until it comes free. The backdrop stays down.
+    //   2. To the front: the backdrop fades in and the note's box (not its
+    //      text) grows into the card's box. The tile's own words fade out
+    //      early and a skeleton of the card (title, value, gauge, legend,
+    //      explanation lines) fades in, so nothing is ever drawn at a
+    //      blown-up size. The real card then fades in on top.
+    // Closing runs the same two steps backwards and clips it back on.
+    // `cardRect` is where the modal card sits. Returns a Promise that settles
+    // when the copy is gone. `onFree` runs between the two steps.
+    const METRIC_DETACH_MS = 320;
+    const METRIC_TRAVEL_MS = 460;
+    const METRIC_RETURN_MS = 380;
+    const METRIC_REPEG_MS = 260;
+    const METRIC_DROP_PX = 28;
+    function flyMetricNote(tile, cardRect, { reverse = false, onFree = null } = {}) {
         const content = document.getElementById('pacey-content') || document.body;
         // Read the note's own paper while it is still showing: a picked tile
         // has gone transparent (only its empty peg stays on the line).
@@ -6167,7 +6179,8 @@ document.addEventListener('DOMContentLoaded', function () {
         const w = tile.offsetWidth;
         const h = tile.offsetHeight;
         const tilt = parseFloat(style.getPropertyValue('--tilt')) || 0;
-        if (wasPicked) tile.classList.add('is-picked');
+        tile.classList.add('is-picked');
+
         const flyer = tile.cloneNode(true);
         flyer.classList.remove('is-picked');
         flyer.classList.add('pacey-metric-flyer');
@@ -6175,16 +6188,25 @@ document.addEventListener('DOMContentLoaded', function () {
         flyer.removeAttribute('role');
         flyer.setAttribute('aria-hidden', 'true');
         flyer.querySelector('.pacey-metric-peg')?.remove();
-        const cx = rect.left + rect.width / 2;
-        const cy = rect.top + rect.height / 2;
+        // The card in outline, shown while the box grows
+        const skeleton = document.createElement('div');
+        skeleton.className = 'pacey-metric-flyer-skeleton';
+        skeleton.innerHTML = `
+            <span class="pacey-skeleton-line pacey-metric-flyer-sk-title"></span>
+            <span class="pacey-skeleton-line pacey-metric-flyer-sk-value"></span>
+            <span class="pacey-skeleton-line pacey-metric-flyer-sk-gauge"></span>
+            <span class="pacey-skeleton-line pacey-metric-flyer-sk-legend"></span>
+            <span class="pacey-skeleton-line"></span>
+            <span class="pacey-skeleton-line"></span>
+            <span class="pacey-skeleton-line pacey-skeleton-line--short"></span>`;
+        flyer.appendChild(skeleton);
+        const words = [...flyer.children].filter(el => el !== skeleton);
+
+        const left = rect.left + rect.width / 2 - w / 2;
+        const top = rect.top + rect.height / 2 - h / 2;
         Object.assign(flyer.style, {
-            left: `${cx - w / 2}px`,
-            top: `${cy - h / 2}px`,
-            width: `${w}px`,
-            height: `${h}px`,
-            backgroundColor: paper,
-            padding,
-            transformOrigin: '50% 50%',
+            left: `${left}px`, top: `${top}px`, width: `${w}px`, height: `${h}px`,
+            backgroundColor: paper, padding, transformOrigin: '50% 0',
         });
         content.appendChild(flyer);
         // #pacey-content carries a view-transition-name for the tab
@@ -6192,40 +6214,73 @@ document.addEventListener('DOMContentLoaded', function () {
         // could never rise above the modal backdrop. Lift that for the flight.
         content.classList.add('is-note-flying');
 
-        const dx = cardRect.left + cardRect.width / 2 - cx;
-        const dy = cardRect.top + cardRect.height / 2 - cy;
-        const scale = Math.max(1, Math.min(cardRect.width / w, cardRect.height / h));
         const near = '0 1px 1px rgba(0,0,0,0.14), 0 0.5rem 0.75rem rgba(0,0,0,0.22)';
-        const lifted = '0 2px 3px rgba(0,0,0,0.16), 0 1.6rem 2.6rem rgba(0,0,0,0.28)';
-        const frames = [
-            { transform: `translate(0px, 0px) rotate(${tilt}deg) scale(1)`, boxShadow: near, opacity: 1, offset: 0 },
-            // tug: pulled down against the peg, swinging a little
-            { transform: `translate(0px, 6px) rotate(${tilt + 3}deg) scale(1)`, boxShadow: near, opacity: 1, offset: 0.16, easing: 'cubic-bezier(0.3, 0, 0.2, 1)' },
-            // off the peg: a small hop free of the line, eased back from the board
-            { transform: `translate(0px, -12px) rotate(-5deg) scale(0.96)`, boxShadow: lifted, opacity: 1, offset: 0.32, easing: 'cubic-bezier(0.2, 0.7, 0.1, 1)' },
-            // arriving at the front, full size
-            { transform: `translate(${dx}px, ${dy}px) rotate(0deg) scale(${scale})`, boxShadow: lifted, opacity: 1, offset: 0.86 },
-            { transform: `translate(${dx}px, ${dy}px) rotate(0deg) scale(${scale})`, boxShadow: lifted, opacity: 0, offset: 1 },
+        const held = '0 2px 3px rgba(0,0,0,0.16), 0 1.4rem 2.2rem rgba(0,0,0,0.26)';
+        const drop = METRIC_DROP_PX;
+        // Step 1, off the peg: eased in (it resists, then slips free) with a
+        // small swing against the jaws and back.
+        const detachFrames = [
+            { transform: `translateY(0px) rotate(${tilt}deg)`, boxShadow: near, offset: 0 },
+            { transform: `translateY(${drop * 0.3}px) rotate(${tilt + 2.2}deg)`, boxShadow: near, offset: 0.45 },
+            { transform: `translateY(${drop * 0.55}px) rotate(${tilt - 1}deg)`, boxShadow: near, offset: 0.7 },
+            { transform: `translateY(${drop}px) rotate(-1.5deg)`, boxShadow: held, offset: 1 },
         ];
-        if (reverse) tile.classList.add('is-picked');
-        const anim = flyer.animate(frames, {
-            duration: reverse ? 560 : 720,
-            easing: 'linear',
-            fill: 'both',
-            direction: reverse ? 'reverse' : 'normal',
-        });
+        // Step 2, to the front: the box grows from where the note came free
+        const boxFrom = { left: `${left}px`, top: `${top + drop}px`, width: `${w}px`, height: `${h}px` };
+        const boxTo = {
+            left: `${cardRect.left}px`, top: `${cardRect.top}px`,
+            width: `${cardRect.width}px`, height: `${cardRect.height}px`,
+        };
+        const travelFrames = [
+            { ...boxFrom, transform: 'translateY(0px) rotate(-1.5deg)', boxShadow: held },
+            { ...boxTo, transform: 'translateY(0px) rotate(0deg)', boxShadow: held },
+        ];
+        const travelEase = 'cubic-bezier(0.25, 0.9, 0.3, 1)';
+        const wordsOut = [{ opacity: 1 }, { opacity: 0, offset: 0.3 }, { opacity: 0 }];
+        const skeletonIn = [{ opacity: 0 }, { opacity: 0, offset: 0.25 }, { opacity: 1, offset: 0.75 }, { opacity: 1 }];
+
+        const all = [];
+        const run = (el, frames, opts) => { const a = el.animate(frames, { fill: 'both', ...opts }); all.push(a); return a.finished; };
         let settled = false;
+        let resolveDone;
+        const doneP = new Promise(r => { resolveDone = r; });
         const done = () => {
             if (settled) return;
             settled = true;
+            all.forEach(a => { try { a.cancel(); } catch (e) { /* already gone */ } });
             flyer.remove();
             if (!content.querySelector('.pacey-metric-flyer')) content.classList.remove('is-note-flying');
             if (reverse) tile.classList.remove('is-picked');
+            resolveDone();
         };
-        anim.finished.then(done, done);
-        // A backgrounded tab can stall animations; never leave a copy behind
-        setTimeout(done, (reverse ? 560 : 720) + 400);
-        return anim;
+
+        if (!reverse) {
+            run(flyer, detachFrames, { duration: METRIC_DETACH_MS, easing: 'cubic-bezier(0.5, 0, 0.75, 0.3)' })
+                .then(() => {
+                    if (onFree) onFree();
+                    // The box now drives position, so drop the step-1 offset
+                    return Promise.all([
+                        run(flyer, travelFrames, { duration: METRIC_TRAVEL_MS, easing: travelEase }),
+                        ...words.map(el => run(el, wordsOut, { duration: METRIC_TRAVEL_MS })),
+                        run(skeleton, skeletonIn, { duration: METRIC_TRAVEL_MS }),
+                    ]);
+                })
+                // Held at the card's spot, under the real card fading in
+                .then(() => run(flyer, [{ opacity: 1 }, { opacity: 0 }], { duration: 180, delay: 60 }))
+                .then(done, done);
+            setTimeout(done, METRIC_DETACH_MS + METRIC_TRAVEL_MS + 700);
+        } else {
+            // Backwards: from the card's box down to the note, then up into the peg
+            Promise.all([
+                run(flyer, [...travelFrames].reverse(), { duration: METRIC_RETURN_MS, easing: travelEase }),
+                ...words.map(el => run(el, [...wordsOut].reverse(), { duration: METRIC_RETURN_MS })),
+                run(skeleton, [...skeletonIn].reverse(), { duration: METRIC_RETURN_MS }),
+            ])
+                .then(() => run(flyer, [...detachFrames].reverse(), { duration: METRIC_REPEG_MS, easing: 'cubic-bezier(0.2, 0.7, 0.3, 1)' }))
+                .then(done, done);
+            setTimeout(done, METRIC_RETURN_MS + METRIC_REPEG_MS + 600);
+        }
+        return doneP;
     }
 
     function metricDisplayLabel(label) {
@@ -6233,6 +6288,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     let metricPopupSourceTile = null;
+    let metricFlight = null; // the open flight, so a stale timer can tell it was closed
 
     function openMetricPopup(label, currentValue, sourceTile = null) {
         const meta = METRIC_META[label];
@@ -6338,25 +6394,31 @@ document.addEventListener('DOMContentLoaded', function () {
         // Store the element that triggered this popup so we can return
         // focus to it when the popup closes
         metricPopupTrigger = document.activeElement;
-        // Picked off the washing line: the card waits invisible where it will
-        // land while a copy of the note flies there, then fades in under it.
+        // Picked off the washing line: the overlay opens with its backdrop
+        // held down and the card invisible (so the flight knows where to
+        // land). The backdrop fades in once the note is free of its peg, and
+        // the card fades in as the note's box reaches it.
         const fly = sourceTile && sourceTile.isConnected && !metricFlightReducedMotion()
             && typeof Element.prototype.animate === 'function';
         metricPopup.classList.remove('pacey-metric-popup--landing');
         metricPopup.classList.toggle('pacey-metric-popup--flying', !!fly);
+        metricPopup.classList.toggle('pacey-metric-popup--held', !!fly);
         metricPopup.hidden = false;
         if (fly) {
             metricPopupSourceTile = sourceTile;
             const card = metricPopup.querySelector('.pacey-metric-popup-card');
-            const anim = flyMetricNote(sourceTile, card.getBoundingClientRect());
-            sourceTile.classList.add('is-picked');
-            // Start the card's fade as the copy reaches the front (86%)
-            setTimeout(() => {
-                if (metricPopup.hidden) return;
-                metricPopup.classList.add('pacey-metric-popup--landing');
-                metricPopup.classList.remove('pacey-metric-popup--flying');
-            }, 720 * 0.84);
-            anim.finished.catch(() => {});
+            const flight = metricFlight = {};
+            flyMetricNote(sourceTile, card.getBoundingClientRect(), {
+                onFree: () => {
+                    if (metricFlight !== flight || metricPopup.hidden) return;
+                    metricPopup.classList.remove('pacey-metric-popup--held');
+                    setTimeout(() => {
+                        if (metricFlight !== flight || metricPopup.hidden) return;
+                        metricPopup.classList.add('pacey-metric-popup--landing');
+                        metricPopup.classList.remove('pacey-metric-popup--flying');
+                    }, METRIC_TRAVEL_MS);
+                },
+            });
         }
         // Move focus to the close button so keyboard users can dismiss
         // the popup immediately without tabbing through the full content
