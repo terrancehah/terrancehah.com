@@ -504,7 +504,12 @@
     #pacey-content .pacey-activity-stat-label,
     #pacey-content .pacey-pillar-summary,
     #pacey-content .pacey-pillar-note,
-    #pacey-content .pacey-pillar-view-details { font-family: var(--font-fuzzy); }
+    #pacey-content .pacey-pillar-view-details,
+    #pacey-content .pacey-trend-legend-item,
+    #pacey-content .pacey-trend-note,
+    #pacey-content .pacey-fitness-label,
+    #pacey-content .pacey-fitness-value,
+    #pacey-content .pacey-fitness-delta { font-family: var(--font-fuzzy); }
 
     #pacey-content .pacey-project-intro,
     #pacey-content .pacey-overall-insight-summary,
@@ -686,6 +691,171 @@
         #pacey-content .pacey-metrics-extra-inner { display: contents; }
         #pacey-content .pacey-vitals-toggle { display: none; }
         #pacey-content .pacey-metric-tile { scroll-snap-align: start; }
+    }
+
+    /* --- Vitals washing line: the post-its hang from yarn on wooden pegs.
+       Scoped to --line, which the app's renderMetrics adds, so the landing's
+       read-only preview keeps its plain grid. The yarn is one SVG layer on
+       the section (--line there too), drawn by layoutMetricYarn() across the
+       full width of the content pane so it runs off both edges of the page
+       instead of starting at the padding. Each note drops by --hang to sit
+       on the sag where it hangs, and swings from its peg (top-centre origin)
+       by --swing while the line springs after a scroll. --- */
+    #pacey-content .pacey-metrics-section--line { position: relative; }
+    #pacey-content .pacey-metrics-grid--line {
+        position: relative;
+        row-gap: 2.4rem;
+        padding-top: 1.4rem;
+        /* room under the last row for its sag and its swing */
+        padding-bottom: 2rem;
+    }
+    #pacey-content .pacey-metrics-grid--line .pacey-metric-tile {
+        z-index: 1;
+        padding-top: 1.5rem;
+        transform-origin: 50% 0;
+        transform: translateY(var(--hang, 0px)) rotate(calc(var(--tilt) + var(--swing, 0deg)));
+        transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.18s ease-out;
+    }
+    /* While the spring runs, every frame sets the pose: no easing on top */
+    #pacey-content .pacey-metrics-grid--line.is-swaying .pacey-metric-tile { transition: box-shadow 0.18s ease-out; }
+    /* Hover: a nudge on the line, not a lift — it is pegged, so it swings */
+    #pacey-content .pacey-metrics-grid--line .pacey-metric-tile:hover {
+        transform: translateY(var(--hang, 0px)) rotate(calc(var(--tilt) * -2.2 + var(--swing, 0deg)));
+    }
+    .pacey-metric-yarn {
+        position: absolute;
+        left: 0;
+        top: 0;
+        z-index: 0;
+        overflow: visible;
+        pointer-events: none;
+    }
+    .pacey-metric-yarn-shadow { fill: none; stroke: rgba(0, 0, 0, 0.18); stroke-width: 4; }
+    .pacey-metric-yarn-strand { fill: none; stroke: var(--pinboard-yarn); stroke-width: 3; stroke-linecap: round; }
+    .pacey-metric-yarn-twist { fill: none; stroke: var(--pinboard-yarn-twist); stroke-width: 1.2; stroke-dasharray: 3 4; stroke-linecap: round; }
+    .pacey-metric-peg {
+        position: absolute;
+        left: 50%;
+        top: -1.05rem;
+        width: 0.8rem;
+        height: 2.1rem;
+        margin-left: -0.4rem;
+        z-index: 2;
+        filter: drop-shadow(0 2px 1.5px rgba(0, 0, 0, 0.35));
+        pointer-events: none;
+    }
+    .pacey-metric-peg-jaw { fill: var(--pinboard-peg-wood); stroke: var(--pinboard-peg-edge); stroke-width: 0.8; }
+    .pacey-metric-peg-grain { stroke: var(--pinboard-peg-edge); stroke-opacity: 0.35; }
+    .pacey-metric-peg-spring { fill: var(--pinboard-peg-spring); stroke: var(--pinboard-peg-spring-edge); stroke-width: 0.7; }
+    .pacey-metric-peg-coil { stroke: var(--pinboard-peg-spring-edge); stroke-width: 0.6; }
+    /* The note has been picked off: its peg stays on the line, empty, while
+       the flying copy carries the note to the front. */
+    #pacey-content .pacey-metrics-grid--line .pacey-metric-tile.is-picked {
+        background-color: transparent;
+        box-shadow: none;
+    }
+    #pacey-content .pacey-metric-tile.is-picked > :not(.pacey-metric-peg) { visibility: hidden; }
+    /* The flying sheet: fixed above the modal backdrop while it travels.
+       It turns like a book page (see flyMetricNote): the front is cut along
+       the fold and the flap, mirrored across the fold, shows the back. The
+       sheet's own shadow is a filter on the whole thing; the flap casts a
+       second, tighter one onto the front. */
+    .pacey-metric-flyer {
+        position: fixed;
+        z-index: 300;
+        margin: 0;
+        pointer-events: none;
+        filter: drop-shadow(0 0.5rem 0.75rem rgba(0, 0, 0, 0.22));
+        will-change: transform, left, top, width, height;
+    }
+    #pacey-content .pacey-metric-flyer-page {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        margin: 0;
+        border-radius: 1px;
+    }
+    .pacey-metric-flyer-flapwrap {
+        position: absolute;
+        inset: 0;
+        filter: drop-shadow(-0.2rem 0.25rem 0.35rem rgba(0, 0, 0, 0.28));
+    }
+    #pacey-content .pacey-metric-flyer-flap {
+        background-color: var(--pinboard-note-blue);
+        transform-origin: 0 0;
+    }
+    /* The back is drawn mirror-imaged, so the fold turns it the right way round */
+    .pacey-metric-flyer-mirror {
+        position: absolute;
+        inset: 0;
+        transform: scaleX(-1);
+    }
+    /* The face itself, at a fixed size and centred, so it never reflows */
+    #pacey-content .pacey-metric-flyer-content {
+        position: absolute;
+        box-sizing: border-box;
+        margin: 0;
+        border-radius: 1px;
+        box-shadow: none;
+        transform: none;
+        transition: none;
+    }
+    /* Light on the curl, laid along the fold (placed by pacey.js): on the
+       flap a dark crease, then the bright roll of the paper turning over,
+       then a soft shade out to the corner; on the front a shadow where the
+       page starts to lift. */
+    .pacey-metric-flyer-roll,
+    .pacey-metric-flyer-bend {
+        position: absolute;
+        transform-origin: 0 50%;
+        pointer-events: none;
+    }
+    .pacey-metric-flyer-roll {
+        background: linear-gradient(90deg,
+            rgba(43, 38, 32, 0.32) 0%,
+            rgba(255, 255, 255, 0.5) 9%,
+            rgba(255, 255, 255, 0.18) 28%,
+            rgba(255, 255, 255, 0) 55%,
+            rgba(43, 38, 32, 0.14) 100%);
+    }
+    .pacey-metric-flyer-bend {
+        background: linear-gradient(90deg, rgba(43, 38, 32, 0.26) 0%, rgba(43, 38, 32, 0.08) 40%, rgba(43, 38, 32, 0) 100%);
+    }
+    #pacey-content .pacey-metric-flyer-cardface {
+        background-color: var(--pinboard-note-blue);
+        padding: clamp(1.5rem, 3vw, 2rem);
+        display: flex;
+        flex-direction: column;
+        gap: 0.7rem;
+        color: var(--pinboard-ink);
+    }
+    /* still lines on the sheet: a shimmer would only fight the turn */
+    #pacey-content .pacey-metric-flyer-cardface .pacey-skeleton-line { width: 100%; flex: none; animation: none; }
+    #pacey-content .pacey-metric-flyer-cardface .pacey-skeleton-line--short { width: 60%; }
+    #pacey-content .pacey-metric-flyer-cardface .pacey-metric-flyer-sk-title { width: 40%; height: 1.2rem; }
+    #pacey-content .pacey-metric-flyer-cardface .pacey-metric-flyer-sk-value { width: 28%; height: 1.6rem; }
+    #pacey-content .pacey-metric-flyer-cardface .pacey-metric-flyer-sk-gauge { height: 0.5rem; margin-top: 0.4rem; }
+    #pacey-content .pacey-metric-flyer-cardface .pacey-metric-flyer-sk-legend { width: 65%; height: 0.55rem; margin-bottom: 0.4rem; }
+    @media (prefers-reduced-motion: reduce) {
+        #pacey-content .pacey-metrics-grid--line .pacey-metric-tile:hover {
+            transform: translateY(var(--hang, 0px)) rotate(var(--tilt));
+        }
+    }
+    @media (max-width: 48rem) {
+        /* Two lines in the hand-scrolled carousel: room above each row for
+           the peg and the sag. The yarn stays put across the screen while
+           the notes slide along it. */
+        #pacey-content .pacey-metrics-grid.pacey-metrics-grid--line {
+            row-gap: 2.1rem;
+            padding-top: 1.5rem;
+            /* the carousel clips its own overflow, so the bottom row needs
+               real room to drop onto the sag and sway */
+            padding-bottom: 2.25rem;
+        }
+        #pacey-content .pacey-metrics-grid--line .pacey-metric-tile { padding-top: 1.35rem; }
     }
 
     /* --- Night board: text that sits on the cork (not on paper) needs to be

@@ -22,6 +22,38 @@ from lib._shared import (
 app = create_app("metrics")
 
 
+def _dashboard_trends(physio: dict) -> dict:
+    """Slim the physio trends to what the dashboard charts draw.
+
+    Each series is a date-sorted list of [YYYY-MM-DD, value] pairs; a series
+    Garmin did not return is an empty list, so the UI can hide that line.
+    """
+    def series(key, field):
+        rows = (physio or {}).get(key) or []
+        pairs = []
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            value = row.get(field)
+            day = str(row.get("date") or "")[:10]
+            if value is None or not day:
+                continue
+            try:
+                pairs.append([day, round(float(value), 1)])
+            except (TypeError, ValueError):
+                continue
+        pairs.sort(key=lambda p: p[0])
+        return pairs
+
+    return {
+        "hrv": series("hrv_trend", "last_night_avg"),
+        "resting_hr": series("rhr_trend", "resting_hr"),
+        "sleep_score": series("sleep_trend", "sleep_score"),
+        "vo2max": series("vo2max_trend", "vo2max"),
+        "endurance_score": series("endurance_trend", "endurance_score"),
+    }
+
+
 @app.get("/")
 async def metrics(token: str = ""):
     """Fetch aggregated performance metrics — Bodily patterns for Garmin data."""
@@ -329,6 +361,10 @@ async def metrics(token: str = ""):
     # UI data already cached.
     try:
         physio = _fetch_physio_trends(client, days=60)
+        # The same 60-day trends, slimmed to [date, value] pairs, for the
+        # dashboard's Body & Recovery cards. Already fetched for the AI, so
+        # showing them costs no extra Garmin call.
+        metrics["trends"] = _dashboard_trends(physio)
         # Fetch the AI activities (with lap details for speedwork sessions)
         ai_activities = _fetch_activities_for_ai(client, limit=30, goal_pace_ms=goal_pace_ms, summaries=summaries)
         cached = _get_cached_garmin_data(token) or {}

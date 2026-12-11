@@ -1037,6 +1037,35 @@
                             </div>
                         </section>
 
+                        <!-- ===== 4b. Body & Recovery =====
+                             Garmin's 60-day body signals: how recovered the runner
+                             is against their own normal (HRV, resting HR, sleep in
+                             one chart) and the slow fitness markers (VO2 max,
+                             endurance score). Sits right after Training Trends
+                             because it is the other half of the same question:
+                             trends show the training, this shows how the body is
+                             taking it. Hidden until trend data arrives, so older
+                             cached metrics never show two empty cards.
+                             Tight — continues the Training Trends topic. -->
+                        <section class="pacey-section pacey-section--tight" id="pacey-body-trends" hidden>
+                            <h2 class="pacey-section-title"><span class="pacey-section-title-text">Body &amp; Recovery</span></h2>
+                            <div class="pacey-charts-row">
+                                <div class="pacey-chart-card pacey-chart-card--equal" id="pacey-recovery-card">
+                                    <h3 class="pacey-card-title">Recovery</h3>
+                                    <p class="pacey-card-sub">HRV, resting HR and sleep against your own 60-day normal. Above the line is better than usual.</p>
+                                    <ul class="pacey-trend-legend" id="pacey-recovery-legend"></ul>
+                                    <div class="pacey-chart-wrap pacey-trend-wrap"><canvas id="pacey-recovery-chart"></canvas></div>
+                                    <p class="pacey-trend-note" id="pacey-recovery-note"></p>
+                                </div>
+                                <div class="pacey-chart-card pacey-chart-card--equal" id="pacey-fitness-card">
+                                    <h3 class="pacey-card-title">Fitness</h3>
+                                    <p class="pacey-card-sub">VO2 max and endurance score over 60 days. These move slowly, so a steady climb is the goal.</p>
+                                    <div class="pacey-fitness-rows" id="pacey-fitness-rows"></div>
+                                    <p class="pacey-trend-note" id="pacey-fitness-note"></p>
+                                </div>
+                            </div>
+                        </section>
+
                         <!-- ===== 5. Training Log =====
                              Weekly mileage trend, training calendar, and the latest
                              activities. Grouped together because they all answer
