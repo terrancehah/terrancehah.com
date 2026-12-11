@@ -174,6 +174,14 @@
         --pinboard-note-blue-2: #bcd8ec;
         --pinboard-note-yellow: #f6e6a4;
         --pinboard-tape: rgba(255, 255, 255, 0.5);
+        /* Washing line for the vitals: red yarn with a lighter twist, and
+           wooden pegs with a steel spring. */
+        --pinboard-yarn: #b5473a;
+        --pinboard-yarn-twist: #e58a7c;
+        --pinboard-peg-wood: #c99a5b;
+        --pinboard-peg-edge: #9c6f39;
+        --pinboard-peg-spring: #a9adb2;
+        --pinboard-peg-spring-edge: #6f7378;
         --pinboard-pin: #b83b2e;
         --pinboard-pin-blue: #2f6fb0;
         --pinboard-underline: #b6503a;
@@ -212,6 +220,12 @@
         --pinboard-note-blue-2: #c9dce9;
         --pinboard-note-yellow: #e8db9e;
         --pinboard-tape: rgba(255, 255, 255, 0.28);
+        --pinboard-yarn: #9c3b30;
+        --pinboard-yarn-twist: #c9776b;
+        --pinboard-peg-wood: #b38550;
+        --pinboard-peg-edge: #7d5a2f;
+        --pinboard-peg-spring: #9a9ea3;
+        --pinboard-peg-spring-edge: #5f6368;
         --pinboard-pin: #8f2f24;
         --pinboard-pin-blue: #2a5d92;
         --pinboard-underline: #d98b74;

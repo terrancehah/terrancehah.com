@@ -693,6 +693,84 @@
         #pacey-content .pacey-metric-tile { scroll-snap-align: start; }
     }
 
+    /* --- Vitals washing line: the post-its hang from yarn on wooden pegs.
+       Scoped to --line, which the app's renderMetrics adds, so the landing's
+       read-only preview keeps its plain grid. The yarn is one SVG per row
+       drawn by layoutMetricYarn(); each note drops by --hang to sit on the
+       sag of its row, and swings from its peg (top-centre origin). --- */
+    #pacey-content .pacey-metrics-grid--line {
+        position: relative;
+        row-gap: 2.4rem;
+        padding-top: 1.4rem;
+    }
+    #pacey-content .pacey-metrics-grid--line .pacey-metric-tile {
+        z-index: 1;
+        padding-top: 1.5rem;
+        transform-origin: 50% 0;
+        transform: translateY(var(--hang, 0px)) rotate(var(--tilt));
+        transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.18s ease-out;
+    }
+    /* Hover: a nudge on the line, not a lift — it is pegged, so it swings */
+    #pacey-content .pacey-metrics-grid--line .pacey-metric-tile:hover {
+        transform: translateY(var(--hang, 0px)) rotate(calc(var(--tilt) * -2.2));
+    }
+    .pacey-metric-yarn {
+        position: absolute;
+        left: 0;
+        top: 0;
+        z-index: 0;
+        overflow: visible;
+        pointer-events: none;
+    }
+    .pacey-metric-yarn-shadow { fill: none; stroke: rgba(0, 0, 0, 0.18); stroke-width: 4; }
+    .pacey-metric-yarn-strand { fill: none; stroke: var(--pinboard-yarn); stroke-width: 3; stroke-linecap: round; }
+    .pacey-metric-yarn-twist { fill: none; stroke: var(--pinboard-yarn-twist); stroke-width: 1.2; stroke-dasharray: 3 4; stroke-linecap: round; }
+    .pacey-metric-peg {
+        position: absolute;
+        left: 50%;
+        top: -1.05rem;
+        width: 0.8rem;
+        height: 2.1rem;
+        margin-left: -0.4rem;
+        z-index: 2;
+        filter: drop-shadow(0 2px 1.5px rgba(0, 0, 0, 0.35));
+        pointer-events: none;
+    }
+    .pacey-metric-peg-jaw { fill: var(--pinboard-peg-wood); stroke: var(--pinboard-peg-edge); stroke-width: 0.8; }
+    .pacey-metric-peg-grain { stroke: var(--pinboard-peg-edge); stroke-opacity: 0.35; }
+    .pacey-metric-peg-spring { fill: var(--pinboard-peg-spring); stroke: var(--pinboard-peg-spring-edge); stroke-width: 0.7; }
+    .pacey-metric-peg-coil { stroke: var(--pinboard-peg-spring-edge); stroke-width: 0.6; }
+    /* The note has been picked off: its peg stays on the line, empty, while
+       the flying copy carries the note to the front. */
+    #pacey-content .pacey-metrics-grid--line .pacey-metric-tile.is-picked {
+        background-color: transparent;
+        box-shadow: none;
+    }
+    #pacey-content .pacey-metric-tile.is-picked > :not(.pacey-metric-peg) { visibility: hidden; }
+    /* The flying copy: fixed above the modal backdrop while it travels */
+    #pacey-content .pacey-metric-tile.pacey-metric-flyer {
+        position: fixed;
+        z-index: 300;
+        margin: 0;
+        pointer-events: none;
+        transition: none;
+        will-change: transform, opacity;
+    }
+    @media (prefers-reduced-motion: reduce) {
+        #pacey-content .pacey-metrics-grid--line .pacey-metric-tile:hover {
+            transform: translateY(var(--hang, 0px)) rotate(var(--tilt));
+        }
+    }
+    @media (max-width: 48rem) {
+        /* Two lines in the hand-scrolled carousel: room above each row for
+           the peg and the sag, and the yarn spans the whole scroll width. */
+        #pacey-content .pacey-metrics-grid.pacey-metrics-grid--line {
+            row-gap: 2.1rem;
+            padding-top: 1.5rem;
+        }
+        #pacey-content .pacey-metrics-grid--line .pacey-metric-tile { padding-top: 1.35rem; }
+    }
+
     /* --- Night board: text that sits on the cork (not on paper) needs to be
        light, otherwise the dark ink disappears against the dark board.
        The score info button is excluded — it carries its own paper chip. --- */

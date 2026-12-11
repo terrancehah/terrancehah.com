@@ -163,6 +163,16 @@ document.addEventListener('DOMContentLoaded', function () {
     let recoveryChart = null; // Body & Recovery: HRV / resting HR / sleep vs normal
     let fitnessCharts = []; // Body & Recovery: VO2 max + endurance mini charts
     let lastBodyTrends = null; // stored for theme-change re-render
+
+    // Wooden clothes peg, drawn upright: two jaws and a steel spring.
+    // Colours come from the --pinboard-peg-* tokens via the classes.
+    const METRIC_PEG_SVG = `<svg class="pacey-metric-peg" viewBox="0 0 16 42" aria-hidden="true" focusable="false">
+                    <rect class="pacey-metric-peg-jaw" x="1" y="0" width="6.6" height="42" rx="2.6"/>
+                    <rect class="pacey-metric-peg-jaw" x="8.4" y="0" width="6.6" height="42" rx="2.6"/>
+                    <path class="pacey-metric-peg-grain" d="M2.2 4 H6.6 M9.4 4 H13.8"/>
+                    <rect class="pacey-metric-peg-spring" x="0" y="14" width="16" height="5.5" rx="1.5"/>
+                    <path class="pacey-metric-peg-coil" d="M2 14.5 v4.5 M5 14.5 v4.5 M8 14.5 v4.5 M11 14.5 v4.5 M14 14.5 v4.5"/>
+                </svg>`;
     let lastHrvStatus = null; // Garmin HRV status string — used for color-coding
 
     // Track when training vitals were last fetched from the API, so the
@@ -5967,6 +5977,7 @@ document.addEventListener('DOMContentLoaded', function () {
             <div class="pacey-metric-tile" data-metric-label="${t.label}"
                  role="button" tabindex="0" aria-haspopup="dialog"
                  aria-label="${displayLabel}: ${t.value}${t.unit ? ' ' + t.unit : ''}. Select for details.">
+                ${METRIC_PEG_SVG}
                 <div class="pacey-metric-top">
                     <span class="pacey-metric-icon">${METRIC_ICONS[t.label] || ''}</span>
                     <span class="pacey-metric-label">${displayLabel}</span>
@@ -6017,6 +6028,10 @@ document.addEventListener('DOMContentLoaded', function () {
         // the pinboard carousel's display:contents layout).
         syncVitalsDisclosure();
 
+        // Hang the notes on the washing line (see layoutMetricYarn)
+        metricsGrid.classList.add('pacey-metrics-grid--line');
+        layoutMetricYarn();
+
         // Attach click + keyboard handlers to each metric tile for the popup.
         // Keyboard: Enter and Space both trigger the same popup as a click.
         metricsGrid.querySelectorAll('.pacey-metric-tile').forEach(tile => {
@@ -6024,7 +6039,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 const label = tile.getAttribute('data-metric-label');
                 const valueEl = tile.querySelector('.pacey-metric-value');
                 const value = valueEl ? parseFloat(valueEl.textContent) : null;
-                openMetricPopup(label, isNaN(value) ? null : value);
+                openMetricPopup(label, isNaN(value) ? null : value, tile);
             };
             tile.addEventListener('click', openTile);
             tile.addEventListener('keydown', (e) => {
@@ -6057,16 +6072,152 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 
     function closeMetricPopup() {
+        // The note goes back on its peg: fly a copy from the card to the
+        // tile while the backdrop fades, then show the tile again.
+        const tile = metricPopupSourceTile;
+        metricPopupSourceTile = null;
+        if (tile && tile.isConnected && !metricFlightReducedMotion()) {
+            const card = metricPopup.querySelector('.pacey-metric-popup-card');
+            const from = card.getBoundingClientRect();
+            flyMetricNote(tile, from, { reverse: true });
+        } else if (tile) {
+            tile.classList.remove('is-picked');
+        }
+        metricPopup.classList.remove('pacey-metric-popup--flying', 'pacey-metric-popup--landing');
         metricPopup.hidden = true;
         // Return focus to the metric tile that opened the popup
-        if (metricPopupTrigger) metricPopupTrigger.focus();
+        if (metricPopupTrigger) metricPopupTrigger.focus({ preventScroll: true });
+    }
+
+    // =========================================================================
+    // Vitals washing line — yarn per row, notes hung on pegs
+    // (the peg markup is METRIC_PEG_SVG, near the top)
+    // =========================================================================
+
+    // Draw one sagging yarn per row of notes and drop each note onto the sag.
+    // Rows are found from the tiles' offsetTop, so this works for both the
+    // desktop wrap grid and the phone's two-row scroll carousel (where the
+    // yarn spans the full scroll width). Re-run on render and on resize.
+    function layoutMetricYarn() {
+        if (!metricsGrid || !metricsGrid.classList.contains('pacey-metrics-grid--line')) return;
+        metricsGrid.querySelectorAll('.pacey-metric-yarn').forEach(el => el.remove());
+        const tiles = [...metricsGrid.querySelectorAll('.pacey-metric-tile')];
+        if (!tiles.length || !metricsGrid.offsetWidth) return;
+        const rows = new Map();
+        tiles.forEach(tile => {
+            const top = tile.offsetTop;
+            const key = [...rows.keys()].find(k => Math.abs(k - top) < 8);
+            if (key == null) rows.set(top, [tile]); else rows.get(key).push(tile);
+        });
+        const width = metricsGrid.scrollWidth;
+        const phone = window.matchMedia('(max-width: 48rem)').matches;
+        const sag = phone ? 14 : 11;
+        const ns = 'http://www.w3.org/2000/svg';
+        const svg = document.createElementNS(ns, 'svg');
+        svg.setAttribute('class', 'pacey-metric-yarn');
+        svg.setAttribute('aria-hidden', 'true');
+        svg.setAttribute('width', width);
+        svg.setAttribute('height', metricsGrid.scrollHeight);
+        let paths = '';
+        rows.forEach((rowTiles, top) => {
+            // The yarn runs just above the notes' top edge, where the pegs bite
+            const y0 = top - 4;
+            const d = `M0 ${y0} Q ${width / 2} ${y0 + 2 * sag} ${width} ${y0}`;
+            paths += `<path class="pacey-metric-yarn-shadow" d="${d}" transform="translate(0 3)"/>`
+                + `<path class="pacey-metric-yarn-strand" d="${d}"/>`
+                + `<path class="pacey-metric-yarn-twist" d="${d}"/>`;
+            rowTiles.forEach(tile => {
+                const t = (tile.offsetLeft + tile.offsetWidth / 2) / width;
+                tile.style.setProperty('--hang', `${(4 * sag * t * (1 - t)).toFixed(1)}px`);
+            });
+        });
+        svg.innerHTML = paths;
+        metricsGrid.appendChild(svg);
+    }
+
+    if (metricsGrid && typeof ResizeObserver !== 'undefined') {
+        let yarnFrame = 0;
+        new ResizeObserver(() => {
+            cancelAnimationFrame(yarnFrame);
+            yarnFrame = requestAnimationFrame(layoutMetricYarn);
+        }).observe(metricsGrid);
+    }
+
+    function metricFlightReducedMotion() {
+        return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    }
+
+    // Fly a copy of a note between its peg and the modal card.
+    //   Open:   a tug down on the peg, a pop off it, then the note travels to
+    //           the front, growing as it comes towards the screen, and fades
+    //           into the real card as it lands.
+    //   Close (reverse): the same path backwards, ending with the note
+    //           clipped back on its peg.
+    // `cardRect` is where the modal card sits. Returns the Animation.
+    function flyMetricNote(tile, cardRect, { reverse = false } = {}) {
+        const content = document.getElementById('pacey-content') || document.body;
+        const rect = tile.getBoundingClientRect();
+        const style = getComputedStyle(tile);
+        const w = tile.offsetWidth;
+        const h = tile.offsetHeight;
+        const tilt = parseFloat(style.getPropertyValue('--tilt')) || 0;
+        const flyer = tile.cloneNode(true);
+        flyer.classList.remove('is-picked');
+        flyer.classList.add('pacey-metric-flyer');
+        flyer.removeAttribute('tabindex');
+        flyer.removeAttribute('role');
+        flyer.setAttribute('aria-hidden', 'true');
+        flyer.querySelector('.pacey-metric-peg')?.remove();
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        Object.assign(flyer.style, {
+            left: `${cx - w / 2}px`,
+            top: `${cy - h / 2}px`,
+            width: `${w}px`,
+            height: `${h}px`,
+            backgroundColor: style.backgroundColor,
+            padding: style.padding,
+            transformOrigin: '50% 50%',
+        });
+        content.appendChild(flyer);
+
+        const dx = cardRect.left + cardRect.width / 2 - cx;
+        const dy = cardRect.top + cardRect.height / 2 - cy;
+        const scale = Math.max(1, Math.min(cardRect.width / w, cardRect.height / h));
+        const near = '0 1px 1px rgba(0,0,0,0.14), 0 0.5rem 0.75rem rgba(0,0,0,0.22)';
+        const lifted = '0 2px 3px rgba(0,0,0,0.16), 0 1.6rem 2.6rem rgba(0,0,0,0.28)';
+        const frames = [
+            { transform: `translate(0px, 0px) rotate(${tilt}deg) scale(1)`, boxShadow: near, opacity: 1, offset: 0 },
+            // tug: pulled down against the peg, swinging a little
+            { transform: `translate(0px, 6px) rotate(${tilt + 3}deg) scale(1)`, boxShadow: near, opacity: 1, offset: 0.16, easing: 'cubic-bezier(0.3, 0, 0.2, 1)' },
+            // off the peg: a small hop free of the line, eased back from the board
+            { transform: `translate(0px, -12px) rotate(-5deg) scale(0.96)`, boxShadow: lifted, opacity: 1, offset: 0.32, easing: 'cubic-bezier(0.2, 0.7, 0.1, 1)' },
+            // arriving at the front, full size
+            { transform: `translate(${dx}px, ${dy}px) rotate(0deg) scale(${scale})`, boxShadow: lifted, opacity: 1, offset: 0.86 },
+            { transform: `translate(${dx}px, ${dy}px) rotate(0deg) scale(${scale})`, boxShadow: lifted, opacity: 0, offset: 1 },
+        ];
+        if (reverse) tile.classList.add('is-picked');
+        const anim = flyer.animate(frames, {
+            duration: reverse ? 560 : 720,
+            easing: 'linear',
+            fill: 'both',
+            direction: reverse ? 'reverse' : 'normal',
+        });
+        const done = () => {
+            flyer.remove();
+            if (reverse) tile.classList.remove('is-picked');
+        };
+        anim.finished.then(done, done);
+        return anim;
     }
 
     function metricDisplayLabel(label) {
         return label === 'Readiness' ? 'Training readiness' : label;
     }
 
-    function openMetricPopup(label, currentValue) {
+    let metricPopupSourceTile = null;
+
+    function openMetricPopup(label, currentValue, sourceTile = null) {
         const meta = METRIC_META[label];
         if (!meta) return;
 
@@ -6170,10 +6321,29 @@ document.addEventListener('DOMContentLoaded', function () {
         // Store the element that triggered this popup so we can return
         // focus to it when the popup closes
         metricPopupTrigger = document.activeElement;
+        // Picked off the washing line: the card waits invisible where it will
+        // land while a copy of the note flies there, then fades in under it.
+        const fly = sourceTile && sourceTile.isConnected && !metricFlightReducedMotion()
+            && typeof Element.prototype.animate === 'function';
+        metricPopup.classList.remove('pacey-metric-popup--landing');
+        metricPopup.classList.toggle('pacey-metric-popup--flying', !!fly);
         metricPopup.hidden = false;
+        if (fly) {
+            metricPopupSourceTile = sourceTile;
+            sourceTile.classList.add('is-picked');
+            const card = metricPopup.querySelector('.pacey-metric-popup-card');
+            const anim = flyMetricNote(sourceTile, card.getBoundingClientRect());
+            // Start the card's fade as the copy reaches the front (86%)
+            setTimeout(() => {
+                if (metricPopup.hidden) return;
+                metricPopup.classList.add('pacey-metric-popup--landing');
+                metricPopup.classList.remove('pacey-metric-popup--flying');
+            }, 720 * 0.84);
+            anim.finished.catch(() => {});
+        }
         // Move focus to the close button so keyboard users can dismiss
         // the popup immediately without tabbing through the full content
-        metricPopupClose.focus();
+        metricPopupClose.focus({ preventScroll: true });
     }
 
     // =========================================================================
