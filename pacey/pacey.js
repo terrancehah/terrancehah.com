@@ -6295,29 +6295,50 @@ document.addEventListener('DOMContentLoaded', function () {
     // Move a note between its peg and the modal card, in two steps:
     //   1. Off the peg: the note is drawn down out of the peg's jaws, with a
     //      little swing, until it comes free. The backdrop stays down.
-    //   2. Page turn: the backdrop fades in and the note turns over like a
-    //      thin sheet of paper about its left edge. The sheet is cut into
-    //      narrow vertical strips, each nested in the one before and turned a
-    //      little against it; the turn bends most towards the free edge, so
-    //      the edge trails behind the spine in a soft curl, then whips past
-    //      it and wobbles flat as the page lands, the way paper settles. The
-    //      sheet grows into the card's box mostly in the second half, once
-    //      the back is showing. Neither face is ever re-laid-out while it
-    //      grows (that reflow was what flickered): the front is the note at
-    //      its own size, the back is the card in outline at the card's size,
-    //      each centred on the sheet. Each strip is shaded by how far it has
-    //      turned from the light. The real card fades in as the page lands.
+    //   2. Page turn, the way book-flip effects draw it (turn.js, StPageFlip,
+    //      the 20 Things I Learned page flip): the sheet is hinged on its
+    //      left edge like a book page and its bottom-right corner is lifted
+    //      and carried over in an arc to the far side. The fold is the line
+    //      halfway between where the corner was and where it is now: the part
+    //      of the note past the fold is cut away, and the same part is drawn
+    //      folded over it (mirrored across the fold) showing the page's back,
+    //      the card in outline. A dark crease, a light roll just past it and
+    //      a shadow under the flap make the fold read as curved paper. The
+    //      corner peels first, the fold sweeps diagonally across, and the
+    //      sheet lands flat on the card's spot as it grows into the card's
+    //      size. Neither face is re-laid-out while it grows (that reflow was
+    //      what flickered): the front is the note at its own size and the
+    //      back is the card outline at the card's size, each centred.
     // Closing plays it all backwards and clips the note back on its peg.
     // Returns a Promise that settles once the copy is gone; it never throws,
     // so a failed animation can't strand a dialog or a hidden note.
     const METRIC_DETACH_MS = 320;
-    const METRIC_TRAVEL_MS = 820;
-    const METRIC_RETURN_MS = 600;
+    const METRIC_TRAVEL_MS = 900;
+    const METRIC_RETURN_MS = 650;
     const METRIC_REPEG_MS = 260;
     const METRIC_DROP_PX = 28;
-    const METRIC_PAGE_STRIPS = 12;
-    const METRIC_PAGE_CURL = 80;   // degrees the free edge trails at mid-turn
-    const METRIC_PAGE_FLUTTER = 16; // degrees it whips past as it lands
+    const METRIC_CORNER_LIFT = 0.5; // how high the corner arcs, x page width
+
+    // Clip a polygon to the half-plane (p - m)·n <= 0 (Sutherland–Hodgman)
+    function clipPolygonToHalfPlane(points, m, n) {
+        const side = (p) => (p[0] - m[0]) * n[0] + (p[1] - m[1]) * n[1];
+        const out = [];
+        points.forEach((p, i) => {
+            const q = points[(i + 1) % points.length];
+            const sp = side(p);
+            const sq = side(q);
+            if (sp <= 0) out.push(p);
+            if ((sp < 0 && sq > 0) || (sp > 0 && sq < 0)) {
+                const t = sp / (sp - sq);
+                out.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]);
+            }
+        });
+        return out;
+    }
+    const polygonCss = (pts) => (pts.length
+        ? `polygon(${pts.map(p => `${p[0].toFixed(2)}px ${p[1].toFixed(2)}px`).join(', ')})`
+        : 'polygon(0 0, 0 0, 0 0)');
+
     function flyMetricNote(tile, cardRect, { reverse = false, onFree = null, onLanded = null } = {}) {
         const content = document.getElementById('pacey-content') || document.body;
         // Read the note's own paper while it is still showing: a picked tile
@@ -6331,14 +6352,36 @@ document.addEventListener('DOMContentLoaded', function () {
         const h = tile.offsetHeight;
         const tilt = parseFloat(style.getPropertyValue('--tilt')) || 0;
         tile.classList.add('is-picked');
+        const cw = Math.round(cardRect.width);
+        const ch = Math.round(cardRect.height);
 
-        // Faces, built once at their own fixed size and cloned into every strip
+        const flyer = document.createElement('div');
+        flyer.className = 'pacey-metric-flyer';
+        flyer.setAttribute('aria-hidden', 'true');
+        // Front: the note as it hung on the line, at its own size
+        const front = document.createElement('div');
+        front.className = 'pacey-metric-flyer-page pacey-metric-flyer-front';
+        front.style.backgroundColor = paper;
         const frontFace = tile.cloneNode(true);
         frontFace.classList.remove('is-picked');
         frontFace.classList.add('pacey-metric-flyer-content');
         ['tabindex', 'role', 'aria-label', 'aria-haspopup', 'style'].forEach(a => frontFace.removeAttribute(a));
         frontFace.querySelector('.pacey-metric-peg')?.remove();
-        Object.assign(frontFace.style, { backgroundColor: paper, padding });
+        Object.assign(frontFace.style, {
+            backgroundColor: paper, padding,
+            width: `${w}px`, height: `${h}px`, left: `calc(50% - ${w / 2}px)`, top: `calc(50% - ${h / 2}px)`,
+        });
+        front.appendChild(frontFace);
+        // Flap: the folded-over part, showing the back of the page. Its own
+        // box is the page; it is cut to the folded region and then mirrored
+        // across the fold. The back face inside is pre-mirrored so it reads
+        // the right way round once folded.
+        const flapWrap = document.createElement('div');
+        flapWrap.className = 'pacey-metric-flyer-flapwrap';
+        const flap = document.createElement('div');
+        flap.className = 'pacey-metric-flyer-page pacey-metric-flyer-flap';
+        const backMirror = document.createElement('div');
+        backMirror.className = 'pacey-metric-flyer-mirror';
         const backFace = document.createElement('div');
         backFace.className = 'pacey-metric-flyer-content pacey-metric-flyer-cardface';
         backFace.innerHTML = `
@@ -6349,45 +6392,21 @@ document.addEventListener('DOMContentLoaded', function () {
             <span class="pacey-skeleton-line"></span>
             <span class="pacey-skeleton-line"></span>
             <span class="pacey-skeleton-line pacey-skeleton-line--short"></span>`;
-        const cw = Math.round(cardRect.width);
-        const ch = Math.round(cardRect.height);
-
-        const N = METRIC_PAGE_STRIPS;
-        const flyer = document.createElement('div');
-        flyer.className = 'pacey-metric-flyer';
-        flyer.setAttribute('aria-hidden', 'true');
-        const strips = [];
-        const panes = [];
-        let parent = flyer;
-        for (let k = 0; k < N; k++) {
-            const strip = document.createElement('div');
-            strip.className = 'pacey-metric-flyer-strip';
-            if (k === 0) Object.assign(strip.style, { left: '0', width: `${100 / N}%` });
-            // The back is the mirror image, so the back of strip k carries
-            // slice N-1-k of the card face.
-            const shades = [['front', frontFace, k, w, h, paper], ['back', backFace, N - 1 - k, cw, ch, '']].map(([side, face, slice, fw, fh, bg]) => {
-                const pane = document.createElement('div');
-                pane.className = `pacey-metric-flyer-face pacey-metric-flyer-${side}`;
-                if (bg) pane.style.backgroundColor = bg;
-                const copy = face.cloneNode(true);
-                // Fixed pixel size, centred on the whole sheet, shifted so
-                // this strip shows its own slice of it
-                Object.assign(copy.style, {
-                    width: `${fw}px`, height: `${fh}px`,
-                    left: `calc(${N * 50 - slice * 100}% - ${fw / 2}px)`,
-                    top: `calc(50% - ${fh / 2}px)`,
-                });
-                const shade = document.createElement('span');
-                shade.className = 'pacey-metric-flyer-shade';
-                pane.append(copy, shade);
-                strip.appendChild(pane);
-                panes.push(pane);
-                return shade;
-            });
-            parent.appendChild(strip);
-            strips.push({ el: strip, shades });
-            parent = strip;
-        }
+        Object.assign(backFace.style, {
+            width: `${cw}px`, height: `${ch}px`, left: `calc(50% - ${cw / 2}px)`, top: `calc(50% - ${ch / 2}px)`,
+        });
+        backMirror.appendChild(backFace);
+        // Light on the fold: crease, roll highlight, then shade to the corner
+        const roll = document.createElement('span');
+        roll.className = 'pacey-metric-flyer-roll';
+        flap.append(backMirror, roll);
+        flap.style.clipPath = polygonCss([]); // nothing folded yet
+        flapWrap.appendChild(flap);
+        // Shade on the front just inside the fold, where the page bends up
+        const bend = document.createElement('span');
+        bend.className = 'pacey-metric-flyer-bend';
+        front.appendChild(bend);
+        flyer.append(front, flapWrap);
 
         const left = rect.left + rect.width / 2 - w / 2;
         const top = rect.top + rect.height / 2 - h / 2;
@@ -6399,6 +6418,78 @@ document.addEventListener('DOMContentLoaded', function () {
         content.classList.add('is-note-flying');
 
         const drop = METRIC_DROP_PX;
+        const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+        const lerp = (a, b, t) => a + (b - a) * t;
+        const from = { l: left, t: top + drop, w, h };
+        // The spine is the page's left edge, so the turned page lies to the
+        // LEFT of its box: the box travels to just right of the card.
+        const to = { l: cardRect.left + cardRect.width, t: cardRect.top, w: cardRect.width, h: cardRect.height };
+
+        // Draw the page at progress u (0 = flat note, 1 = turned onto card)
+        const pose = (u) => {
+            const e = ease(u);
+            const g = e * e * (3 - 2 * e);     // grows late, once the back shows
+            const W = lerp(from.w, to.w, g);
+            const H = lerp(from.h, to.h, g);
+            Object.assign(flyer.style, {
+                left: `${lerp(from.l, to.l, e)}px`, top: `${lerp(from.t, to.t, e)}px`,
+                width: `${W}px`, height: `${H}px`, transform: `rotate(${lerp(-1.5, 0, e)}deg)`,
+            });
+            // The lifted corner arcs over the spine's foot: from (W,H) to (-W,H)
+            const phi = Math.PI * e;
+            const C = [W, H];
+            const P = [W * Math.cos(phi), H - W * METRIC_CORNER_LIFT * Math.sin(phi)];
+            const dx = C[0] - P[0];
+            const dy = C[1] - P[1];
+            const len = Math.hypot(dx, dy);
+            const page = [[0, 0], [W, 0], [W, H], [0, H]];
+            if (len < 0.5) {
+                front.style.clipPath = 'none';
+                flap.style.clipPath = polygonCss([]);
+                return;
+            }
+            const n = [dx / len, dy / len];               // fold normal, towards the corner
+            const M = [(C[0] + P[0]) / 2, (C[1] + P[1]) / 2]; // on the fold
+            // Front keeps the side away from the corner; the flap is the rest
+            front.style.clipPath = polygonCss(clipPolygonToHalfPlane(page, M, n));
+            flap.style.clipPath = polygonCss(clipPolygonToHalfPlane(page, M, [-n[0], -n[1]]));
+            // Mirror across the fold: X -> M + L(X - M), L = I - 2nn^T
+            const a = 1 - 2 * n[0] * n[0];
+            const b = -2 * n[0] * n[1];
+            const d = 1 - 2 * n[1] * n[1];
+            const ex = M[0] - (a * M[0] + b * M[1]);
+            const fy = M[1] - (b * M[0] + d * M[1]);
+            flap.style.transform = `matrix(${a}, ${b}, ${b}, ${d}, ${ex}, ${fy})`;
+            // Crease and roll run along the fold, across the flap's depth
+            const depth = len / 2;
+            const ang = Math.atan2(n[1], n[0]) * 180 / Math.PI;
+            const strength = Math.sin(Math.PI * e);
+            const span = Math.hypot(W, H) * 2;
+            Object.assign(roll.style, {
+                left: `${M[0]}px`, top: `${M[1] - span / 2}px`, width: `${depth + 2}px`, height: `${span}px`,
+                transform: `rotate(${ang}deg)`, opacity: (0.35 + 0.65 * strength).toFixed(3),
+            });
+            Object.assign(bend.style, {
+                left: `${M[0]}px`, top: `${M[1] - span / 2}px`, width: `${Math.min(W * 0.35, depth + 24)}px`, height: `${span}px`,
+                transform: `rotate(${ang + 180}deg)`, opacity: strength.toFixed(3),
+            });
+        };
+
+        const all = [];
+        let raf = 0;
+        let settled = false;
+        let resolveDone;
+        const doneP = new Promise(r => { resolveDone = r; });
+        const done = () => {
+            if (settled) return;
+            settled = true;
+            cancelAnimationFrame(raf);
+            all.forEach(a => { try { a.cancel(); } catch (e) { /* already gone */ } });
+            flyer.remove();
+            if (!content.querySelector('.pacey-metric-flyer')) content.classList.remove('is-note-flying');
+            if (reverse) tile.classList.remove('is-picked');
+            resolveDone();
+        };
         // Step 1, off the peg: eased in (it resists, then slips free) with a
         // small swing against the jaws.
         const detachFrames = [
@@ -6407,94 +6498,45 @@ document.addEventListener('DOMContentLoaded', function () {
             { transform: `translateY(${drop * 0.55}px) rotate(${tilt - 1}deg)`, offset: 0.7 },
             { transform: `translateY(${drop}px) rotate(-1.5deg)`, offset: 1 },
         ];
-        // Step 2, sampled. The spine sits on the sheet's left edge, so a
-        // fully turned sheet lies to the LEFT of its box: the box travels
-        // from the note to just right of the card.
-        const SAMPLES = 36;
-        const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
-        const lerp = (a, b, t) => a + (b - a) * t;
-        const from = { l: left, t: top + drop, w, h };
-        const to = { l: cardRect.left + cardRect.width, t: cardRect.top, w: cardRect.width, h: cardRect.height };
-        // How the bend is shared out: more towards the free edge
-        const weights = strips.map((_, k) => (k === 0 ? 0 : Math.pow(k, 1.4)));
-        const wSum = weights.reduce((a, b) => a + b, 0) || 1;
-        const boxFrames = [];
-        const stripFrames = strips.map(() => []);
-        const shadeFrames = strips.map(() => []);
-        for (let i = 0; i <= SAMPLES; i++) {
-            const u = i / SAMPLES;
-            const e = ease(u);
-            // Grows late: mostly once the back is round
-            const g = e * e * (3 - 2 * e) * e;
-            boxFrames.push({
-                offset: u,
-                left: `${lerp(from.l, to.l, e)}px`, top: `${lerp(from.t, to.t, e)}px`,
-                width: `${lerp(from.w, to.w, g)}px`, height: `${lerp(from.h, to.h, g)}px`,
-                transform: `rotate(${lerp(-1.5, 0, e)}deg)`,
-            });
-            // Edge lag: trails through the turn, then a damped flutter past
-            // flat as it lands (both zero at the ends)
-            let lag = METRIC_PAGE_CURL * Math.pow(Math.sin(Math.PI * e), 0.85);
-            if (u > 0.72) {
-                const v = (u - 0.72) / 0.28;
-                lag -= METRIC_PAGE_FLUTTER * Math.sin(2 * Math.PI * v) * (1 - v) * (1 - v);
-            }
-            const lift = Math.sin(Math.PI * e);
-            let total = 0;
-            strips.forEach((s, k) => {
-                const rel = k === 0 ? -180 * e : lag * (weights[k] / wSum);
-                total += rel;
-                const tf = k === 0
-                    ? `rotateY(${rel.toFixed(2)}deg) rotateX(${(4 * lift).toFixed(2)}deg)`
-                    // the far corner droops a touch, like a sheet held by one side
-                    : `rotateY(${rel.toFixed(2)}deg) rotateX(${(-0.35 * lift * (k / N)).toFixed(2)}deg)`;
-                stripFrames[k].push({ offset: u, transform: tf });
-                shadeFrames[k].push({ offset: u, opacity: (0.55 * Math.abs(Math.sin((total * Math.PI) / 180))).toFixed(3) });
-            });
-        }
-
-        const all = [];
-        const run = (el, frames, opts) => {
-            const a = el.animate(frames, { fill: 'both', direction: reverse ? 'reverse' : 'normal', ...opts });
+        const detach = (ms, easing, dir) => {
+            const a = flyer.animate(detachFrames, { duration: ms, easing, fill: 'both', direction: dir });
             all.push(a);
-            return a.finished;
+            return a.finished.then(() => { a.cancel(); all.splice(all.indexOf(a), 1); });
         };
-        let settled = false;
-        let resolveDone;
-        const doneP = new Promise(r => { resolveDone = r; });
-        const done = () => {
-            if (settled) return;
-            settled = true;
-            all.forEach(a => { try { a.cancel(); } catch (e) { /* already gone */ } });
-            flyer.remove();
-            if (!content.querySelector('.pacey-metric-flyer')) content.classList.remove('is-note-flying');
-            if (reverse) tile.classList.remove('is-picked');
-            resolveDone();
-        };
-        const turn = (ms) => {
-            const opts = { duration: ms, easing: 'linear' };
-            return Promise.all([
-                run(flyer, boxFrames, opts),
-                ...strips.map((s, k) => run(s.el, stripFrames[k], opts)),
-                ...strips.flatMap((s, k) => s.shades.map(shade => run(shade, shadeFrames[k], opts))),
-            ]);
-        };
-        // Fade the sheet out on its faces: opacity on the 3D parents would
-        // flatten the bent sheet into one plane for a frame (a visible flash)
-        const fadeOut = () => Promise.all(panes.map(p => run(p, [{ opacity: 1 }, { opacity: 0 }], { duration: 200, delay: 40, direction: 'normal' })));
+        // Step 2, frame by frame: the fold has to be recomputed each frame
+        const turn = (ms, from0, to1) => new Promise(resolve => {
+            const t0 = performance.now();
+            const tick = (now) => {
+                if (settled) return resolve();
+                const k = Math.min(1, (now - t0) / ms);
+                pose(lerp(from0, to1, k));
+                if (k < 1) raf = requestAnimationFrame(tick); else resolve();
+            };
+            pose(from0);
+            raf = requestAnimationFrame(tick);
+        });
         try {
             if (!reverse) {
-                run(flyer, detachFrames, { duration: METRIC_DETACH_MS, easing: 'cubic-bezier(0.5, 0, 0.75, 0.3)' })
-                    .then(() => { if (onFree) onFree(); return turn(METRIC_TRAVEL_MS); })
-                    // Landed: the real card fades in over the held sheet
-                    .then(() => { if (onLanded) onLanded(); return fadeOut(); })
+                detach(METRIC_DETACH_MS, 'cubic-bezier(0.5, 0, 0.75, 0.3)', 'normal')
+                    .then(() => { if (onFree) onFree(); return turn(METRIC_TRAVEL_MS, 0, 1); })
+                    // Landed flat: the real card fades in over the held sheet
+                    .then(() => {
+                        if (onLanded) onLanded();
+                        const a = flyer.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, delay: 40, fill: 'both' });
+                        all.push(a);
+                        return a.finished;
+                    })
                     .then(done, done);
                 setTimeout(() => { if (!settled && onLanded) onLanded(); done(); }, METRIC_DETACH_MS + METRIC_TRAVEL_MS + 1000);
             } else {
                 // Backwards: the page turns back into the note, then it is
                 // pushed up into the peg's jaws
-                turn(METRIC_RETURN_MS)
-                    .then(() => run(flyer, detachFrames, { duration: METRIC_REPEG_MS, easing: 'cubic-bezier(0.2, 0.7, 0.3, 1)' }))
+                turn(METRIC_RETURN_MS, 1, 0)
+                    .then(() => {
+                        flyer.style.transform = '';
+                        Object.assign(flyer.style, { left: `${left}px`, top: `${top}px` });
+                        return detach(METRIC_REPEG_MS, 'cubic-bezier(0.2, 0.7, 0.3, 1)', 'reverse');
+                    })
                     .then(done, done);
                 setTimeout(done, METRIC_RETURN_MS + METRIC_REPEG_MS + 800);
             }

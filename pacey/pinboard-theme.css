@@ -756,59 +756,73 @@
     }
     #pacey-content .pacey-metric-tile.is-picked > :not(.pacey-metric-peg) { visibility: hidden; }
     /* The flying sheet: fixed above the modal backdrop while it travels.
-       It is cut into vertical strips, each nested in the one before and
-       hinged on its own left edge, so the sheet can bend as it turns like
-       a page. Each strip shows its slice of two faces back to back: the
-       front is the note as it hung on the line, the back is the card in
-       outline. */
+       It turns like a book page (see flyMetricNote): the front is cut along
+       the fold and the flap, mirrored across the fold, shows the back. The
+       sheet's own shadow is a filter on the whole thing; the flap casts a
+       second, tighter one onto the front. */
     .pacey-metric-flyer {
         position: fixed;
         z-index: 300;
         margin: 0;
         pointer-events: none;
-        transform-style: preserve-3d;
-        perspective: 1800px;
+        filter: drop-shadow(0 0.5rem 0.75rem rgba(0, 0, 0, 0.22));
         will-change: transform, left, top, width, height;
     }
-    .pacey-metric-flyer-strip {
+    #pacey-content .pacey-metric-flyer-page {
         position: absolute;
+        left: 0;
         top: 0;
-        left: 100%;
         width: 100%;
         height: 100%;
-        transform-origin: 0 50%;
-        transform-style: preserve-3d;
-    }
-    #pacey-content .pacey-metric-flyer-face {
-        position: absolute;
-        top: 0;
-        bottom: 0;
-        left: 0;
-        /* a hair wider than its strip so no seam shows between strips */
-        right: -1px;
-        box-sizing: border-box;
         overflow: hidden;
         margin: 0;
-        backface-visibility: hidden;
-        -webkit-backface-visibility: hidden;
-        /* no per-strip shadow: it would draw a seam at every strip */
-        box-shadow: none;
-        transform: none;
-        transition: none;
+        border-radius: 1px;
     }
-    #pacey-content .pacey-metric-flyer-back { transform: rotateY(180deg); }
-    /* The face itself, laid out at full sheet width and shifted so each
-       strip shows only its own slice */
+    .pacey-metric-flyer-flapwrap {
+        position: absolute;
+        inset: 0;
+        filter: drop-shadow(-0.2rem 0.25rem 0.35rem rgba(0, 0, 0, 0.28));
+    }
+    #pacey-content .pacey-metric-flyer-flap {
+        background-color: var(--pinboard-note-blue);
+        transform-origin: 0 0;
+    }
+    /* The back is drawn mirror-imaged, so the fold turns it the right way round */
+    .pacey-metric-flyer-mirror {
+        position: absolute;
+        inset: 0;
+        transform: scaleX(-1);
+    }
+    /* The face itself, at a fixed size and centred, so it never reflows */
     #pacey-content .pacey-metric-flyer-content {
         position: absolute;
-        top: 0;
-        height: 100%;
         box-sizing: border-box;
         margin: 0;
         border-radius: 1px;
         box-shadow: none;
         transform: none;
         transition: none;
+    }
+    /* Light on the curl, laid along the fold (placed by pacey.js): on the
+       flap a dark crease, then the bright roll of the paper turning over,
+       then a soft shade out to the corner; on the front a shadow where the
+       page starts to lift. */
+    .pacey-metric-flyer-roll,
+    .pacey-metric-flyer-bend {
+        position: absolute;
+        transform-origin: 0 50%;
+        pointer-events: none;
+    }
+    .pacey-metric-flyer-roll {
+        background: linear-gradient(90deg,
+            rgba(43, 38, 32, 0.32) 0%,
+            rgba(255, 255, 255, 0.5) 9%,
+            rgba(255, 255, 255, 0.18) 28%,
+            rgba(255, 255, 255, 0) 55%,
+            rgba(43, 38, 32, 0.14) 100%);
+    }
+    .pacey-metric-flyer-bend {
+        background: linear-gradient(90deg, rgba(43, 38, 32, 0.26) 0%, rgba(43, 38, 32, 0.08) 40%, rgba(43, 38, 32, 0) 100%);
     }
     #pacey-content .pacey-metric-flyer-cardface {
         background-color: var(--pinboard-note-blue);
@@ -818,18 +832,7 @@
         gap: 0.7rem;
         color: var(--pinboard-ink);
     }
-    /* Light across the turning paper: each strip darkens as it turns side
-       on to the light (opacity animated in pacey.js), so the curl reads. */
-    .pacey-metric-flyer-shade {
-        position: absolute;
-        inset: 0;
-        opacity: 0;
-        /* flat, so neighbouring strips blend into one smooth curl */
-        background: rgba(43, 38, 32, 0.6);
-        pointer-events: none;
-    }
-    /* still lines on the sheet: a shimmer in every strip would be dozens of
-       extra animations during the turn */
+    /* still lines on the sheet: a shimmer would only fight the turn */
     #pacey-content .pacey-metric-flyer-cardface .pacey-skeleton-line { width: 100%; flex: none; animation: none; }
     #pacey-content .pacey-metric-flyer-cardface .pacey-skeleton-line--short { width: 60%; }
     #pacey-content .pacey-metric-flyer-cardface .pacey-metric-flyer-sk-title { width: 40%; height: 1.2rem; }
