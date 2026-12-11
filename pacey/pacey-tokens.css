@@ -32,6 +32,9 @@
     /* Top-tier / neutral zone hues — mid-tones that read on both themes */
     --pacey-accent-purple: #9b6dd0;
     --pacey-accent-grey: #999999;
+    /* HRV line on the Recovery chart — an orangey yellow, brighter than the
+       amber accent so it stays apart from resting HR's red. */
+    --pacey-trend-hrv: #f0a81c;
     /* Metric zone hues — the dark-on-light shades the vitals tiles use.
        Fixed in both themes because the post-its they colour always stay
        light; the darker app-wide accents would be unreadable on them. */
@@ -128,6 +131,7 @@
     /* Same mid-tones as light mode — they read on dark surfaces too */
     --pacey-accent-purple: #9b6dd0;
     --pacey-accent-grey: #999999;
+    --pacey-trend-hrv: #f5b83a;
     --pacey-shadow: 0 0.0625rem 0.1875rem rgba(0, 0, 0, 0.2);
     --pacey-shadow-md: 0 0.25rem 0.75rem rgba(0, 0, 0, 0.25);
 

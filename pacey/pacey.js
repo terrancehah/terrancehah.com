@@ -7630,14 +7630,14 @@ document.addEventListener('DOMContentLoaded', function () {
     // own 60-day average, so three different units sit on one axis. Resting HR
     // is flipped (lower is better) so "up" means "more recovered" for all three.
     const RECOVERY_SERIES = [
-        // Amber, not purple: purple sat too close to sleep's blue on a small screen
-        { key: 'hrv', label: 'HRV', unit: 'ms', invert: false, token: '--pacey-accent-amber', fallback: '#d4a017' },
+        // Orangey yellow, not purple: purple sat too close to sleep's blue on a small screen
+        { key: 'hrv', label: 'HRV', unit: 'ms', invert: false, token: '--pacey-trend-hrv', fallback: '#f0a81c' },
         { key: 'resting_hr', label: 'Resting HR', unit: 'bpm', invert: true, token: '--pacey-accent-red', fallback: '#c44b4b' },
         { key: 'sleep_score', label: 'Sleep', unit: '', invert: false, token: '--pinboard-pin-blue', fallback: '#2f6fb0' },
     ];
     const FITNESS_SERIES = [
-        { key: 'vo2max', label: 'VO2 max', decimals: 1, token: '--pacey-navy', fallback: '#1d3557' },
-        // Green and navy, so neither shares HRV's amber in the card beside it
+        { key: 'vo2max', label: 'VO2 max', decimals: 1, token: '--pacey-accent-purple', fallback: '#9b6dd0' },
+        // Purple and green, so neither shares a colour with the Recovery lines beside it
         { key: 'endurance_score', label: 'Endurance score', decimals: 0, token: '--pacey-accent-green', fallback: '#3f7b4f' },
     ];
 
