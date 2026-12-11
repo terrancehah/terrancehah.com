@@ -8815,7 +8815,101 @@ document.addEventListener('DOMContentLoaded', function () {
             });
         }
 
+        addBodyTrendsLoading(chartGridColor);
+
         startChartMorph();
+    }
+
+    // Body & Recovery loading state: the section shows straight away with its
+    // real titles, the legend/values/notes as shimmer lines, and loose lines
+    // that wander on the same morph loop as the other loading charts. Line
+    // colours are the real series colours, faded, so nothing jumps when the
+    // data lands.
+    function addBodyTrendsLoading(chartGridColor) {
+        const section = document.getElementById('pacey-body-trends');
+        if (!section || typeof Chart === 'undefined') return;
+        section.hidden = false;
+        ['pacey-recovery-card', 'pacey-fitness-card'].forEach(id => {
+            const card = document.getElementById(id);
+            if (card) card.hidden = false;
+        });
+        if (recoveryChart) { recoveryChart.destroy(); recoveryChart = null; }
+        fitnessCharts.forEach(c => c.destroy());
+        fitnessCharts = [];
+
+        const POINTS = 12;
+        const fade = (hex) => (/^#[0-9a-f]{6}$/i.test(hex) ? `${hex}66` : hex);
+        const wander = (min, max) => Array.from({ length: POINTS }, () => min + Math.random() * (max - min));
+        const lineOptions = (yMin, yMax) => ({
+            responsive: true,
+            maintainAspectRatio: false,
+            animation: false,
+            plugins: { legend: { display: false }, tooltip: { enabled: false } },
+            scales: {
+                x: { display: false },
+                y: { min: yMin, max: yMax, ticks: { display: false }, grid: { color: chartGridColor }, border: { display: false } },
+            },
+        });
+        const lineDataset = (data, color) => ({
+            data, borderColor: color, borderWidth: 2, pointRadius: 0, tension: 0.4, fill: false,
+        });
+        const shimmer = (cls = '') => `<span class="pacey-skeleton-line${cls}" aria-hidden="true"></span>`;
+
+        const legend = document.getElementById('pacey-recovery-legend');
+        if (legend) legend.innerHTML = RECOVERY_SERIES.map(() => `<li class="pacey-trend-legend-item pacey-trend-legend-item--loading">${shimmer()}</li>`).join('');
+        const recoveryNote = document.getElementById('pacey-recovery-note');
+        if (recoveryNote) recoveryNote.innerHTML = shimmer();
+        const fitnessNote = document.getElementById('pacey-fitness-note');
+        if (fitnessNote) fitnessNote.innerHTML = shimmer();
+
+        const recoveryCanvas = document.getElementById('pacey-recovery-chart');
+        if (recoveryCanvas) {
+            const style = getComputedStyle(recoveryCanvas);
+            const series = RECOVERY_SERIES.map(s => ({
+                color: fade(style.getPropertyValue(s.token).trim() || s.fallback),
+                data: wander(-12, 12),
+            }));
+            const chart = new Chart(recoveryCanvas, {
+                type: 'line',
+                data: { labels: Array(POINTS).fill(''), datasets: series.map(s => lineDataset(s.data.slice(), s.color)) },
+                options: lineOptions(-20, 20),
+            });
+            loadingCharts.push(chart);
+            series.forEach((s, i) => chartMorphStates.push({
+                chart, type: 'line', dataset: i,
+                current: s.data.slice(), targets: wander(-12, 12),
+                holds: Array(POINTS).fill(0), min: -15, max: 15,
+            }));
+        }
+
+        const rowsHost = document.getElementById('pacey-fitness-rows');
+        if (rowsHost) {
+            rowsHost.innerHTML = FITNESS_SERIES.map(s => `
+                <div class="pacey-fitness-row">
+                    <div class="pacey-fitness-head">
+                        <span class="pacey-fitness-label">${s.label}</span>
+                        <span class="pacey-fitness-loading">${shimmer()}</span>
+                    </div>
+                    <div class="pacey-fitness-chart"><canvas id="pacey-fitness-loading-${s.key}"></canvas></div>
+                </div>`).join('');
+            FITNESS_SERIES.forEach(s => {
+                const canvas = document.getElementById(`pacey-fitness-loading-${s.key}`);
+                if (!canvas) return;
+                const color = fade(getComputedStyle(canvas).getPropertyValue(s.token).trim() || s.fallback);
+                const data = wander(30, 70);
+                const chart = new Chart(canvas, {
+                    type: 'line',
+                    data: { labels: Array(POINTS).fill(''), datasets: [lineDataset(data.slice(), color)] },
+                    options: lineOptions(0, 100),
+                });
+                loadingCharts.push(chart);
+                chartMorphStates.push({
+                    chart, type: 'line',
+                    current: data.slice(), targets: wander(30, 70),
+                    holds: Array(POINTS).fill(0), min: 20, max: 80,
+                });
+            });
+        }
     }
 
     // Morph loop — eases each chart's data values toward random targets,
@@ -8829,7 +8923,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     if (state.holds[i] > 0) {
                         state.holds[i]--;
                         if (state.holds[i] === 0) {
-                            if (state.type === 'bar') {
+                            if (state.type !== 'scatter') {
                                 state.targets[i] = state.min + Math.random() * (state.max - state.min);
                             } else {
                                 state.targets[i] = {
@@ -8839,7 +8933,7 @@ document.addEventListener('DOMContentLoaded', function () {
                             }
                         }
                     } else {
-                        if (state.type === 'bar') {
+                        if (state.type !== 'scatter') {
                             const diff = state.targets[i] - state.current[i];
                             state.current[i] += diff * CHART_MORPH_EASE;
                             if (Math.abs(diff) < 0.5) {
@@ -8860,8 +8954,10 @@ document.addEventListener('DOMContentLoaded', function () {
                 if (changed) {
                     // Update chart data in place — 'none' skips Chart.js animation
                     // so the morph loop controls all motion via requestAnimationFrame
-                    state.chart.data.datasets[0].data = state.current.map(c =>
-                        state.type === 'bar' ? c : { x: c.x, y: c.y }
+                    // `dataset` picks the line on multi-line loading charts
+                    // (the Recovery skeleton morphs three lines on one chart)
+                    state.chart.data.datasets[state.dataset || 0].data = state.current.map(c =>
+                        state.type !== 'scatter' ? c : { x: c.x, y: c.y }
                     );
                     state.chart.update('none');
                 }

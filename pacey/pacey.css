@@ -1997,6 +1997,14 @@ header.pacey-header-offset.pacey-header-collapsed {
 	flex: 1 0 auto;
 	min-height: 6rem;
 }
+/* Loading state: shimmer lines stand in for the legend values and the
+   headline numbers until the trends land. */
+.pacey-trend-legend-item--loading { width: 5.5rem; }
+.pacey-trend-legend-item--loading .pacey-skeleton-line,
+.pacey-trend-note .pacey-skeleton-line { width: 100%; }
+.pacey-trend-note .pacey-skeleton-line { width: 80%; }
+.pacey-fitness-loading { width: 4.5rem; align-self: center; }
+
 /* Canvases sit out of flow so their pixel size never feeds back into the
    card's height (the circular growth noted on .pacey-chart-card--equal):
    the wraps are sized by the card, and Chart.js fills them. */
