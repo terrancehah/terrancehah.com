@@ -6225,7 +6225,8 @@ document.addEventListener('DOMContentLoaded', function () {
         let moving = [y.a, y.va, y.p, y.vp].some(v => Math.abs(v) > 0.02);
         y.notes.forEach(n => {
             n.vs = (n.vs - n.k * n.s) * n.d;
-            n.s = Math.max(-METRIC_SWING_MAX, Math.min(METRIC_SWING_MAX, n.s + n.vs));
+            // soft limit: eases into the maximum instead of hitting a wall
+            n.s = METRIC_SWING_MAX * Math.tanh((n.s + n.vs) / METRIC_SWING_MAX);
             if (Math.abs(n.s) > 0.01 || Math.abs(n.vs) > 0.01) moving = true;
         });
         renderMetricYarn();
@@ -6250,7 +6251,9 @@ document.addEventListener('DOMContentLoaded', function () {
         y.vp += -dx * 0.35;
         // Page scroll: the line dips and bounces
         y.va += Math.max(-3, Math.min(3, Math.abs(dy) * 0.05));
-        const tug = -dx * 0.015 + Math.max(-0.36, Math.min(0.36, dy * 0.006));
+        // (capped per event, so a fling doesn't pin every note at the limit
+        // in lockstep)
+        const tug = Math.max(-0.5, Math.min(0.5, -dx * 0.015)) + Math.max(-0.36, Math.min(0.36, dy * 0.006));
         y.notes.forEach(n => { n.vs += tug * n.g; });
         metricsGrid.classList.add('is-swaying');
         if (!y.frame) y.frame = requestAnimationFrame(stepMetricYarn);
