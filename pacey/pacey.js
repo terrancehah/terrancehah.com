@@ -7636,9 +7636,9 @@ document.addEventListener('DOMContentLoaded', function () {
         { key: 'sleep_score', label: 'Sleep', unit: '', invert: false, token: '--pinboard-pin-blue', fallback: '#2f6fb0' },
     ];
     const FITNESS_SERIES = [
-        { key: 'vo2max', label: 'VO2 max', decimals: 1, token: '--pacey-accent-green', fallback: '#3f7b4f' },
-        // Navy, so it doesn't share HRV's amber in the card beside it
-        { key: 'endurance_score', label: 'Endurance score', decimals: 0, token: '--pacey-navy', fallback: '#1d3557' },
+        { key: 'vo2max', label: 'VO2 max', decimals: 1, token: '--pacey-navy', fallback: '#1d3557' },
+        // Green and navy, so neither shares HRV's amber in the card beside it
+        { key: 'endurance_score', label: 'Endurance score', decimals: 0, token: '--pacey-accent-green', fallback: '#3f7b4f' },
     ];
 
     function clearBodyTrends() {
