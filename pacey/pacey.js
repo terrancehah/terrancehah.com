@@ -6209,7 +6209,7 @@ document.addEventListener('DOMContentLoaded', function () {
         y.vs = (y.vs - 0.09 * y.s) * 0.87;
         y.a = Math.max(-6, Math.min(16, y.a + y.va));
         y.p = Math.max(-y.width * 0.18, Math.min(y.width * 0.18, y.p + y.vp));
-        y.s = Math.max(-9, Math.min(9, y.s + y.vs));
+        y.s = Math.max(-7, Math.min(7, y.s + y.vs));
         renderMetricYarn();
         const moving = [y.a, y.va, y.p, y.vp, y.s, y.vs].some(v => Math.abs(v) > 0.02);
         if (moving) {
@@ -6227,9 +6227,9 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!y.rows.length) return;
         if (metricFlightReducedMotion()) { renderMetricYarn(); return; }
         // Sideways scroll: the line is dragged the way the notes travel and
-        // the notes, hanging from it, lag behind and swing the other way.
+        // the notes, hanging from it, lag behind: their bottoms trail.
         y.vp += -dx * 0.35;
-        y.vs += dx * 0.06;
+        y.vs += -dx * 0.05;
         // Page scroll: the line dips and bounces
         y.va += Math.max(-3, Math.min(3, Math.abs(dy) * 0.05));
         y.vs += Math.max(-1.2, Math.min(1.2, dy * 0.02));
