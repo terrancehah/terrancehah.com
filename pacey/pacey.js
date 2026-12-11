@@ -6156,11 +6156,18 @@ document.addEventListener('DOMContentLoaded', function () {
     // `cardRect` is where the modal card sits. Returns the Animation.
     function flyMetricNote(tile, cardRect, { reverse = false } = {}) {
         const content = document.getElementById('pacey-content') || document.body;
+        // Read the note's own paper while it is still showing: a picked tile
+        // has gone transparent (only its empty peg stays on the line).
+        const wasPicked = tile.classList.contains('is-picked');
+        tile.classList.remove('is-picked');
         const rect = tile.getBoundingClientRect();
         const style = getComputedStyle(tile);
+        const paper = style.backgroundColor;
+        const padding = style.padding;
         const w = tile.offsetWidth;
         const h = tile.offsetHeight;
         const tilt = parseFloat(style.getPropertyValue('--tilt')) || 0;
+        if (wasPicked) tile.classList.add('is-picked');
         const flyer = tile.cloneNode(true);
         flyer.classList.remove('is-picked');
         flyer.classList.add('pacey-metric-flyer');
@@ -6175,8 +6182,8 @@ document.addEventListener('DOMContentLoaded', function () {
             top: `${cy - h / 2}px`,
             width: `${w}px`,
             height: `${h}px`,
-            backgroundColor: style.backgroundColor,
-            padding: style.padding,
+            backgroundColor: paper,
+            padding,
             transformOrigin: '50% 50%',
         });
         content.appendChild(flyer);
@@ -6340,9 +6347,9 @@ document.addEventListener('DOMContentLoaded', function () {
         metricPopup.hidden = false;
         if (fly) {
             metricPopupSourceTile = sourceTile;
-            sourceTile.classList.add('is-picked');
             const card = metricPopup.querySelector('.pacey-metric-popup-card');
             const anim = flyMetricNote(sourceTile, card.getBoundingClientRect());
+            sourceTile.classList.add('is-picked');
             // Start the card's fade as the copy reaches the front (86%)
             setTimeout(() => {
                 if (metricPopup.hidden) return;
