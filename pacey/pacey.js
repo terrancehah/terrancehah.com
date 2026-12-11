@@ -7894,13 +7894,15 @@ document.addEventListener('DOMContentLoaded', function () {
                     scales: {
                         x: { display: false },
                         y: {
-                            min: lo - pad,
-                            max: hi + pad,
+                            // Round the ends so the edge ticks read as clean
+                            // numbers (50, not 48.8) rather than padded extremes
+                            min: Math.floor((lo - pad) / (s.decimals ? 1 : 100)) * (s.decimals ? 1 : 100),
+                            max: Math.ceil((hi + pad) / (s.decimals ? 1 : 100)) * (s.decimals ? 1 : 100),
                             ticks: {
                                 font: { family: c.fonts.heading, size: 11 },
                                 color: c.muted,
                                 maxTicksLimit: 3,
-                                callback: (v) => fmt(v, s.decimals),
+                                callback: (v) => fmt(v, 0),
                             },
                             grid: { color: c.grid },
                             border: { display: false },
