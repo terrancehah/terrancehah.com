@@ -2887,6 +2887,13 @@ header.pacey-header-offset.pacey-header-collapsed {
 #pacey-content {
 	view-transition-name: pacey-page;
 }
+/* A view-transition-name makes #pacey-content its own stacking context, so
+   nothing inside can rise above a modal backdrop. The vitals note that flies
+   from its peg to the metric modal needs exactly that, so the name is lifted
+   for the length of the flight (see flyMetricNote in pacey.js). */
+#pacey-content.is-note-flying {
+	view-transition-name: none;
+}
 ::view-transition-old(root),
 ::view-transition-new(root) {
 	animation: none;

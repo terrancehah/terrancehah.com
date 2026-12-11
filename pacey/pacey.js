@@ -6180,6 +6180,10 @@ document.addEventListener('DOMContentLoaded', function () {
             transformOrigin: '50% 50%',
         });
         content.appendChild(flyer);
+        // #pacey-content carries a view-transition-name for the tab
+        // transitions, which makes it its own stacking context, so a child
+        // could never rise above the modal backdrop. Lift that for the flight.
+        content.classList.add('is-note-flying');
 
         const dx = cardRect.left + cardRect.width / 2 - cx;
         const dy = cardRect.top + cardRect.height / 2 - cy;
@@ -6203,11 +6207,17 @@ document.addEventListener('DOMContentLoaded', function () {
             fill: 'both',
             direction: reverse ? 'reverse' : 'normal',
         });
+        let settled = false;
         const done = () => {
+            if (settled) return;
+            settled = true;
             flyer.remove();
+            if (!content.querySelector('.pacey-metric-flyer')) content.classList.remove('is-note-flying');
             if (reverse) tile.classList.remove('is-picked');
         };
         anim.finished.then(done, done);
+        // A backgrounded tab can stall animations; never leave a copy behind
+        setTimeout(done, (reverse ? 560 : 720) + 400);
         return anim;
     }
 
