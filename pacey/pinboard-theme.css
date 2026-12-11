@@ -695,9 +695,13 @@
 
     /* --- Vitals washing line: the post-its hang from yarn on wooden pegs.
        Scoped to --line, which the app's renderMetrics adds, so the landing's
-       read-only preview keeps its plain grid. The yarn is one SVG per row
-       drawn by layoutMetricYarn(); each note drops by --hang to sit on the
-       sag of its row, and swings from its peg (top-centre origin). --- */
+       read-only preview keeps its plain grid. The yarn is one SVG layer on
+       the section (--line there too), drawn by layoutMetricYarn() across the
+       full width of the content pane so it runs off both edges of the page
+       instead of starting at the padding. Each note drops by --hang to sit
+       on the sag where it hangs, and swings from its peg (top-centre origin)
+       by --swing while the line springs after a scroll. --- */
+    #pacey-content .pacey-metrics-section--line { position: relative; }
     #pacey-content .pacey-metrics-grid--line {
         position: relative;
         row-gap: 2.4rem;
@@ -707,12 +711,14 @@
         z-index: 1;
         padding-top: 1.5rem;
         transform-origin: 50% 0;
-        transform: translateY(var(--hang, 0px)) rotate(var(--tilt));
+        transform: translateY(var(--hang, 0px)) rotate(calc(var(--tilt) + var(--swing, 0deg)));
         transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.18s ease-out;
     }
+    /* While the spring runs, every frame sets the pose: no easing on top */
+    #pacey-content .pacey-metrics-grid--line.is-swaying .pacey-metric-tile { transition: box-shadow 0.18s ease-out; }
     /* Hover: a nudge on the line, not a lift — it is pegged, so it swings */
     #pacey-content .pacey-metrics-grid--line .pacey-metric-tile:hover {
-        transform: translateY(var(--hang, 0px)) rotate(calc(var(--tilt) * -2.2));
+        transform: translateY(var(--hang, 0px)) rotate(calc(var(--tilt) * -2.2 + var(--swing, 0deg)));
     }
     .pacey-metric-yarn {
         position: absolute;
@@ -748,31 +754,60 @@
     }
     #pacey-content .pacey-metric-tile.is-picked > :not(.pacey-metric-peg) { visibility: hidden; }
     /* The flying sheet: fixed above the modal backdrop while it travels.
-       Two faces back to back so it can turn over like a page: the front is
-       the note as it hung on the line, the back is the card in outline. */
+       It is cut into vertical strips, each nested in the one before and
+       hinged on its own left edge, so the sheet can bend as it turns like
+       a page. Each strip shows its slice of two faces back to back: the
+       front is the note as it hung on the line, the back is the card in
+       outline. */
     .pacey-metric-flyer {
         position: fixed;
         z-index: 300;
         margin: 0;
         pointer-events: none;
         transform-style: preserve-3d;
+        perspective: 1800px;
         will-change: transform, left, top, width, height;
+    }
+    .pacey-metric-flyer-strip {
+        position: absolute;
+        top: 0;
+        left: 100%;
+        width: 100%;
+        height: 100%;
+        transform-origin: 0 50%;
+        transform-style: preserve-3d;
     }
     #pacey-content .pacey-metric-flyer-face {
         position: absolute;
-        inset: 0;
+        top: 0;
+        bottom: 0;
+        left: 0;
+        /* a hair wider than its strip so no seam shows between strips */
+        right: -1px;
         box-sizing: border-box;
         overflow: hidden;
         margin: 0;
-        border-radius: 2px;
         backface-visibility: hidden;
         -webkit-backface-visibility: hidden;
-        box-shadow: 0 2px 3px rgba(0, 0, 0, 0.16), 0 1.4rem 2.2rem rgba(0, 0, 0, 0.26);
+        box-shadow: 0 1.4rem 1.6rem -0.9rem rgba(0, 0, 0, 0.3);
         transform: none;
         transition: none;
     }
-    #pacey-content .pacey-metric-flyer-back {
-        transform: rotateY(180deg);
+    #pacey-content .pacey-metric-flyer-back { transform: rotateY(180deg); }
+    /* The face itself, laid out at full sheet width and shifted so each
+       strip shows only its own slice */
+    #pacey-content .pacey-metric-flyer-content {
+        position: absolute;
+        top: 0;
+        height: 100%;
+        box-sizing: border-box;
+        margin: 0;
+        border-radius: 1px;
+        box-shadow: none;
+        transform: none;
+        transition: none;
+    }
+    #pacey-content .pacey-metric-flyer-cardface {
         background-color: var(--pinboard-note-blue);
         padding: clamp(1.5rem, 3vw, 2rem);
         display: flex;
@@ -780,21 +815,21 @@
         gap: 0.7rem;
         color: var(--pinboard-ink);
     }
-    /* Light across the turning paper: darkens the face turning away and
-       lifts off the one coming round (opacity animated in pacey.js). */
+    /* Light across the turning paper: each strip darkens as it turns side
+       on to the light (opacity animated in pacey.js), so the curl reads. */
     .pacey-metric-flyer-shade {
         position: absolute;
         inset: 0;
         opacity: 0;
-        background: linear-gradient(90deg, rgba(43, 38, 32, 0.05), rgba(43, 38, 32, 0.55));
+        background: linear-gradient(90deg, rgba(43, 38, 32, 0.12), rgba(43, 38, 32, 0.5));
         pointer-events: none;
     }
-    .pacey-metric-flyer-back .pacey-skeleton-line { width: 100%; flex: none; }
-    .pacey-metric-flyer-back .pacey-skeleton-line--short { width: 60%; }
-    .pacey-metric-flyer-back .pacey-metric-flyer-sk-title { width: 40%; height: 1.2rem; }
-    .pacey-metric-flyer-back .pacey-metric-flyer-sk-value { width: 28%; height: 1.6rem; }
-    .pacey-metric-flyer-back .pacey-metric-flyer-sk-gauge { height: 0.5rem; margin-top: 0.4rem; }
-    .pacey-metric-flyer-back .pacey-metric-flyer-sk-legend { width: 65%; height: 0.55rem; margin-bottom: 0.4rem; }
+    #pacey-content .pacey-metric-flyer-cardface .pacey-skeleton-line { width: 100%; flex: none; }
+    #pacey-content .pacey-metric-flyer-cardface .pacey-skeleton-line--short { width: 60%; }
+    #pacey-content .pacey-metric-flyer-cardface .pacey-metric-flyer-sk-title { width: 40%; height: 1.2rem; }
+    #pacey-content .pacey-metric-flyer-cardface .pacey-metric-flyer-sk-value { width: 28%; height: 1.6rem; }
+    #pacey-content .pacey-metric-flyer-cardface .pacey-metric-flyer-sk-gauge { height: 0.5rem; margin-top: 0.4rem; }
+    #pacey-content .pacey-metric-flyer-cardface .pacey-metric-flyer-sk-legend { width: 65%; height: 0.55rem; margin-bottom: 0.4rem; }
     @media (prefers-reduced-motion: reduce) {
         #pacey-content .pacey-metrics-grid--line .pacey-metric-tile:hover {
             transform: translateY(var(--hang, 0px)) rotate(var(--tilt));
@@ -802,7 +837,8 @@
     }
     @media (max-width: 48rem) {
         /* Two lines in the hand-scrolled carousel: room above each row for
-           the peg and the sag, and the yarn spans the whole scroll width. */
+           the peg and the sag. The yarn stays put across the screen while
+           the notes slide along it. */
         #pacey-content .pacey-metrics-grid.pacey-metrics-grid--line {
             row-gap: 2.1rem;
             padding-top: 1.5rem;
