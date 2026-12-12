@@ -964,6 +964,10 @@ def _training_gain_per_km(activities: list) -> float | None:
     for a in activities or []:
         if not isinstance(a, dict):
             continue
+        # The slim UI list now carries trail runs too; their climb is terrain,
+        # not the road training this ratio describes, so it stays out.
+        if (a.get("type") or "").lower() in TRAIL_TYPES:
+            continue
         gain = a.get("elevation_gain")
         # Two activity shapes reach this helper: the slim UI list uses
         # "distance", the AI activity list uses "distance_km". Reading only one
@@ -1849,6 +1853,9 @@ def _parse_float(val) -> float | None:
 # third-party APIs use — Garmin says "virtual_run", not "virtual_running", and
 # "ultra_run", not "ultra_running".
 # Pacey excludes Garmin-tagged trail runs from road-race training data.
+# They are listed in TRAIL_TYPES instead: shown in the activities list and
+# counted as trail volume, but kept out of every road chart, pace baseline and
+# run classifier, because terrain slows the pace and would skew all of them.
 RUNNING_TYPES = {
     "running",
     "street_running",
@@ -1868,7 +1875,9 @@ RUNNING_TYPES = {
 # strength training, hiking/rucking, and walking. Other sports (cycling,
 # swimming, yoga, etc.) are excluded from the UI but may still appear in the
 # AI radar prompt for context.
-ALLOWED_ACTIVITY_TYPES = RUNNING_TYPES | {
+TRAIL_TYPES = {"trail_running"}
+
+ALLOWED_ACTIVITY_TYPES = RUNNING_TYPES | TRAIL_TYPES | {
     "strength_training", "hiit", "indoor_cardio", "fitness_equipment",
     "hiking", "rucking", "walking",
 }
@@ -1918,6 +1927,7 @@ def _slim_activity(a: dict, goal_pace_ms: float = 0) -> dict:
 # Only covers the allowed cross-training types (strength, hiking, walking).
 # Unmapped types fall back to a humanised version of the typeKey.
 NON_RUNNING_TAGS = {
+    "trail_running": "Trail",
     "strength_training": "Strength",
     "hiit": "HIIT",
     "indoor_cardio": "Cardio",
@@ -2084,11 +2094,12 @@ def _compute_weekly_mileage(client, weeks: int = 12) -> list[dict]:
             "week_start": week_start.isoformat(),
             "mileage_km": 0.0,
             "run_count": 0,
+            "trail_km": 0.0,
         }
 
     for a in activities:
         type_key = ((a.get("activityType") or {}).get("typeKey") or "").lower()
-        if type_key not in RUNNING_TYPES:
+        if type_key not in RUNNING_TYPES and type_key not in TRAIL_TYPES:
             continue
         start_time = a.get("startTimeLocal") or a.get("startTimeGMT") or ""
         try:
@@ -2098,6 +2109,12 @@ def _compute_weekly_mileage(client, weeks: int = 12) -> list[dict]:
         act_monday = act_dt - timedelta(days=act_dt.weekday())
         key = act_monday.date().isoformat()
         if key in week_buckets:
+            # Trail km ride alongside the road figure, never inside it: the
+            # chart stacks them as a separate segment and the coach prompts
+            # read mileage_km as road volume only.
+            if type_key in TRAIL_TYPES:
+                week_buckets[key]["trail_km"] += a.get("distance", 0) / 1000
+                continue
             week_buckets[key]["mileage_km"] += a.get("distance", 0) / 1000
             week_buckets[key]["run_count"] += 1
 
@@ -2108,6 +2125,7 @@ def _compute_weekly_mileage(client, weeks: int = 12) -> list[dict]:
             "week_start": bucket["week_start"],
             "mileage_km": round(bucket["mileage_km"], 1),
             "run_count": bucket["run_count"],
+            "trail_km": round(bucket["trail_km"], 1),
         })
     return result
 
@@ -2325,6 +2343,50 @@ def _fetch_activities_for_ai(client, limit: int = 30, goal_pace_ms: float = 0, s
                 lap_fetches += 1
         activities_data.append(entry)
     return activities_data
+
+
+def _trail_runs_for_ai(activities, since: str = "") -> list[dict]:
+    """Trail runs for the readiness prompt's own TRAIL RUNS block.
+
+    Takes slim UI activities (the shape _slim_activity returns). Pace is left
+    out on purpose: terrain slows it, so the model gets load and climbing
+    (distance, time, ascent, heart rate, training effect) and nothing it could
+    mistake for road fitness. `since` (YYYY-MM-DD) keeps the block to the same
+    window as the road activities beside it.
+    """
+    runs = []
+    for a in activities or []:
+        if (a.get("type") or "").lower() not in TRAIL_TYPES:
+            continue
+        day = (a.get("start_time") or "")[:10]
+        if not day or (since and day < since):
+            continue
+        runs.append({
+            "name": a.get("name", ""),
+            "date": a.get("start_time", ""),
+            "distance_km": a.get("distance"),
+            "duration_min": a.get("duration"),
+            "elevation_gain": a.get("elevation_gain"),
+            "avg_hr": a.get("avg_hr"),
+            "max_hr": a.get("max_hr"),
+            "training_effect": a.get("training_effect"),
+        })
+    return runs
+
+
+def _trail_prompt_block(trail_runs) -> str:
+    """The readiness prompt's TRAIL RUNS section, or "" when there are none."""
+    if not trail_runs:
+        return ""
+    return (
+        "TRAIL RUNS (same window, listed separately from the road activities above):\n"
+        "Use these ONLY for training load, back-to-back loading, climbing and durability. "
+        "Terrain slows trail pace, so pace is deliberately left out: never use trail runs to judge "
+        "pace, speed, lactate threshold, aerobic efficiency or race pace, and do not add their "
+        "distance to road mileage. A trail run the day before an easy road run or an HRV dip is load "
+        "that explains it.\n"
+        + json.dumps(trail_runs, indent=2)
+    )
 
 
 # --- Coach plan helpers ---

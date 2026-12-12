@@ -16,7 +16,8 @@ from lib._shared import (
     _compute_goal_pace_ms,
     _get_persistent_ai_cache, _save_persistent_ai_cache, _delete_persistent_ai_cache,
     _get_persistent_course, _course_prompt_block, _training_gain_per_km,
-    _mileage_prompt_lines,
+    _mileage_prompt_lines, _slim_activity, _trail_runs_for_ai, _trail_prompt_block,
+    TRAIL_TYPES,
 )
 
 # create_app() wraps the app with prefix-stripping + CORS middleware for
@@ -184,6 +185,12 @@ async def ai_radar(token: str = "", force: str = ""):
                     act_date = (act.get("start_time") or act.get("date") or "")[:10]
                     if act_date and act_date > current_latest:
                         current_latest = act_date
+                # Trail runs feed the prompt too (their own block), so a new
+                # one must also invalidate the stored read.
+                for act in _trail_runs_for_ai(garmin_cache.get("ui_activities")):
+                    act_date = (act.get("date") or "")[:10]
+                    if act_date and act_date > current_latest:
+                        current_latest = act_date
             # Serve the cached read only when we can positively confirm there
             # are no newer runs. An empty Garmin cache means we cannot tell, so
             # it falls through and regenerates: the stored entry has no TTL, and
@@ -208,9 +215,13 @@ async def ai_radar(token: str = "", force: str = ""):
     # now caches the UI activity list + weekly mileage first, independently of
     # the fragile physio/AI fetches, so a partial entry must fall through to a
     # direct Garmin fetch rather than feeding the AI an empty activity set.
+    # Trail runs come from the slim UI list (the AI activity list skips them),
+    # and go into the prompt as their own load-only block.
+    trail_source = []
     if cached and cached.get("activities") is not None:
         activities_data = cached.get("activities", [])
         physio = cached.get("physio", {})
+        trail_source = cached.get("ui_activities") or []
     else:
         # Cache miss — create a Garmin client and fetch everything directly.
         # This is the fallback path; the common path is the cache hit above.
@@ -218,7 +229,14 @@ async def ai_radar(token: str = "", force: str = ""):
         try:
             # Pass goal pace so speedwork sessions get lap details attached
             goal_pace_ms = _compute_goal_pace_ms(race_goal)
-            activities_data = _fetch_activities_for_ai(client, limit=30, goal_pace_ms=goal_pace_ms)
+            # One Garmin list call serves both the road activities and the
+            # trail block.
+            summaries = client.get_activities(0, 30)
+            activities_data = _fetch_activities_for_ai(client, limit=30, goal_pace_ms=goal_pace_ms, summaries=summaries)
+            trail_source = [
+                _slim_activity(a) for a in summaries
+                if ((a.get("activityType") or {}).get("typeKey") or "").lower() in TRAIL_TYPES
+            ]
         except Exception as e:
             return JSONResponse(status_code=502, content={"error": f"Failed to fetch activities: {str(e)}"})
         physio = _fetch_physio_trends(client, days=60)
@@ -318,12 +336,19 @@ async def ai_radar(token: str = "", force: str = ""):
         _training_gain_per_km(activities_data),
     )
 
+    # Same window as the road list: from its oldest activity onwards.
+    road_dates = [(a.get("date") or "")[:10] for a in activities_data if a.get("date")]
+    trail_runs = _trail_runs_for_ai(trail_source, since=min(road_dates) if road_dates else "")
+    trail_text = _trail_prompt_block(trail_runs)
+
     prompt = f"""You are a running coach. Rate this runner's readiness for their race goal across 6 dimensions on a 0–10 integer scale. Address the runner as "you".
 
     {race_goal_text}
 
     RECENT ACTIVITIES (last 30):
     {json.dumps(activities_data, indent=2)}
+
+    {trail_text}
 
     PHYSIOLOGICAL DATA (60-day trends):
     {physio_text}
@@ -473,7 +498,7 @@ OUTPUT FORMAT:
         # responses (e.g. a single Lactate Threshold pillar) — the entry has no
         # TTL, so a bad one would stick until the next run invalidates it.
         latest_activity_date = ""
-        for act in activities_data:
+        for act in list(activities_data) + trail_runs:
             act_date = (act.get("start_time") or act.get("date") or "")[:10]
             if act_date and act_date > latest_activity_date:
                 latest_activity_date = act_date
