@@ -87,3 +87,32 @@ test('no rendered "Skipped" tag or day-route undo control remains', () => {
     'day-route rows keep the icon-only skipped glyph'
   );
 });
+
+// --- road previews: fetched only on a rider's tap -----------------------------
+
+test('day routes stay unrequested until the rider taps Show road route', () => {
+  const fn = UI_SRC.slice(
+    UI_SRC.indexOf('function maybeRequestDayRoute('),
+    UI_SRC.indexOf('function markAllDaysBlocked(')
+  );
+  const gate = fn.indexOf('routeRequestedFor[day.dayId] !== signature');
+  const fetch = fn.indexOf('.fetchRoute(');
+  assert.ok(gate > 0, 'request is gated on the per-day tap');
+  assert.ok(fetch > gate, 'the gate sits before the provider call');
+  const retry = UI_SRC.slice(
+    UI_SRC.indexOf('function retryDayRoute('),
+    UI_SRC.indexOf('function paintMapSchematic(')
+  );
+  assert.match(retry, /routeRequestedFor\[dayId\] = /, 'a tap records the request');
+  assert.match(UI_SRC, /t\("Show road route"\)/, 'the panel offers the tap');
+});
+
+test('route-on-tap strings are translated', () => {
+  I18n.setLang('zh');
+  [
+    'straight lines between stops',
+    'Show road route',
+    'Road distance not loaded — tap Show road route on the map',
+  ].forEach((s) => assert.notStrictEqual(I18n.t(s), s, s));
+  I18n.setLang('en');
+});

@@ -391,8 +391,8 @@
             path: item.path.map(function (p) { return { lat: p.lat, lng: p.lng }; }),
             geodesic: true,
             strokeColor: RoutePreview.dayColor(item.dayId),
-            strokeOpacity: item.visible === false ? 0.25 : 0.9,
-            strokeWeight: 4,
+            strokeOpacity: item.visible === false ? 0.25 : (item.straight ? 0.55 : 0.9),
+            strokeWeight: item.straight ? 2 : 4,
             map: map
           }));
         });

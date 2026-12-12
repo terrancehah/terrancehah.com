@@ -310,6 +310,10 @@
 		"road preview unavailable": "道路预览不可用",
 		"road preview not requested": "道路预览未请求",
 		Retry: "重试",
+		"straight lines between stops": "站点之间的直线",
+		"Show road route": "显示道路路线",
+		"Road distance not loaded — tap Show road route on the map":
+			"尚未加载道路距离 — 请在地图上点按“显示道路路线”",
 		"{day} route": "{day}路线",
 		"Rally stops": "集章站点",
 		Stays: "住宿",

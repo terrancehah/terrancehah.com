@@ -45,7 +45,7 @@ Provider status (as configured): Places (New), Routes and Elevation all work on 
 
 ## Local development
 
-One-shot launcher for both servers (loads `.env.local`): `./biwa-dev.sh` at the repo root. When `BIWA_REDIS_URL` is set it takes precedence over `BIWA_DEV_ALLOW_MEMORY=1`, so the Google cache (details/photo names/image bytes, 30-day TTL) survives API restarts — the memory backend is only the fallback when no Redis var is configured. To iterate on UI with **zero provider spend**, open `http://localhost:3000/projects/biwa-ride/?noroute` — `maybeRequestDayRoute` leaves every day 'idle' ("road preview not requested") since route geometry can never be cached and is the one guaranteed billed call per refresh. Or manually:
+One-shot launcher for both servers (loads `.env.local`): `./biwa-dev.sh` at the repo root. When `BIWA_REDIS_URL` is set it takes precedence over `BIWA_DEV_ALLOW_MEMORY=1`, so the Google cache (details/photo names/image bytes, 30-day TTL) survives API restarts — the memory backend is only the fallback when no Redis var is configured. To iterate on UI with **zero provider spend**, open `http://localhost:3000/projects/biwa-ride/?noroute` — `maybeRequestDayRoute` leaves every day 'idle' and hides the load button. Route geometry can never be cached, so outside `?noroute` a day's road route (Routes + Elevation) is requested only when a rider taps **Show road route** in the map's day panel; until then the map joins the stops with a thin straight line from the trip's own coordinates. The tap is remembered in memory per day for the anchors it was made on, so moving a stop drops back to the straight line until the next tap. Or manually:
 
 ```bash
 # terminal 1 — isolated Biwa API (in-memory store; loads .env.local for the

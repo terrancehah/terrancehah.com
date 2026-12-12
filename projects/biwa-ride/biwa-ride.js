@@ -81,6 +81,12 @@
 	// report 'idle', which already renders the honest 'road preview not
 	// requested' state.
 	var DEV_NO_ROUTES = /[?&]noroute\b/.test(location.search);
+	// Road previews are fetched only when a rider taps "Show road route" for a
+	// day, so a page view never spends on Google Routes or Elevation by
+	// itself. The tap is remembered per day for the anchors it was made on;
+	// moving those anchors drops back to the free straight-line view until
+	// the next tap. Kept in memory only — a reload starts unrequested.
+	var routeRequestedFor = {}; // dayId -> route signature the rider asked for
 	var TOUCH_DRAG_HOLD_MS = 300; // press-and-hold before a touch drag begins
 	var TOUCH_DRAG_TOLERANCE_PX = 8; // movement allowed during the hold
 	var CLICK_SUPPRESS_MS = 350; // the tap that ends a drag must not open the sheet
@@ -1954,6 +1960,9 @@
 		}
 		if (routeState && routeState.status === "pending") {
 			return t("Calculating road distance…");
+		}
+		if (routeState && routeState.status === "idle" && !DEV_NO_ROUTES) {
+			return t("Road distance not loaded — tap Show road route on the map");
 		}
 		return t("Road distance unavailable");
 	}
@@ -4825,13 +4834,28 @@
 		mapPage.setPolylines(
 			(store.trip.days || []).map(function (day) {
 				var state = dayRoutes[day.dayId];
+				var roadPath = state && state.path;
 				return {
 					dayId: day.dayId,
-					path: state && state.path,
+					// Until a road route is loaded, join the stops with a thin
+					// straight line drawn from the trip's own coordinates (no
+					// provider call).
+					path: roadPath || straightDayPath(day),
+					straight: !roadPath,
 					visible: dayLineVisible[day.dayId] !== false,
 				};
 			}),
 		);
+	}
+
+	function straightDayPath(day) {
+		return Rules.dayPoints(store.trip, day)
+			.filter(function (p) {
+				return typeof p.lat === "number" && typeof p.lng === "number";
+			})
+			.map(function (p) {
+				return { lat: p.lat, lng: p.lng };
+			});
 	}
 
 	// Issue (or skip) the provider request for one day. Signature covers the
@@ -4885,6 +4909,19 @@
 					})
 					.join(", ");
 			state.path = null;
+			renderDayRoutesPanel();
+			refreshTrackGaps();
+			return;
+		}
+		if (routeRequestedFor[day.dayId] !== signature) {
+			// Not asked for (or the anchors moved since the tap): stay on the
+			// free straight-line view.
+			state.signature = signature;
+			state.requestId = null;
+			state.status = "idle";
+			state.path = null;
+			state.error = null;
+			paintPolylines();
 			renderDayRoutesPanel();
 			refreshTrackGaps();
 			return;
@@ -4993,6 +5030,9 @@
 		if (!day || !mapPage) return;
 		var state = dayRoutes[dayId];
 		if (state) state.signature = null; // force the next request
+		routeRequestedFor[dayId] = JSON.stringify(
+			Rules.routePoints(store.trip, day).points,
+		);
 		maybeRequestDayRoute(day);
 	}
 
@@ -5328,7 +5368,7 @@
 			} else if (state.status === "error") {
 				meta = t("road preview unavailable");
 			} else {
-				meta = t("road preview not requested");
+				meta = t("straight lines between stops");
 			}
 			heading.appendChild(
 				el("span", { class: "biwa-dayroute-meta", text: meta }),
@@ -5350,6 +5390,17 @@
 					retryDayRoute(day.dayId);
 				});
 				links.appendChild(retry);
+			} else if (state.status === "idle" && mapPage && !DEV_NO_ROUTES) {
+				var load = el("button", {
+					class: "biwa-btn-inline",
+					type: "button",
+					text: t("Show road route"),
+					"data-focus-key": "load-route-" + day.dayId,
+				});
+				load.addEventListener("click", function () {
+					retryDayRoute(day.dayId);
+				});
+				links.appendChild(load);
 			}
 			heading.appendChild(links);
 			row.appendChild(heading);
