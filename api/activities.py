@@ -18,7 +18,7 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
 from lib._shared import (
     _needs_tag_laps, _with_tag_laps, _get_garmin_client, _get_session, _get_cached_garmin_data,
-    _slim_activity, _compute_goal_pace_ms, ALLOWED_ACTIVITY_TYPES, RUNNING_TYPES, create_app,
+    _slim_activity, _compute_goal_pace_ms, ALLOWED_ACTIVITY_TYPES, RUNNING_TYPES, TRAIL_TYPES, create_app,
     _classification_pace_ms, _get_latest_race_reference,
     _call_ai, _fetch_lap_summaries, _format_finish_time, _format_pace_per_km,
     _get_activity_insight, _save_activity_insight,
@@ -68,12 +68,13 @@ async def activities(token: str = "", limit: int = 10, offset: int = 0, mode: st
                 "week_start": week_start.isoformat(),
                 "mileage_km": 0.0,
                 "run_count": 0,
+                "trail_km": 0.0,
             }
         for a in mileage_activities:
             # Only runs count toward running mileage — the typeKey check is the
             # source of truth now that Garmin is no longer filtering for us.
             type_key = ((a.get("activityType") or {}).get("typeKey") or "").lower()
-            if type_key not in RUNNING_TYPES:
+            if type_key not in RUNNING_TYPES and type_key not in TRAIL_TYPES:
                 continue
             start_time = a.get("startTimeLocal") or a.get("startTimeGMT") or ""
             try:
@@ -83,6 +84,10 @@ async def activities(token: str = "", limit: int = 10, offset: int = 0, mode: st
             act_monday = act_dt - timedelta(days=act_dt.weekday())
             key = act_monday.date().isoformat()
             if key in week_buckets:
+                # Trail km stay out of the road figure — see _compute_weekly_mileage.
+                if type_key in TRAIL_TYPES:
+                    week_buckets[key]["trail_km"] += a.get("distance", 0) / 1000
+                    continue
                 week_buckets[key]["mileage_km"] += a.get("distance", 0) / 1000
                 week_buckets[key]["run_count"] += 1
 
@@ -93,6 +98,7 @@ async def activities(token: str = "", limit: int = 10, offset: int = 0, mode: st
                 "week_start": bucket["week_start"],
                 "mileage_km": round(bucket["mileage_km"], 1),
                 "run_count": bucket["run_count"],
+                "trail_km": round(bucket["trail_km"], 1),
             })
         return JSONResponse(content={"weeks": result})
 
@@ -372,6 +378,14 @@ async def activity_insight(body: ActivityInsightRequest):
     # race contexts drop it — the context line above is the classification.
     if not is_race and activity.get("run_tag"):
         lines.append(f"- Classified as: {activity['run_tag']}.")
+    # Trail runs are listed but never pace-judged: terrain and climbing slow
+    # the pace, so comparing it with the goal pace would read as lost fitness.
+    is_trail = (activity.get("type") or "").lower() in TRAIL_TYPES
+    if is_trail and not is_race:
+        lines.append(
+            "- This was a trail run. Terrain and climbing slow trail pace, so do not compare its pace "
+            "with the goal pace or with road runs. Read it for time on feet, climbing and effort."
+        )
     # On a race the saved/matched result's figures win over the activity
     # summary — the runner's own record is authoritative, and it is allowed to
     # disagree with moving-time averages.
@@ -438,7 +452,9 @@ async def activity_insight(body: ActivityInsightRequest):
         "- Cite real numbers from the session above and never invent data. At most one number per sentence.",
         # Judgement needs something to judge against — with a goal it is the
         # target; without one the session's own figures are all there is.
-        ("- Judge the numbers against the race goal and its goal pace, not against population averages."
+        ("- Judge time on feet, climbing and heart rate, never the pace, and do not compare it with population averages."
+         if is_trail and not is_race else
+         "- Judge the numbers against the race goal and its goal pace, not against population averages."
          if context_goal else
          "- Use only the recorded session figures; do not infer a race target or compare effort with population averages."),
         "- If there are no laps, work from the summary figures and say nothing about splits.",
