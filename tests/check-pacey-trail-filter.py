@@ -1,4 +1,8 @@
-"""Offline checks for trail exclusion and activity pagination."""
+"""Offline checks for trail handling and activity pagination.
+
+Trail runs are listed (tagged Trail) but stay out of road mileage, the AI
+road list and the plan history; their km ride in trail_km instead.
+"""
 import asyncio
 import json
 import sys
@@ -27,14 +31,27 @@ def main():
     client.get_activities_by_date.return_value = records
     client.get_activity_split_summaries.return_value = []
     expected = [r["activityId"] for r in records if r["activityType"]["typeKey"] == "street_running"]
+    listed = [r["activityId"] for r in records]
+    trail_count = len(listed) - len(expected)
     ai = shared._fetch_activities_for_ai(client, len(records), 2)
     assert len(ai) == len(expected) and all(a["type"] == "street_running" for a in ai)
-    assert sum(w["run_count"] for w in shared._compute_weekly_mileage(client)) == len(expected)
+    weeks = shared._compute_weekly_mileage(client)
+    assert sum(w["run_count"] for w in weeks) == len(expected)
+    assert round(sum(w["mileage_km"] for w in weeks)) == 6 * len(expected)
+    assert round(sum(w["trail_km"] for w in weeks)) == 6 * trail_count
     history = shared._fetch_recent_activities_with_laps(client)
     assert sorted(r["id"] for r in history) == expected
     assert all(int(c.args[0]) in expected for c in client.get_activity_split_summaries.call_args_list)
 
-    first = [r for r in records[:60] if r["activityId"] in expected]
+    slim = [shared._slim_activity(r) for r in records]
+    assert all(a["run_tag"] == "Trail" for a in slim if a["type"] == "trail_running")
+    trail_ai = shared._trail_runs_for_ai(slim)
+    assert len(trail_ai) == trail_count and all("avg_pace_ms" not in t and "avg_pace" not in t for t in trail_ai)
+    assert "never use trail runs to judge" in shared._trail_prompt_block(trail_ai)
+    assert shared._trail_prompt_block([]) == ""
+    assert shared._training_gain_per_km([{"type": "trail_running", "distance": 10, "elevation_gain": 500}]) is None
+
+    first = list(records[:60])
     bundle = {"ui_source_offsets": [r["activityId"] + 1 for r in first],
               "ui_scanned_count": 60, "ui_activity_summaries": first,
               "ui_activities": [shared._slim_activity(r) for r in first],
@@ -51,8 +68,8 @@ def main():
                 next_offset = page["next_offset"]
                 assert next_offset is None or next_offset > offset
                 offset = next_offset
-            assert found == expected
-    print("Trail exclusion and cached/fresh pagination passed.")
+            assert found == listed
+    print("Trail listing, road-only mileage/AI and cached/fresh pagination passed.")
 
 
 if __name__ == "__main__":

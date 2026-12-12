@@ -1039,6 +1039,26 @@ document.addEventListener('DOMContentLoaded', function () {
     // Demo mode — mock Garmin-format data
     // =========================================================================
 
+    // Demo trail runs: weekend hill sessions, slower on the clock and heavy on
+    // climbing. They show in the activity list with the Trail tag and as the
+    // green caps on Weekly Mileage, and nowhere else — the same split the
+    // live data gets.
+    const MOCK_TRAIL_RUNS = [
+        { daysAgo: 2, name: 'Hill Trail Loop', dist: 11.4, pace: 465, hr: 151, elev: 540 },
+        { daysAgo: 9, name: 'Ridge Trail Run', dist: 14.2, pace: 480, hr: 149, elev: 690 },
+        { daysAgo: 16, name: 'Forest Trail Hills', dist: 9.8, pace: 455, hr: 153, elev: 410 },
+        { daysAgo: 23, name: 'Trail Long Run', dist: 12.6, pace: 495, hr: 150, elev: 760 },
+        { daysAgo: 37, name: 'Forest Trail Easy', dist: 8.4, pace: 470, hr: 146, elev: 320 },
+        { daysAgo: 51, name: 'Ridge Trail Run', dist: 6.2, pace: 460, hr: 148, elev: 280 },
+    ];
+
+    function mockTrailDate(t) {
+        const d = demoClockNow();
+        d.setDate(d.getDate() - t.daysAgo);
+        d.setHours(7, 10, 0, 0);
+        return d;
+    }
+
     function generateMockActivities() {
         const now = demoClockNow();
         const activities = [];
@@ -1122,6 +1142,32 @@ document.addEventListener('DOMContentLoaded', function () {
             });
         }
 
+        // Trail runs join the list in date order (see MOCK_TRAIL_RUNS)
+        MOCK_TRAIL_RUNS.forEach((t, k) => {
+            const durMin = t.dist * t.pace / 60;
+            const paceMs = 1000 / t.pace;
+            activities.push({
+                id: 21000000 + k,
+                name: t.name,
+                type: 'trail_running',
+                start_time: mockTrailDate(t).toISOString().replace('T', ' ').slice(0, 19),
+                distance: t.dist,
+                duration: parseFloat(durMin.toFixed(1)),
+                avg_pace: parseFloat(paceMs.toFixed(2)),
+                max_pace: parseFloat((paceMs * 1.4).toFixed(2)),
+                avg_hr: t.hr,
+                max_hr: t.hr + 22,
+                calories: Math.round(durMin * 9.5),
+                elevation_gain: t.elev,
+                training_effect: 3.4,
+                anaerobic_training_effect: 0.8,
+                avg_cadence: 158,
+                run_tag: 'Trail',
+                elapsed_duration: parseFloat((durMin + 9).toFixed(1)),
+            });
+        });
+        activities.sort((a, b) => (b.start_time || '').localeCompare(a.start_time || ''));
+
         // No race activity: the demo's goal race is still ahead, so there is no
         // finished race for the activity list or recap to describe. The course preview is from the previous edition.
         return activities;
@@ -1204,10 +1250,20 @@ document.addEventListener('DOMContentLoaded', function () {
         for (let i = 0; i < 12; i++) {
             const monday = new Date(startMonday);
             monday.setDate(startMonday.getDate() + i * 7);
+            // Trail km for the week, from the same demo trail runs the list shows
+            // (compared from midnight: startMonday carries today's clock time)
+            const weekStart = new Date(monday);
+            weekStart.setHours(0, 0, 0, 0);
+            const nextMonday = new Date(weekStart);
+            nextMonday.setDate(weekStart.getDate() + 7);
+            const trailKm = MOCK_TRAIL_RUNS
+                .filter(t => { const d = mockTrailDate(t); return d >= weekStart && d < nextMonday; })
+                .reduce((sum, t) => sum + t.dist, 0);
             weeks.push({
                 week_start: monday.toISOString().slice(0, 10),
                 mileage_km: weekDistances[i],
                 run_count: weekRuns[i],
+                trail_km: Math.round(trailKm * 10) / 10,
             });
         }
         return weeks;
@@ -5650,7 +5706,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 // a separate container and only shows the first 5.
                 if (activitiesFull) {
                     activitiesFull.innerHTML = buildActivityListHtml(
-                        fullActivitiesLoaded.filter(isRunningActivity), true
+                        fullActivitiesLoaded.filter(isListedActivity), true
                     );
                     attachActivityHeaderHandlers(activitiesFull);
                 }
@@ -6891,6 +6947,12 @@ document.addEventListener('DOMContentLoaded', function () {
         const inProgress = !!(weekEnd && demoClockNow() < weekEnd);
         const full = inProgress ? weeks.slice(0, -1) : weeks;
         const avg = (list) => list.reduce((sum, w) => sum + w.total, 0) / list.length;
+        // Trail km never enter the road average or its change; they are named
+        // beside it ("35 km road, plus 9 km trail") only when there were any.
+        const roadTrail = (list, average = true) => {
+            const trail = list.reduce((sum, w) => sum + (w.trail || 0), 0) / (average ? list.length : 1);
+            return Math.round(trail) > 0 ? ` road, plus ${Math.round(trail)} km trail` : '';
+        };
         const parts = [];
         if (full.length >= 8) {
             const recent = avg(full.slice(-4));
@@ -6899,12 +6961,12 @@ document.addEventListener('DOMContentLoaded', function () {
             const change = before <= 0 || Math.abs(p) < 5
                 ? 'about the same as the 4 before'
                 : `${p > 0 ? 'up' : 'down'} ${Math.abs(p)}% on the 4 before`;
-            parts.push(`Last 4 weeks averaged ${Math.round(recent)} km, ${change}.`);
+            parts.push(`Last 4 weeks averaged ${Math.round(recent)} km${roadTrail(full.slice(-4))}, ${change}.`);
         } else if (full.length) {
             const n = Math.min(4, full.length);
-            parts.push(`Last ${n} week${n !== 1 ? 's' : ''} averaged ${Math.round(avg(full.slice(-n)))} km.`);
+            parts.push(`Last ${n} week${n !== 1 ? 's' : ''} averaged ${Math.round(avg(full.slice(-n)))} km${roadTrail(full.slice(-n))}.`);
         }
-        if (inProgress) parts.push(`This week so far: ${Math.round(last.total)} km.`);
+        if (inProgress) parts.push(`This week so far: ${Math.round(last.total)} km${roadTrail([last], false)}.`);
         note.textContent = parts.join(' ');
     }
 
@@ -6916,17 +6978,24 @@ document.addEventListener('DOMContentLoaded', function () {
         lastMileageWeeks = weekData;
         const chartFonts = pinboardChartFonts(canvas);
 
-        // weekData is an array of {week_start, mileage_km, run_count} from the backend
-        // Build chart values and date objects from the pre-grouped weekly data
+        // weekData is an array of {week_start, mileage_km, run_count, trail_km} from the backend
+        // Build chart values and date objects from the pre-grouped weekly data.
+        // mileage_km is road only; trail_km rides beside it (absent on older
+        // cached payloads, which simply draw no trail).
         const weeks = weekData.map(w => ({
             date: new Date(w.week_start + 'T00:00:00'),
             total: w.mileage_km || 0,
             runs: w.run_count || 0,
+            trail: w.trail_km || 0,
         }));
 
         const values = weeks.map(w => Math.round(w.total));
+        // Trail km stack on top of the road bar as a faint green cap. Weeks
+        // without trail get null, so no empty sliver is drawn on them.
+        const trailValues = weeks.map(w => (Math.round(w.trail) > 0 ? Math.round(w.trail) : null));
+        const hasTrail = trailValues.some(v => v);
         renderMileageNote(weeks);
-        const maxVal = Math.max(...values, 10);
+        const maxVal = Math.max(...weeks.map(w => Math.round(w.total) + Math.round(w.trail)), 10);
         const stepSize = maxVal > 60 ? 20 : maxVal > 30 ? 10 : 5;
         // Headroom above the tallest bar, so the tooltip has somewhere to sit
         // without covering the bars beneath it: round the peak up to the next
@@ -6961,6 +7030,13 @@ document.addEventListener('DOMContentLoaded', function () {
         const chartSurface = getComputedStyle(canvas).getPropertyValue('--pacey-surface').trim() || '#ffffff';
         const chartText = getComputedStyle(canvas).getPropertyValue('--pacey-text').trim() || '#1d3557';
         const chartIsDark = document.documentElement.getAttribute('data-theme') === 'dark';
+        // The trail cap's colour comes from the run-type token, so it matches
+        // the Trail tag. Kept light: the blue road build has to read first.
+        const trailHex = getComputedStyle(canvas).getPropertyValue('--pacey-run-trail').trim() || '#5f7f3a';
+        const trailRgba = (alpha) => {
+            const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(trailHex);
+            return m ? `rgba(${parseInt(m[1], 16)}, ${parseInt(m[2], 16)}, ${parseInt(m[3], 16)}, ${alpha})` : trailHex;
+        };
 
         // Flag so the stagger only plays on the initial render, not on
         // chart.update() calls (e.g. theme-driven data swaps)
@@ -6970,13 +7046,24 @@ document.addEventListener('DOMContentLoaded', function () {
             data: {
                 labels: monthLabels,
                 datasets: [{
+                    label: 'Road',
                     data: values,
+                    stack: 'km',
                     // Single color for all bars regardless of value
                     backgroundColor: 'rgba(69, 123, 157, 0.65)',
                     borderColor: 'rgba(69, 123, 157, 1)',
                     borderWidth: 1,
                     borderRadius: 4,
                     hoverBackgroundColor: 'rgba(69, 123, 157, 0.85)',
+                }, {
+                    label: 'Trail',
+                    data: trailValues,
+                    stack: 'km',
+                    backgroundColor: trailRgba(0.28),
+                    borderColor: trailRgba(0.7),
+                    borderWidth: 1,
+                    borderRadius: 4,
+                    hoverBackgroundColor: trailRgba(0.45),
                 }]
             },
             options: {
@@ -6997,8 +7084,26 @@ document.addEventListener('DOMContentLoaded', function () {
                     },
                     onComplete: () => { mileageDelayed = true; },
                 },
+                // One tooltip per week, listing road and trail together
+                interaction: { mode: 'index', intersect: true },
                 plugins: {
-                    legend: { display: false },
+                    // The Road / Trail key is Chart.js's own legend, so it is
+                    // drawn on the canvas: the roughness plugin sketches its
+                    // swatches like the bars, in the chart's own handwriting.
+                    // Only shown once there is trail to tell apart.
+                    legend: {
+                        display: hasTrail,
+                        position: 'bottom',
+                        align: 'end',
+                        onClick: null,
+                        labels: {
+                            boxWidth: 14,
+                            boxHeight: 10,
+                            padding: 12,
+                            color: chartMuted,
+                            font: { family: chartFonts.heading, size: 13 },
+                        },
+                    },
                     tooltip: {
                         // Theme-aware tooltip for mileage chart
                         backgroundColor: chartSurface,
@@ -7030,16 +7135,19 @@ document.addEventListener('DOMContentLoaded', function () {
                                 const endStr = weekEnd.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
                                 return `${startStr} – ${endStr}`;
                             },
-                            // Show mileage + run count in tooltip
+                            // Show mileage + run count in tooltip, with trail
+                            // km on their own line when the week had any
                             label: (ctx) => {
                                 const w = weeks[ctx.dataIndex];
-                                return `${ctx.raw} km · ${w.runs} run${w.runs !== 1 ? 's' : ''}`;
+                                if (ctx.datasetIndex === 1) return `${ctx.raw} km trail`;
+                                return `${ctx.raw} km${hasTrail ? ' road' : ''} · ${w.runs} run${w.runs !== 1 ? 's' : ''}`;
                             },
                         }
                     }
                 },
                 scales: {
                     y: {
+                        stacked: true,
                         beginAtZero: true,
                         suggestedMax,
                         title: { display: true, text: 'km', font: { family: chartFonts.heading, size: 13 }, color: chartMuted },
@@ -7047,6 +7155,7 @@ document.addEventListener('DOMContentLoaded', function () {
                         grid: { color: chartGridColor }
                     },
                     x: {
+                        stacked: true,
                         // autoSkip: false ensures all month labels are always shown,
                         // even when the chart container is narrow on certain screen sizes
                         ticks: { font: { family: chartFonts.heading, size: 13 }, color: chartMuted, maxRotation: 0, autoSkip: false },
@@ -7357,11 +7466,14 @@ document.addEventListener('DOMContentLoaded', function () {
             const d = a.start_time ? parseDate(a.start_time) : null;
             const key = d ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}` : 'unknown';
             if (!groups.length || groups[groups.length - 1].key !== key) {
-                groups.push({ key, month: d ? monthNames[d.getMonth()] : 'Unknown', year: d ? d.getFullYear() : '', activities: [], totalKm: 0 });
+                groups.push({ key, month: d ? monthNames[d.getMonth()] : 'Unknown', year: d ? d.getFullYear() : '', activities: [], totalKm: 0, trailKm: 0 });
             }
             const group = groups[groups.length - 1];
             group.activities.push({ activity: a, originalIndex: idx });
-            group.totalKm += a.distance || 0;
+            // Trail km are totalled apart, so the month figure stays road km
+            // like the Weekly Mileage chart.
+            if (isTrailActivity(a)) group.trailKm += a.distance || 0;
+            else group.totalKm += a.distance || 0;
         });
 
         // Build HTML with optional month headers between groups.
@@ -7369,15 +7481,16 @@ document.addEventListener('DOMContentLoaded', function () {
         return groups.map(group => `
             ${showMonthHeader ? `<div class="pacey-activity-month-header">
                 <span class="pacey-activity-month-name">${group.month} ${group.year}</span>
-                ${showMonthTotal ? `<span class="pacey-activity-month-total">${Math.round(group.totalKm)} km</span>` : ''}
+                ${showMonthTotal ? `<span class="pacey-activity-month-total">${group.totalKm || !group.trailKm ? `${Math.round(group.totalKm)} km${group.trailKm ? `, plus ${Math.round(group.trailKm)} km trail` : ''}` : `${Math.round(group.trailKm)} km trail`}</span>` : ''}
             </div>` : ''}
             ${group.activities.map(({ activity, originalIndex }) => buildActivityItem(activity, originalIndex)).join('')}
         `).join('');
     }
 
     function renderActivities(activities) {
-        // Filter out non-running activities (hiking, cycling, etc.) — only show runs
-        const runningOnly = activities.filter(isRunningActivity);
+        // Filter out non-running activities (hiking, cycling, etc.) — only show
+        // runs. Trail runs are listed too; the charts still use isRunningActivity.
+        const runningOnly = activities.filter(isListedActivity);
         if (!runningOnly.length) {
             activitiesList.innerHTML = '<p class="pacey-metric-label">No recent activities found.</p>';
             if (activitiesFull) activitiesFull.innerHTML = '<p class="pacey-metric-label">No activities found.</p>';
@@ -7500,6 +7613,19 @@ document.addEventListener('DOMContentLoaded', function () {
         return !nonRunning.some(t => type.includes(t));
     }
 
+    // Garmin-tagged trail runs. They are listed with a Trail tag but kept out
+    // of every chart and pace baseline: terrain slows the pace and would skew
+    // the road picture (see TRAIL_TYPES in api/lib/_shared.py).
+    function isTrailActivity(a) {
+        return (a.type || '').toLowerCase() === 'trail_running';
+    }
+
+    // What the activities list shows: every run the charts use, plus trail
+    // runs. Hikes and walks stay out of the list.
+    function isListedActivity(a) {
+        return isRunningActivity(a) || isTrailActivity(a);
+    }
+
     // Run tag styling lookup — the classifier itself lives server-side
     // (single source of truth, shared with the AI lap-selection); the backend
     // sends run_tag with every activity and we only map the label to CSS.
@@ -7525,6 +7651,7 @@ document.addEventListener('DOMContentLoaded', function () {
         'LSD': 'pacey-run-tag--lsd',
         'Speedwork': 'pacey-run-tag--speedwork',
         'Easy': 'pacey-run-tag--easy',
+        'Trail': 'pacey-run-tag--trail',
         'Strength': 'pacey-run-tag--cross-train',
         'HIIT': 'pacey-run-tag--cross-train',
         'Cardio': 'pacey-run-tag--cross-train',

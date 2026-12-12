@@ -166,6 +166,7 @@
         --pacey-run-speedwork: #f14040;
         --pacey-run-warmup: #e7d897;
         --pacey-run-cross-train: #8a8a8a;
+        --pacey-run-trail: #5f7f3a;
         --pacey-btn-primary-text: #ffffff;
         color: var(--pinboard-ink);
     }
@@ -988,6 +989,7 @@
 .pacey-run-tag--race-pace-long { background: color-mix(in srgb, var(--pacey-run-race-pace) 42%, transparent); color: color-mix(in srgb, var(--pacey-run-race-pace) 45%, var(--pinboard-ink)); }
 .pacey-run-tag--warmup { background: color-mix(in srgb, var(--pacey-run-warmup) 42%, transparent); color: color-mix(in srgb, var(--pacey-run-warmup) 45%, var(--pinboard-ink)); }
 .pacey-run-tag--cross-train { background: color-mix(in srgb, var(--pacey-run-cross-train) 42%, transparent); color: color-mix(in srgb, var(--pacey-run-cross-train) 45%, var(--pinboard-ink)); }
+.pacey-run-tag--trail { background: color-mix(in srgb, var(--pacey-run-trail) 38%, transparent); color: color-mix(in srgb, var(--pacey-run-trail) 55%, var(--pinboard-ink)); }
 
 /* Dark mode tag backgrounds — stronger tint for visibility on dark surfaces.
    Text colour is already handled by the dark-mode token overrides. */
@@ -998,6 +1000,7 @@
 [data-theme="dark"] .pacey-run-tag--race-pace-long { background: color-mix(in srgb, var(--pacey-run-race-pace) 52%, transparent); }
 [data-theme="dark"] .pacey-run-tag--warmup { background: color-mix(in srgb, var(--pacey-run-warmup) 52%, transparent); }
 [data-theme="dark"] .pacey-run-tag--cross-train { background: color-mix(in srgb, var(--pacey-run-cross-train) 52%, transparent); }
+[data-theme="dark"] .pacey-run-tag--trail { background: color-mix(in srgb, var(--pacey-run-trail) 50%, transparent); }
 
 /* =========================================================================
    Icon primitives — the sprite host and the two glyph kinds.

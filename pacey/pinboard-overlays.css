@@ -1451,6 +1451,7 @@
     --pacey-run-speedwork: #f14040;
     --pacey-run-warmup: #e7d897;
     --pacey-run-cross-train: #8a8a8a;
+    --pacey-run-trail: #5f7f3a;
     /* A primary button inside the panel sits on the (dark) remapped navy, so
        its label must stay white in both themes */
     --pacey-btn-primary-text: #ffffff;
@@ -1815,6 +1816,7 @@
     --pacey-run-speedwork: #f14040;
     --pacey-run-warmup: #e7d897;
     --pacey-run-cross-train: #8a8a8a;
+    --pacey-run-trail: #5f7f3a;
     --pacey-btn-primary-text: #ffffff;
     color: var(--pinboard-ink);
 }
@@ -2627,6 +2629,7 @@ html[data-theme="dark"] #pacey-readiness-review-modal .pacey-pillar-section-labe
     --pacey-run-speedwork: #f14040;
     --pacey-run-warmup: #e7d897;
     --pacey-run-cross-train: #8a8a8a;
+    --pacey-run-trail: #5f7f3a;
     --pacey-btn-primary-text: #ffffff;
     color: var(--pinboard-ink);
     width: min(100%, 26rem);

@@ -76,6 +76,8 @@
     --pacey-run-race-pace: #2f6fb0;
     --pacey-run-speedwork: #f14040;
     --pacey-run-cross-train: #8a8a8a;
+    /* Trail runs: moss green, read as terrain rather than a workout type */
+    --pacey-run-trail: #5f7f3a;
 
     /* ---- Skeleton loading tokens (plan page) ---- */
     /* Border-aura glow colour for the coach-plan loading skeleton, so it
@@ -148,6 +150,7 @@
     --pacey-run-race-pace: #7fb0dd;
     --pacey-run-speedwork: #e07070;
     --pacey-run-cross-train: #b0b0b0;
+    --pacey-run-trail: #9cbf6e;
 
     /* Dark mode skeleton token — softer blue aura glow */
     --pacey-skeleton-glow: rgba(107, 163, 208, 0.5);
