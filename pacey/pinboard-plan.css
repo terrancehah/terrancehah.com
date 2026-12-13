@@ -1279,10 +1279,10 @@
        The coloured dot still carries the status at a glance. */
     color: var(--pinboard-ink);
 }
-#pacey-content .pacey-plan-trajectory--on_track .pacey-plan-trajectory-label { color: #245a33; }
-#pacey-content .pacey-plan-trajectory--behind .pacey-plan-trajectory-label { color: #8a3a1e; }
-#pacey-content .pacey-plan-trajectory--ahead .pacey-plan-trajectory-label { color: #1f5a7a; }
-#pacey-content .pacey-plan-trajectory--mixed .pacey-plan-trajectory-label { color: #8a6313; }
+#pacey-content .pacey-plan-trajectory--on_track .pacey-plan-trajectory-label { color: var(--pinboard-status-on-track); }
+#pacey-content .pacey-plan-trajectory--behind .pacey-plan-trajectory-label { color: var(--pinboard-status-behind); }
+#pacey-content .pacey-plan-trajectory--ahead .pacey-plan-trajectory-label { color: var(--pinboard-status-ahead); }
+#pacey-content .pacey-plan-trajectory--mixed .pacey-plan-trajectory-label { color: var(--pinboard-status-mixed); }
 #pacey-content .pacey-plan-trajectory-note {
     font-family: var(--font-fuzzy);
     font-weight: 400;
@@ -1827,4 +1827,259 @@ html[data-theme="dark"]:has(#pacey-dashboard-screen:not([hidden])) #pacey-conten
 @keyframes pacey-week-arrive {
     from { filter: blur(2.5px); opacity: 0.65; }
     to { filter: none; opacity: 1; }
+}
+
+/* ---------------------------------------------------------------------
+   12. PLAN HIERARCHY — status stamp, countdown, Up next, pace ruler and
+   the folded history. The page reads in order of what the runner needs:
+   race and status, the coach line, what to run next, where the block
+   stands, then the evidence (paces) and finally the past.
+   --------------------------------------------------------------------- */
+
+/* Race head: name and stamp share the first line, meta wraps under. */
+#pacey-content .pacey-plan-race-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    column-gap: 0.75rem;
+}
+#pacey-content .pacey-plan-race-meta { grid-column: 1 / -1; }
+
+/* A rubber stamp: outlined, slightly crooked, in the status ink. */
+.pacey-plan-race-stamp {
+    align-self: start;
+    margin-top: 0.2rem;
+    padding: 0 0.45rem;
+    border: 0.125rem solid currentColor;
+    border-radius: 6px 3px 7px 4px;
+    font-family: var(--font-caveat);
+    font-weight: 700;
+    font-size: 1.1rem;
+    line-height: 1.5;
+    white-space: nowrap;
+    color: var(--pinboard-status-on-track);
+    transform: rotate(-4deg);
+    opacity: 0.9;
+}
+.pacey-plan-race-stamp[hidden] { display: none; }
+.pacey-plan-race-stamp--behind { color: var(--pinboard-status-behind); }
+.pacey-plan-race-stamp--ahead { color: var(--pinboard-status-ahead); }
+.pacey-plan-race-stamp--mixed { color: var(--pinboard-status-mixed); }
+
+/* The countdown is the card's one big number. */
+.pacey-plan-race-countdown {
+    font-family: var(--font-caveat);
+    font-weight: 700;
+    font-size: 1.6rem;
+    line-height: 1;
+    color: var(--pinboard-ink);
+}
+
+/* Up next — two workout slips inside the race card. The slips reuse the
+   calendar's suggested-workout look, minus the drag handle. */
+.pacey-plan-next {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+}
+.pacey-plan-next[hidden] { display: none; }
+.pacey-plan-next-title {
+    font-family: var(--font-caveat);
+    font-weight: 700;
+    font-size: 1.35rem;
+    color: var(--pinboard-ink);
+}
+.pacey-plan-next-sub {
+    font-family: var(--font-fuzzy);
+    font-size: var(--pacey-text-label);
+    color: var(--pinboard-muted);
+    margin-top: -0.3rem;
+}
+.pacey-plan-next-list {
+    /* Phone proportions on wide cards, like the route below. */
+    max-width: 30rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    margin-top: 0.2rem;
+}
+.pacey-plan-next-item {
+    display: grid;
+    grid-template-columns: 3.25rem minmax(0, 1fr);
+    align-items: center;
+    gap: 0.5rem;
+    width: 100%;
+    padding: 0;
+    border: none;
+    background: none;
+    font: inherit;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.pacey-plan-next-item:focus-visible {
+    outline: 0.125rem solid var(--pinboard-pin-blue);
+    outline-offset: 0.2rem;
+    border-radius: 4px;
+}
+.pacey-plan-next-when {
+    display: flex;
+    flex-direction: column;
+    font-family: var(--font-fuzzy);
+    color: var(--pinboard-muted);
+    line-height: 1.25;
+}
+.pacey-plan-next-dow {
+    font-size: var(--pacey-text-label);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+.pacey-plan-next-date { font-size: var(--pacey-text-label); }
+.pacey-plan-next-card { display: block; }
+/* The slips here point into the calendar rather than being pinned up
+   themselves, so they drop the pushpin (it also lands on the tag). */
+#pacey-content .pacey-plan-next-card::before { content: none; }
+
+/* With the ruler drawn the text summary is hidden, so the chevron needs
+   its own push to the right edge. */
+.pacey-plan-fitness-toggle-summary[hidden] { display: none; }
+.pacey-plan-fitness-chevron { margin-left: auto; }
+
+/* Recent paces now sits on the cork under the race card. */
+#pacey-content .pacey-plan-fitness { margin: 0 0 1rem; }
+
+/* Pace ruler */
+.pacey-plan-ruler { padding: 0.35rem 0.75rem 0.5rem; }
+.pacey-plan-ruler[hidden] { display: none; }
+.pacey-ruler-svg {
+    display: block;
+    width: 100%;
+    max-width: 26rem;
+    height: auto;
+    overflow: visible;
+}
+.pacey-ruler-band {
+    fill: var(--pinboard-status-on-track);
+    fill-opacity: 0.16;
+    stroke: var(--pinboard-status-on-track);
+    stroke-width: 1.6;
+}
+.pacey-ruler-hatch {
+    fill: none;
+    stroke: var(--pinboard-status-on-track);
+    stroke-opacity: 0.5;
+    stroke-width: 1.2;
+    stroke-linecap: round;
+}
+.pacey-ruler-ref {
+    stroke: var(--pinboard-pin);
+    stroke-width: 2.2;
+    stroke-linecap: round;
+}
+.pacey-ruler-axis,
+.pacey-ruler-tick,
+.pacey-ruler-goal line {
+    fill: none;
+    stroke: var(--pinboard-ink);
+    stroke-linecap: round;
+}
+.pacey-ruler-axis { stroke-width: 2; }
+.pacey-ruler-tick { stroke-width: 1.1; }
+.pacey-ruler-goal line { stroke-width: 1.6; }
+.pacey-ruler-goal path { fill: var(--pinboard-pin); }
+.pacey-ruler-row-label {
+    font-family: var(--font-caveat);
+    font-weight: 700;
+    font-size: 17px;
+    fill: var(--pinboard-ink);
+}
+.pacey-ruler-ref-label {
+    font-family: var(--font-caveat);
+    font-weight: 700;
+    font-size: 15px;
+    fill: var(--pinboard-pin);
+}
+.pacey-ruler-gap {
+    font-family: var(--font-caveat);
+    font-weight: 700;
+    font-size: 15px;
+    fill: var(--pinboard-status-on-track);
+}
+.pacey-ruler-gap--behind { fill: var(--pinboard-status-behind); }
+.pacey-ruler-axis-label {
+    font-family: var(--font-caveat);
+    font-size: 13px;
+    fill: var(--pinboard-muted);
+}
+
+/* The rebuild row under the ruler (only when the block is stale). */
+#pacey-content .pacey-plan-fitness .pacey-plan-trajectory {
+    padding: 0 0.75rem 0.75rem;
+}
+#pacey-content .pacey-plan-fitness .pacey-plan-trajectory-note {
+    font-size: var(--pacey-text-label);
+    color: var(--pinboard-muted);
+}
+
+/* The full verdict, at the top of the opened drawer. */
+.pacey-plan-trajectory-why {
+    margin: 0 0 0.75rem;
+    font-family: var(--font-fuzzy);
+    font-size: var(--pacey-text-label);
+    line-height: 1.5;
+    color: var(--pinboard-ink);
+}
+.pacey-plan-trajectory-why[hidden] { display: none; }
+
+/* Folded history — one dashed row on the cork. */
+.pacey-cal-history-toggle {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.75rem;
+    width: 100%;
+    min-height: 2.75rem;
+    margin: 0.25rem 0 0.75rem;
+    padding: 0.4rem 0.85rem;
+    border: 0.09rem dashed color-mix(in srgb, var(--pinboard-board-muted) 55%, transparent);
+    border-radius: 6px 3px 7px 4px;
+    background: none;
+    font-family: var(--font-caveat);
+    font-weight: 700;
+    font-size: 1.15rem;
+    color: var(--pinboard-board-muted);
+    cursor: pointer;
+}
+.pacey-cal-history-toggle:focus-visible {
+    outline: 0.125rem solid var(--pinboard-pin-blue);
+    outline-offset: 0.15rem;
+}
+.pacey-cal-history-action {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.2rem;
+    white-space: nowrap;
+}
+.pacey-cal-history-chevron {
+    width: 1rem;
+    height: 1rem;
+    transition: transform 0.28s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.pacey-cal-history-toggle[aria-expanded="true"] .pacey-cal-history-chevron { transform: rotate(180deg); }
+
+/* Arriving from Up next: the day row flashes once. */
+.pacey-cal-row--flash { animation: pacey-cal-row-flash 2s ease-out; }
+@keyframes pacey-cal-row-flash {
+    0%, 30% { background: color-mix(in srgb, var(--pinboard-note-yellow) 85%, transparent); }
+    100% { background: transparent; }
+}
+.pacey-cal-row:focus { outline: none; }
+
+@media (prefers-reduced-motion: reduce) {
+    .pacey-cal-history-chevron { transition: none; }
+    /* No fade — a plain tint for as long as the flash class stays on. */
+    .pacey-cal-row--flash {
+        animation: none;
+        background: color-mix(in srgb, var(--pinboard-note-yellow) 85%, transparent);
+    }
 }

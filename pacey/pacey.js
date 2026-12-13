@@ -11122,6 +11122,10 @@ document.addEventListener('DOMContentLoaded', function () {
     const planPaceFastRunsEl = $('#pacey-pace-fast-runs');
     const planInsightEl = $('#pacey-plan-insight');
     const planTrajectoryEl = $('#pacey-plan-trajectory');
+    const planTrajectoryWhyEl = $('#pacey-plan-trajectory-why');
+    const planRaceStampEl = $('#pacey-plan-race-stamp');
+    const planNextEl = $('#pacey-plan-next');
+    const planRulerEl = $('#pacey-plan-ruler');
     const planRouteEl = $('#pacey-plan-route');
     const planRaceSkeletonEl = $('#pacey-plan-race-skeleton');
     const coachBuildStatusEl = $('#pacey-coach-build-status');
@@ -11226,6 +11230,10 @@ document.addEventListener('DOMContentLoaded', function () {
     // "Show more" button extends this by 14 days per click. Reset to 14
     // every time the plan page is opened so it always leads to today.
     let planPastDays = 14;
+    // Whether the folded pre-block history weeks are open on the plan page.
+    let planHistoryOpen = false;
+    // Whether older weeks exist beyond the loaded window (Show more's gate).
+    let planHasOlderHistory = false;
     const planShowMoreBtn = $('#pacey-plan-show-more');
 
     const WORKOUT_TYPES = ['Easy', 'Recovery', 'Long Run', 'Tempo', 'Intervals', 'Speedwork'];
@@ -11473,8 +11481,11 @@ document.addEventListener('DOMContentLoaded', function () {
             current_easy_runs: mockHistory
                 .filter(r => ['Easy', 'LSD', 'Recovery'].includes(r.run_tag))
                 .map(runSummary),
-            current_quality_pace: '5:52',
-            current_quality_range: '5:40–6:05',
+            // Median and spread of the demo's two quality runs (5:00 intervals,
+            // 5:49 tempo). Kept consistent with the "on track" demo verdict:
+            // the real rule calls quality work behind past tempo + 25s.
+            current_quality_pace: '5:24',
+            current_quality_range: '5:00–5:49',
             current_quality_runs: mockHistory
                 .filter(r => ['Tempo Long', 'Tempo', 'Speedwork'].includes(r.run_tag))
                 .map(runSummary),
@@ -11636,7 +11647,7 @@ document.addEventListener('DOMContentLoaded', function () {
             // Demo trajectory — on track, so the status row shows green.
             trajectory: {
                 status: 'on_track',
-                note: 'Your recent quality pace (5:52/km) is where the plan expects it right now — keep the block moving.',
+                note: 'Your recent quality work (5:00–5:49/km) is where the plan expects it, and your long runs sit at a sustainable aerobic shape — keep the block moving.',
                 rebuild: false,
             },
             days,
@@ -12452,7 +12463,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const raceDateObj = plan.race_date ? parseDate(plan.race_date + 'T00:00:00') : null;
         const dayMs = 86400000;
 
-        coachCalendarEl.innerHTML = weeks.map(week => {
+        const renderWeekBlock = (week) => {
             const weekStartDate = parseDate(week[0].date + 'T00:00:00');
             const weekOffset = Math.round((weekStartDate - planStartMonday) / dayMs / 7);
             const inSyncWindow = week[0].date === currentWeekMondayKey;
@@ -12493,7 +12504,40 @@ document.addEventListener('DOMContentLoaded', function () {
                     </div>` : ''}
                 </div>
             `;
-        }).join('') + (pending && coachPendingLabel !== null ? `
+        };
+
+        // Weeks before the block began ("History") fold into one summary row,
+        // so the page opens on the current week instead of two weeks of past
+        // runs. The fold remembers its state across re-renders.
+        const weekIsHistory = (week) => {
+            const weekStartDate = parseDate(week[0].date + 'T00:00:00');
+            return Math.round((weekStartDate - planStartMonday) / dayMs / 7) + 1 < 1;
+        };
+        const historyWeeks = weeks.filter(weekIsHistory);
+        const planWeeks = weeks.filter(week => !weekIsHistory(week));
+        let historyHtml = '';
+        if (historyWeeks.length) {
+            const pastRuns = historyWeeks.flatMap(week => week.flatMap(day => day.history));
+            const pastKm = pastRuns.reduce((sum, r) => sum + (Number(r.distance) || 0), 0);
+            const summary = [
+                `${historyWeeks.length} earlier ${historyWeeks.length === 1 ? 'week' : 'weeks'}`,
+                `${pastRuns.length} ${pastRuns.length === 1 ? 'run' : 'runs'}`,
+                `${Math.round(pastKm)} km`,
+            ].join(' · ');
+            historyHtml = `
+                <button class="pacey-cal-history-toggle" id="pacey-cal-history-toggle" type="button"
+                        aria-expanded="${planHistoryOpen ? 'true' : 'false'}" aria-controls="pacey-cal-history-body">
+                    <span class="pacey-cal-history-summary">${summary}</span>
+                    <span class="pacey-cal-history-action">${planHistoryOpen ? 'Hide' : 'Show'}
+                        <svg class="pacey-cal-history-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+                    </span>
+                </button>
+                <div class="pacey-cal-history-body pacey-disclosure${planHistoryOpen ? ' is-open' : ''}" id="pacey-cal-history-body"${planHistoryOpen ? '' : ' inert aria-hidden="true"'}>
+                    <div class="pacey-disclosure-inner">${historyWeeks.map(renderWeekBlock).join('')}</div>
+                </div>`;
+        }
+
+        coachCalendarEl.innerHTML = historyHtml + planWeeks.map(renderWeekBlock).join('') + (pending && coachPendingLabel !== null ? `
                 <div class="pacey-cal-pending-veil" aria-hidden="true">
                     <div class="pacey-cal-pending-note">
                         <span class="pacey-cal-pending-title">Building your plan</span>
@@ -12520,7 +12564,9 @@ document.addEventListener('DOMContentLoaded', function () {
             // Not while the block is still an outline: "Show more" re-renders
             // the loaded plan, which does not exist yet.
             const hasOlder = !!(oldestMonday && oldestMonday < desiredStart) && !plan.provisional;
-            planShowMoreBtn.hidden = !hasOlder;
+            // Older weeks only make sense once the folded history is open.
+            planHasOlderHistory = hasOlder;
+            planShowMoreBtn.hidden = !hasOlder || !planHistoryOpen;
             planShowMoreBtn.textContent = 'Show more';
             planShowMoreBtn.disabled = false;
         }
@@ -12544,6 +12590,7 @@ document.addEventListener('DOMContentLoaded', function () {
             if (planRaceSkeletonEl) planRaceSkeletonEl.hidden = true;
             renderFitnessDrawer({});
             renderTrajectoryNote({});
+            renderPlanUpNext(null);
             if (planInsightEl) { planInsightEl.hidden = true; planInsightEl.textContent = ''; }
             // There is no plan, so the prefs/edit control goes with the card.
             if (planEditBtn) planEditBtn.hidden = true;
@@ -12577,6 +12624,7 @@ document.addEventListener('DOMContentLoaded', function () {
             // now. renderFitnessDrawer hides itself on an empty object.
             renderFitnessDrawer({});
             renderTrajectoryNote({});
+            renderPlanUpNext(null);
             if (planInsightEl) { planInsightEl.hidden = true; planInsightEl.textContent = ''; }
             // "Customize plan" opens the prefs modal that rebuilds the block.
             // There is no block to rebuild, so the control goes with it.
@@ -12589,6 +12637,10 @@ document.addEventListener('DOMContentLoaded', function () {
 
         if (daysToRace == null || !plan.race_date || !raceGoal) {
             planRaceCardEl.hidden = true;
+            // The paces note now sits outside the card, so it has to be
+            // hidden alongside it rather than inheriting the card's state.
+            renderFitnessDrawer({});
+            renderTrajectoryNote({});
             return;
         }
         const fitness = plan.fitness || {};
@@ -12597,14 +12649,24 @@ document.addEventListener('DOMContentLoaded', function () {
         const raceDateLabel = raceGoal.race_date
             ? new Date(raceGoal.race_date + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
             : '';
-        planRaceMetaEl.textContent = [
+        // The countdown leads the meta line as the card's one big number
+        // (the way race apps put "weeks to your A race" first); distance,
+        // goal pace and date follow as supporting detail.
+        const countdown = daysToRace === 0
+            ? '<span class="pacey-plan-race-countdown">Race day</span>'
+            : `<span class="pacey-plan-race-countdown">${daysToRace} ${daysToRace === 1 ? 'day' : 'days'}</span> to go`;
+        const distanceAtPace = [
             goalDistanceLabel(raceGoal),
-            fitness.goal_pace ? `${fitness.goal_pace}/km` : '',
-            raceDateLabel,
-            `${daysToRace} ${daysToRace === 1 ? 'day' : 'days'} to race`,
-            phaseLabel,
+            fitness.goal_pace ? `at ${fitness.goal_pace}/km` : '',
+        ].filter(Boolean).join(' ');
+        planRaceMetaEl.innerHTML = [
+            countdown,
+            escapeHtml(`${phaseLabel} phase`),
+            escapeHtml(distanceAtPace),
+            escapeHtml(raceDateLabel),
         ].filter(Boolean).join(' · ');
 
+        renderPlanUpNext(plan);
         renderPlanRoute(plan);
 
         // Before the first week lands the card is drawn from the goal alone.
@@ -12744,6 +12806,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!planFitnessEl) return;
         if (!fitness || !fitness.current_quality_pace) {
             planFitnessEl.hidden = true;
+            if (planRulerEl) planRulerEl.hidden = true;
             return;
         }
         const easyLabel = fitness.current_easy_range
@@ -12751,6 +12814,10 @@ document.addEventListener('DOMContentLoaded', function () {
         const fastLabel = fitness.current_quality_range
             || (fitness.current_quality_pace ? `≈${fitness.current_quality_pace}` : '--');
         planFitnessSummaryEl.textContent = `Long ${easyLabel} · Speed ${fastLabel} · Goal ${fitness.goal_pace || '--'}`;
+        // The ruler says the same thing as the summary line, drawn; the text
+        // summary stays only as the fallback when the ruler can't be drawn.
+        const rulerDrawn = renderPaceRuler(fitness);
+        planFitnessSummaryEl.hidden = rulerDrawn;
         planPaceEasyRangeEl.textContent = easyLabel;
         planPaceFastRangeEl.textContent = fastLabel;
         planPaceEasyRunsEl.innerHTML = buildFitnessRunRows(fitness.current_easy_runs || []);
@@ -12766,6 +12833,210 @@ document.addEventListener('DOMContentLoaded', function () {
             : 'No recent quality runs — goal-based reference only.';
         planPaceFastNoteEl.hidden = false;
         planFitnessEl.hidden = false;
+    }
+
+    // "m:ss" → seconds per km (null when it doesn't parse).
+    function paceStrToSec(str) {
+        const m = /^(\d+):(\d{2})$/.exec(String(str || '').trim());
+        return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+    }
+    function secToPaceStr(sec) {
+        const s = Math.round(sec);
+        return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    }
+    // "6:20–6:50" → [380, 410], fastest first. Falls back to the median
+    // alone (a narrow band) when the range is missing.
+    function paceRangeSec(range, median) {
+        const parts = String(range || '').split(/[–-]/).map(paceStrToSec).filter(v => v != null);
+        if (parts.length === 2) return [Math.min(...parts), Math.max(...parts)];
+        const m = paceStrToSec(median);
+        return m != null ? [m - 4, m + 4] : null;
+    }
+
+    // Pace ruler for the Recent paces note: a hand-drawn slow-to-fast scale
+    // with the runner's long-run and speed ranges as hatched bands, and a
+    // red tick at what the goal asks of each (tempo = goal + 5s/km, the
+    // aerobic base = goal + 50s/km — the same references _build_trajectory
+    // judges against). The gap label reads from the median: "13s to go",
+    // "on the mark", or "8s quicker", and turns amber once the gap is past
+    // the point the trajectory calls behind. Returns false when there is
+    // not enough to draw.
+    function renderPaceRuler(fitness) {
+        if (!planRulerEl) return false;
+        const goal = paceStrToSec(fitness.goal_pace);
+        const tempo = paceStrToSec(fitness.goal_quality_pace) || (goal != null ? goal + 5 : null);
+        const longRange = paceRangeSec(fitness.current_easy_range, fitness.current_easy_pace);
+        const fastRange = paceRangeSec(fitness.current_quality_range, fitness.current_quality_pace);
+        if (goal == null || tempo == null || !longRange || !fastRange) {
+            planRulerEl.hidden = true;
+            return false;
+        }
+        const base = goal + 50;
+        const rows = [
+            { label: 'Long runs', range: longRange, median: paceStrToSec(fitness.current_easy_pace), ref: base, refName: 'base', behindAt: 45 },
+            { label: 'Speed', range: fastRange, median: paceStrToSec(fitness.current_quality_pace), ref: tempo, refName: 'tempo', behindAt: 25 },
+        ];
+
+        // Scale: everything on screen plus a little air, snapped to 15s.
+        const fastest = Math.min(goal, longRange[0], fastRange[0], tempo) - 10;
+        const slowest = Math.max(longRange[1], fastRange[1], base) + 10;
+        const lo = Math.floor(fastest / 15) * 15;
+        const hi = Math.ceil(slowest / 15) * 15;
+        const span = hi - lo;
+        const W = 340, x0 = 16, x1 = W - 16;
+        const x = (sec) => x0 + ((hi - sec) / span) * (x1 - x0);
+        const f1 = (n) => n.toFixed(1);
+
+        const rowSvg = rows.map((r, i) => {
+            const y = 40 + i * 64;
+            const xs = x(r.range[1]);
+            const xe = x(r.range[0]);
+            const hatch = [];
+            for (let hx = xs + 4; hx + 7 < xe - 2; hx += 7) hatch.push(`M${f1(hx)} ${y - 5} L${f1(hx + 7)} ${y + 5}`);
+            const rx = x(r.ref);
+            const refRight = rx > W / 2;
+            const diff = r.median != null ? Math.round(r.median - r.ref) : null;
+            let gap = '';
+            if (diff != null) gap = diff > 2 ? `${diff}s to go` : diff >= -2 ? 'on the mark' : `${-diff}s quicker`;
+            const gapBehind = diff != null && diff > r.behindAt;
+            // The gap sits beside the band on whichever side has room.
+            const gapAtFastEnd = xe + 8 < W - 70;
+            return `
+                <text class="pacey-ruler-row-label" x="${x0 - 10}" y="${y - 16}">${r.label}</text>
+                <g filter="url(#pacey-ruler-rough)">
+                    <rect class="pacey-ruler-band" x="${f1(xs)}" y="${y - 7}" width="${f1(Math.max(6, xe - xs))}" height="14" rx="6"/>
+                    ${hatch.length ? `<path class="pacey-ruler-hatch" d="${hatch.join(' ')}"/>` : ''}
+                </g>
+                <line class="pacey-ruler-ref" x1="${f1(rx)}" y1="${y - 15}" x2="${f1(rx)}" y2="${y + 13}"/>
+                <text class="pacey-ruler-ref-label" x="${f1(rx + (refRight ? -4 : 4))}" y="${y + 28}" text-anchor="${refRight ? 'end' : 'start'}">${r.refName} ${secToPaceStr(r.ref)}</text>
+                ${gap ? `<text class="pacey-ruler-gap${gapBehind ? ' pacey-ruler-gap--behind' : ''}" x="${f1(gapAtFastEnd ? Math.max(xe, rx) + 8 : xs - 8)}" y="${y + 5}" text-anchor="${gapAtFastEnd ? 'start' : 'end'}">${gap}</text>` : ''}`;
+        }).join('');
+
+        const axisY = 160;
+        const step = span <= 150 ? 5 : 10;
+        const labelEvery = span <= 240 ? 30 : 60;
+        let ticks = '';
+        for (let sec = lo; sec <= hi; sec += step) {
+            const major = sec % labelEvery === 0;
+            ticks += `<line class="pacey-ruler-tick" x1="${f1(x(sec))}" y1="${axisY}" x2="${f1(x(sec))}" y2="${axisY - (major ? 8 : 4)}"/>`;
+            if (major) ticks += `<text class="pacey-ruler-axis-label" x="${f1(x(sec))}" y="${axisY + 16}" text-anchor="middle">${secToPaceStr(sec)}</text>`;
+        }
+        const gx = x(goal);
+        const aria = `Long runs ${secToPaceStr(longRange[0])} to ${secToPaceStr(longRange[1])} per km against a ${secToPaceStr(base)} aerobic base. `
+            + `Speed work ${secToPaceStr(fastRange[0])} to ${secToPaceStr(fastRange[1])} per km against a ${secToPaceStr(tempo)} goal tempo. Goal pace ${secToPaceStr(goal)}.`;
+
+        planRulerEl.innerHTML = `
+            <svg class="pacey-ruler-svg" viewBox="0 0 ${W} 190" role="img" aria-label="${escapeHtml(aria)}">
+                <defs>
+                    <filter id="pacey-ruler-rough" x="-5%" y="-30%" width="110%" height="160%">
+                        <feTurbulence type="fractalNoise" baseFrequency="0.04" numOctaves="2" seed="7"/>
+                        <feDisplacementMap in="SourceGraphic" scale="2"/>
+                    </filter>
+                </defs>
+                ${rowSvg}
+                <g filter="url(#pacey-ruler-rough)"><path class="pacey-ruler-axis" d="M${x0 - 4} ${axisY} L${x1 + 4} ${axisY}"/></g>
+                ${ticks}
+                <g class="pacey-ruler-goal" transform="translate(${f1(gx)} ${axisY})">
+                    <line x1="0" y1="0" x2="0" y2="-20"/>
+                    <path d="M0 -20 L12 -16 L0 -12 Z"/>
+                </g>
+                <text class="pacey-ruler-axis-label" x="${x0 - 4}" y="${axisY + 30}">← slower</text>
+                <text class="pacey-ruler-axis-label" x="${x1 + 4}" y="${axisY + 30}" text-anchor="end">faster →</text>
+            </svg>`;
+        planRulerEl.hidden = false;
+        return true;
+    }
+
+    // Up next — the next two workouts from today, as slips inside the race
+    // card. They have no drag handle (rescheduling stays in the calendar);
+    // tapping one scrolls to that day in the calendar and flashes the row.
+    function renderPlanUpNext(plan) {
+        if (!planNextEl) return;
+        if (!plan || !Array.isArray(plan.days)) { planNextEl.hidden = true; return; }
+        const todayKey = localDateKey(demoClockNow());
+        const upcoming = plan.days
+            .filter(d => d.date >= todayKey && d.workout && !d.is_rest)
+            .sort((a, b) => a.date.localeCompare(b.date))
+            .slice(0, 2);
+        if (!upcoming.length) { planNextEl.hidden = true; return; }
+        const todayPlan = plan.days.find(d => d.date === todayKey);
+        const todayRest = todayPlan && (todayPlan.is_rest || !todayPlan.workout);
+        const slips = upcoming.map(d => {
+            const w = d.workout;
+            const parts = d.date.split('-').map(Number);
+            const dateObj = new Date(parts[0], parts[1] - 1, parts[2]);
+            const when = d.date === todayKey
+                ? 'Today'
+                : dateObj.toLocaleDateString('en-US', { weekday: 'short' });
+            const dayLabel = dateObj.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+            const tagClass = WORKOUT_TAG_CLASS[w.type] || 'pacey-run-tag--easy';
+            const pace = w.target_pace_min_per_km || '--';
+            return `
+                <button class="pacey-plan-next-item" type="button" data-date="${d.date}"
+                        aria-label="${escapeHtml(`${when} ${dayLabel}: ${formatWorkoutTitle(w.title || w.type)}. Show in calendar`)}">
+                    <span class="pacey-plan-next-when">
+                        <span class="pacey-plan-next-dow">${when}</span>
+                        <span class="pacey-plan-next-date">${dayLabel}</span>
+                    </span>
+                    <span class="pacey-cal-card pacey-cal-card--suggested pacey-plan-next-card">
+                        <span class="pacey-cal-card-body">
+                            <span class="pacey-cal-card-title-row">
+                                <span class="pacey-cal-card-title">${escapeHtml(formatWorkoutTitle(w.title || w.type))}</span>
+                                <span class="pacey-run-tag ${tagClass}">${escapeHtml(w.type)}</span>
+                            </span>
+                            <span class="pacey-cal-card-row">
+                                <span class="pacey-cal-card-meta">${w.distance_km ? `${w.distance_km} km · ` : ''}${pace}/km</span>
+                            </span>
+                        </span>
+                    </span>
+                </button>`;
+        }).join('');
+        planNextEl.innerHTML = `
+            <span class="pacey-plan-next-title">Up next</span>
+            ${todayRest ? '<span class="pacey-plan-next-sub">Today is a rest day.</span>' : ''}
+            <div class="pacey-plan-next-list">${slips}</div>`;
+        planNextEl.hidden = false;
+    }
+
+    // Scroll the calendar to a day and flash its row. Reduced motion jumps
+    // instead of scrolling; the flash becomes a short static tint.
+    function scrollToPlanDay(dateKey) {
+        if (!coachCalendarEl || !dateKey) return;
+        const row = coachCalendarEl.querySelector(`.pacey-cal-row[data-date="${CSS.escape(dateKey)}"]`);
+        if (!row) return;
+        const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        row.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' });
+        row.classList.remove('pacey-cal-row--flash');
+        // Restart the animation if the same row is tapped twice.
+        void row.offsetWidth;
+        row.classList.add('pacey-cal-row--flash');
+        setTimeout(() => row.classList.remove('pacey-cal-row--flash'), 2000);
+        // Hand focus to the row so keyboard and screen-reader users land
+        // where the page moved to.
+        if (!row.hasAttribute('tabindex')) row.setAttribute('tabindex', '-1');
+        row.focus({ preventScroll: true });
+    }
+
+    if (coachCalendarEl) {
+        coachCalendarEl.addEventListener('click', (e) => {
+            const toggle = e.target.closest('.pacey-cal-history-toggle');
+            if (!toggle) return;
+            planHistoryOpen = toggle.getAttribute('aria-expanded') !== 'true';
+            toggle.setAttribute('aria-expanded', planHistoryOpen ? 'true' : 'false');
+            setDisclosureExpanded($('#pacey-cal-history-body'), planHistoryOpen, toggle);
+            const action = toggle.querySelector('.pacey-cal-history-action');
+            if (action && action.firstChild) action.firstChild.textContent = planHistoryOpen ? 'Hide ' : 'Show ';
+            // Re-gate Show more without re-rendering the calendar (a
+            // re-render would cut the opening transition short).
+            if (planShowMoreBtn) planShowMoreBtn.hidden = !planHasOlderHistory || !planHistoryOpen;
+        });
+    }
+
+    if (planNextEl) {
+        planNextEl.addEventListener('click', (e) => {
+            const item = e.target.closest('.pacey-plan-next-item');
+            if (item) scrollToPlanDay(item.getAttribute('data-date'));
+        });
     }
 
     function buildFitnessRunRows(runs) {
@@ -12829,11 +13100,33 @@ document.addEventListener('DOMContentLoaded', function () {
     // Trajectory status row inside the race card — always visible when
     // fitness data exists: a colored dot + label + one supporting line,
     // with a rebuild button when the runner drifts behind or ahead.
+    //
+    // Since the plan page was reordered by importance, the verdict is split
+    // three ways: the status is a rubber stamp beside the race name (seen
+    // first), the full note explains it inside the Recent paces drawer (the
+    // evidence, on demand), and the rebuild button sits under the pace ruler
+    // so the action is never folded away. The row below keeps its old
+    // markup for the rebuild button alone.
     function renderTrajectoryNote(plan) {
         if (!planTrajectoryEl) return;
         const t = plan.trajectory;
-        if (!t || !t.status) { planTrajectoryEl.hidden = true; return; }
+        if (!t || !t.status) {
+            planTrajectoryEl.hidden = true;
+            if (planRaceStampEl) planRaceStampEl.hidden = true;
+            if (planTrajectoryWhyEl) planTrajectoryWhyEl.hidden = true;
+            return;
+        }
         const labels = { on_track: 'On track', behind: 'Behind plan', ahead: 'Ahead of plan', mixed: 'Not proven' };
+        if (planRaceStampEl) {
+            planRaceStampEl.className = `pacey-plan-race-stamp pacey-plan-race-stamp--${t.status}`;
+            planRaceStampEl.textContent = labels[t.status] || 'On track';
+            planRaceStampEl.hidden = false;
+        }
+        if (planTrajectoryWhyEl) {
+            planTrajectoryWhyEl.textContent = t.note || '';
+            planTrajectoryWhyEl.hidden = !t.note;
+        }
+        if (!t.rebuild) { planTrajectoryEl.hidden = true; return; }
         // The rebuild affordance tracks PLAN staleness (fitness has moved since
         // the block was generated), not the readiness verdict — rebuilding
         // can't change whether you're ahead of the goal, but it does refresh a
@@ -12841,9 +13134,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const canRebuild = !!t.rebuild;
         planTrajectoryEl.className = `pacey-plan-trajectory pacey-plan-trajectory--${t.status}`;
         planTrajectoryEl.innerHTML = `
-            <span class="pacey-plan-trajectory-dot"></span>
-            <span class="pacey-plan-trajectory-label">${labels[t.status] || 'On track'}</span>
-            <span class="pacey-plan-trajectory-note">${escapeHtml(t.note || '')}</span>
+            <span class="pacey-plan-trajectory-note">Your paces have moved since this block was built.</span>
             ${canRebuild ? '<button class="pacey-btn pacey-btn-secondary pacey-btn-inline pacey-plan-trajectory-rebuild" type="button">Rebuild remaining block</button>' : ''}
         `;
         planTrajectoryEl.hidden = false;
