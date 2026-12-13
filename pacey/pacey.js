@@ -7124,6 +7124,11 @@ document.addEventListener('DOMContentLoaded', function () {
                         titleSpacing: 4,
                         titleMarginBottom: 10,
                         bodySpacing: 10,
+                        // Index mode lists every dataset at the hovered week,
+                        // including the Trail one where it is null (no trail
+                        // that week). Drop those so the tooltip never reads
+                        // "null km trail".
+                        filter: (item) => item.raw != null,
                         callbacks: {
                             // Show the full week date range (Monday – Sunday) in the tooltip title
                             title: (ctx) => {
