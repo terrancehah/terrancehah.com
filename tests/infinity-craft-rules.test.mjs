@@ -29,19 +29,24 @@ test('seeded RNG is deterministic and in [0, 1)', () => {
 });
 
 test('each liquid biases its own trait', () => {
-	const want = { snowmelt: 'frostbite', dragonOil: 'fiery', nightshade: 'venom' };
+	const want = { snowmelt: 'frostbite', dragonOil: 'fiery', nightshade: 'venom', stormwater: 'storm' };
 	for (const [liquid, trait] of Object.entries(want)) {
 		const rng = R.makeRng(7);
-		let hits = 0;
-		for (let i = 0; i < 2000; i++) if (R.rollQuench(liquid, rng).trait === trait) hits++;
-		assert.ok(hits / 2000 > 0.4, `${liquid} gave ${trait} ${hits / 20}%`);
+		const n = {};
+		for (let i = 0; i < 3000; i++) {
+			const t = R.rollQuench(liquid, null, rng).trait;
+			n[t] = (n[t] || 0) + 1;
+		}
+		const top = Object.entries(n).sort((a, b) => b[1] - a[1])[0][0];
+		assert.equal(top, trait, `${liquid} most often gave ${top}`);
+		assert.ok(n[trait] / 3000 > 0.25);
 	}
 });
 
 test('rarity is mostly common, sometimes legendary', () => {
 	const rng = R.makeRng(3);
 	const n = { common: 0, rare: 0, legendary: 0 };
-	for (let i = 0; i < 4000; i++) n[R.rollQuench('snowmelt', rng).rarity]++;
+	for (let i = 0; i < 4000; i++) n[R.rollQuench('snowmelt', null, rng).rarity]++;
 	assert.ok(n.common > n.rare && n.rare > n.legendary && n.legendary > 0);
 });
 
@@ -118,7 +123,99 @@ test('fights are replayable from a seed', () => {
 
 test('every event has a log line', () => {
 	const r = R.simulate(R.presetWeapon('sword', R.makeRng(1)), R.presetWeapon('oddity', R.makeRng(1)), 5);
-	for (const e of r.log) assert.ok(R.describeEvent(e, ['You', 'Foe']).length > 0, JSON.stringify(e));
+	for (const e of r.log) assert.ok(R.describeEvent(e, ['You', 'Foe']).text.length > 0, JSON.stringify(e));
+});
+
+// ------------------------------------------------ materials and kit ---
+
+import { PRESET_GRIP } from '../playground/infinity-craft-presets.js';
+const swordWith = (colours, extra = {}) =>
+	R.weaponFromOutline(PRESETS.sword.outline(), PRESET_GRIP, { type: 'sword', colours, ...extra });
+
+test('every part\'s material changes the numbers, not just the head', () => {
+	const base = swordWith({ head: 'iron', haft: 'iron', grip: 'iron' }).stats;
+	const haft = swordWith({ head: 'iron', haft: 'gold', grip: 'iron' }).stats;
+	const grip = swordWith({ head: 'iron', haft: 'iron', grip: 'oak' }).stats;
+	assert.ok(haft.mass > base.mass && haft.speed < base.speed, 'a gold haft is heavier and slower');
+	assert.ok(haft.magic > base.magic && haft.durability < base.durability, 'a gold haft is magical but soft');
+	assert.ok(grip.speed > base.speed, 'an oak grip handles faster');
+});
+
+test('materials are distinct: each leads on something', () => {
+	const st = Object.fromEntries(Object.keys(R.MATERIALS).map((m) => [m, swordWith({ head: m, haft: m, grip: m }).stats]));
+	const best = (key, lo = false) => Object.entries(st).sort((a, b) => (lo ? a[1][key] - b[1][key] : b[1][key] - a[1][key]))[0][0];
+	assert.equal(best('mass'), 'gold');
+	assert.equal(best('speed'), 'oak');
+	assert.equal(best('crit'), 'obsidian');
+	assert.equal(best('magic'), 'gold');
+	assert.equal(best('durability'), 'oak');
+	assert.equal(best('durability', true), 'obsidian');
+});
+
+test('magic raises the odds of rare and legendary quenches', () => {
+	const plain = R.quenchOdds('snowmelt', swordWith({ head: 'iron', haft: 'iron', grip: 'iron' }).stats);
+	const gilded = R.quenchOdds('snowmelt', swordWith({ head: 'gold', haft: 'gold', grip: 'gold' }).stats);
+	assert.ok(gilded.rarity.legendary > plain.rarity.legendary * 2);
+	const sum = Object.values(plain.traits).reduce((a, b) => a + b, 0);
+	assert.ok(Math.abs(sum - 1) < 1e-9);
+});
+
+test('material affinity nudges the trait odds', () => {
+	const bone = R.quenchOdds('dragonOil', swordWith({ head: 'bone', haft: 'bone', grip: 'bone' }).stats);
+	const iron = R.quenchOdds('dragonOil', swordWith({ head: 'iron', haft: 'iron', grip: 'iron' }).stats);
+	assert.ok(bone.traits.frostbite > iron.traits.frostbite);
+});
+
+test('every trait, blessing and wielder explains itself with numbers', () => {
+	for (const [k, t] of Object.entries(R.TRAITS)) assert.ok(R.describe(t.fx(1), 1).pros.length > 0, k);
+	for (const [k, b] of Object.entries(R.BLESSINGS)) assert.ok(R.describe(b.fx).pros.length > 0, k);
+	for (const [k, w] of Object.entries(R.WIELDERS)) {
+		const d = R.describe(w.fx);
+		assert.ok(d.pros.length > 0 && d.cons.length > 0, `${k} has pros and cons`);
+	}
+	assert.ok(R.describe(R.TRAITS.glass.fx(1)).cons.length > 0, 'glass edge has a cost');
+});
+
+test('blessing offers are three different blessings', () => {
+	const rng = R.makeRng(4);
+	for (let i = 0; i < 50; i++) assert.equal(new Set(R.offerBlessings(rng)).size, 3);
+});
+
+test('kit changes the fighter as described', () => {
+	const plain = R.makeFighter(swordWith(R.DEFAULT_COLOURS), 0);
+	assert.ok(R.makeFighter(swordWith(R.DEFAULT_COLOURS, { wielder: 'knight' }), 0).maxHp > plain.maxHp);
+	assert.ok(R.makeFighter(swordWith(R.DEFAULT_COLOURS, { blessing: 'whetstone' }), 0).dmg > plain.dmg);
+	assert.ok(R.makeFighter(swordWith(R.DEFAULT_COLOURS, { trait: 'swift' }), 0).windup < plain.windup);
+	assert.ok(R.makeFighter(swordWith(R.DEFAULT_COLOURS, { trait: 'glass' }), 0).maxHp < plain.maxHp);
+	const myst = R.traitFx(swordWith(R.DEFAULT_COLOURS, { trait: 'keen', wielder: 'mystic' }));
+	assert.ok(myst.potency > 1, 'the mystic strengthens the trait');
+	assert.ok(R.fightSummary(swordWith(R.DEFAULT_COLOURS)).dps > 0);
+});
+
+test('no material, wielder or trait wins far too often', () => {
+	const rng = R.makeRng(11);
+	const keys = Object.keys(PRESETS), mats = Object.keys(R.MATERIALS);
+	const tally = {};
+	const add = (k, win) => { (tally[k] ||= [0, 0]); tally[k][0] += win; tally[k][1]++; };
+	const make = () => {
+		const p = PRESETS[R.pick(keys, rng)];
+		const colours = { head: R.pick(mats, rng), haft: R.pick(mats, rng), grip: R.pick(mats, rng) };
+		const q = R.rollQuench(R.pick(Object.keys(R.LIQUIDS), rng), null, rng);
+		return R.weaponFromOutline(p.outline(), PRESET_GRIP, {
+			type: p.type, colours, trait: q.trait, rarity: q.rarity,
+			blessing: R.pick(Object.keys(R.BLESSINGS), rng), wielder: R.pick(Object.keys(R.WIELDERS), rng),
+		});
+	};
+	for (let i = 0; i < 1500; i++) {
+		const A = make(), B = make();
+		const r = R.simulate(A, B, i + 1);
+		for (const [w, win] of [[A, +(r.winner === 0)], [B, +(r.winner === 1)]]) {
+			add(`head ${w.colours.head}`, win);
+			add(`wielder ${w.wielder}`, win);
+			add(`trait ${w.trait}`, win);
+		}
+	}
+	for (const [k, [w, n]] of Object.entries(tally)) assert.ok(w / n > 0.32 && w / n < 0.68, `${k} wins ${(w / n).toFixed(2)}`);
 });
 
 console.log(process.exitCode ? `${passed} passed, some failed` : `${passed} passed`);

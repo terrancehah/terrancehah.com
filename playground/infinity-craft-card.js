@@ -1,28 +1,32 @@
 // Infinity Craft — 2D drawing helpers: outline thumbnails and the
 // 1080 × 1350 shareable weapon card.
 
-import { TYPES, bounds } from './infinity-craft-shape.js';
-import { TRAITS, RARITY, ODDITY_BONUSES } from './infinity-craft-rules.js';
+import { TYPES, bounds, rate } from './infinity-craft-shape.js';
+import { TRAITS, RARITY, ODDITY_BONUSES, BLESSINGS, WIELDERS, MATERIALS } from './infinity-craft-rules.js';
 
 const C = { paper: '#F1E6CF', sheet: '#F8F0DE', ink: '#1B140F', red: '#C8442A', blue: '#2F4BA0', muted: '#5E5245' };
 
-// Draws an outline fitted into a box. Returns the scale used.
+function tracePath(ctx, outline, ox, oy, s) {
+	ctx.beginPath();
+	outline.forEach((p, i) => (i ? ctx.lineTo(ox + p.x * s, oy + p.y * s) : ctx.moveTo(ox + p.x * s, oy + p.y * s)));
+	ctx.closePath();
+}
+
+// Draws an outline fitted into a box: paper fill, hatching, bold ink line.
 export function drawOutline(ctx, outline, box, { line = 6, fill = C.sheet, hatch = true, grip = null } = {}) {
 	const b = bounds(outline);
 	const s = Math.min(box.w / (b.w || 1), box.h / (b.h || 1)) * 0.9;
 	const ox = box.x + (box.w - b.w * s) / 2 - b.x0 * s;
 	const oy = box.y + (box.h - b.h * s) / 2 - b.y0 * s;
 	ctx.save();
-	ctx.beginPath();
-	outline.forEach((p, i) => (i ? ctx.lineTo(ox + p.x * s, oy + p.y * s) : ctx.moveTo(ox + p.x * s, oy + p.y * s)));
-	ctx.closePath();
+	tracePath(ctx, outline, ox, oy, s);
 	ctx.fillStyle = fill;
 	ctx.fill();
 	if (hatch) {
 		ctx.save();
 		ctx.clip();
 		ctx.strokeStyle = C.muted;
-		ctx.globalAlpha = 0.25;
+		ctx.globalAlpha = 0.3;
 		ctx.lineWidth = Math.max(1, line / 4);
 		for (let x = box.x - box.h; x < box.x + box.w; x += line * 2.2) {
 			ctx.beginPath();
@@ -32,6 +36,8 @@ export function drawOutline(ctx, outline, box, { line = 6, fill = C.sheet, hatch
 		}
 		ctx.restore();
 	}
+	// Re-trace: the hatching replaced the current path.
+	tracePath(ctx, outline, ox, oy, s);
 	ctx.lineJoin = ctx.lineCap = 'round';
 	ctx.strokeStyle = C.ink;
 	ctx.lineWidth = line;
@@ -41,7 +47,7 @@ export function drawOutline(ctx, outline, box, { line = 6, fill = C.sheet, hatch
 		ctx.lineWidth = Math.max(1.5, line / 2.5);
 		ctx.strokeStyle = C.red;
 		ctx.beginPath();
-		ctx.arc(ox + grip.x * s, oy + grip.y * s, Math.max(8, 30 * s), 0, Math.PI * 2);
+		ctx.arc(ox + grip.x * s, oy + grip.y * s, Math.max(8, 34 * s), 0, Math.PI * 2);
 		ctx.stroke();
 	}
 	ctx.restore();
@@ -56,38 +62,120 @@ export function outlinePath(outline, size = 100) {
 	return outline.map((p, i) => `${i ? 'L' : 'M'}${(ox + p.x * s).toFixed(1)} ${(oy + p.y * s).toFixed(1)}`).join('') + 'Z';
 }
 
-function wobblyRect(ctx, x, y, w, h, seed = 1) {
-	const j = (k) => Math.sin(seed * 12.9898 + k * 78.233) * 4;
+// Deterministic wobble so the card looks hand-inked but stays stable.
+const jit = (seed, k, amp = 4) => Math.sin(seed * 12.9898 + k * 78.233) * amp;
+
+function wobblyRect(ctx, x, y, w, h, seed = 1, amp = 4) {
 	ctx.beginPath();
-	ctx.moveTo(x + j(1), y + j(2));
-	ctx.lineTo(x + w + j(3), y + j(4));
-	ctx.lineTo(x + w + j(5), y + h + j(6));
-	ctx.lineTo(x + j(7), y + h + j(8));
+	ctx.moveTo(x + jit(seed, 1, amp), y + jit(seed, 2, amp));
+	ctx.lineTo(x + w + jit(seed, 3, amp), y + jit(seed, 4, amp));
+	ctx.lineTo(x + w + jit(seed, 5, amp), y + h + jit(seed, 6, amp));
+	ctx.lineTo(x + jit(seed, 7, amp), y + h + jit(seed, 8, amp));
 	ctx.closePath();
+}
+
+function inkBox(ctx, x, y, w, h, seed, fill = C.sheet, shadow = 10) {
+	ctx.fillStyle = C.ink;
+	wobblyRect(ctx, x + shadow, y + shadow, w, h, seed);
+	ctx.fill();
+	ctx.fillStyle = fill;
+	wobblyRect(ctx, x, y, w, h, seed + 1);
+	ctx.fill();
+	ctx.strokeStyle = C.ink;
+	ctx.lineWidth = 6;
+	ctx.stroke();
 }
 
 function seal(ctx, cx, cy, r, colour, top, bottom) {
 	ctx.save();
+	ctx.translate(cx, cy);
+	ctx.rotate(-0.14);
+	ctx.fillStyle = C.ink;
+	ctx.beginPath();
+	ctx.arc(6, 6, r, 0, Math.PI * 2);
+	ctx.fill();
 	ctx.fillStyle = colour;
 	ctx.beginPath();
-	for (let i = 0; i <= 28; i++) {
-		const a = (i / 28) * Math.PI * 2;
-		const rr = r * (1 + 0.06 * Math.sin(i * 2.7));
-		ctx.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr);
+	for (let i = 0; i <= 32; i++) {
+		const a = (i / 32) * Math.PI * 2;
+		const rr = r * (1 + 0.05 * Math.sin(i * 2.7));
+		ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
 	}
 	ctx.fill();
-	ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+	ctx.strokeStyle = 'rgba(255,255,255,0.4)';
 	ctx.lineWidth = 3;
 	ctx.beginPath();
-	ctx.arc(cx, cy, r * 0.78, 0, Math.PI * 2);
+	ctx.arc(0, 0, r * 0.8, 0, Math.PI * 2);
 	ctx.stroke();
 	ctx.fillStyle = '#FFF6E6';
 	ctx.textAlign = 'center';
 	ctx.textBaseline = 'middle';
-	ctx.font = `${Math.round(r * 0.34)}px "IM Fell English SC", serif`;
-	ctx.fillText(top, cx, cy - r * 0.14);
-	ctx.font = `${Math.round(r * 0.22)}px Inter, sans-serif`;
-	ctx.fillText(bottom, cx, cy + r * 0.26);
+	let size = Math.round(r * 0.36);
+	ctx.font = `${size}px "IM Fell English SC", serif`;
+	while (ctx.measureText(top).width > r * 1.45 && size > 12) ctx.font = `${--size}px "IM Fell English SC", serif`;
+	ctx.fillText(top, 0, -r * 0.12);
+	ctx.font = `600 ${Math.round(r * 0.2)}px Inter, sans-serif`;
+	ctx.fillText(bottom.toUpperCase(), 0, r * 0.3);
+	ctx.restore();
+}
+
+// Ink rays behind the hero, in the trait's colour.
+function burst(ctx, cx, cy, r, colour) {
+	ctx.save();
+	ctx.translate(cx, cy);
+	ctx.fillStyle = colour;
+	ctx.globalAlpha = 0.16;
+	for (let i = 0; i < 18; i++) {
+		const a = (i / 18) * Math.PI * 2;
+		const w = 0.09 + 0.04 * Math.sin(i * 3.1);
+		ctx.beginPath();
+		ctx.moveTo(0, 0);
+		ctx.lineTo(Math.cos(a - w) * r, Math.sin(a - w) * r);
+		ctx.lineTo(Math.cos(a + w) * r * 0.92, Math.sin(a + w) * r * 0.92);
+		ctx.closePath();
+		ctx.fill();
+	}
+	ctx.globalAlpha = 1;
+	ctx.strokeStyle = C.ink;
+	ctx.lineWidth = 4;
+	ctx.setLineDash([18, 14]);
+	ctx.beginPath();
+	ctx.arc(0, 0, r * 0.62, 0, Math.PI * 2);
+	ctx.stroke();
+	ctx.restore();
+}
+
+function meter(ctx, x, y, label, value, w = 380) {
+	ctx.font = '600 30px Inter, sans-serif';
+	ctx.fillStyle = C.ink;
+	ctx.textAlign = 'left';
+	ctx.fillText(label, x, y);
+	for (let i = 0; i < 5; i++) {
+		const cx = x + w - 150 + i * 32;
+		ctx.beginPath();
+		ctx.arc(cx, y - 10, 11, 0, Math.PI * 2);
+		ctx.fillStyle = i < value ? C.ink : C.sheet;
+		ctx.fill();
+		ctx.lineWidth = 3;
+		ctx.strokeStyle = C.ink;
+		ctx.stroke();
+	}
+}
+
+function stamp(ctx, x, y, text, colour) {
+	ctx.save();
+	ctx.translate(x, y);
+	ctx.rotate(-0.12);
+	ctx.font = '86px "IM Fell English SC", serif';
+	const w = ctx.measureText(text).width + 60;
+	ctx.strokeStyle = colour;
+	ctx.lineWidth = 7;
+	ctx.strokeRect(-w / 2, -70, w, 108);
+	ctx.lineWidth = 3;
+	ctx.strokeRect(-w / 2 + 10, -60, w - 20, 88);
+	ctx.fillStyle = colour;
+	ctx.textAlign = 'center';
+	ctx.fillText(text, 0, 14);
 	ctx.restore();
 }
 
@@ -96,7 +184,7 @@ export async function drawCard(weapon, snapshot, { result = null } = {}) {
 		await Promise.all([
 			document.fonts.load('80px "IM Fell English SC"'),
 			document.fonts.load('48px Caveat'),
-			document.fonts.load('32px Inter'),
+			document.fonts.load('600 32px Inter'),
 		]);
 	} catch { /* fonts are a nicety */ }
 	const W = 1080, H = 1350;
@@ -104,91 +192,99 @@ export async function drawCard(weapon, snapshot, { result = null } = {}) {
 	cv.width = W;
 	cv.height = H;
 	const ctx = cv.getContext('2d');
+	const trait = TRAITS[weapon.trait];
+	const accent = trait?.colour || C.red;
+
+	// Paper and a hatched border.
 	ctx.fillStyle = C.paper;
 	ctx.fillRect(0, 0, W, H);
-	// Sheet with wobbly ink border and offset shadow.
-	ctx.fillStyle = C.ink;
-	wobblyRect(ctx, 64, 64, W - 116, H - 116, 2);
-	ctx.fill();
-	ctx.fillStyle = C.sheet;
-	wobblyRect(ctx, 48, 48, W - 116, H - 116, 3);
-	ctx.fill();
-	ctx.strokeStyle = C.ink;
-	ctx.lineWidth = 7;
-	ctx.stroke();
-
-	ctx.fillStyle = C.ink;
-	ctx.textAlign = 'left';
-	ctx.textBaseline = 'alphabetic';
-	ctx.font = '40px "IM Fell English SC", serif';
-	ctx.fillText('Infinity Craft', 104, 140);
-	ctx.font = '30px Inter, sans-serif';
-	ctx.fillStyle = C.muted;
-	ctx.textAlign = 'right';
-	ctx.fillText('terrancehah.com/playground', W - 112, 140);
-
-	// Stroke thumbnail → 3D render.
-	ctx.textAlign = 'left';
 	ctx.save();
-	ctx.strokeStyle = C.ink;
-	ctx.lineWidth = 4;
-	wobblyRect(ctx, 104, 190, 250, 420, 5);
-	ctx.fillStyle = C.paper;
-	ctx.fill();
-	ctx.stroke();
+	ctx.strokeStyle = C.muted;
+	ctx.globalAlpha = 0.14;
+	ctx.lineWidth = 2;
+	for (let x = -H; x < W; x += 16) {
+		ctx.beginPath();
+		ctx.moveTo(x, H);
+		ctx.lineTo(x + H, 0);
+		ctx.stroke();
+	}
 	ctx.restore();
-	drawOutline(ctx, weapon.outline, { x: 114, y: 200, w: 230, h: 400 }, { line: 5 });
+	inkBox(ctx, 40, 40, W - 92, H - 92, 2);
+
+	// Header.
+	ctx.fillStyle = C.ink;
+	ctx.textBaseline = 'alphabetic';
+	ctx.textAlign = 'left';
+	ctx.font = '44px "IM Fell English SC", serif';
+	ctx.fillText('Infinity Craft', 92, 122);
+	ctx.textAlign = 'right';
 	ctx.font = '38px Caveat, cursive';
 	ctx.fillStyle = C.red;
-	ctx.fillText('your stroke', 140, 660);
-	// Arrow.
-	ctx.strokeStyle = C.red;
-	ctx.lineWidth = 6;
-	ctx.lineCap = 'round';
+	ctx.fillText('drawn in one stroke', W - 100, 120);
+	ctx.strokeStyle = C.ink;
+	ctx.lineWidth = 4;
 	ctx.beginPath();
-	ctx.moveTo(380, 400);
-	ctx.quadraticCurveTo(420, 370, 460, 400);
-	ctx.moveTo(440, 380);
-	ctx.lineTo(462, 401);
-	ctx.lineTo(436, 412);
+	ctx.moveTo(92, 148);
+	ctx.lineTo(W - 100, 144);
 	ctx.stroke();
-	if (snapshot) ctx.drawImage(snapshot, 470, 170, 520, 650);
 
-	// Name and type.
-	ctx.fillStyle = C.ink;
-	ctx.font = '84px "IM Fell English SC", serif';
-	let name = weapon.name || 'Unnamed';
-	while (ctx.measureText(name).width > W - 420 && name.length > 4) name = name.slice(0, -2) + '…';
-	ctx.fillText(name, 104, 920);
-	ctx.font = '36px Inter, sans-serif';
-	ctx.fillStyle = C.muted;
-	const type = TYPES[weapon.type]?.label || 'Oddity';
-	ctx.fillText(`${type} · ${weapon.stats.mass.toFixed(1)} kg · ${weapon.stats.reach.toFixed(2)} m reach`, 104, 980);
+	// Hero: the forged weapon on an ink burst.
+	burst(ctx, W / 2 + 40, 470, 360, accent);
+	if (snapshot) ctx.drawImage(snapshot, W / 2 - 290, 150, 640, 760);
+
+	// The original stroke, taped on.
+	ctx.save();
+	ctx.translate(200, 640);
+	ctx.rotate(-0.07);
+	inkBox(ctx, -105, -170, 210, 300, 9, C.sheet, 7);
+	drawOutline(ctx, weapon.outline, { x: -95, y: -160, w: 190, h: 280 }, { line: 5 });
+	ctx.fillStyle = 'rgba(233, 221, 194, 0.85)';
+	ctx.fillRect(-50, -190, 100, 40);
+	ctx.restore();
 
 	// Trait seal.
-	const trait = TRAITS[weapon.trait];
-	const rarity = RARITY[weapon.rarity]?.label || 'Common';
-	if (trait) seal(ctx, W - 230, 900, 120, trait.colour, trait.label, weapon.type === 'oddity' ? '1 of 1' : rarity);
-	if (weapon.bonus && ODDITY_BONUSES[weapon.bonus]) {
-		ctx.font = '40px Caveat, cursive';
-		ctx.fillStyle = C.red;
-		ctx.fillText(`+ ${ODDITY_BONUSES[weapon.bonus].label}`, 104, 1040);
-	}
+	if (trait) seal(ctx, W - 210, 770, 110, trait.colour, trait.label, weapon.type === 'oddity' ? '1 of 1' : RARITY[weapon.rarity]?.label || 'Common');
 
-	// Record.
-	ctx.font = '44px Inter, sans-serif';
+	// Name, type and who wields it.
+	ctx.textAlign = 'left';
 	ctx.fillStyle = C.ink;
-	ctx.fillText(`Record  ${weapon.wins || 0}W – ${weapon.losses || 0}L`, 104, 1130);
-	if (result) {
-		ctx.save();
-		ctx.translate(W - 300, 1170);
-		ctx.rotate(-0.08);
-		ctx.font = '96px Caveat, cursive';
-		ctx.fillStyle = result === 'win' ? C.red : C.blue;
-		ctx.textAlign = 'center';
-		ctx.fillText(result === 'win' ? 'Victory!' : 'Next time…', 0, 0);
-		ctx.restore();
-	}
+	let size = 88;
+	const name = weapon.name || 'Unnamed';
+	ctx.font = `${size}px "IM Fell English SC", serif`;
+	while (ctx.measureText(name).width > W - 200 && size > 48) ctx.font = `${(size -= 4)}px "IM Fell English SC", serif`;
+	ctx.fillText(name, 92, 940);
+	const wielder = WIELDERS[weapon.wielder];
+	const mats = [...new Set([weapon.colours?.head, weapon.colours?.haft, weapon.colours?.grip])].map((m) => MATERIALS[m]?.label).filter(Boolean).join(' & ');
+	ctx.font = '32px Inter, sans-serif';
+	ctx.fillStyle = C.muted;
+	ctx.fillText(`${TYPES[weapon.type]?.label || 'Oddity'} of ${mats}${wielder ? ` · wielded by ${wielder.label} the ${wielder.role}` : ''}`, 92, 992);
+
+	// Stats.
+	const st = weapon.stats;
+	inkBox(ctx, 92, 1030, 470, 236, 14, C.paper, 6);
+	meter(ctx, 120, 1082, 'Power', rate(st.power, 7, 22));
+	meter(ctx, 120, 1124, 'Speed', rate(st.speed, 0.9, 3.4));
+	meter(ctx, 120, 1166, 'Reach', rate(st.reach, 0.5, 1.6));
+	meter(ctx, 120, 1208, 'Durability', rate(st.durability, 0.5, 1.1));
+	meter(ctx, 120, 1250, 'Magic', rate(st.magic, 0.9, 1.9));
+
+	// Kit and record.
+	ctx.textAlign = 'left';
+	const kit = [];
+	if (BLESSINGS[weapon.blessing]) kit.push(`${BLESSINGS[weapon.blessing].icon} ${BLESSINGS[weapon.blessing].label}`);
+	if (ODDITY_BONUSES[weapon.bonus]) kit.push(`✧ ${ODDITY_BONUSES[weapon.bonus].label}`);
+	ctx.font = '40px Caveat, cursive';
+	ctx.fillStyle = C.red;
+	kit.forEach((k, i) => ctx.fillText(k, 600, 1080 + i * 46));
+	ctx.font = '600 40px Inter, sans-serif';
+	ctx.fillStyle = C.ink;
+	ctx.fillText(`Record ${weapon.wins || 0}W – ${weapon.losses || 0}L`, 600, 1080 + kit.length * 46 + 14);
+	if (result) stamp(ctx, W - 250, 1238, result === 'win' ? 'Victory' : 'Defeated', result === 'win' ? C.red : C.blue);
+
+	ctx.font = '26px Inter, sans-serif';
+	ctx.fillStyle = C.muted;
+	ctx.textAlign = 'center';
+	ctx.fillText('terrancehah.com/playground/infinity-craft', W / 2, H - 62);
 	return cv;
 }
 
