@@ -42,6 +42,13 @@ assert tag(run("Long", 12, 303)) == "Long Run"
 assert tag(run("Long tempo", 12, 303)) == "Tempo Long"
 assert tag(run("Long", 12), 0) == "Long Run"
 
+def forget_saved_laps():
+    # Laps are saved per activity id; these cases reuse id 1 with new laps.
+    shared._lap_memo.clear()
+    for key in [k for k in shared._local_sessions if k.startswith(shared.LAP_CACHE_PREFIX)]:
+        del shared._local_sessions[key]
+
+
 client = Mock()
 for laps, expected in [
     ([lap(299, 295)], "Race Pace Long"),
@@ -49,13 +56,23 @@ for laps, expected in [
     ([lap(65, 296), lap(90, 400), lap(65, 296)], "Tempo Long"),
     ([lap(35, 296), lap(90, 400), lap(35, 296)], "Race Pace Long"),
 ]:
+    forget_saved_laps()
     client.get_activity_splits.return_value = {"lapDTOs": laps}
     enriched = shared._with_tag_laps(client, steady, goal)
     assert tag(enriched) == expected
     assert shared._with_tag_laps(client, enriched, goal) is enriched
+forget_saved_laps()
 client.get_activity_splits.side_effect = TimeoutError
 assert tag(shared._with_tag_laps(client, steady, goal)) == "Race Pace Long"
 assert tag(shared._with_tag_laps(client, run("Track race", 1.5), goal)) == "Run"
+# A finished run's laps are downloaded once, then read back from the store.
+forget_saved_laps()
+client = Mock()
+client.get_activity_splits.return_value = {"lapDTOs": [lap(299, 295)]}
+first = shared._with_tag_laps(client, steady, goal)
+shared._lap_memo.clear()  # a cold instance still finds them in the store
+assert shared._with_tag_laps(client, steady, goal)["lapDTOs"] == first["lapDTOs"]
+assert client.get_activity_splits.call_count == 1
 print("Activity tag conditions and Garmin lap fallbacks passed.")
 
 # Screenshot-like summaries: the runner's goal is 4:58/km.

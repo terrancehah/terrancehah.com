@@ -424,57 +424,213 @@ def _get_garmin_client(token: str) -> Garmin:
 #
 # To avoid hitting Garmin's rate limits when multiple serverless functions
 # (metrics.py, ai-radar.py) fire in the same page load, we cache the raw
-# Garmin API responses in Redis with a short TTL. metrics.py fetches and
-# caches; ai-radar.py reads from cache instead of calling Garmin directly.
+# Garmin API responses in Redis. metrics.py fetches and caches; ai-radar.py,
+# /activities, coach-plan and onboarding read from the cache instead of
+# calling Garmin directly.
 #
-# This is separate from the session store — session stores auth/user state
-# (long-lived, 12h TTL), while this cache stores transient API data
-# (short-lived, 5min TTL). Different keys, different lifecycles.
+# This is separate from the session store — session stores auth/user state,
+# while this cache stores Garmin data. Different keys, different lifecycles.
+#
+# The bundle belongs to the RUNNER, not the login: it is keyed by the Garmin
+# account email, so a second device or a fresh login reads the same saved data
+# instead of starting from scratch. Freshness is no longer a clock: /metrics
+# stores a sync fingerprint (when the watch last uploaded + the newest activity
+# id) with the bundle and only rebuilds when Garmin shows something new — see
+# _garmin_sync_fingerprint. The TTL below is only housekeeping for runners who
+# stop visiting.
 
 # Cache version suffix — bump this when the cache shape changes (e.g. new
 # fields, new tag logic, new filtering) so stale entries from older code
 # are automatically ignored when the stored activity schema or tag rules change.
-GARMIN_CACHE_VERSION = "v4"
+# v5: keyed by runner (email) and carries the sync fingerprint + metrics card.
+GARMIN_CACHE_VERSION = "v5"
 GARMIN_CACHE_PREFIX = f"race:garmin-cache:{GARMIN_CACHE_VERSION}:"
-# 1 hour — the cache is re-populated on every /metrics dashboard load, so this
-# TTL is a safety net that lets ai-radar, /activities and /weekly-mileage reuse
-# the fetched bundle instead of calling Garmin again within the hour. Garmin
-# data changes on watch sync, not in real time, so an hour of reuse is safe.
-GARMIN_CACHE_TTL = 3600  # 1 hour
+# 14 days — housekeeping only. The bundle is replaced whenever the watch syncs,
+# and every dashboard load checks the fingerprint before serving it, so this
+# just clears runners who stopped visiting.
+GARMIN_CACHE_TTL = 3600 * 24 * 14
+
+# token -> runner email, memoised per warm function instance. A token's email
+# never changes, so this saves a Redis read on every cache access.
+_token_email_memo: Dict[str, str] = {}
 
 
-def _cache_garmin_data(token: str, data: dict):
+def _session_email(token: str) -> str:
+    """The Garmin account email behind a session token, or "" when unknown.
+
+    Reads the raw session (no race-goal overlay, no TTL refresh) because only
+    the email is needed to find the runner's saved Garmin data.
+    """
+    if not token:
+        return ""
+    if token in _token_email_memo:
+        return _token_email_memo[token]
+    email = ""
+    try:
+        if _redis:
+            raw = _redis.get(f"{SESSION_PREFIX}{token}")
+            if raw:
+                if isinstance(raw, bytes):
+                    raw = raw.decode()
+                email = (json.loads(raw) or {}).get("email", "") or ""
+        else:
+            email = (_local_sessions.get(token) or {}).get("email", "") or ""
+    except Exception:
+        email = ""
+    if email:
+        _token_email_memo[token] = email
+    return email
+
+
+def _garmin_cache_key(token: str, email: str = "") -> str:
+    """Redis key of the runner's Garmin bundle.
+
+    Keyed by the lower-cased account email so every login and device of the
+    same runner shares one bundle. Falls back to the token only when the
+    session carries no email (should not happen for a real login).
+    """
+    email = (email or _session_email(token) or "").strip().lower()
+    if email:
+        return f"{GARMIN_CACHE_PREFIX}runner:{email}"
+    return f"{GARMIN_CACHE_PREFIX}token:{token}"
+
+
+def _cache_garmin_data(token: str, data: dict, email: str = ""):
     """Store fetched Garmin data in Redis so other endpoints can reuse it.
 
     Used by metrics.py to cache activities + physiological trends so
     ai-radar.py can read them without making its own Garmin API calls.
     Falls back to in-memory dict for local dev without Redis.
     """
+    key = _garmin_cache_key(token, email)
     if _redis:
-        _redis.set(
-            f"{GARMIN_CACHE_PREFIX}{token}",
-            json.dumps(data),
-            ex=GARMIN_CACHE_TTL,
-        )
+        _redis.set(key, json.dumps(data), ex=GARMIN_CACHE_TTL)
     else:
-        _local_sessions[f"{GARMIN_CACHE_PREFIX}{token}"] = data
+        _local_sessions[key] = data
 
 
-def _get_cached_garmin_data(token: str) -> dict | None:
+def _get_cached_garmin_data(token: str, email: str = "") -> dict | None:
     """Read cached Garmin data from Redis. Returns None on miss.
 
     Does NOT raise on cache miss — callers should fall back to fetching
     directly from Garmin when this returns None.
     """
+    key = _garmin_cache_key(token, email)
     if _redis:
-        raw = _redis.get(f"{GARMIN_CACHE_PREFIX}{token}")
+        raw = _redis.get(key)
         if not raw:
             return None
         if isinstance(raw, bytes):
             raw = raw.decode()
         return json.loads(raw)
     else:
-        return _local_sessions.get(f"{GARMIN_CACHE_PREFIX}{token}")
+        return _local_sessions.get(key)
+
+
+def _garmin_sync_fingerprint(client, synced_at: str | None = None) -> dict | None:
+    """A cheap answer to "has Garmin got anything new since we last looked?".
+
+    Two light calls instead of the 10-40 a full rebuild makes:
+      * when the watch last uploaded (`get_device_last_used`), and
+      * the id of the newest activity (`get_activities(0, 1)`), which also
+        catches uploads from a second device, the phone app or manual entries.
+
+    Pass `synced_at` when the caller already read the upload time. Returns
+    None when neither signal could be read — the caller cannot tell, so it
+    must not treat the saved bundle as current.
+    """
+    if synced_at is None:
+        synced_at = _garmin_last_sync(client)
+    latest_id = None
+    try:
+        newest = client.get_activities(0, 1) or []
+        if newest and isinstance(newest[0], dict):
+            latest_id = newest[0].get("activityId")
+    except Exception:
+        latest_id = None
+    if synced_at is None and latest_id is None:
+        return None
+    return {"synced_at": synced_at, "latest_activity_id": latest_id}
+
+
+# --- Saved lap data (Redis, per finished run) ---
+#
+# A finished run's laps never change, yet the dashboard used to re-download
+# them for up to 60 runs on every load. Each run's laps are now saved once,
+# keyed by Garmin's activity id (globally unique), and read back in one MGET.
+# Two shapes are kept because two Garmin endpoints feed two consumers:
+#   "tag"    — get_activity_splits lapDTOs trimmed to the classifier's fields
+#   "splits" — get_activity_split_summaries rows trimmed to the AI/plan fields
+# Only a successful Garmin answer is saved (an empty lap list included); a
+# failed call is retried next time.
+LAP_CACHE_PREFIX = "race:laps:v1:"
+# One year — far beyond every window Pacey reads (60 runs, 8 weeks), so a run
+# is fetched once in practice; the TTL just stops the store growing forever.
+LAP_CACHE_TTL = 3600 * 24 * 365
+# Process-level memo on top of Redis — laps are immutable, so a warm instance
+# can keep them. Cleared wholesale if it ever grows large.
+_lap_memo: Dict[str, object] = {}
+_LAP_MEMO_LIMIT = 4000
+_MISSING = object()
+
+
+def _lap_key(kind: str, activity_id) -> str:
+    return f"{LAP_CACHE_PREFIX}{kind}:{activity_id}"
+
+
+def _prefetch_saved_laps(kind: str, activity_ids) -> None:
+    """Load saved laps for many runs with one Redis MGET into the memo."""
+    keys = []
+    for activity_id in activity_ids:
+        if activity_id is None:
+            continue
+        key = _lap_key(kind, activity_id)
+        if key not in _lap_memo and key not in keys:
+            keys.append(key)
+    if not keys:
+        return
+    if len(_lap_memo) > _LAP_MEMO_LIMIT:
+        _lap_memo.clear()
+    if _redis:
+        try:
+            values = _redis.mget(*keys)
+        except Exception:
+            return
+        for key, raw in zip(keys, values or []):
+            if raw is None:
+                continue
+            try:
+                if isinstance(raw, bytes):
+                    raw = raw.decode()
+                _lap_memo[key] = json.loads(raw)
+            except Exception:
+                continue
+    else:
+        for key in keys:
+            if key in _local_sessions:
+                _lap_memo[key] = _local_sessions[key]
+
+
+def _get_saved_laps(kind: str, activity_id):
+    """Saved laps for one run, or _MISSING when they have never been saved."""
+    key = _lap_key(kind, activity_id)
+    if key in _lap_memo:
+        return _lap_memo[key]
+    _prefetch_saved_laps(kind, [activity_id])
+    return _lap_memo.get(key, _MISSING)
+
+
+def _save_laps(kind: str, activity_id, laps) -> None:
+    """Save one run's laps for good (best-effort)."""
+    key = _lap_key(kind, activity_id)
+    _lap_memo[key] = laps
+    try:
+        if _redis:
+            _redis.set(key, json.dumps(laps), ex=LAP_CACHE_TTL)
+        else:
+            _local_sessions[key] = laps
+    except Exception:
+        pass
 
 
 # --- Persistent race goal store (Redis) ---
@@ -1982,13 +2138,25 @@ def _with_tag_laps(client, a, goal_pace_ms):
     """Keep only the lap fields used by the classifier in the cached summary."""
     if not _needs_tag_laps(a, goal_pace_ms):
         return a
+    # A finished run's laps never change — read the saved copy first and only
+    # ask Garmin for runs we have never seen.
+    saved = _get_saved_laps("tag", a["activityId"])
+    if saved is not _MISSING:
+        return dict(a, lapDTOs=saved or [])
     try:
         splits = client.get_activity_splits(str(a["activityId"]))
         laps = [{key: lap[key] for key in ("averageSpeed", "duration", "movingDuration", "intensityType")
                  if key in lap} for lap in splits.get("lapDTOs", []) if isinstance(lap, dict)]
+        _save_laps("tag", a["activityId"], laps)
     except Exception:
         laps = []
     return dict(a, lapDTOs=laps)
+
+
+def _prefetch_tag_laps(activities, goal_pace_ms) -> None:
+    """One Redis MGET for every run in a list that the classifier needs laps for."""
+    _prefetch_saved_laps("tag", [a.get("activityId") for a in activities or []
+                                 if isinstance(a, dict) and _needs_tag_laps(a, goal_pace_ms)])
 
 
 def _has_quality_laps(laps, goal_pace_ms):
@@ -2235,15 +2403,21 @@ def _is_interval_shaped(a: dict) -> bool:
     return ratio >= 1.15 and spread >= 30
 
 
-def _fetch_lap_summaries(client, activity_id, goal_pace_ms: float = 0) -> dict | None:
-    """Fetch compact lap-level data for one activity via split_summaries.
+# The split-summary fields the lap readers below use — everything else Garmin
+# returns is dropped before saving.
+_SPLIT_SUMMARY_FIELDS = ("averageSpeed", "speed", "duration", "durationSec",
+                         "distance", "averageHr", "averageHR", "maxHr", "maxHR")
 
-    Returns {"laps": [...], "work_lap_count", "rest_lap_count",
-    "work_avg_pace_ms", "rest_avg_pace_ms"} where work laps are those at or
-    faster than goal pace (the actual reps) and rest laps are the recovery
-    between them. This surfaces the true session structure that blended
-    averages hide.
+
+def _split_summary_rows(client, activity_id) -> list | None:
+    """A run's split-summary rows: the saved copy, else one Garmin call (saved).
+
+    Returns None only when Garmin could not be reached, so the caller can tell
+    "no laps" from "could not ask".
     """
+    saved = _get_saved_laps("splits", activity_id)
+    if saved is not _MISSING:
+        return saved or []
     try:
         data = client.get_activity_split_summaries(str(activity_id))
     except Exception:
@@ -2256,6 +2430,24 @@ def _fetch_lap_summaries(client, activity_id, goal_pace_ms: float = 0) -> dict |
         splits = data
     else:
         splits = []
+    rows = [{k: s[k] for k in _SPLIT_SUMMARY_FIELDS if k in s}
+            for s in splits if isinstance(s, dict)]
+    _save_laps("splits", activity_id, rows)
+    return rows
+
+
+def _fetch_lap_summaries(client, activity_id, goal_pace_ms: float = 0) -> dict | None:
+    """Fetch compact lap-level data for one activity via split_summaries.
+
+    Returns {"laps": [...], "work_lap_count", "rest_lap_count",
+    "work_avg_pace_ms", "rest_avg_pace_ms"} where work laps are those at or
+    faster than goal pace (the actual reps) and rest laps are the recovery
+    between them. This surfaces the true session structure that blended
+    averages hide.
+    """
+    splits = _split_summary_rows(client, activity_id)
+    if splits is None:
+        return None
 
     laps = []
     work_paces, rest_paces = [], []
@@ -2307,6 +2499,10 @@ def _fetch_activities_for_ai(client, limit: int = 30, goal_pace_ms: float = 0, s
     """
     activities_data = []
     acts = summaries[:limit] if summaries is not None else client.get_activities(0, limit)
+    # Read every saved lap set in two MGETs up front; only runs never seen
+    # before reach Garmin below.
+    _prefetch_tag_laps(acts, goal_pace_ms)
+    _prefetch_saved_laps("splits", [a.get("activityId") for a in acts if isinstance(a, dict)])
     # Track how many lap fetches we've done to respect the cap
     lap_fetches = 0
     for a in acts:
@@ -2482,6 +2678,10 @@ def _fetch_recent_activities_with_laps(client, days: int = 14, goal_pace_ms: flo
         activities = client.get_activities_by_date(start_str, end_str)
     except Exception:
         return []
+
+    # Saved laps for the whole window in two MGETs — see _prefetch_saved_laps.
+    _prefetch_tag_laps(activities, goal_pace_ms)
+    _prefetch_saved_laps("splits", [a.get("activityId") for a in activities if isinstance(a, dict)])
 
     result = []
     for a in activities:

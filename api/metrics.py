@@ -14,7 +14,7 @@ from lib._shared import (
     _get_cached_garmin_data, _compute_goal_pace_ms, _slim_activity,
     _classification_pace_ms,
     _compute_weekly_mileage, _save_fitness_snapshot, ALLOWED_ACTIVITY_TYPES,
-    _garmin_last_sync,
+    _garmin_last_sync, _garmin_sync_fingerprint, _prefetch_tag_laps,
 )
 
 # create_app() wraps the app with prefix-stripping + CORS middleware for
@@ -54,10 +54,12 @@ def _dashboard_trends(physio: dict) -> dict:
     }
 
 
-@app.get("/")
-async def metrics(token: str = ""):
-    """Fetch aggregated performance metrics — Bodily patterns for Garmin data."""
-    client = _get_garmin_client(token)
+def _fetch_vitals(client, synced_at: str | None) -> dict:
+    """Rebuild step 1: the Today's Metrics card from Garmin's daily endpoints.
+
+    One step of the rebuild, kept separate so it can later run on its own.
+    `synced_at` is the watch upload time the caller already read.
+    """
     today = date.today().isoformat()
     # How far back each metric scans for its latest available value (newest
     # first). Garmin often has no data for today yet (e.g. before the watch
@@ -90,7 +92,7 @@ async def metrics(token: str = ""):
     # not synced, checking again returns the same numbers, so when Pacey checked
     # says nothing about how fresh the readings are. Read before the heavy scans
     # below so a rate-limited metric call cannot rob the label of its value.
-    metrics["synced_at"] = _garmin_last_sync(client)
+    metrics["synced_at"] = synced_at
 
     # VO2max — scans the lookback window (newest → oldest), shows the latest value found
     try:
@@ -245,13 +247,6 @@ async def metrics(token: str = ""):
     except Exception:
         pass
 
-    # Device name from session
-    sess = _get_session(token)
-    metrics["device_name"] = sess.get("device_name", "")
-    # Account email — used below to mirror the activity history under an
-    # email key so every device computes the trajectory from the same inputs.
-    email = sess.get("email", "")
-
     # Determine metrics_date — the most recent date that data was
     # successfully fetched from. Each metric scans the lookback window
     # (newest first), so the label is metric-wise: it reflects that SOME
@@ -275,9 +270,18 @@ async def metrics(token: str = ""):
         # No metrics found at all — leave as None
         pass
 
+    return metrics
+
+
+def _add_weekly_stats(metrics: dict, summaries) -> None:
+    """Rebuild step 2a: last-7-days totals on the vitals card.
+
+    Reads the newest 30 of the activity summaries the rebuild already fetched,
+    instead of asking Garmin for the same list a second time.
+    """
     # Weekly stats
     try:
-        activities = [a for a in client.get_activities(0, 30)
+        activities = [a for a in (summaries or [])[:30]
                       if ((a.get("activityType") or {}).get("typeKey") or "").lower() != "trail_running"]
         metrics["total_activities"] = len(activities)
         now = datetime.now()
@@ -297,6 +301,129 @@ async def metrics(token: str = ""):
     except Exception:
         pass
 
+
+def _build_activity_cards(client, summaries, classification_pace_ms: float) -> dict:
+    """Rebuild step 2b: the finished activity list and weekly mileage cards.
+
+    Returns the bundle fields /activities and mode=mileage serve as-is.
+    Raises on failure so the caller can leave the bundle unmarked.
+    """
+    # Slim UI list — filtered to allowed activity types (running +
+    # cross-training) so the activities page only shows relevant sports.
+    # The classification pace is passed so each activity carries its
+    # run_tag (computed by the same single classifier the AI lap-selection
+    # uses).
+    raw_activities = []
+    source_offsets = []
+    # Saved laps for every run in one MGET — a finished run's laps never
+    # change, so only runs Pacey has never seen reach Garmin below.
+    _prefetch_tag_laps(summaries, classification_pace_ms)
+    for position, activity in enumerate(summaries, start=1):
+        type_key = ((activity.get("activityType") or {}).get("typeKey") or "").lower()
+        if type_key in ALLOWED_ACTIVITY_TYPES:
+            activity = _with_tag_laps(client, activity, classification_pace_ms)
+            summaries[position - 1] = activity
+            raw_activities.append(activity)
+            source_offsets.append(position)
+    ui_activities = [_slim_activity(a, classification_pace_ms) for a in raw_activities]
+    weekly_mileage = _compute_weekly_mileage(client, weeks=12)
+    return {
+        "ui_activities": ui_activities,
+        # The unrounded Garmin summaries the tags were built from —
+        # /activities re-classifies these when the pace baseline moves
+        # instead of re-deriving tags from already-rounded values.
+        "ui_activity_summaries": raw_activities,
+        "ui_source_offsets": source_offsets,
+        "ui_scanned_count": len(summaries),
+        # The baseline the cached tags were computed against.
+        "classification_pace_ms": classification_pace_ms,
+        "structured_run_tags": True,
+        "weekly_mileage": weekly_mileage,
+    }
+
+
+def _build_ai_payload(client, summaries, goal_pace_ms: float) -> dict:
+    """Rebuild step 3: physiological trends + lap-detailed activities for the AI.
+
+    Raises on failure; the caller keeps the UI cards already saved.
+    """
+    physio = _fetch_physio_trends(client, days=60)
+    # Fetch the AI activities (with lap details for speedwork sessions)
+    ai_activities = _fetch_activities_for_ai(client, limit=30, goal_pace_ms=goal_pace_ms, summaries=summaries)
+    return {"activities": ai_activities, "physio": physio}
+
+
+def _saved_bundle_is_current(saved, fingerprint) -> bool:
+    """Whether the saved bundle can be served without asking Garmin again.
+
+    Only a complete bundle (finished metrics card + AI payload) built against
+    the very same sync fingerprint counts. An unknown fingerprint (Garmin could
+    not answer the light check) never matches, so it rebuilds as before.
+    """
+    return bool(
+        fingerprint
+        and isinstance(saved, dict)
+        and saved.get("fingerprint") == fingerprint
+        and isinstance(saved.get("metrics_card"), dict)
+        and saved.get("activities") is not None
+    )
+
+
+@app.get("/")
+async def metrics(token: str = "", refresh: str = ""):
+    """Fetch aggregated performance metrics — Bodily patterns for Garmin data.
+
+    Serves the runner's saved Garmin bundle when Garmin shows nothing new since
+    it was built, and rebuilds it otherwise. `refresh=1` forces a rebuild.
+    """
+    client = _get_garmin_client(token)
+
+    # Device name + account email from the session. The email keys the
+    # runner's saved Garmin data, so every login and device shares it.
+    sess = _get_session(token)
+    email = sess.get("email", "")
+    goal_pace_ms = _compute_goal_pace_ms(sess.get("race_goal"))
+    # The UI's easy/steady tags compare against the goal pace when a race is
+    # set and against the latest actual finish once there is none — the same
+    # baseline /activities reports, kept in the bundle so readers can spot a
+    # changed reference and re-tag from raw data.
+    classification_pace_ms = _classification_pace_ms(sess)
+
+    # When the watch last uploaded to Garmin — the only meaningful "sync" time
+    # for the vitals label. Deliberately not our own fetch time: if the watch has
+    # not synced, checking again returns the same numbers, so when Pacey checked
+    # says nothing about how fresh the readings are. Read before the heavy scans
+    # below so a rate-limited metric call cannot rob the label of its value.
+    synced_at = _garmin_last_sync(client)
+
+    # The light "anything new?" check: watch upload time + newest activity id,
+    # plus the inputs that change what the bundle holds — the server day (the
+    # 7-day lookback, weekly buckets and 60-day trends all slide with it) and
+    # the two pace baselines the tags and AI lap selection are built against.
+    sync = _garmin_sync_fingerprint(client, synced_at)
+    fingerprint = None
+    if sync:
+        fingerprint = dict(
+            sync,
+            day=date.today().isoformat(),
+            goal_pace_ms=round(goal_pace_ms or 0, 4),
+            classification_pace_ms=round(classification_pace_ms or 0, 4),
+        )
+
+    force = refresh in ("1", "true", "yes")
+    saved = _get_cached_garmin_data(token, email)
+    if not force and _saved_bundle_is_current(saved, fingerprint):
+        # Nothing new on Garmin: hand back the finished card as it was built.
+        card = dict(saved["metrics_card"])
+        card["device_name"] = sess.get("device_name", "")
+        card["synced_at"] = synced_at or card.get("synced_at")
+        card["source"] = "saved"
+        return JSONResponse(content={"metrics": card})
+
+    # --- Rebuild: something changed on Garmin (or nothing was saved yet). ---
+    metrics = _fetch_vitals(client, synced_at)
+    metrics["device_name"] = sess.get("device_name", "")
+
     # Fetch and cache physiological trends + activities for ai-radar.py.
     # This runs inside the same Garmin session as the metrics above, so we
     # avoid triggering additional rate-limit counters when ai-radar.py,
@@ -309,81 +436,62 @@ async def metrics(token: str = ""):
     # these straight from the cache, so they must be present even when the AI
     # payload fails — otherwise those endpoints log into Garmin themselves,
     # which is exactly the concurrent-login race this ordering avoids.
-    goal_pace_ms = _compute_goal_pace_ms(sess.get("race_goal"))
-    # The UI's easy/steady tags compare against the goal pace when a race is
-    # set and against the latest actual finish once there is none — the same
-    # baseline /activities reports, kept in the bundle so readers can spot a
-    # changed reference and re-tag from raw data.
-    classification_pace_ms = _classification_pace_ms(sess)
     summaries = None
+    bundle = None
     try:
-        # Slim UI list — filtered to allowed activity types (running +
-        # cross-training) so the activities page only shows relevant sports.
-        # The classification pace is passed so each activity carries its
-        # run_tag (computed by the same single classifier the AI lap-selection
-        # uses).
         # Fetch well past the 20 the UI page shows: coach-plan reads this list
         # over an 8-week fitness window (FITNESS_WINDOW_DAYS) so the endurance
-        # verdict rests on several long runs, not just the last couple.
+        # verdict rests on several long runs, not just the last couple. The
+        # vitals card's weekly totals read the newest 30 of the same list.
         summaries = client.get_activities(0, 60)
-        raw_activities = []
-        source_offsets = []
-        for position, activity in enumerate(summaries, start=1):
-            type_key = ((activity.get("activityType") or {}).get("typeKey") or "").lower()
-            if type_key in ALLOWED_ACTIVITY_TYPES:
-                activity = _with_tag_laps(client, activity, classification_pace_ms)
-                summaries[position - 1] = activity
-                raw_activities.append(activity)
-                source_offsets.append(position)
-        ui_activities = [_slim_activity(a, classification_pace_ms) for a in raw_activities]
-        weekly_mileage = _compute_weekly_mileage(client, weeks=12)
-        _cache_garmin_data(token, {
-            "ui_activities": ui_activities,
-            # The unrounded Garmin summaries the tags were built from —
-            # /activities re-classifies these when the pace baseline moves
-            # instead of re-deriving tags from already-rounded values.
-            "ui_activity_summaries": raw_activities,
-            "ui_source_offsets": source_offsets,
-            "ui_scanned_count": len(summaries),
-            # The baseline the cached tags were computed against.
-            "classification_pace_ms": classification_pace_ms,
-            "structured_run_tags": True,
-            "weekly_mileage": weekly_mileage,
-        })
+        _add_weekly_stats(metrics, summaries)
+        bundle = _build_activity_cards(client, summaries, classification_pace_ms)
+        _cache_garmin_data(token, bundle, email)
     except Exception:
         # Best-effort — on failure /activities and mode=mileage fall back to
         # fetching directly from Garmin.
-        pass
+        bundle = None
 
     # Then fetch and cache the AI payload (physiological trends + lap-detailed
     # activities) for ai-radar.py, merging into the entry written above.
     # Best-effort: a failure here degrades the AI radar but must not clear the
     # UI data already cached.
     try:
-        physio = _fetch_physio_trends(client, days=60)
+        ai_payload = _build_ai_payload(client, summaries, goal_pace_ms)
         # The same 60-day trends, slimmed to [date, value] pairs, for the
         # dashboard's Body & Recovery cards. Already fetched for the AI, so
         # showing them costs no extra Garmin call.
-        metrics["trends"] = _dashboard_trends(physio)
-        # Fetch the AI activities (with lap details for speedwork sessions)
-        ai_activities = _fetch_activities_for_ai(client, limit=30, goal_pace_ms=goal_pace_ms, summaries=summaries)
-        cached = _get_cached_garmin_data(token) or {}
-        cached.update({"activities": ai_activities, "physio": physio})
-        _cache_garmin_data(token, cached)
-        # Mirror the same activity history under an email key. The Garmin cache
-        # above is keyed by session token, so without this a second device (or
-        # one whose cache expired) would show a stale fitness card and no
-        # trajectory at all. Sharing the inputs keeps the trajectory identical
-        # across devices without ever storing the (transient) verdict itself.
-        _save_fitness_snapshot(email, cached.get("ui_activities") or [], ai_activities)
+        metrics["trends"] = _dashboard_trends(ai_payload["physio"])
+        # Pacey's own fetch time. Kept for diagnostics only — it answers "did
+        # the check run", not "when did Garmin last hear from the watch", and
+        # must never be shown as the sync time.
+        metrics["fetched_at"] = datetime.now().isoformat()
+        cached = bundle if bundle is not None else (_get_cached_garmin_data(token, email) or {})
+        cached.update(ai_payload)
+        if bundle is not None:
+            # Every step succeeded: save the finished card with its sync
+            # fingerprint so the next visit (any device) can hand it straight
+            # back while Garmin has nothing new.
+            cached["metrics_card"] = {k: v for k, v in metrics.items() if k != "device_name"}
+            cached["fingerprint"] = fingerprint
+        else:
+            # The activity cards failed, so whatever list is saved is older
+            # than this rebuild — leave it unmarked and rebuild next visit.
+            cached.pop("fingerprint", None)
+        _cache_garmin_data(token, cached, email)
+        # Mirror the same activity history under an email key. The fitness
+        # snapshot predates the runner-keyed bundle; coach-plan and onboarding
+        # still read it first. Sharing the inputs keeps the trajectory
+        # identical across devices without ever storing the (transient)
+        # verdict itself.
+        _save_fitness_snapshot(email, cached.get("ui_activities") or [], ai_payload["activities"])
     except Exception:
         # Cache population is best-effort — if it fails, ai-radar.py will
         # fall back to fetching directly from Garmin
         pass
 
-    # Pacey's own fetch time. Kept for diagnostics only — it answers "did the
-    # check run", not "when did Garmin last hear from the watch", and must never
-    # be shown as the sync time.
-    metrics["fetched_at"] = datetime.now().isoformat()
+    # Pacey's own fetch time (diagnostics only, never shown) — see above.
+    metrics.setdefault("fetched_at", datetime.now().isoformat())
 
+    metrics["source"] = "garmin"
     return JSONResponse(content={"metrics": metrics})
