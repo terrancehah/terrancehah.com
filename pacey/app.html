@@ -1245,84 +1245,6 @@
                                     Edit
                                 </button>
                             </h2>
-                            <!-- Race status card — ordered by what the runner
-                                 needs first: race, countdown and status stamp,
-                                 the coach line, what to run next, then where
-                                 the block stands. Filled by the plan page once
-                                 the full-block plan loads. -->
-                            <div class="pacey-plan-race-card" id="pacey-plan-race-card" hidden>
-                                <div class="pacey-plan-race-head">
-                                    <span class="pacey-plan-race-name" id="pacey-plan-race-name">—</span>
-                                    <!-- Trajectory status as a rubber stamp:
-                                         On track, Behind plan, Ahead of plan,
-                                         Not proven. -->
-                                    <span class="pacey-plan-race-stamp" id="pacey-plan-race-stamp" hidden></span>
-                                    <span class="pacey-plan-race-meta" id="pacey-plan-race-meta">—</span>
-                                </div>
-                                <p class="pacey-plan-insight" id="pacey-plan-insight" hidden></p>
-                                <!-- Holds the place of the paces and coach
-                                     line while the first weeks are built. -->
-                                <div class="pacey-plan-race-skeleton" id="pacey-plan-race-skeleton" aria-hidden="true" hidden>
-                                    <span class="pacey-skeleton-line"></span>
-                                    <span class="pacey-skeleton-line"></span>
-                                    <span class="pacey-skeleton-line pacey-skeleton-line--short"></span>
-                                </div>
-                                <!-- Up next — the next two workouts from today.
-                                     Tapping one scrolls to its day in the
-                                     calendar below. Drawn by renderPlanUpNext. -->
-                                <div class="pacey-plan-next" id="pacey-plan-next" hidden></div>
-                                <!-- The block as a sketched route: two weeks
-                                     back to race day, a checkpoint where each
-                                     phase begins, and a red circle at today.
-                                     Drawn by renderPlanRoute. -->
-                                <div class="pacey-plan-route" id="pacey-plan-route" hidden></div>
-                            </div>
-
-                            <!-- Training paces drawer — collapsible, shows the
-                                 pace range per type and the runs behind them.
-                                 Each run links to the activities page. -->
-                            <div class="pacey-plan-fitness" id="pacey-plan-fitness" hidden>
-                                <button class="pacey-plan-fitness-toggle" id="pacey-plan-fitness-toggle" type="button" aria-expanded="false" aria-controls="pacey-plan-fitness-body">
-                                    <span class="pacey-plan-fitness-toggle-label">Recent paces</span>
-                                    <span class="pacey-plan-fitness-toggle-summary" id="pacey-plan-fitness-summary">—</span>
-                                    <svg class="pacey-plan-fitness-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
-                                </button>
-                                <!-- Pace ruler — the runner's long-run and speed
-                                     ranges as bands on a slow-to-fast scale, with
-                                     red ticks at what the goal asks for. Always
-                                     visible; drawn by renderPaceRuler. -->
-                                <div class="pacey-plan-ruler" id="pacey-plan-ruler" hidden></div>
-                                <!-- Rebuild affordance when the block was projected
-                                     from older fitness. Stays outside the drawer
-                                     body so the action is never folded away. -->
-                                <div class="pacey-plan-trajectory" id="pacey-plan-trajectory" hidden></div>
-                                <div class="pacey-plan-fitness-body pacey-disclosure" id="pacey-plan-fitness-body" inert aria-hidden="true">
-                                    <div class="pacey-disclosure-inner">
-                                    <div class="pacey-plan-fitness-inner">
-                                    <!-- The full trajectory verdict — the stamp on
-                                         the race card names the status, this says why. -->
-                                    <p class="pacey-plan-trajectory-why" id="pacey-plan-trajectory-why" hidden></p>
-                                    <div class="pacey-plan-fitness-group">
-                                        <div class="pacey-plan-fitness-group-head">
-                                            <span class="pacey-plan-fitness-group-label">Long runs</span>
-                                            <span class="pacey-plan-fitness-group-range" id="pacey-pace-easy-range">—</span>
-                                        </div>
-                                        <p class="pacey-plan-fitness-note" id="pacey-pace-easy-note" hidden></p>
-                                        <ul class="pacey-plan-fitness-runs" id="pacey-pace-easy-runs"></ul>
-                                    </div>
-                                    <div class="pacey-plan-fitness-group">
-                                        <div class="pacey-plan-fitness-group-head">
-                                            <span class="pacey-plan-fitness-group-label">Speedwork</span>
-                                            <span class="pacey-plan-fitness-group-range" id="pacey-pace-fast-range">—</span>
-                                        </div>
-                                        <p class="pacey-plan-fitness-note" id="pacey-pace-fast-note" hidden></p>
-                                        <ul class="pacey-plan-fitness-runs" id="pacey-pace-fast-runs"></ul>
-                                    </div>
-                                    </div>
-                                    </div>
-                                </div>
-                            </div>
-
                             <!-- History-only mode (no race goal): there is no
                                  block to plan, so the page leads with a small
                                  note instead of the race card. The two doors
@@ -1338,22 +1260,120 @@
                                 </div>
                             </div>
 
-                            <!-- Build status — slim line shown while the plan
-                                 weeks are still generating after the calendar
-                                 (history + first weeks) is already visible. -->
-                            <div class="pacey-coach-build-status" id="pacey-coach-build-status" hidden></div>
+                            <!-- Plan body — on phones a single column (race
+                                 card, paces note, then the calendar). From
+                                 75rem the race card and calendar take the main
+                                 column and a sticky side column holds The block
+                                 and Recent paces. -->
+                            <div class="pacey-plan-body">
+                                <!-- Race status card — ordered by what the runner
+                                     needs first: race, countdown and status stamp,
+                                     the phases, the coach line, then what to run
+                                     next. Filled by the plan page once
+                                     the full-block plan loads. -->
+                                <div class="pacey-plan-race-card" id="pacey-plan-race-card" hidden>
+                                    <div class="pacey-plan-race-head">
+                                        <span class="pacey-plan-race-name" id="pacey-plan-race-name">—</span>
+                                        <!-- Trajectory status as a rubber stamp:
+                                             On track, Behind plan, Ahead of plan,
+                                             Not proven. -->
+                                        <span class="pacey-plan-race-stamp" id="pacey-plan-race-stamp" hidden></span>
+                                        <span class="pacey-plan-race-meta" id="pacey-plan-race-meta">—</span>
+                                    </div>
+                                    <!-- The block as a sketched route: two weeks
+                                         back to race day, a checkpoint where each
+                                         phase begins, and a red circle at today.
+                                         Drawn by renderPlanRoute. Sits under the
+                                         meta so the phases read with it; from 75rem
+                                         placePlanRoute moves it into "The block"
+                                         card in the side column. -->
+                                    <div class="pacey-plan-route" id="pacey-plan-route" hidden></div>
+                                    <p class="pacey-plan-insight" id="pacey-plan-insight" hidden></p>
+                                    <!-- Holds the place of the paces and coach
+                                         line while the first weeks are built. -->
+                                    <div class="pacey-plan-race-skeleton" id="pacey-plan-race-skeleton" aria-hidden="true" hidden>
+                                        <span class="pacey-skeleton-line"></span>
+                                        <span class="pacey-skeleton-line"></span>
+                                        <span class="pacey-skeleton-line pacey-skeleton-line--short"></span>
+                                    </div>
+                                    <!-- Up next — the next two workouts from today.
+                                         Tapping one scrolls to its day in the
+                                         calendar below. Drawn by renderPlanUpNext. -->
+                                    <div class="pacey-plan-next" id="pacey-plan-next" hidden></div>
+                                </div>
 
-                            <!-- Show more history — loads 2 more weeks of past
-                                 activities into the plan calendar. Hidden until
-                                 the calendar renders and older history exists. -->
-                            <button class="pacey-btn pacey-btn-secondary pacey-show-more-btn pacey-plan-show-more" id="pacey-plan-show-more" hidden>Show more</button>
+                                <aside class="pacey-plan-aside">
+                                    <!-- The block — the route's home on wide
+                                         screens only (see placePlanRoute). -->
+                                    <section class="pacey-plan-block" id="pacey-plan-block" hidden>
+                                        <span class="pacey-plan-block-title">The block</span>
+                                        <span class="pacey-plan-block-sub" id="pacey-plan-block-sub"></span>
+                                        <div class="pacey-plan-block-route" id="pacey-plan-block-route"></div>
+                                    </section>
+                                    <!-- Training paces drawer — collapsible, shows the
+                                         pace range per type and the runs behind them.
+                                         Each run links to the activities page. -->
+                                    <div class="pacey-plan-fitness" id="pacey-plan-fitness" hidden>
+                                        <button class="pacey-plan-fitness-toggle" id="pacey-plan-fitness-toggle" type="button" aria-expanded="false" aria-controls="pacey-plan-fitness-body">
+                                            <span class="pacey-plan-fitness-toggle-label">Recent paces</span>
+                                            <span class="pacey-plan-fitness-toggle-summary" id="pacey-plan-fitness-summary">—</span>
+                                            <svg class="pacey-plan-fitness-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+                                        </button>
+                                        <!-- Pace ruler — the runner's long-run and speed
+                                             ranges as bands on a slow-to-fast scale, with
+                                             red ticks at what the goal asks for. Always
+                                             visible; drawn by renderPaceRuler. -->
+                                        <div class="pacey-plan-ruler" id="pacey-plan-ruler" hidden></div>
+                                        <!-- Rebuild affordance when the block was projected
+                                             from older fitness. Stays outside the drawer
+                                             body so the action is never folded away. -->
+                                        <div class="pacey-plan-trajectory" id="pacey-plan-trajectory" hidden></div>
+                                        <div class="pacey-plan-fitness-body pacey-disclosure" id="pacey-plan-fitness-body" inert aria-hidden="true">
+                                            <div class="pacey-disclosure-inner">
+                                            <div class="pacey-plan-fitness-inner">
+                                            <!-- The full trajectory verdict — the stamp on
+                                                 the race card names the status, this says why. -->
+                                            <p class="pacey-plan-trajectory-why" id="pacey-plan-trajectory-why" hidden></p>
+                                            <div class="pacey-plan-fitness-group">
+                                                <div class="pacey-plan-fitness-group-head">
+                                                    <span class="pacey-plan-fitness-group-label">Long runs</span>
+                                                    <span class="pacey-plan-fitness-group-range" id="pacey-pace-easy-range">—</span>
+                                                </div>
+                                                <p class="pacey-plan-fitness-note" id="pacey-pace-easy-note" hidden></p>
+                                                <ul class="pacey-plan-fitness-runs" id="pacey-pace-easy-runs"></ul>
+                                            </div>
+                                            <div class="pacey-plan-fitness-group">
+                                                <div class="pacey-plan-fitness-group-head">
+                                                    <span class="pacey-plan-fitness-group-label">Speedwork</span>
+                                                    <span class="pacey-plan-fitness-group-range" id="pacey-pace-fast-range">—</span>
+                                                </div>
+                                                <p class="pacey-plan-fitness-note" id="pacey-pace-fast-note" hidden></p>
+                                                <ul class="pacey-plan-fitness-runs" id="pacey-pace-fast-runs"></ul>
+                                            </div>
+                                            </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </aside>
+                                <div class="pacey-plan-main">
+                                    <!-- Build status — slim line shown while the plan
+                                         weeks are still generating after the calendar
+                                         (history + first weeks) is already visible. -->
+                                    <div class="pacey-coach-build-status" id="pacey-coach-build-status" hidden></div>
 
-                            <div class="pacey-coach-calendar" id="pacey-coach-calendar"></div>
+                                    <!-- Show more history — loads 2 more weeks of past
+                                         activities into the plan calendar. Hidden until
+                                         the calendar renders and older history exists. -->
+                                    <button class="pacey-btn pacey-btn-secondary pacey-show-more-btn pacey-plan-show-more" id="pacey-plan-show-more" hidden>Show more</button>
 
-                            <!-- Weekly send buttons are rendered by JS below each
-                                 calendar week block; each pushes that week's
-                                 unscheduled workouts to Garmin. -->
-                            <div class="pacey-coach-error" id="pacey-coach-error" hidden></div>
+                                    <div class="pacey-coach-calendar" id="pacey-coach-calendar"></div>
+
+                                    <!-- Weekly send buttons are rendered by JS below each
+                                         calendar week block; each pushes that week's
+                                         unscheduled workouts to Garmin. -->
+                                    <div class="pacey-coach-error" id="pacey-coach-error" hidden></div>
+                                </div>
+                            </div>
                         </section>
                     </div>
 
