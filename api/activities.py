@@ -17,7 +17,7 @@ import sys, os
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
 from lib._shared import (
-    _needs_tag_laps, _with_tag_laps, _get_garmin_client, _get_session, _get_cached_garmin_data,
+    _needs_tag_laps, _with_tag_laps, _prefetch_tag_laps, _get_garmin_client, _get_session, _get_cached_garmin_data,
     _slim_activity, _compute_goal_pace_ms, ALLOWED_ACTIVITY_TYPES, RUNNING_TYPES, TRAIL_TYPES, create_app,
     _classification_pace_ms, _get_latest_race_reference,
     _call_ai, _fetch_lap_summaries, _format_finish_time, _format_pace_per_km,
@@ -127,6 +127,7 @@ async def activities(token: str = "", limit: int = 10, offset: int = 0, mode: st
             else:
                 if any(_needs_tag_laps(a, classification_pace_ms) for a in raw):
                     client = _get_garmin_client(token)
+                    _prefetch_tag_laps(raw, classification_pace_ms)
                     raw = [_with_tag_laps(client, a, classification_pace_ms) for a in raw]
                 slim = [_slim_activity(a, classification_pace_ms) for a in raw]
             scanned = cached["ui_scanned_count"]
@@ -150,6 +151,8 @@ async def activities(token: str = "", limit: int = 10, offset: int = 0, mode: st
     # non-running (type-based tag) activities. The same classification
     # baseline the cached first page uses tags every fresh page, so a run can
     # never change bands just because it arrived on a later page.
+    # Saved laps for this page in one MGET — older runs are rarely new to us.
+    _prefetch_tag_laps(activities, classification_pace_ms)
     slim = []
     next_offset = None
     for position, a in enumerate(activities, start=1):
