@@ -65,6 +65,7 @@
 					<button class="btn btn-small" data-action="home">✕</button>
 					<p class="draw-title">One stroke. Through the hand.</p>
 					<label class="mirror-toggle"><input type="checkbox" data-bind="mirror" /> Mirror</label>
+					<button class="btn btn-small info-btn" data-action="draw-info" aria-expanded="false" aria-controls="draw-info" aria-label="How drawing works">i</button>
 				</div>
 				<div class="sheet" data-bind="sheet">
 					<canvas class="sheet-canvas" data-bind="canvas" aria-label="Drawing sheet"></canvas>
@@ -80,6 +81,26 @@
 					<div class="draw-hint ink-box" data-bind="hint" hidden>
 						<p class="hint-text" data-bind="hint-text"></p>
 						<div class="btn-row" data-bind="hint-actions"></div>
+					</div>
+					<div class="info-panel ink-box" id="draw-info" data-bind="draw-info" hidden>
+						<p class="eyebrow">How to draw a weapon</p>
+						<ol class="info-steps">
+							<li>Draw the whole outline in <b>one stroke</b>. Lift near where you began and the gap is sealed.</li>
+							<li>The part that passes through the dashed <b>hand ring</b> becomes the grip. Drag the ring to move it.</li>
+							<li><b>Mirror</b> draws half: the other side is reflected along the fold.</li>
+							<li>Bigger drawings make bigger, heavier, longer-reaching weapons.</li>
+						</ol>
+						<p class="eyebrow">How the smith reads a shape</p>
+						<ul class="info-shapes">
+							<li><b>Sword</b>: a long blade, ideally with a guard bump.</li>
+							<li><b>Axe</b>: a wide head lopsided to one side.</li>
+							<li><b>Mace</b>: a round, heavy head on a handle.</li>
+							<li><b>Spear</b>: a small point on a long shaft.</li>
+							<li><b>Scythe</b>: a thin hooked blade, or a curve.</li>
+							<li><b>Staff</b>: no head at all.</li>
+							<li><b>Oddity</b>: wiggles and knots. One of a kind.</li>
+						</ul>
+						<button class="btn btn-small" data-action="draw-info">Close</button>
 					</div>
 					<ol class="intro-tips" data-bind="intro" hidden>
 						<li>Draw the whole outline in <b>one stroke</b>.</li>
@@ -130,41 +151,89 @@
 					<button class="chip" data-part="grip" aria-pressed="false">Grip</button>
 				</div>
 				<div class="swatches" role="group" aria-label="Material" data-bind="swatches"></div>
+				<p class="material-note" data-bind="material-note" aria-live="polite"></p>
 				<dl class="stat-bars" data-bind="forge-stats"></dl>
 				<div class="screen-actions">
 					<button class="btn" data-action="back-read">← Back</button>
-					<button class="btn btn-primary" data-action="quench">Quench →</button>
+					<button class="btn btn-primary" data-action="empower">Empower →</button>
 				</div>
 			</section>
 
-			<!-- 5. Quench -->
-			<section class="screen screen-quench" data-screen="quench" aria-labelledby="quench-title" hidden>
-				<h2 class="screen-title" id="quench-title">Quench</h2>
-				<p class="screen-sub">Plunge it while it's hot. The liquid leans the roll.</p>
-				<div class="liquids" data-bind="liquids"></div>
-				<div class="quench-result ink-box" data-bind="quench-result" hidden>
-					<div class="wax-seal" data-bind="trait-seal"></div>
-					<div>
-						<p class="trait-name" data-bind="trait-name"></p>
-						<p class="trait-blurb" data-bind="trait-blurb"></p>
-						<p class="margin-note" data-bind="bonus-note"></p>
-					</div>
+			<!-- 5. Empower: quench, blessing, wielder -->
+			<section class="screen screen-empower" data-screen="empower" aria-labelledby="empower-title" hidden>
+				<div class="forge-top">
+					<h2 class="screen-title" id="empower-title">Empower</h2>
+					<span class="type-tag" data-bind="empower-name"></span>
 				</div>
-				<p class="requench-note" data-bind="requench-note"></p>
-				<label class="name-field">
+				<ol class="stepper" data-bind="stepper">
+					<li data-step="quench"><button data-action="step" data-step="quench">1 · Quench</button></li>
+					<li data-step="blessing"><button data-action="step" data-step="blessing">2 · Blessing</button></li>
+					<li data-step="wielder"><button data-action="step" data-step="wielder">3 · Wielder</button></li>
+				</ol>
+
+				<div class="step" data-panel="quench">
+					<p class="screen-sub">Plunge it while it's hot. Each liquid leans toward some powers; your materials nudge the odds too.</p>
+					<p class="charges" data-bind="charges"></p>
+					<div class="liquids" data-bind="liquids"></div>
+					<article class="power-card ink-box" data-bind="trait-card" hidden></article>
+				</div>
+
+				<div class="step" data-panel="blessing" hidden>
+					<p class="screen-sub">The smith offers three blessings. Take one.</p>
+					<div class="choice-list" data-bind="blessings"></div>
+				</div>
+
+				<div class="step" data-panel="wielder" hidden>
+					<p class="screen-sub">Who will carry it into the arena?</p>
+					<div class="choice-list" data-bind="wielders"></div>
+				</div>
+
+				<div class="screen-actions">
+					<button class="btn" data-action="step-back">← Back</button>
+					<button class="btn btn-primary" data-action="step-next" data-bind="step-next" disabled>Next →</button>
+				</div>
+			</section>
+
+			<!-- 6. Showcase: the finished weapon (also the armory's inspector) -->
+			<section class="screen screen-showcase" data-screen="showcase" aria-labelledby="showcase-title" hidden>
+				<div class="forge-top">
+					<h2 class="screen-title" id="showcase-title" data-bind="showcase-title">Behold</h2>
+					<span class="type-tag" data-bind="showcase-type"></span>
+				</div>
+				<div class="stage ink-box showcase-stage" data-bind="showcase-stage">
+					<p class="margin-note stage-note">drag to turn · pinch to zoom</p>
+					<div class="zoom-controls">
+						<button class="btn btn-small" data-action="zoom" data-zoom="in" aria-label="Zoom in">+</button>
+						<button class="btn btn-small" data-action="zoom" data-zoom="out" aria-label="Zoom out">−</button>
+					</div>
+					<p class="no-webgl" data-bind="showcase-fallback" hidden>3D isn't available on this device.</p>
+				</div>
+				<label class="name-field" data-bind="name-field">
 					<span class="eyebrow">Name it</span>
 					<span class="name-row">
 						<input type="text" maxlength="32" data-bind="name" autocomplete="off" />
 						<button class="btn btn-small dice" data-action="dice" aria-label="Random name">⚄</button>
 					</span>
 				</label>
-				<div class="screen-actions">
+				<p class="weapon-name showcase-name" data-bind="showcase-name" hidden></p>
+				<div class="kit-chips" data-bind="kit"></div>
+				<dl class="fight-numbers ink-box" data-bind="fight-numbers"></dl>
+				<details class="ink-box kit-details">
+					<summary>Everything this weapon does</summary>
+					<div data-bind="kit-details"></div>
+				</details>
+				<div class="screen-actions" data-bind="showcase-new">
 					<button class="btn" data-action="save">Save</button>
-					<button class="btn btn-primary" data-action="save-fight" disabled>To the arena →</button>
+					<button class="btn btn-primary" data-action="save-fight">To the arena →</button>
+				</div>
+				<div class="screen-actions" data-bind="showcase-inspect" hidden>
+					<button class="btn" data-action="tab" data-tab="armory">← Armory</button>
+					<button class="btn" data-action="melt">Melt</button>
+					<button class="btn btn-primary" data-action="inspect-duel">Duel →</button>
 				</div>
 			</section>
 
-			<!-- 6. Arena -->
+			<!-- 7. Arena -->
 			<section class="screen screen-arena" data-screen="arena" aria-label="Arena" hidden>
 				<div class="hud">
 					<div class="hp ink-box" data-side="0">
@@ -183,14 +252,14 @@
 					<div class="bursts" data-bind="bursts" aria-hidden="true"></div>
 					<div class="countdown" data-bind="countdown" aria-live="assertive"></div>
 				</div>
-				<ol class="fight-log" data-bind="log" aria-live="polite"></ol>
+				<ol class="fight-log" data-bind="log" aria-live="polite" aria-label="Fight log"></ol>
 				<div class="arena-bottom">
-					<label class="slowmo-toggle"><input type="checkbox" data-bind="slowmo" /> Slow-mo</label>
+					<span class="arena-kit" data-bind="arena-kit"></span>
 					<button class="btn btn-small" data-action="forfeit">Leave</button>
 				</div>
 			</section>
 
-			<!-- 7. Result -->
+			<!-- 8. Result -->
 			<section class="screen screen-result" data-screen="result" aria-labelledby="result-title" hidden>
 				<svg class="brush-slash" viewBox="0 0 400 120" aria-hidden="true">
 					<path d="M10 95 C 90 70, 180 40, 390 18" />
@@ -208,10 +277,11 @@
 				</div>
 			</section>
 
-			<!-- 8. Armory -->
+			<!-- 9. Armory -->
 			<section class="screen screen-armory" data-screen="armory" aria-labelledby="armory-title" hidden>
 				<h2 class="screen-title" id="armory-title">Armory</h2>
 				<p class="screen-sub" data-bind="armory-empty">Nothing forged yet. Every weapon you save hangs here.</p>
+				<p class="screen-sub" data-bind="armory-hint" hidden>Tap a weapon to inspect it in 3D.</p>
 				<ul class="armory-grid" data-bind="armory"></ul>
 			</section>
 

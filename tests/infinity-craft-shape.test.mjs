@@ -177,4 +177,23 @@ test('rate clamps to 1..5', () => {
 	assert.equal(S.rate(99, 0, 10), 5);
 });
 
+test('hand-drawn sword with the hand ring on its guard reads as a sword', () => {
+	// Traced from a real phone drawing: wide grip, lopsided guard wings.
+	const o = [[170, 190], [245, 145], [238, 300], [236, 450], [232, 600], [330, 548], [332, 556], [240, 640], [244, 720], [240, 790],
+		[192, 792], [186, 720], [182, 672], [110, 706], [104, 688], [178, 640], [168, 500], [166, 350]].map(([x, y]) => ({ x, y }));
+	assert.equal(typeOf(o, { x: 210, y: 655, r: 34 }), 'sword');
+});
+
+test('sheet scale: a full-height drawing is about 1.7 m on any screen', () => {
+	assert.ok(Math.abs(S.pxPerMFor({ h: 620 }) - 360) < 5);
+	assert.ok(Math.abs(780 / S.pxPerMFor({ h: 780 }) - 1.72) < 1e-9);
+});
+
+test('part profile splits the weapon into grip, haft and head', () => {
+	const a = S.analyse(P.axeOutline(), P.PRESET_GRIP);
+	const { bins, bands } = S.partProfile(a);
+	assert.ok(bands.gripEnd < bands.headStart);
+	for (const part of ['grip', 'haft', 'head']) assert.ok(bins.some((b) => b.part === part && b.area > 0), part);
+});
+
 console.log(process.exitCode ? `${passed} passed, some failed` : `${passed} passed`);

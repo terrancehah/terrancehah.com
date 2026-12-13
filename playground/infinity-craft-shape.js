@@ -3,13 +3,13 @@
 // Coordinates are sheet pixels unless noted: x right, y down.
 
 export const TYPES = {
-	sword: { label: 'Sword', verb: 'SLASH!', style: 'Slashes', blade: true, mult: 1.0 },
+	sword: { label: 'Sword', verb: 'SLASH!', style: 'Slashes', blade: true, mult: 1.1 },
 	axe: { label: 'Axe', verb: 'CHOP!', style: 'Chops', blade: true, mult: 1.15 },
 	blunt: { label: 'Mace', verb: 'SMASH!', style: 'Smashes', blade: false, mult: 1.15 },
 	spear: { label: 'Spear', verb: 'THRUST!', style: 'Thrusts', blade: true, mult: 1.2 },
 	scythe: { label: 'Scythe', verb: 'HOOK!', style: 'Hooks', blade: true, mult: 1.05 },
 	staff: { label: 'Staff', verb: 'WHACK!', style: 'Whacks', blade: false, mult: 0.85 },
-	oddity: { label: 'Oddity', verb: 'WHAT?!', style: 'Wild swings', blade: false, mult: 0.72 },
+	oddity: { label: 'Oddity', verb: 'WHAT?!', style: 'Wild swings', blade: false, mult: 0.86 },
 };
 
 // Thickness of the forged piece, metres. Blades are thin, blunt heads puffy.
@@ -230,7 +230,9 @@ export function analyse(outline, grip) {
 	const gripT = (0 - vMin) / L; // where the hand sits, 0..1 from pommel
 	const gripBin = Math.min(BINS - 1, Math.max(0, Math.floor(gripT * BINS)));
 	// Shaft width: the narrow part around and just above the hand.
-	const shaftBins = width.slice(gripBin, Math.min(BINS, gripBin + 4));
+	// A window either side of the hand: the ring often sits right against a
+	// guard, so the narrowest nearby width is the real handle.
+	const shaftBins = width.slice(Math.min(gripBin, Math.max(1, gripBin - 6)), Math.min(BINS, gripBin + 4));
 	const shaftW = Math.max(4, Math.min(...shaftBins));
 	let headStartBin = -1;
 	for (let b = gripBin + 1; b < BINS; b++) {
@@ -254,28 +256,31 @@ export function analyse(outline, grip) {
 		for (let b = headStartBin; b < BINS; b++) { s += center[b] * width[b]; w += width[b]; }
 		asym = Math.abs(s / (w || 1)) / (headW || 1);
 	}
-	// Bend and wiggle of the centre line above the grip.
-	const upper = center.slice(gripBin);
-	const c0 = upper[0];
-	const bend = Math.max(...upper.map((c) => Math.abs(c - c0))) / L;
-	let wiggles = 0, prev = 0;
-	for (let b = 1; b < upper.length; b++) {
-		const d = upper[b] - upper[b - 1];
-		if (Math.abs(d) < L * 0.012) continue;
-		const s = Math.sign(d);
-		if (prev && s !== prev) wiggles++;
-		prev = s;
-	}
+	let pk = -1;
 	// Guard: a short wide bump right where the head starts, then narrower.
 	let guard = false;
 	// The bump can straddle a bin edge, so find its peak in the first bins.
 	if (headStartBin >= 0) {
-		let pk = headStartBin;
+		pk = headStartBin;
 		for (let b = headStartBin; b < Math.min(BINS, headStartBin + 3); b++) if (width[b] > width[pk]) pk = b;
 		if (pk + 3 < BINS) {
 			const after = (width[pk + 2] + width[pk + 3]) / 2;
 			guard = width[pk] > after * 1.6 && headLen > 0.45;
 		}
+	}
+	// Bend and wiggle of the centre line above the grip.
+	const upper = center.slice(gripBin);
+	const c0 = upper[0];
+	const bend = Math.max(...upper.map((c) => Math.abs(c - c0))) / L;
+	// A guard is meant to stick out, so wiggles are counted above it.
+	const wigFrom = guard ? Math.max(1, pk + 2 - gripBin) : 1;
+	let wiggles = 0, prev = 0;
+	for (let b = wigFrom; b < upper.length; b++) {
+		const d = upper[b] - upper[b - 1];
+		if (Math.abs(d) < L * 0.025) continue;
+		const s = Math.sign(d);
+		if (prev && s !== prev) wiggles++;
+		prev = s;
 	}
 	const tipW = (width[BINS - 1] + width[BINS - 2]) / 2;
 	const pointy = 1 - Math.min(1, tipW / (headW || 1));
@@ -316,6 +321,37 @@ export function guessType(a) {
 // Physical stats from the outline. Sheet pixels → metres via pxPerM.
 export const DENSITY = { iron: 1, bronze: 1.05, gold: 1.4, obsidian: 0.8, bone: 0.6, wood: 0.45 };
 export const PX_PER_M = 360;
+// Sheet pixels per metre: a drawing that fills the sheet's height is about
+// 1.7 m long, whatever the screen. Bigger drawings still make bigger weapons.
+export const pxPerMFor = (sheet) => Math.max(240, Math.min(560, (sheet?.h || 620) / 1.72));
+
+// Where each part sits along the weapon, 0 (pommel) → 1 (tip): the grip is a
+// hand's width either side of the hand ring, the head starts where the
+// outline widens (or the top 14% of a headless staff), the haft is between.
+export function partBands(a, pxPerM = PX_PER_M) {
+	const hand = 0.11 * pxPerM;
+	const gripEnd = Math.min(1, (hand - a.vMin) / a.L);
+	let headStart = a.headStartBin >= 0 ? a.headStartT : 0.86;
+	headStart = Math.max(headStart, Math.min(gripEnd + 0.02, 0.95));
+	return { gripEnd: Math.min(gripEnd, headStart), headStart };
+}
+
+export function partAt(t, bands) {
+	if (t >= bands.headStart) return 'head';
+	if (t <= bands.gripEnd) return 'grip';
+	return 'haft';
+}
+
+// Solid area per bin, tagged by part, with its distance from the hand (m).
+export function partProfile(a, pxPerM = PX_PER_M) {
+	const bands = partBands(a, pxPerM);
+	const binLen = a.L / a.BINS;
+	const bins = a.fill.map((f, b) => {
+		const t = (b + 0.5) / a.BINS;
+		return { t, part: partAt(t, bands), v: (a.vMin + t * a.L) / pxPerM, area: (f * binLen) / (pxPerM * pxPerM) };
+	});
+	return { bands, bins };
+}
 export function physicalStats(a, type, material = 'iron', pxPerM = PX_PER_M) {
 	const area = Math.abs(signedArea(a.pts)) / (pxPerM * pxPerM); // m²
 	const thick = THICKNESS[type] ?? 0.02;

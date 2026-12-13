@@ -1,8 +1,11 @@
-// Infinity Craft — game rules: materials, quench traits, names, daily
-// prompts and the scripted duel. Pure (no DOM, no three.js) for Node tests.
+// Infinity Craft — game rules: materials, per-part stats, quench traits,
+// smith's blessings, wielders, names, daily prompts and the scripted duel.
+// Pure (no DOM, no three.js) so everything here runs in Node tests.
 
-import { TYPES, analyse, guessType, physicalStats } from './infinity-craft-shape.js';
-import { PRESETS, PRESET_GRIP } from './infinity-craft-presets.js';
+import { TYPES, analyse, guessType, partProfile, pxPerMFor } from './infinity-craft-shape.js';
+import { PRESETS, PRESET_GRIP, SHEET } from './infinity-craft-presets.js';
+
+// ------------------------------------------------------------ helpers ---
 
 // Seeded RNG so fights and rolls can be replayed in tests.
 export function makeRng(seed = Date.now()) {
@@ -16,41 +19,11 @@ export function makeRng(seed = Date.now()) {
 	};
 }
 export const pick = (arr, rng = Math.random) => arr[Math.floor(rng() * arr.length) % arr.length];
-
-export const MATERIALS = {
-	iron: { label: 'Iron', base: '#8E949A', shade: '#4E555C' },
-	bronze: { label: 'Bronze', base: '#B9783F', shade: '#6E4220' },
-	gold: { label: 'Gold', base: '#E2B33C', shade: '#93691A' },
-	obsidian: { label: 'Obsidian', base: '#3A3440', shade: '#16121A' },
-	bone: { label: 'Bone', base: '#E9DDC2', shade: '#A8987A' },
-};
-export const PARTS = ['head', 'haft', 'grip'];
-export const DEFAULT_COLOURS = { head: 'iron', haft: 'bronze', grip: 'bone' };
-
-export const TRAITS = {
-	frostbite: { label: 'Frostbite', blurb: 'Hits slow the foe. Three stacks freeze them solid.', colour: '#2F4BA0' },
-	fiery: { label: 'Fiery', blurb: 'Hits set the foe burning for a few seconds.', colour: '#C8442A' },
-	venom: { label: 'Venom', blurb: 'Hits poison. Poison stacks up to three times.', colour: '#4F7A2E' },
-	heavy: { label: 'Heavy', blurb: 'Hits stagger, knocking the foe out of their swing.', colour: '#5E5245' },
-	keen: { label: 'Keen', blurb: 'An edge that bites deeper on every hit.', colour: '#1B140F' },
-	lucky: { label: 'Lucky', blurb: 'Far more critical hits.', colour: '#B8892A' },
-};
-
-export const LIQUIDS = {
-	snowmelt: { label: 'Snowmelt', note: 'leans frost', weights: { frostbite: 6, fiery: 0.5, venom: 1, heavy: 1.5, keen: 1.5, lucky: 1 } },
-	dragonOil: { label: 'Dragon oil', note: 'leans fire', weights: { frostbite: 0.5, fiery: 6, venom: 1, heavy: 1.5, keen: 1.5, lucky: 1 } },
-	nightshade: { label: 'Nightshade', note: 'leans poison', weights: { frostbite: 1, fiery: 0.5, venom: 6, heavy: 1, keen: 1.5, lucky: 1.5 } },
-};
-
-export const RARITY = {
-	common: { label: 'Common', power: 1, weight: 70 },
-	rare: { label: 'Rare', power: 1.45, weight: 25 },
-	legendary: { label: 'Legendary', power: 2, weight: 5 },
-};
-export const MAX_REQUENCH = 2;
+const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
+const pct = (x) => `${Math.round(Math.abs(x) * 100)}%`;
 
 function weighted(weights, rng) {
-	const entries = Object.entries(weights);
+	const entries = Object.entries(weights).filter(([, w]) => w > 0);
 	let total = 0;
 	for (const [, w] of entries) total += w;
 	let r = rng() * total;
@@ -61,21 +34,221 @@ function weighted(weights, rng) {
 	return entries[entries.length - 1][0];
 }
 
-export function rollQuench(liquid, rng = Math.random) {
-	const l = LIQUIDS[liquid] || LIQUIDS.snowmelt;
-	const trait = weighted(l.weights, rng);
-	const rarity = weighted(Object.fromEntries(Object.entries(RARITY).map(([k, v]) => [k, v.weight])), rng);
-	return { trait, rarity, liquid };
+const normalise = (weights) => {
+	let t = 0;
+	for (const w of Object.values(weights)) t += w;
+	return Object.fromEntries(Object.entries(weights).map(([k, w]) => [k, t ? w / t : 0]));
+};
+
+// ---------------------------------------------------------- materials ---
+
+// density: weight · edge: damage when it's the head · durability: block
+// chance · handling: swing speed (grip and haft) · crit: added crit chance ·
+// magic: rarer quench results · affinity: quench traits it leans toward.
+export const MATERIALS = {
+	iron: {
+		label: 'Iron', base: '#8E949A', shade: '#4E555C', note: 'Honest and sturdy. No surprises.',
+		density: 1, edge: 1, durability: 1, handling: 1, crit: 0, magic: 1, affinity: { heavy: 1, tempered: 1 },
+	},
+	bronze: {
+		label: 'Bronze', base: '#B9783F', shade: '#6E4220', note: 'Warm metal that loves fire.',
+		density: 1.08, edge: 1, durability: 0.9, handling: 1, crit: 0, magic: 1.25, affinity: { fiery: 1.4, berserk: 0.6 },
+	},
+	gold: {
+		label: 'Gold', base: '#E2B33C', shade: '#93691A', note: 'Heavy, soft, and lucky. Spells cling to it.',
+		density: 1.6, edge: 0.9, durability: 0.65, handling: 0.92, crit: 0.02, magic: 2, affinity: { lucky: 1.5, storm: 0.6 },
+	},
+	obsidian: {
+		label: 'Obsidian', base: '#3A3440', shade: '#16121A', note: 'A wicked edge that shatters easily.',
+		density: 0.85, edge: 1.06, durability: 0.45, handling: 1, crit: 0.05, magic: 1.4, affinity: { venom: 1, glass: 1, keen: 0.6 },
+	},
+	bone: {
+		label: 'Bone', base: '#E9DDC2', shade: '#A8987A', note: 'Light and grippy. Cold things like it.',
+		density: 0.6, edge: 0.95, durability: 0.8, handling: 1.1, crit: 0.03, magic: 1.5, affinity: { frostbite: 1.2, vampiric: 1 },
+	},
+	oak: {
+		label: 'Oak', base: '#A67C52', shade: '#5C3F24', note: 'Feather-light and tough, but blunt.',
+		density: 0.35, edge: 0.96, durability: 1.15, handling: 1.12, crit: 0, magic: 1.1, affinity: { swift: 1.2, tempered: 0.6 },
+	},
+};
+export const PARTS = ['head', 'haft', 'grip'];
+export const DEFAULT_COLOURS = { head: 'iron', haft: 'oak', grip: 'bone' };
+
+// How much each part decides each property.
+const ROLE = {
+	durability: { head: 0.35, haft: 0.45, grip: 0.2 },
+	handling: { head: 0, haft: 0.4, grip: 0.6 },
+	crit: { head: 0.6, haft: 0, grip: 0.4 },
+	magic: { head: 0.5, haft: 0.25, grip: 0.25 },
+};
+const byRole = (role, colours, key) => {
+	let s = 0;
+	for (const part of PARTS) s += ROLE[role][part] * (MATERIALS[colours[part]] || MATERIALS.iron)[key];
+	return s;
+};
+
+// Thickness of the forged piece, metres. Blades are thin, blunt heads puffy.
+const THICKNESS = { sword: 0.012, axe: 0.02, blunt: 0.026, spear: 0.012, scythe: 0.01, staff: 0.022, oddity: 0.015 };
+
+// Weapon stats from the outline and the material of every part.
+export function weaponStats(a, type, colours = DEFAULT_COLOURS, pxPerM = 360, massMul = 1) {
+	const { bins } = partProfile(a, pxPerM);
+	const k = (THICKNESS[type] ?? 0.02) * 7800 * 0.3 * massMul;
+	let mass = 0, mv = 0, inertia = 0;
+	const partMass = { head: 0, haft: 0, grip: 0 };
+	for (const b of bins) {
+		const m = b.area * k * (MATERIALS[colours[b.part]] || MATERIALS.iron).density;
+		mass += m;
+		mv += m * b.v;
+		inertia += m * b.v * b.v;
+		partMass[b.part] += m;
+	}
+	// Keep weapons holdable: squash extreme masses, keep their distribution.
+	const squash = mass > 0 ? clamp(mass, 0.4, 14) / mass : 1;
+	mass *= squash;
+	inertia *= squash;
+	for (const p of PARTS) partMass[p] *= squash;
+	const balance = Math.abs(mv / (mass / squash || 1));
+	const reach = a.far / pxPerM;
+	const handling = byRole('handling', colours, 'handling');
+	const speed = clamp((2.4 / Math.sqrt(inertia + 0.15)) * handling, 0.6, 4);
+	const head = MATERIALS[colours.head] || MATERIALS.iron;
+	const power = (7.5 + mass * 1.25) * (0.85 + reach * 0.25) * (TYPES[type]?.mult ?? 1) * head.edge;
+	const durability = byRole('durability', colours, 'durability');
+	const crit = 0.05 + byRole('crit', colours, 'crit');
+	const magic = byRole('magic', colours, 'magic');
+	const affinity = {};
+	for (const part of PARTS) {
+		const w = ROLE.magic[part];
+		for (const [t, v] of Object.entries((MATERIALS[colours[part]] || MATERIALS.iron).affinity)) affinity[t] = (affinity[t] || 0) + w * v;
+	}
+	return { mass, balance, reach, speed, inertia, power, durability, crit, magic, affinity, partMass };
 }
 
-// Oddities are 1 of 1 and get one random bonus on top of their trait.
+// ------------------------------------------------------------ effects ---
+
+// Every trait, blessing and wielder is a bag of these effects. The fighter
+// applies them and describe() writes the pros and cons from the same numbers.
+//   dmgMul rateMul hpAdd critAdd blockAdd dodgeAdd missMul staggerAdd
+//   lifesteal thorns counter secondWind berserk storm potencyMul massMul
+//   element: 'frost' | 'burn' | 'venom' (strength from potency)
+export function describe(fx, potency = 1) {
+	const pros = [], cons = [];
+	const say = (good, text) => (good ? pros : cons).push(text);
+	if (fx.element === 'frost') pros.push(`Hits chill: the foe swings 12% slower per stack. 3 stacks freeze them for ${(0.9 + 0.3 * potency).toFixed(1)} s`);
+	if (fx.element === 'burn') pros.push(`Hits set the foe burning: ${(1.8 * potency).toFixed(1)} damage/s for 3 s`);
+	if (fx.element === 'venom') pros.push(`Hits poison, stacking ×3: ${(0.7 * potency).toFixed(1)} damage/s per stack for 5 s`);
+	if (fx.storm) pros.push(`${pct(fx.storm)} chance a hit arcs for +50% damage`);
+	if (fx.dmgMul && fx.dmgMul !== 1) say(fx.dmgMul > 1, `${fx.dmgMul > 1 ? '+' : '−'}${pct(fx.dmgMul - 1)} damage per hit`);
+	if (fx.rateMul && fx.rateMul !== 1) say(fx.rateMul > 1, fx.rateMul > 1 ? `+${pct(fx.rateMul - 1)} attack speed` : `${pct(1 - fx.rateMul)} slower swings`);
+	if (fx.critAdd) say(fx.critAdd > 0, `${fx.critAdd > 0 ? '+' : '−'}${pct(fx.critAdd)} crit chance`);
+	if (fx.blockAdd) say(fx.blockAdd > 0, `${fx.blockAdd > 0 ? '+' : '−'}${pct(fx.blockAdd)} block chance`);
+	if (fx.dodgeAdd) say(fx.dodgeAdd > 0, `+${pct(fx.dodgeAdd)} dodge`);
+	if (fx.missMul && fx.missMul !== 1) say(fx.missMul < 1, fx.missMul < 1 ? `${pct(1 - fx.missMul)} fewer misses` : `${pct(fx.missMul - 1)} more misses`);
+	if (fx.staggerAdd) pros.push(`${pct(fx.staggerAdd)} chance to stagger, knocking the foe out of their swing`);
+	if (fx.lifesteal) pros.push(`Heal ${pct(fx.lifesteal)} of damage dealt`);
+	if (fx.thorns) pros.push(`Reflect ${pct(fx.thorns)} of damage taken`);
+	if (fx.counter) pros.push(`${pct(fx.counter)} chance to counter-strike when hit`);
+	if (fx.secondWind) pros.push('Once per fight, heal 20% when below 30% health');
+	if (fx.berserk) pros.push(`Up to +${pct(fx.berserk)} damage as your health drops`);
+	if (fx.potencyMul && fx.potencyMul !== 1) say(fx.potencyMul > 1, `Quench trait ×${fx.potencyMul.toFixed(2)} as strong`);
+	if (fx.massMul && fx.massMul !== 1) if (fx.massMul < 1) { pros.push(`${pct(1 - fx.massMul)} lighter, so faster swings`); cons.push('Lighter weapons hit softer'); }
+	if (fx.hpAdd) say(fx.hpAdd > 0, `${fx.hpAdd > 0 ? '+' : '−'}${Math.abs(Math.round(fx.hpAdd))} health`);
+	return { pros, cons };
+}
+
+// Quench traits. fx(p) takes the rarity power (× wielder potency).
+export const TRAITS = {
+	frostbite: { label: 'Frostbite', kind: 'Element', colour: '#2F4BA0', fx: () => ({ element: 'frost' }) },
+	fiery: { label: 'Fiery', kind: 'Element', colour: '#C8442A', fx: () => ({ element: 'burn' }) },
+	venom: { label: 'Venom', kind: 'Element', colour: '#4F7A2E', fx: () => ({ element: 'venom' }) },
+	storm: { label: 'Stormcall', kind: 'Element', colour: '#6A5BB8', fx: (p) => ({ storm: 0.32 * p, blockAdd: -0.03 }) },
+	keen: { label: 'Keen', kind: 'Edge', colour: '#1B140F', fx: (p) => ({ dmgMul: 1 + 0.16 * p }) },
+	lucky: { label: 'Lucky', kind: 'Fortune', colour: '#B8892A', fx: (p) => ({ critAdd: 0.22 * p }) },
+	swift: { label: 'Swift', kind: 'Tempo', colour: '#2E7A78', fx: (p) => ({ rateMul: 1 + 0.36 * p, blockAdd: -0.03 }) },
+	heavy: { label: 'Heavy', kind: 'Force', colour: '#5E5245', fx: (p) => ({ staggerAdd: 0.3 * p, dmgMul: 1 + 0.05 * p, rateMul: 0.9 }) },
+	vampiric: { label: 'Vampiric', kind: 'Curse', colour: '#7A1F2E', fx: (p) => ({ lifesteal: 0.3 * p, hpAdd: -10 }) },
+	berserk: { label: 'Berserk', kind: 'Fury', colour: '#A3361C', fx: (p) => ({ berserk: 0.45 * p, blockAdd: -0.06 }) },
+	tempered: { label: 'Tempered', kind: 'Steel', colour: '#46505A', fx: (p) => ({ blockAdd: 0.1 * p, hpAdd: 25 * p, rateMul: 0.96 }) },
+	glass: { label: 'Glass edge', kind: 'Gamble', colour: '#3E8FB0', fx: (p) => ({ dmgMul: 1 + 0.34 * p, hpAdd: -35 }) },
+};
+
+export const LIQUIDS = {
+	snowmelt: { label: 'Snowmelt', tint: '#9FC4FF', note: 'cold and calm', lean: { frostbite: 5, tempered: 2.5, keen: 1 } },
+	dragonOil: { label: 'Dragon oil', tint: '#E0702F', note: 'hot and angry', lean: { fiery: 5, berserk: 2.5, heavy: 2 } },
+	nightshade: { label: 'Nightshade', tint: '#6B4C8A', note: 'sly and hungry', lean: { venom: 5, vampiric: 2.5, lucky: 1.5 } },
+	stormwater: { label: 'Storm water', tint: '#7FD0C8', note: 'quick and crackling', lean: { storm: 4.5, swift: 3, glass: 1.5 } },
+};
+
+export const RARITY = {
+	common: { label: 'Common', power: 1, weight: 70 },
+	rare: { label: 'Rare', power: 1.45, weight: 24 },
+	legendary: { label: 'Legendary', power: 2, weight: 6 },
+};
+export const MAX_REQUENCH = 2;
+
+// Chances for a liquid on this weapon: the liquid leans, the materials'
+// affinities nudge, and magic makes rare and legendary results likelier.
+export function quenchOdds(liquid, stats = null) {
+	const l = LIQUIDS[liquid] || LIQUIDS.snowmelt;
+	const w = {};
+	for (const t of Object.keys(TRAITS)) w[t] = 0.6 + (l.lean[t] || 0) + 2 * (stats?.affinity?.[t] || 0);
+	const magic = stats?.magic ?? 1;
+	const r = { common: RARITY.common.weight, rare: RARITY.rare.weight * magic, legendary: RARITY.legendary.weight * magic * magic };
+	return { traits: normalise(w), rarity: normalise(r) };
+}
+
+export function rollQuench(liquid, stats = null, rng = Math.random) {
+	const odds = quenchOdds(liquid, stats);
+	return { trait: weighted(odds.traits, rng), rarity: weighted(odds.rarity, rng), liquid };
+}
+
+// The smith's blessing: three are offered, you take one.
+export const BLESSINGS = {
+	whetstone: { label: 'Whetstone', icon: '◆', fx: { dmgMul: 1.12 } },
+	featherweight: { label: 'Featherweight', icon: '❦', fx: { massMul: 0.85, rateMul: 1.12 } },
+	ironWill: { label: 'Iron will', icon: '✚', fx: { hpAdd: 30 } },
+	hawkEye: { label: 'Hawk eye', icon: '◎', fx: { missMul: 0.45 } },
+	riposte: { label: 'Riposte', icon: '↺', fx: { counter: 0.22 } },
+	secondWind: { label: 'Second wind', icon: '❀', fx: { secondWind: 1 } },
+	thorns: { label: 'Thorns', icon: '✳', fx: { thorns: 0.15 } },
+	reckless: { label: 'Reckless', icon: '✦', fx: { dmgMul: 1.24, blockAdd: -0.08 } },
+};
+export function offerBlessings(rng = Math.random, n = 3) {
+	const keys = Object.keys(BLESSINGS);
+	const out = [];
+	while (out.length < n) {
+		const k = pick(keys, rng);
+		if (!out.includes(k)) out.push(k);
+	}
+	return out;
+}
+
+// Who swings it. Each has their own look in the arena.
+export const WIELDERS = {
+	knight: { label: 'Sir Brannoc', role: 'Knight', fx: { hpAdd: 30, blockAdd: 0.05, rateMul: 0.92 }, look: { body: '#2F4BA0', hat: 'helm', build: 1.05 } },
+	duelist: { label: 'Vesna', role: 'Duelist', fx: { rateMul: 1.12, critAdd: 0.06, dodgeAdd: 0.05, hpAdd: -20 }, look: { body: '#2E7A78', hat: 'feather', build: 0.92 } },
+	brute: { label: 'Ogg', role: 'Brute', fx: { dmgMul: 1.18, staggerAdd: 0.1, missMul: 1.6 }, look: { body: '#8A5A33', hat: 'horns', build: 1.2 } },
+	mystic: { label: 'Ilse', role: 'Mystic', fx: { potencyMul: 1.6, dmgMul: 0.95 }, look: { body: '#6B4C8A', hat: 'hood', build: 0.95 } },
+};
+
+// Oddities are 1 of 1 and get one random bonus on top of everything else.
 export const ODDITY_BONUSES = {
-	wildArc: { label: 'Wild arc', blurb: '+20% damage, but swings land unpredictably.' },
-	quickWobble: { label: 'Quick wobble', blurb: 'Swings 25% faster.' },
-	sturdy: { label: 'Strangely sturdy', blurb: '+25 health.' },
-	jinx: { label: 'Jinx', blurb: 'Foes miss more often.' },
+	wildArc: { label: 'Wild arc', fx: { dmgMul: 1.2, missMul: 1.5 } },
+	quickWobble: { label: 'Quick wobble', fx: { rateMul: 1.25 } },
+	sturdy: { label: 'Strangely sturdy', fx: { hpAdd: 25 } },
+	jinx: { label: 'Jinx', fx: { dodgeAdd: 0.12 } },
 };
 export const rollOddityBonus = (rng = Math.random) => pick(Object.keys(ODDITY_BONUSES), rng);
+
+// The trait's effects for this weapon (rarity × the wielder's potency).
+export function traitFx(w) {
+	if (!w.trait || !TRAITS[w.trait]) return { fx: {}, potency: 1 };
+	const potency = (RARITY[w.rarity]?.power ?? 1) * (WIELDERS[w.wielder]?.fx.potencyMul ?? 1);
+	return { fx: TRAITS[w.trait].fx(potency), potency };
+}
+
+// ------------------------------------------------------------ names ----
 
 const NAME_FIRST = ['Old', 'Grim', 'Lady', 'Sir', 'Little', 'Mother', 'Crooked', 'Polite', 'Hungry', 'Quiet', 'Last', 'Lucky', 'Rusty', 'Saint'];
 const NAME_NOUN = {
@@ -87,12 +260,15 @@ const NAME_NOUN = {
 	staff: ['Walker', 'Branch', 'Rod', 'Pole', 'Stick', 'Pilgrim'],
 	oddity: ['Thing', 'Wobble', 'Whatsit', 'Doodle', 'Riddle', 'Noodle'],
 };
-const NAME_TRAIT = { frostbite: 'of Winter', fiery: 'of Embers', venom: 'of Nightshade', heavy: 'of the Anvil', keen: 'of Edges', lucky: 'of Fortune' };
+const NAME_TRAIT = {
+	frostbite: 'of Winter', fiery: 'of Embers', venom: 'of Nightshade', storm: 'of Thunder', keen: 'of Edges', lucky: 'of Fortune',
+	swift: 'of the Wind', heavy: 'of the Anvil', vampiric: 'of the Night', berserk: 'of Rage', tempered: 'of the Forge', glass: 'of Shards',
+};
 export function randomName(type, trait, rng = Math.random) {
 	const noun = pick(NAME_NOUN[type] || NAME_NOUN.oddity, rng);
 	const r = rng();
 	if (r < 0.4) return `${pick(NAME_FIRST, rng)} ${noun}`;
-	if (r < 0.75 && trait) return `${noun} ${NAME_TRAIT[trait]}`;
+	if (r < 0.75 && trait && NAME_TRAIT[trait]) return `${noun} ${NAME_TRAIT[trait]}`;
 	return `The ${pick(NAME_FIRST, rng)} ${noun}`;
 }
 
@@ -118,31 +294,107 @@ export function dailyPrompt(date = new Date()) {
 	return PROMPTS[((day % PROMPTS.length) + PROMPTS.length) % PROMPTS.length];
 }
 
+// ------------------------------------------------------------ records ---
+
+// Builds a fighter-ready weapon from an outline + grip + choices. The
+// drawing's sheet sets the scale, so the same drawing is the same weapon on
+// any screen.
+export function weaponFromOutline(outline, grip, opts = {}) {
+	const a = analyse(outline, grip);
+	const type = opts.type || guessType(a)[0].type;
+	const colours = { ...DEFAULT_COLOURS, ...(opts.colours || {}) };
+	const pxPerM = pxPerMFor(opts.sheet || SHEET);
+	const massMul = BLESSINGS[opts.blessing]?.fx.massMul ?? 1;
+	return {
+		name: opts.name || 'Unnamed',
+		type, outline, grip, colours, sheet: opts.sheet || SHEET, pxPerM,
+		trait: opts.trait || null, rarity: opts.rarity || 'common', bonus: opts.bonus || null,
+		blessing: opts.blessing || null, wielder: opts.wielder || null,
+		stats: weaponStats(a, type, colours, pxPerM, massMul),
+		analysis: a,
+	};
+}
+
+// Computer opponents: preset outlines run through the same pipeline, with a
+// random quench, blessing and wielder.
+export function presetWeapon(key, rng = Math.random) {
+	const p = PRESETS[key];
+	const base = weaponFromOutline(p.outline(), PRESET_GRIP, { type: p.type, colours: p.colours });
+	const q = rollQuench(pick(Object.keys(LIQUIDS), rng), base.stats, rng);
+	return weaponFromOutline(p.outline(), PRESET_GRIP, {
+		type: p.type, name: p.name, colours: p.colours,
+		trait: q.trait, rarity: q.rarity === 'legendary' ? 'rare' : q.rarity,
+		bonus: p.type === 'oddity' ? rollOddityBonus(rng) : null,
+		blessing: pick(Object.keys(BLESSINGS), rng),
+		wielder: pick(Object.keys(WIELDERS), rng),
+	});
+}
+
 // ---------------------------------------------------------------- duel ----
 
 const ARM = 0.55; // shoulder to hand, metres
-export const FIGHT = { hp: 190, start: 4.2, walk: 1.25, swing: 0.24 };
+export const FIGHT = { hp: 175, start: 4.2, walk: 1.25, swing: 0.24, miss: 0.12, critMul: 1.8, blockCut: 0.5 };
 
-// Turns a weapon record's numbers into a fighter.
+// All effect bags that apply to a weapon, in order.
+export function effectsOf(w) {
+	const list = [traitFx(w).fx];
+	if (BLESSINGS[w.blessing]) list.push(BLESSINGS[w.blessing].fx);
+	if (WIELDERS[w.wielder]) list.push(WIELDERS[w.wielder].fx);
+	if (ODDITY_BONUSES[w.bonus]) list.push(ODDITY_BONUSES[w.bonus].fx);
+	return list;
+}
+
+// Turns a weapon into a fighter: the weapon's stats, then every effect.
 export function makeFighter(w, side) {
 	const st = w.stats;
-	const power = RARITY[w.rarity]?.power ?? 1;
-	const mult = TYPES[w.type]?.mult ?? 1;
-	let dmg = (5 + st.mass * 1.7) * (0.85 + st.reach * 0.25) * mult;
-	let windup = Math.max(0.35, 1.5 / st.speed);
-	let hp = FIGHT.hp;
-	if (w.bonus === 'wildArc') dmg *= 1.2;
-	if (w.bonus === 'quickWobble') windup *= 0.75;
-	if (w.bonus === 'sturdy') hp += 25;
-	if (w.trait === 'keen') dmg *= 1 + 0.18 * power;
+	const f = {
+		side, name: w.name, type: w.type, trait: w.trait, wielder: w.wielder,
+		reach: st.reach + ARM, mass: st.mass,
+		dmg: st.power, windup: Math.max(0.35, 1.5 / st.speed), recover: 0.35 + st.mass * 0.05,
+		hp: FIGHT.hp, crit: st.crit, block: 0.03 + 0.07 * st.durability, dodge: 0, miss: FIGHT.miss,
+		stagger: 0, lifesteal: 0, thorns: 0, counter: 0, secondWind: false, berserk: 0, storm: 0,
+		element: null, potency: traitFx(w).potency,
+	};
+	let rate = 1;
+	for (const fx of effectsOf(w)) {
+		if (fx.dmgMul) f.dmg *= fx.dmgMul;
+		if (fx.rateMul) rate *= fx.rateMul;
+		if (fx.hpAdd) f.hp += fx.hpAdd;
+		if (fx.critAdd) f.crit += fx.critAdd;
+		if (fx.blockAdd) f.block += fx.blockAdd;
+		if (fx.dodgeAdd) f.dodge += fx.dodgeAdd;
+		if (fx.missMul) f.miss *= fx.missMul;
+		if (fx.staggerAdd) f.stagger += fx.staggerAdd;
+		if (fx.lifesteal) f.lifesteal += fx.lifesteal;
+		if (fx.thorns) f.thorns += fx.thorns;
+		if (fx.counter) f.counter += fx.counter;
+		if (fx.secondWind) f.secondWind = true;
+		if (fx.berserk) f.berserk += fx.berserk;
+		if (fx.storm) f.storm += fx.storm;
+		if (fx.element) f.element = fx.element;
+	}
+	f.windup /= rate;
+	f.recover /= rate;
+	f.crit = clamp(f.crit, 0, 0.6);
+	f.block = clamp(f.block, 0, 0.4);
+	f.dodge = clamp(f.dodge, 0, 0.3);
+	f.miss = clamp(f.miss, 0.02, 0.4);
+	f.hp = Math.max(60, f.hp);
 	return {
-		side, name: w.name, type: w.type, trait: w.trait, power, bonus: w.bonus || null,
-		reach: st.reach + ARM, mass: st.mass, dmg, windup,
-		recover: 0.35 + st.mass * 0.05,
-		hp, maxHp: hp,
+		...f, maxHp: f.hp,
 		x: side === 0 ? -FIGHT.start / 2 : FIGHT.start / 2,
 		phase: 'idle', t: 0, cool: 0.4 + side * 0.3,
-		frost: 0, frozen: 0, burn: 0, venom: 0, venomT: 0, slowT: 0,
+		frost: 0, frozen: 0, burn: 0, venom: 0, venomT: 0, slowT: 0, stunned: 0,
+	};
+}
+
+// The numbers the showcase and armory show for a weapon.
+export function fightSummary(w) {
+	const f = makeFighter(w, 0);
+	const cycle = f.windup + FIGHT.swing + f.recover + 0.5;
+	return {
+		damage: f.dmg, perSecond: 1 / cycle, dps: (f.dmg * (1 + f.crit * (FIGHT.critMul - 1)) * (1 - f.miss)) / cycle,
+		crit: f.crit, block: f.block, dodge: f.dodge, hp: f.maxHp, reach: f.reach, miss: f.miss,
 	};
 }
 
@@ -152,78 +404,96 @@ export function createFight(a, b, seed = Date.now()) {
 
 function emit(s, e) { s.events.push({ ...e, time: s.time }); }
 
-function land(s, me, foe) {
+function hurt(s, target, amount, by) {
+	target.hp = Math.max(0, target.hp - amount);
+	if (target.secondWind && target.hp > 0 && target.hp < target.maxHp * 0.3) {
+		target.secondWind = false;
+		target.hp += target.maxHp * 0.2;
+		emit(s, { kind: 'status', on: target.side, status: 'second wind' });
+	}
+	if (target.hp <= 0 && !s.over) {
+		s.over = true;
+		s.winner = by;
+		emit(s, { kind: 'ko', winner: by });
+	}
+}
+
+function strike(s, me, foe, scale = 1, counter = false) {
 	const rng = s.rng;
 	const gap = Math.abs(foe.x - me.x);
-	let dodge = 0.12 + (foe.bonus === 'jinx' ? 0.12 : 0);
-	if (me.bonus === 'wildArc') dodge += 0.06;
-	if (gap > me.reach + 0.1 || rng() < dodge) {
-		emit(s, { kind: 'miss', by: me.side });
+	if (gap > me.reach + 0.1 || rng() < me.miss + foe.dodge) {
+		emit(s, { kind: 'miss', by: me.side, dodged: gap <= me.reach + 0.1 && foe.dodge > 0 });
 		return;
 	}
-	const critChance = 0.08 + (me.trait === 'lucky' ? 0.15 * me.power : 0);
-	const crit = rng() < critChance;
-	let dmg = me.dmg * (0.85 + rng() * 0.3) * (crit ? 1.8 : 1);
+	const crit = rng() < me.crit;
+	const fury = 1 + me.berserk * (1 - me.hp / me.maxHp);
+	let dmg = me.dmg * (0.85 + rng() * 0.3) * (crit ? FIGHT.critMul : 1) * fury * scale;
 	if (foe.frozen > 0) dmg *= 1.25;
-	dmg = Math.round(dmg);
-	foe.hp = Math.max(0, foe.hp - dmg);
+	const blocked = !crit && rng() < foe.block;
+	if (blocked) dmg *= FIGHT.blockCut;
+	dmg = Math.max(1, Math.round(dmg));
 	const push = 0.12 + me.mass * 0.03;
 	foe.x += foe.side === 0 ? -push : push;
-	emit(s, { kind: 'hit', by: me.side, dmg, crit, verb: TYPES[me.type]?.verb || 'HIT!' });
-	switch (me.trait) {
-		case 'frostbite':
-			foe.frost += 1;
-			foe.slowT = 4;
-			if (foe.frost >= 3) {
-				foe.frost = 0;
-				foe.frozen = 1.2 + 0.4 * me.power;
-				foe.phase = 'idle';
-				emit(s, { kind: 'status', on: foe.side, status: 'frozen' });
-			} else emit(s, { kind: 'status', on: foe.side, status: 'chilled', stacks: foe.frost });
-			break;
-		case 'fiery':
-			foe.burn = 3;
-			emit(s, { kind: 'status', on: foe.side, status: 'burning' });
-			break;
-		case 'venom':
-			foe.venom = Math.min(3, foe.venom + 1);
-			foe.venomT = 5;
-			emit(s, { kind: 'status', on: foe.side, status: 'poisoned', stacks: foe.venom });
-			break;
-		case 'heavy':
-			if (foe.phase === 'windup' || rng() < 0.35 * me.power) {
-				foe.phase = 'recover';
-				foe.t = 0;
-				foe.x += foe.side === 0 ? -0.2 : 0.2;
-				emit(s, { kind: 'status', on: foe.side, status: 'staggered' });
-			}
-			break;
+	emit(s, { kind: 'hit', by: me.side, dmg, crit, blocked, counter, verb: TYPES[me.type]?.verb || 'HIT!' });
+	hurt(s, foe, dmg, me.side);
+	if (s.over) return;
+	if (me.lifesteal) me.hp = Math.min(me.maxHp, me.hp + dmg * me.lifesteal);
+	if (foe.thorns) {
+		const back = Math.round(dmg * foe.thorns);
+		if (back > 0) {
+			emit(s, { kind: 'status', on: me.side, status: 'thorns', amount: back });
+			hurt(s, me, back, foe.side);
+			if (s.over) return;
+		}
 	}
-	if (foe.hp <= 0) {
-		s.over = true;
-		s.winner = me.side;
-		emit(s, { kind: 'ko', winner: me.side });
+	if (me.storm && rng() < me.storm) {
+		const arc = Math.round(dmg * 0.5);
+		emit(s, { kind: 'status', on: foe.side, status: 'struck by lightning', amount: arc });
+		hurt(s, foe, arc, me.side);
+		if (s.over) return;
 	}
+	const p = me.potency;
+	if (me.element === 'frost') {
+		foe.frost += 1;
+		foe.slowT = 4;
+		if (foe.frost >= 3) {
+			foe.frost = 0;
+			foe.frozen = 0.9 + 0.3 * p;
+			foe.phase = 'idle';
+			emit(s, { kind: 'status', on: foe.side, status: 'frozen' });
+		} else emit(s, { kind: 'status', on: foe.side, status: 'chilled', stacks: foe.frost });
+	} else if (me.element === 'burn') {
+		if (foe.burn <= 0) emit(s, { kind: 'status', on: foe.side, status: 'burning' });
+		foe.burn = 3;
+		foe.burnDps = 1.8 * p;
+	} else if (me.element === 'venom') {
+		foe.venom = Math.min(3, foe.venom + 1);
+		foe.venomT = 5;
+		foe.venomDps = 0.7 * p;
+		emit(s, { kind: 'status', on: foe.side, status: 'poisoned', stacks: foe.venom });
+	}
+	if (me.stagger && (foe.phase === 'windup' ? rng() < me.stagger * 1.6 : rng() < me.stagger)) {
+		foe.phase = 'recover';
+		foe.t = 0;
+		foe.x += foe.side === 0 ? -0.2 : 0.2;
+		emit(s, { kind: 'status', on: foe.side, status: 'staggered' });
+	}
+	if (!counter && foe.counter && foe.phase !== 'swing' && rng() < foe.counter) strike(s, foe, me, 0.6, true);
 }
 
 function tickStatus(s, me, foe, dt) {
 	if (me.burn > 0) {
 		me.burn -= dt;
-		me.hp = Math.max(0, me.hp - (3.2 * foe.power) * dt);
+		hurt(s, me, (me.burnDps || 3.2) * dt, foe.side);
 	}
 	if (me.venomT > 0) {
 		me.venomT -= dt;
-		me.hp = Math.max(0, me.hp - 1.4 * me.venom * foe.power * dt);
+		hurt(s, me, (me.venomDps || 1.4) * me.venom * dt, foe.side);
 		if (me.venomT <= 0) me.venom = 0;
 	}
 	if (me.slowT > 0) {
 		me.slowT -= dt;
 		if (me.slowT <= 0) me.frost = 0;
-	}
-	if (me.hp <= 0 && !s.over) {
-		s.over = true;
-		s.winner = foe.side;
-		emit(s, { kind: 'ko', winner: foe.side });
 	}
 }
 
@@ -236,9 +506,9 @@ export function stepFight(s, dt) {
 	for (const [me, foe] of [[a, b], [b, a]]) {
 		if (s.over) break;
 		tickStatus(s, me, foe, dt);
+		if (s.over) break;
 		if (me.frozen > 0) { me.frozen -= dt; continue; }
-		const slow = 1 - 0.15 * me.frost;
-		const t = dt * slow;
+		const t = dt * (1 - 0.12 * me.frost);
 		const gap = Math.abs(foe.x - me.x);
 		const dir = foe.x > me.x ? 1 : -1;
 		me.t += t;
@@ -252,7 +522,7 @@ export function stepFight(s, dt) {
 			if (me.t >= me.windup) { me.phase = 'swing'; me.t = 0; }
 		} else if (me.phase === 'swing') {
 			if (me.t >= FIGHT.swing) {
-				land(s, me, foe);
+				strike(s, me, foe);
 				me.phase = 'recover';
 				me.t = 0;
 			}
@@ -261,7 +531,7 @@ export function stepFight(s, dt) {
 		}
 	}
 	// Keep them inside the arena (radius 3.4 m) and from passing through.
-	for (const f of s.f) f.x = Math.max(-3.4, Math.min(3.4, f.x));
+	for (const f of s.f) f.x = clamp(f.x, -3.4, 3.4);
 	if (b.x - a.x < 0.5) { const m = (a.x + b.x) / 2; a.x = m - 0.25; b.x = m + 0.25; }
 	if (s.time > 120 && !s.over) {
 		s.over = true;
@@ -279,49 +549,30 @@ export function simulate(a, b, seed = 1, dt = 1 / 30) {
 	return { winner: s.winner, time: s.time, log, fighters: s.f };
 }
 
-// Human-readable log line for a fight event.
+// A fight event as { icon, text } for the log.
 export function describeEvent(e, names) {
 	switch (e.kind) {
-		case 'hit': return `${names[e.by]} ${e.crit ? 'crits' : 'hits'} for ${e.dmg}${e.crit ? '!' : ''}`;
-		case 'miss': return `${names[e.by]} whiffs`;
+		case 'hit': {
+			const how = e.counter ? 'counters' : e.crit ? 'crits' : 'hits';
+			return { icon: e.crit ? '✶' : e.counter ? '↺' : '⚔', text: `${names[e.by]} ${how} for ${e.dmg}${e.blocked ? ' (blocked half)' : ''}` };
+		}
+		case 'miss': return { icon: '·', text: e.dodged ? `${names[1 - e.by]} dodges` : `${names[e.by]} whiffs` };
 		case 'status': {
 			const n = names[e.on];
-			if (e.status === 'frozen') return `${n} freezes solid!`;
-			if (e.status === 'chilled') return `${n} is chilled (${e.stacks}/3)`;
-			if (e.status === 'burning') return `${n} catches fire`;
-			if (e.status === 'poisoned') return `${n} is poisoned ×${e.stacks}`;
-			if (e.status === 'staggered') return `${n} staggers`;
-			return `${n}: ${e.status}`;
+			const map = {
+				frozen: ['❄', `${n} freezes solid!`],
+				chilled: ['❄', `${n} is chilled (${e.stacks}/3)`],
+				burning: ['🔥', `${n} catches fire`],
+				poisoned: ['☠', `${n} is poisoned ×${e.stacks}`],
+				staggered: ['✺', `${n} staggers`],
+				thorns: ['✳', `${n} is cut by thorns for ${e.amount}`],
+				'struck by lightning': ['ϟ', `Lightning arcs into ${n} for ${e.amount}`],
+				'second wind': ['❀', `${n} gets a second wind`],
+			};
+			const [icon, text] = map[e.status] || ['·', `${n}: ${e.status}`];
+			return { icon, text };
 		}
-		case 'ko': return e.timeout ? `Time! ${names[e.winner]} wins on points` : `${names[1 - e.winner]} is down. ${names[e.winner]} wins!`;
-		default: return '';
+		case 'ko': return { icon: '★', text: e.timeout ? `Time! ${names[e.winner]} wins on points` : `${names[1 - e.winner]} is down. ${names[e.winner]} wins!` };
+		default: return { icon: '·', text: '' };
 	}
-}
-
-// ------------------------------------------------------------ records ----
-
-// Builds a fighter-ready weapon record from an outline + grip. The stats
-// use the head's material, since that is where most of the mass sits.
-export function weaponFromOutline(outline, grip, opts = {}) {
-	const a = analyse(outline, grip);
-	const type = opts.type || guessType(a)[0].type;
-	const colours = { ...DEFAULT_COLOURS, ...(opts.colours || {}) };
-	return {
-		name: opts.name || 'Unnamed',
-		type, outline, grip, colours,
-		trait: opts.trait || null, rarity: opts.rarity || 'common', bonus: opts.bonus || null,
-		stats: physicalStats(a, type, colours.head),
-		analysis: a,
-	};
-}
-
-// Computer opponents: preset outlines run through the same pipeline.
-export function presetWeapon(key, rng = Math.random) {
-	const p = PRESETS[key];
-	const q = rollQuench(pick(Object.keys(LIQUIDS), rng), rng);
-	return weaponFromOutline(p.outline(), PRESET_GRIP, {
-		type: p.type, name: p.name, colours: p.colours,
-		trait: q.trait, rarity: q.rarity === 'legendary' ? 'rare' : q.rarity,
-		bonus: p.type === 'oddity' ? rollOddityBonus(rng) : null,
-	});
 }
