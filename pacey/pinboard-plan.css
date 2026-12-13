@@ -1954,7 +1954,6 @@ html[data-theme="dark"]:has(#pacey-dashboard-screen:not([hidden])) #pacey-conten
 .pacey-ruler-svg {
     display: block;
     width: 100%;
-    max-width: 26rem;
     height: auto;
     overflow: visible;
 }
@@ -2086,53 +2085,98 @@ html[data-theme="dark"]:has(#pacey-dashboard-screen:not([hidden])) #pacey-conten
 
 /* ---------------------------------------------------------------------
    13. WIDE SCREENS — the plan page uses the width instead of stretching
-   one column. Phones and narrow tablets keep the single column above.
-   - From 64rem the race card splits: race, coach line and Up next on
-     the left, the route drawn larger on the right.
-   - From 75rem the calendar takes the main column and Recent paces sits
-     beside it as a sticky side column (only when the note is showing —
-     otherwise the calendar keeps the full width).
+   one column. Phones keep the single column above.
+   - Up to 75rem the route sits in the race card right under the meta, so
+     the phases read with the countdown.
+   - From 64rem the status stamp grows and sits beside the race name rather
+     than off at the card's far edge, and Up next lays its slips side by
+     side when there is room.
+   - From 75rem the race card and calendar take the main column, and a
+     sticky side column holds The block (the route) and Recent paces.
    --------------------------------------------------------------------- */
+
+/* The block — the route's own card in the side column (wide only). Same
+   passive paper sheet as the race card. */
+.pacey-plan-block {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+    padding: var(--pacey-space-md) var(--pacey-space-lg);
+    background-color: var(--pinboard-paper);
+    background-image: var(--pinboard-paper-noise);
+    background-size: 140px 140px;
+    border-radius: 3px 12px 4px 14px / 14px 4px 12px 3px;
+    box-shadow: var(--pinboard-shadow-static), 0 1px 0 rgba(255, 255, 255, 0.45) inset;
+}
+.pacey-plan-block[hidden] { display: none; }
+.pacey-plan-block-title {
+    font-family: var(--font-caveat);
+    font-weight: 700;
+    font-size: 1.35rem;
+    color: var(--pinboard-ink);
+}
+.pacey-plan-block-sub {
+    font-family: var(--font-fuzzy);
+    font-size: var(--pacey-text-label);
+    color: var(--pinboard-muted);
+}
+#pacey-content .pacey-plan-block .pacey-plan-route {
+    max-width: none;
+    margin: 0.35rem 0 0;
+}
+
 @media (min-width: 64rem) {
-    #pacey-content .pacey-plan-race-card {
+    /* Stamp beside the name: bigger, and close to the content it rates. */
+    #pacey-content .pacey-plan-race-head {
+        grid-template-columns: auto auto minmax(0, 1fr);
+        align-items: center;
+        column-gap: 1rem;
+    }
+    .pacey-plan-race-stamp {
+        margin-top: 0;
+        padding: 0.05rem 0.65rem;
+        font-size: 1.45rem;
+        border-width: 0.15rem;
+    }
+    /* The stamp now sits mid-card beside the name, where the centred pin
+       would land on it — the pin moves to the empty right of the sheet. */
+    #pacey-content .pacey-plan-race-card::before {
+        left: auto;
+        right: 2.25rem;
+        margin-left: 0;
+    }
+    .pacey-plan-next-list {
         display: grid;
-        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-        column-gap: 2.5rem;
-        align-items: start;
+        grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+        max-width: none;
     }
-    #pacey-content .pacey-plan-race-head { grid-column: 1 / -1; }
-    #pacey-content .pacey-plan-race-card > .pacey-plan-insight,
-    #pacey-content .pacey-plan-race-card > .pacey-plan-race-skeleton,
-    #pacey-content .pacey-plan-race-card > .pacey-plan-next { grid-column: 1; }
-    #pacey-content .pacey-plan-race-card > .pacey-plan-route {
-        grid-column: 2;
-        grid-row: 2 / span 3;
-        align-self: center;
-        justify-self: center;
-        width: 100%;
-        max-width: 30rem;
-        margin: 0;
-    }
-    .pacey-plan-next-list { max-width: none; }
 }
 
 @media (min-width: 75rem) {
-    .pacey-plan-body:has(> .pacey-plan-aside > .pacey-plan-fitness:not([hidden])) {
+    .pacey-plan-body {
         display: grid;
         grid-template-columns: minmax(0, 1fr) minmax(19rem, 23rem);
+        grid-template-areas:
+            "card aside"
+            "main aside";
         column-gap: 1.75rem;
         align-items: start;
     }
-    .pacey-plan-body:has(> .pacey-plan-aside > .pacey-plan-fitness:not([hidden])) > .pacey-plan-main {
-        grid-column: 1;
-        grid-row: 1;
-    }
-    .pacey-plan-body:has(> .pacey-plan-aside > .pacey-plan-fitness:not([hidden])) > .pacey-plan-aside {
-        grid-column: 2;
-        grid-row: 1;
+    .pacey-plan-body > .pacey-plan-race-card { grid-area: card; }
+    .pacey-plan-body > .pacey-plan-main { grid-area: main; }
+    .pacey-plan-body > .pacey-plan-aside {
+        grid-area: aside;
         position: sticky;
         top: 1rem;
-        /* Line the note up with the first row of the calendar column. */
-        margin-top: 0.25rem;
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
+    }
+    #pacey-content .pacey-plan-aside .pacey-plan-fitness { margin: 0; }
+    /* With nothing in the side column (no goal, post-race) the main column
+       takes the full width. */
+    .pacey-plan-body:not(:has(> .pacey-plan-aside > :not([hidden]))) {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-areas: "card" "main";
     }
 }
