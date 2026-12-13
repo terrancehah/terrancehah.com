@@ -12893,7 +12893,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const f1 = (n) => n.toFixed(1);
 
         const rowSvg = rows.map((r, i) => {
-            const y = 40 + i * 64;
+            const y = 50 + i * 70;
             const xs = x(r.range[1]);
             const xe = x(r.range[0]);
             const hatch = [];
@@ -12907,17 +12907,17 @@ document.addEventListener('DOMContentLoaded', function () {
             // The gap sits beside the band on whichever side has room.
             const gapAtFastEnd = xe + 8 < W - 70;
             return `
-                <text class="pacey-ruler-row-label" x="${x0 - 10}" y="${y - 16}">${r.label}</text>
+                <text class="pacey-ruler-row-label" x="${x0 - 10}" y="${y - 24}">${r.label}</text>
                 <g filter="url(#pacey-ruler-rough)">
                     <rect class="pacey-ruler-band" x="${f1(xs)}" y="${y - 7}" width="${f1(Math.max(6, xe - xs))}" height="14" rx="6"/>
                     ${hatch.length ? `<path class="pacey-ruler-hatch" d="${hatch.join(' ')}"/>` : ''}
                 </g>
-                <line class="pacey-ruler-ref" x1="${f1(rx)}" y1="${y - 15}" x2="${f1(rx)}" y2="${y + 13}"/>
+                <line class="pacey-ruler-ref" x1="${f1(rx)}" y1="${y - 13}" x2="${f1(rx)}" y2="${y + 13}"/>
                 <text class="pacey-ruler-ref-label" x="${f1(rx + (refRight ? -4 : 4))}" y="${y + 28}" text-anchor="${refRight ? 'end' : 'start'}">${r.refName} ${secToPaceStr(r.ref)}</text>
                 ${gap ? `<text class="pacey-ruler-gap${gapBehind ? ' pacey-ruler-gap--behind' : ''}" x="${f1(gapAtFastEnd ? Math.max(xe, rx) + 8 : xs - 8)}" y="${y + 5}" text-anchor="${gapAtFastEnd ? 'start' : 'end'}">${gap}</text>` : ''}`;
         }).join('');
 
-        const axisY = 160;
+        const axisY = 172;
         const step = span <= 150 ? 5 : 10;
         const labelEvery = span <= 240 ? 30 : 60;
         let ticks = '';
@@ -12931,7 +12931,7 @@ document.addEventListener('DOMContentLoaded', function () {
             + `Speed work ${secToPaceStr(fastRange[0])} to ${secToPaceStr(fastRange[1])} per km against a ${secToPaceStr(tempo)} goal tempo. Goal pace ${secToPaceStr(goal)}.`;
 
         planRulerEl.innerHTML = `
-            <svg class="pacey-ruler-svg" viewBox="0 0 ${W} 190" role="img" aria-label="${escapeHtml(aria)}">
+            <svg class="pacey-ruler-svg" viewBox="0 0 ${W} 204" role="img" aria-label="${escapeHtml(aria)}">
                 <defs>
                     <filter id="pacey-ruler-rough" x="-5%" y="-30%" width="110%" height="160%">
                         <feTurbulence type="fractalNoise" baseFrequency="0.04" numOctaves="2" seed="7"/>
