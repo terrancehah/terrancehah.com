@@ -11131,6 +11131,12 @@ document.addEventListener('DOMContentLoaded', function () {
     const planRaceStampEl = $('#pacey-plan-race-stamp');
     const planNextEl = $('#pacey-plan-next');
     const planRulerEl = $('#pacey-plan-ruler');
+    const planBlockEl = $('#pacey-plan-block');
+    const planBlockSubEl = $('#pacey-plan-block-sub');
+    const planBlockRouteEl = $('#pacey-plan-block-route');
+    // From this width the side column holds The block (the route) and the
+    // paces note; below it the route sits under the race card's meta.
+    const planWideQuery = window.matchMedia ? window.matchMedia('(min-width: 75rem)') : null;
     const planRouteEl = $('#pacey-plan-route');
     const planRaceSkeletonEl = $('#pacey-plan-race-skeleton');
     const coachBuildStatusEl = $('#pacey-coach-build-status');
@@ -12581,7 +12587,36 @@ document.addEventListener('DOMContentLoaded', function () {
     // Race status card — the plan page header block: race name + meta,
     // current fitness chips, the AI coach line, and drift advice. Hidden
     // for the short-window fallback (a plan with no race target).
+    // The route lives in one of two places: under the race card's meta on
+    // phones and mid widths (so the phases read with the countdown), or in
+    // its own "The block" card at the top of the side column from 75rem.
+    // One element moves rather than being drawn twice, so its SVG filter id
+    // stays unique.
+    function placePlanRoute() {
+        if (!planRouteEl) return;
+        const wide = !!(planWideQuery && planWideQuery.matches);
+        if (wide && planBlockRouteEl) {
+            if (planRouteEl.parentElement !== planBlockRouteEl) planBlockRouteEl.appendChild(planRouteEl);
+        } else if (planRaceCardEl) {
+            const head = planRaceCardEl.querySelector('.pacey-plan-race-head');
+            if (head && head.nextElementSibling !== planRouteEl) head.insertAdjacentElement('afterend', planRouteEl);
+        }
+        if (planBlockEl) {
+            planBlockEl.hidden = !wide || planRouteEl.hidden || !planRaceCardEl || planRaceCardEl.hidden;
+        }
+    }
+    if (planWideQuery) {
+        const onWideChange = () => placePlanRoute();
+        if (planWideQuery.addEventListener) planWideQuery.addEventListener('change', onWideChange);
+        else if (planWideQuery.addListener) planWideQuery.addListener(onWideChange);
+    }
+
     function renderPlanRaceCard(plan) {
+        renderPlanRaceCardContent(plan);
+        placePlanRoute();
+    }
+
+    function renderPlanRaceCardContent(plan) {
         if (!planRaceCardEl) return;
         const postRace = postRaceState(raceGoal, fullActivitiesLoaded);
         const daysToRace = plan.days_to_race;
@@ -12772,6 +12807,16 @@ document.addEventListener('DOMContentLoaded', function () {
         }).join('');
 
         const filterId = 'pacey-route-rough';
+        // The block card's subline (wide screens): the phase now and the
+        // next checkpoint, so the route has words beside it.
+        if (planBlockSubEl) {
+            const nextMark = checkpoints.find(c => c.date > today);
+            const phaseName = String(phaseNow || 'build').replace(/_/g, ' ');
+            planBlockSubEl.textContent = [
+                `${phaseName.charAt(0).toUpperCase()}${phaseName.slice(1)} phase`,
+                nextMark ? `${nextMark.name} starts ${short(nextMark.date)}` : `race ${short(race)}`,
+            ].join(' · ');
+        }
         planRouteEl.innerHTML = `
             <svg class="pacey-route-svg" viewBox="0 0 ${W} ${H}" role="img"
                  aria-label="${escapeHtml(`You are in the ${phaseNow} phase, ${plan.days_to_race != null ? plan.days_to_race : Math.round((race - today) / dayMs)} days to race.${checkpoints.map(c => ` ${c.name} starts ${short(c.date)}.`).join('')}`)}">
@@ -12866,6 +12911,16 @@ document.addEventListener('DOMContentLoaded', function () {
     // "on the mark", or "8s quicker", and turns amber once the gap is past
     // the point the trajectory calls behind. Returns false when there is
     // not enough to draw.
+    let lastRulerFitness = null;
+    let lastRulerWidth = 0;
+    if (planRulerEl && window.ResizeObserver) {
+        new ResizeObserver(() => {
+            if (!lastRulerFitness || planRulerEl.hidden) return;
+            const w = Math.max(340, Math.round(planRulerEl.clientWidth || 0));
+            if (Math.abs(w - lastRulerWidth) > 6) renderPaceRuler(lastRulerFitness);
+        }).observe(planRulerEl);
+    }
+
     function renderPaceRuler(fitness) {
         if (!planRulerEl) return false;
         const goal = paceStrToSec(fitness.goal_pace);
@@ -12888,12 +12943,18 @@ document.addEventListener('DOMContentLoaded', function () {
         const lo = Math.floor(fastest / 15) * 15;
         const hi = Math.ceil(slowest / 15) * 15;
         const span = hi - lo;
-        const W = 340, x0 = 16, x1 = W - 16;
+        // Drawn at the note's real width (never narrower than the phone
+        // layout it was designed at), so the ruler fills its card at any
+        // width without its handwriting scaling up.
+        lastRulerFitness = fitness;
+        const W = Math.max(340, Math.round(planRulerEl.clientWidth || 0));
+        lastRulerWidth = W;
+        const x0 = 16, x1 = W - 16;
         const x = (sec) => x0 + ((hi - sec) / span) * (x1 - x0);
         const f1 = (n) => n.toFixed(1);
 
         const rowSvg = rows.map((r, i) => {
-            const y = 40 + i * 64;
+            const y = 50 + i * 70;
             const xs = x(r.range[1]);
             const xe = x(r.range[0]);
             const hatch = [];
@@ -12907,17 +12968,17 @@ document.addEventListener('DOMContentLoaded', function () {
             // The gap sits beside the band on whichever side has room.
             const gapAtFastEnd = xe + 8 < W - 70;
             return `
-                <text class="pacey-ruler-row-label" x="${x0 - 10}" y="${y - 16}">${r.label}</text>
+                <text class="pacey-ruler-row-label" x="${x0 - 10}" y="${y - 24}">${r.label}</text>
                 <g filter="url(#pacey-ruler-rough)">
                     <rect class="pacey-ruler-band" x="${f1(xs)}" y="${y - 7}" width="${f1(Math.max(6, xe - xs))}" height="14" rx="6"/>
                     ${hatch.length ? `<path class="pacey-ruler-hatch" d="${hatch.join(' ')}"/>` : ''}
                 </g>
-                <line class="pacey-ruler-ref" x1="${f1(rx)}" y1="${y - 15}" x2="${f1(rx)}" y2="${y + 13}"/>
+                <line class="pacey-ruler-ref" x1="${f1(rx)}" y1="${y - 13}" x2="${f1(rx)}" y2="${y + 13}"/>
                 <text class="pacey-ruler-ref-label" x="${f1(rx + (refRight ? -4 : 4))}" y="${y + 28}" text-anchor="${refRight ? 'end' : 'start'}">${r.refName} ${secToPaceStr(r.ref)}</text>
                 ${gap ? `<text class="pacey-ruler-gap${gapBehind ? ' pacey-ruler-gap--behind' : ''}" x="${f1(gapAtFastEnd ? Math.max(xe, rx) + 8 : xs - 8)}" y="${y + 5}" text-anchor="${gapAtFastEnd ? 'start' : 'end'}">${gap}</text>` : ''}`;
         }).join('');
 
-        const axisY = 160;
+        const axisY = 172;
         const step = span <= 150 ? 5 : 10;
         const labelEvery = span <= 240 ? 30 : 60;
         let ticks = '';
@@ -12931,7 +12992,7 @@ document.addEventListener('DOMContentLoaded', function () {
             + `Speed work ${secToPaceStr(fastRange[0])} to ${secToPaceStr(fastRange[1])} per km against a ${secToPaceStr(tempo)} goal tempo. Goal pace ${secToPaceStr(goal)}.`;
 
         planRulerEl.innerHTML = `
-            <svg class="pacey-ruler-svg" viewBox="0 0 ${W} 190" role="img" aria-label="${escapeHtml(aria)}">
+            <svg class="pacey-ruler-svg" viewBox="0 0 ${W} 204" role="img" aria-label="${escapeHtml(aria)}">
                 <defs>
                     <filter id="pacey-ruler-rough" x="-5%" y="-30%" width="110%" height="160%">
                         <feTurbulence type="fractalNoise" baseFrequency="0.04" numOctaves="2" seed="7"/>
