@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+		<meta name="theme-color" content="#F1E6CF" />
+		<title>Infinity Craft | Terrance Hah</title>
+		<meta name="description" content="Draw a weapon in one stroke. Infinity Craft reads the shape, forges it in 3D, quenches it for a trait and sends it into the arena." />
+		<link rel="canonical" href="https://terrancehah.com/playground/infinity-craft" />
+		<meta property="og:title" content="Infinity Craft | Terrance Hah" />
+		<meta property="og:description" content="Draw a weapon in one stroke, forge it in 3D, then fight with it." />
+		<meta property="og:url" content="https://terrancehah.com/playground/infinity-craft" />
+		<meta property="og:type" content="website" />
+		<link rel="icon" href="/resources/icons/TH-logo.png" type="image/x-icon" />
+		<link rel="preconnect" href="https://fonts.googleapis.com" />
+		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+		<link
+			href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=IM+Fell+English+SC&family=Inter:wght@400;500;600;700&display=swap"
+			rel="stylesheet" />
+		<link rel="stylesheet" href="infinity-craft.css" />
+		<!-- Three.js from a pinned CDN build; no npm dependency. -->
+		<script type="importmap">
+			{
+				"imports": {
+					"three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js",
+					"three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+				}
+			}
+		</script>
+		<script type="module" src="infinity-craft.js"></script>
+	</head>
+	<body class="craft">
+		<div class="craft-app" id="app">
+			<!-- 1. Home -->
+			<section class="screen screen-home" data-screen="home" aria-labelledby="home-title">
+				<header class="home-header">
+					<a class="back-link" href="/playground">← Playground</a>
+					<h1 class="game-title" id="home-title">Infinity<br />Craft</h1>
+					<p class="margin-note home-tagline">draw it in one stroke. then hit things with it.</p>
+				</header>
+				<article class="ink-box prompt-card">
+					<p class="eyebrow">Today's prompt</p>
+					<p class="prompt-text" data-bind="prompt"></p>
+				</article>
+				<article class="ink-box latest-card" data-bind="latest" hidden>
+					<svg class="thumb" viewBox="0 0 100 100" aria-hidden="true"><path data-bind="latest-path" /></svg>
+					<div>
+						<p class="eyebrow">Latest weapon</p>
+						<p class="weapon-name" data-bind="latest-name"></p>
+						<p class="weapon-meta" data-bind="latest-meta"></p>
+					</div>
+				</article>
+				<div class="home-actions">
+					<button class="btn btn-primary btn-big" data-action="draw">Draw a weapon</button>
+					<div class="btn-row">
+						<button class="btn" data-action="quick-duel">Quick duel</button>
+						<button class="btn" data-action="tab" data-tab="armory">Armory</button>
+					</div>
+				</div>
+			</section>
+
+			<!-- 2. Draw -->
+			<section class="screen screen-draw" data-screen="draw" aria-label="Draw your weapon" hidden>
+				<div class="draw-top">
+					<button class="btn btn-small" data-action="home">✕</button>
+					<p class="draw-title">One stroke. Through the hand.</p>
+					<label class="mirror-toggle"><input type="checkbox" data-bind="mirror" /> Mirror</label>
+				</div>
+				<div class="sheet" data-bind="sheet">
+					<canvas class="sheet-canvas" data-bind="canvas" aria-label="Drawing sheet"></canvas>
+					<div class="fold-line" data-bind="fold" hidden></div>
+					<div class="hand-ring" data-bind="ring" role="slider" tabindex="0" aria-label="Hand ring: drag to where the grip goes" aria-valuetext="grip position">
+						<span class="hand-ring-label">hand</span>
+					</div>
+					<div class="margin-note live-guess" data-bind="guess" aria-live="polite"></div>
+					<div class="live-dots" data-bind="live-dots" hidden>
+						<span>weight <i class="dots" data-bind="dot-weight"></i></span>
+						<span>reach <i class="dots" data-bind="dot-reach"></i></span>
+					</div>
+					<div class="draw-hint ink-box" data-bind="hint" hidden>
+						<p class="hint-text" data-bind="hint-text"></p>
+						<div class="btn-row" data-bind="hint-actions"></div>
+					</div>
+					<ol class="intro-tips" data-bind="intro" hidden>
+						<li>Draw the whole outline in <b>one stroke</b>.</li>
+						<li>Pass the outline through the <b>hand ring</b>. That part becomes the grip.</li>
+						<li>Lift near where you started. We'll seal the gap.</li>
+						<li class="intro-dismiss"><button class="btn btn-small" data-action="intro-done">Got it</button></li>
+					</ol>
+				</div>
+				<div class="draw-bottom">
+					<button class="btn" data-action="redraw">Redraw</button>
+					<button class="btn btn-primary" data-action="read" disabled>Read it →</button>
+				</div>
+			</section>
+
+			<!-- 3. Read -->
+			<section class="screen screen-read" data-screen="read" aria-labelledby="read-title" hidden>
+				<p class="eyebrow">The smith squints…</p>
+				<h2 class="read-title" id="read-title">Looks like <span data-bind="read-type"></span></h2>
+				<div class="read-sheet ink-box">
+					<canvas class="read-canvas" data-bind="read-canvas" width="600" height="760"></canvas>
+					<div class="wax-seal seal-oddity" data-bind="read-seal" hidden>1 of 1</div>
+				</div>
+				<p class="margin-note read-note" data-bind="read-note"></p>
+				<div class="chip-row">
+					<span class="chip-label">Not quite?</span>
+					<div class="chips" data-bind="read-chips"></div>
+				</div>
+				<div class="screen-actions">
+					<button class="btn" data-action="draw">Redraw</button>
+					<button class="btn btn-primary" data-action="forge">Forge it →</button>
+				</div>
+			</section>
+
+			<!-- 4. Forge -->
+			<section class="screen screen-forge" data-screen="forge" aria-labelledby="forge-title" hidden>
+				<div class="forge-top">
+					<h2 class="screen-title" id="forge-title">Forge</h2>
+					<span class="type-tag" data-bind="forge-type"></span>
+				</div>
+				<div class="stage ink-box" data-bind="forge-stage">
+					<canvas class="stroke-thumb" data-bind="forge-thumb" width="120" height="160" aria-hidden="true"></canvas>
+					<p class="margin-note stage-note">drag to turn · tap a part</p>
+					<p class="no-webgl" data-bind="forge-fallback" hidden>3D isn't available on this device, but your weapon still works.</p>
+				</div>
+				<div class="part-picker" role="group" aria-label="Part">
+					<button class="chip" data-part="head" aria-pressed="true">Head</button>
+					<button class="chip" data-part="haft" aria-pressed="false">Haft</button>
+					<button class="chip" data-part="grip" aria-pressed="false">Grip</button>
+				</div>
+				<div class="swatches" role="group" aria-label="Material" data-bind="swatches"></div>
+				<dl class="stat-bars" data-bind="forge-stats"></dl>
+				<div class="screen-actions">
+					<button class="btn" data-action="back-read">← Back</button>
+					<button class="btn btn-primary" data-action="quench">Quench →</button>
+				</div>
+			</section>
+
+			<!-- 5. Quench -->
+			<section class="screen screen-quench" data-screen="quench" aria-labelledby="quench-title" hidden>
+				<h2 class="screen-title" id="quench-title">Quench</h2>
+				<p class="screen-sub">Plunge it while it's hot. The liquid leans the roll.</p>
+				<div class="liquids" data-bind="liquids"></div>
+				<div class="quench-result ink-box" data-bind="quench-result" hidden>
+					<div class="wax-seal" data-bind="trait-seal"></div>
+					<div>
+						<p class="trait-name" data-bind="trait-name"></p>
+						<p class="trait-blurb" data-bind="trait-blurb"></p>
+						<p class="margin-note" data-bind="bonus-note"></p>
+					</div>
+				</div>
+				<p class="requench-note" data-bind="requench-note"></p>
+				<label class="name-field">
+					<span class="eyebrow">Name it</span>
+					<span class="name-row">
+						<input type="text" maxlength="32" data-bind="name" autocomplete="off" />
+						<button class="btn btn-small dice" data-action="dice" aria-label="Random name">⚄</button>
+					</span>
+				</label>
+				<div class="screen-actions">
+					<button class="btn" data-action="save">Save</button>
+					<button class="btn btn-primary" data-action="save-fight" disabled>To the arena →</button>
+				</div>
+			</section>
+
+			<!-- 6. Arena -->
+			<section class="screen screen-arena" data-screen="arena" aria-label="Arena" hidden>
+				<div class="hud">
+					<div class="hp ink-box" data-side="0">
+						<span class="hp-name" data-bind="hp-name-0"></span>
+						<span class="hp-bar"><i data-bind="hp-0"></i></span>
+						<span class="hp-status" data-bind="status-0"></span>
+					</div>
+					<span class="vs">vs</span>
+					<div class="hp ink-box" data-side="1">
+						<span class="hp-name" data-bind="hp-name-1"></span>
+						<span class="hp-bar"><i data-bind="hp-1"></i></span>
+						<span class="hp-status" data-bind="status-1"></span>
+					</div>
+				</div>
+				<div class="stage arena-stage" data-bind="arena-stage">
+					<div class="bursts" data-bind="bursts" aria-hidden="true"></div>
+					<div class="countdown" data-bind="countdown" aria-live="assertive"></div>
+				</div>
+				<ol class="fight-log" data-bind="log" aria-live="polite"></ol>
+				<div class="arena-bottom">
+					<label class="slowmo-toggle"><input type="checkbox" data-bind="slowmo" /> Slow-mo</label>
+					<button class="btn btn-small" data-action="forfeit">Leave</button>
+				</div>
+			</section>
+
+			<!-- 7. Result -->
+			<section class="screen screen-result" data-screen="result" aria-labelledby="result-title" hidden>
+				<svg class="brush-slash" viewBox="0 0 400 120" aria-hidden="true">
+					<path d="M10 95 C 90 70, 180 40, 390 18" />
+				</svg>
+				<h2 class="result-title" id="result-title" data-bind="result-title"></h2>
+				<p class="margin-note" data-bind="result-note"></p>
+				<div class="card-preview ink-box"><img data-bind="card-img" alt="Shareable weapon card" /></div>
+				<div class="screen-actions">
+					<button class="btn" data-action="rematch">Rematch</button>
+					<button class="btn btn-primary" data-action="share">Share card</button>
+				</div>
+				<div class="btn-row">
+					<button class="btn btn-small" data-action="tab" data-tab="armory">Armory</button>
+					<button class="btn btn-small" data-action="home">Home</button>
+				</div>
+			</section>
+
+			<!-- 8. Armory -->
+			<section class="screen screen-armory" data-screen="armory" aria-labelledby="armory-title" hidden>
+				<h2 class="screen-title" id="armory-title">Armory</h2>
+				<p class="screen-sub" data-bind="armory-empty">Nothing forged yet. Every weapon you save hangs here.</p>
+				<ul class="armory-grid" data-bind="armory"></ul>
+			</section>
+
+			<!-- Duels -->
+			<section class="screen screen-duels" data-screen="duels" aria-labelledby="duels-title" hidden>
+				<h2 class="screen-title" id="duels-title">Duels</h2>
+				<p class="screen-sub">Pick a challenger. You fight with <b data-bind="duel-weapon">your latest weapon</b>.</p>
+				<ul class="opponents" data-bind="opponents"></ul>
+			</section>
+
+			<!-- Smith -->
+			<section class="screen screen-smith" data-screen="smith" aria-labelledby="smith-title" hidden>
+				<h2 class="screen-title" id="smith-title">The Smith</h2>
+				<dl class="smith-stats ink-box" data-bind="smith-stats"></dl>
+				<div class="ink-box smith-help">
+					<p class="eyebrow">How the smith reads a shape</p>
+					<ul>
+						<li>A wide, lopsided head → <b>axe</b>. A round, heavy head → <b>mace</b>.</li>
+						<li>A long blade with a guard → <b>sword</b>. A small point on a long shaft → <b>spear</b>.</li>
+						<li>A thin hooked blade or a curve → <b>scythe</b>. No head at all → <b>staff</b>.</li>
+						<li>Wiggles and knots → an <b>Oddity</b>, one of a kind.</li>
+					</ul>
+				</div>
+				<div class="btn-row">
+					<button class="btn" data-action="replay-intro">Replay drawing tips</button>
+					<a class="btn" href="/playground">Back to Playground</a>
+				</div>
+				<p class="smith-foot">Saved on this device only.</p>
+			</section>
+
+			<nav class="tab-bar" aria-label="Game sections" data-bind="tabs">
+				<button data-action="tab" data-tab="home" aria-current="page">Forge</button>
+				<button data-action="tab" data-tab="armory">Armory</button>
+				<button data-action="tab" data-tab="duels">Duels</button>
+				<button data-action="tab" data-tab="smith">Smith</button>
+			</nav>
+		</div>
+
+		<dialog class="ink-box confirm" data-bind="confirm">
+			<form method="dialog">
+				<p class="confirm-text" data-bind="confirm-text"></p>
+				<div class="btn-row">
+					<button class="btn" value="cancel">Keep it</button>
+					<button class="btn btn-primary" value="ok" data-bind="confirm-ok">Melt it down</button>
+				</div>
+			</form>
+		</dialog>
+
+		<noscript><p class="noscript">Infinity Craft needs JavaScript to draw and forge.</p></noscript>
+	</body>
+</html>

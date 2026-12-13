@@ -1,0 +1,180 @@
+/* Offline unit tests for playground/infinity-craft-shape.js and the
+   preset outlines. Pure Node — no DOM, no three.js.
+
+   Run:  node tests/infinity-craft-shape.test.mjs   (from repo root)
+*/
+
+import assert from 'node:assert/strict';
+import * as S from '../playground/infinity-craft-shape.js';
+import * as P from '../playground/infinity-craft-presets.js';
+
+const RING = { ...P.PRESET_GRIP, r: 34 };
+let passed = 0;
+function test(name, fn) {
+	try {
+		fn();
+		passed++;
+	} catch (err) {
+		console.error(`✗ ${name}\n  ${err.message}`);
+		process.exitCode = 1;
+	}
+}
+
+// Transform helpers for robustness variants (about the grip point).
+const about = (pts, f) => pts.map((p) => f(p.x - RING.x, p.y - RING.y));
+const rotate = (pts, deg) => {
+	const c = Math.cos((deg * Math.PI) / 180), s = Math.sin((deg * Math.PI) / 180);
+	return about(pts, (x, y) => ({ x: RING.x + x * c - y * s, y: RING.y + x * s + y * c }));
+};
+const scale = (pts, k) => about(pts, (x, y) => ({ x: RING.x + x * k, y: RING.y + y * k }));
+const flipX = (pts) => about(pts, (x, y) => ({ x: RING.x - x, y: RING.y + y }));
+// Deterministic hand wobble.
+const wobble = (pts, amp) => S.resample(pts, 160).map((p, i) => ({
+	x: p.x + amp * Math.sin(i * 1.7) * Math.cos(i * 0.31),
+	y: p.y + amp * Math.cos(i * 1.3),
+}));
+
+const typeOf = (outline, ring = RING) => {
+	const r = S.readWeapon(outline, ring);
+	assert.ok(!r.error, `unexpected error ${r.error}`);
+	return r.type;
+};
+
+const CASES = {
+	sword: P.swordOutline,
+	axe: P.axeOutline,
+	blunt: P.maceOutline,
+	spear: P.spearOutline,
+	staff: P.staffOutline,
+	scythe: P.scytheOutline,
+	oddity: P.squiggleOutline,
+};
+
+for (const [want, make] of Object.entries(CASES)) {
+	test(`${want} classifies as ${want}`, () => assert.equal(typeOf(make()), want));
+	test(`${want} survives a 15° tilt`, () => assert.equal(typeOf(rotate(make(), 15)), want));
+	test(`${want} survives being drawn small`, () => assert.equal(typeOf(scale(make(), 0.7)), want));
+	test(`${want} survives a shaky hand`, () => assert.equal(typeOf(wobble(make(), 1.5)), want));
+}
+
+test('sickle (all bend, no head) reads as a scythe', () => assert.equal(typeOf(P.sickleOutline()), 'scythe'));
+test('axe with its head on the left is still an axe', () => assert.equal(typeOf(flipX(P.axeOutline())), 'axe'));
+test('axe drawn upside-down on the sheet is still an axe', () => assert.equal(typeOf(rotate(P.axeOutline(), 180)), 'axe'));
+
+test('classify returns every type ranked best first', () => {
+	const r = S.classify(S.analyse(P.swordOutline(), P.PRESET_GRIP));
+	assert.equal(r.length, Object.keys(S.TYPES).length);
+	for (let i = 1; i < r.length; i++) assert.ok(r[i - 1].score >= r[i].score);
+});
+
+test('sword has a guard; spear and mace do not', () => {
+	const g = (o) => S.analyse(o, S.findGrip(o, RING)).guard;
+	assert.equal(g(P.swordOutline()), true);
+	assert.equal(g(P.spearOutline()), false);
+	assert.equal(g(P.maceOutline()), false);
+});
+
+test('scythe head is a thin crescent, axe head is solid', () => {
+	const fill = (o) => S.analyse(o, S.findGrip(o, RING)).headFill;
+	assert.ok(fill(P.scytheOutline()) < 0.6);
+	assert.ok(fill(P.axeOutline()) > 0.75);
+});
+
+test('missing the hand ring is reported, not thrown', () => {
+	assert.equal(S.readWeapon(P.swordOutline(), { x: 20, y: 20, r: 30 }).error, 'grip');
+});
+
+test('tiny scribbles are rejected as too small', () => {
+	assert.equal(S.readWeapon(scale(P.swordOutline(), 0.1), RING).error, 'small');
+});
+
+test('a knotted stroke is flagged as tangled', () => {
+	const knot = Array.from({ length: 200 }, (_, i) => {
+		const t = (i / 200) * Math.PI * 2;
+		return { x: 195 + 120 * Math.sin(5 * t), y: 330 + 190 * Math.sin(4 * t + 0.4) };
+	});
+	assert.equal(S.readWeapon(knot, { x: 195, y: 330, r: 40 }).error, 'tangled');
+});
+
+test('resample keeps count and spacing', () => {
+	const sq = [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 100 }, { x: 0, y: 100 }];
+	const r = S.resample(sq, 40);
+	assert.equal(r.length, 40);
+	for (let i = 1; i < r.length; i++) assert.ok(Math.abs(S.dist(r[i - 1], r[i]) - 10) < 1e-6);
+});
+
+test('resample of a degenerate stroke does not produce NaN', () => {
+	const r = S.resample([{ x: 5, y: 5 }, { x: 5, y: 5 }], 10);
+	assert.ok(r.every((p) => Number.isFinite(p.x) && Number.isFinite(p.y)));
+});
+
+test('signed area, centroid, bounds and point-in-polygon on a square', () => {
+	const sq = [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }, { x: 0, y: 10 }];
+	assert.equal(Math.abs(S.signedArea(sq)), 100);
+	assert.deepEqual(S.centroid(sq), { x: 5, y: 5 });
+	assert.equal(S.bounds(sq).w, 10);
+	assert.equal(S.pointInPolygon({ x: 5, y: 5 }, sq), true);
+	assert.equal(S.pointInPolygon({ x: 15, y: 5 }, sq), false);
+	assert.equal(S.distanceToPolygon({ x: 15, y: 5 }, sq), 5);
+});
+
+test('self-crossings: square has none, bow-tie has one', () => {
+	assert.equal(S.countSelfCrossings([{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }, { x: 0, y: 10 }]), 0);
+	assert.equal(S.countSelfCrossings([{ x: 0, y: 0 }, { x: 10, y: 10 }, { x: 10, y: 0 }, { x: 0, y: 10 }]), 1);
+});
+
+test('closeStroke seals small gaps and refuses wide ones', () => {
+	const arc = Array.from({ length: 30 }, (_, i) => ({ x: 100 * Math.cos(i / 5), y: 100 * Math.sin(i / 5) }));
+	assert.equal(S.closeStroke(arc, 200).length, 30);
+	assert.equal(S.closeStroke(arc.slice(0, 15), 20), null);
+	assert.equal(S.closeStroke(arc.slice(0, 5), 999), null);
+});
+
+test('mirror: ends snap to the fold and the result is symmetric', () => {
+	const half = [{ x: 200, y: 560 }, { x: 210, y: 540 }, { x: 212, y: 470 }, { x: 240, y: 465 }, { x: 212, y: 450 }, { x: 210, y: 140 }, { x: 196, y: 90 }];
+	const m = S.mirrorOutline(half, 195);
+	assert.equal(m[0].x, 195);
+	assert.equal(m[half.length - 1].x, 195);
+	assert.equal(m.length, half.length * 2 - 2);
+	assert.ok(Math.abs(S.centroid(m).x - 195) < 1e-6);
+});
+
+test('mirror: points that stray over the fold are clamped', () => {
+	const m = S.mirrorOutline([{ x: 195, y: 500 }, { x: 230, y: 400 }, { x: 180, y: 300 }, { x: 230, y: 200 }, { x: 195, y: 100 }], 195);
+	assert.ok(m.slice(0, 5).every((p) => p.x >= 195));
+});
+
+test('mirrored sword half classifies as a sword', () => {
+	const half = P.swordOutline().filter((p) => p.x >= 195);
+	assert.equal(typeOf(S.mirrorOutline(half, 195)), 'sword');
+});
+
+test('physical stats: mace is heavier and slower than spear', () => {
+	const st = (o, t) => S.physicalStats(S.analyse(o, S.findGrip(o, RING)), t);
+	const mace = st(P.maceOutline(), 'blunt'), spear = st(P.spearOutline(), 'spear');
+	assert.ok(mace.mass > spear.mass);
+	assert.ok(mace.speed < spear.speed);
+	assert.ok(mace.balance > spear.balance * 0.9);
+});
+
+test('physical stats: bigger drawings reach further; gold weighs more than bone', () => {
+	const a1 = S.analyse(P.swordOutline(), P.PRESET_GRIP);
+	const a2 = S.analyse(scale(P.swordOutline(), 0.6), P.PRESET_GRIP);
+	assert.ok(S.physicalStats(a1, 'sword').reach > S.physicalStats(a2, 'sword').reach);
+	assert.ok(S.physicalStats(a1, 'sword', 'gold').mass > S.physicalStats(a1, 'sword', 'bone').mass);
+});
+
+test('reach is grip to tip even when the hand is at the very end', () => {
+	const o = P.staffOutline();
+	const grip = { x: 195, y: 590 };
+	const a = S.analyse(o, grip);
+	assert.ok(Math.abs(S.physicalStats(a, 'staff').reach - S.dist(grip, a.tip) / S.PX_PER_M) < 1e-9);
+});
+
+test('rate clamps to 1..5', () => {
+	assert.equal(S.rate(-10, 0, 10), 1);
+	assert.equal(S.rate(5, 0, 10), 3);
+	assert.equal(S.rate(99, 0, 10), 5);
+});
+
+console.log(process.exitCode ? `${passed} passed, some failed` : `${passed} passed`);

@@ -1,0 +1,348 @@
+// Infinity Craft — shape analysis for one-stroke weapon outlines.
+// Pure functions only (no DOM, no three.js) so they can be tested in Node.
+// Coordinates are sheet pixels unless noted: x right, y down.
+
+export const TYPES = {
+	sword: { label: 'Sword', verb: 'SLASH!', style: 'Slashes', blade: true, mult: 1.0 },
+	axe: { label: 'Axe', verb: 'CHOP!', style: 'Chops', blade: true, mult: 1.15 },
+	blunt: { label: 'Mace', verb: 'SMASH!', style: 'Smashes', blade: false, mult: 1.15 },
+	spear: { label: 'Spear', verb: 'THRUST!', style: 'Thrusts', blade: true, mult: 1.2 },
+	scythe: { label: 'Scythe', verb: 'HOOK!', style: 'Hooks', blade: true, mult: 1.05 },
+	staff: { label: 'Staff', verb: 'WHACK!', style: 'Whacks', blade: false, mult: 0.85 },
+	oddity: { label: 'Oddity', verb: 'WHAT?!', style: 'Wild swings', blade: false, mult: 0.72 },
+};
+
+// Thickness of the forged piece, metres. Blades are thin, blunt heads puffy.
+const THICKNESS = { sword: 0.012, axe: 0.02, blunt: 0.026, spear: 0.012, scythe: 0.01, staff: 0.022, oddity: 0.015 };
+
+export const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+
+export function pathLength(pts, closed = false) {
+	let l = 0;
+	for (let i = 1; i < pts.length; i++) l += dist(pts[i - 1], pts[i]);
+	if (closed && pts.length > 2) l += dist(pts[pts.length - 1], pts[0]);
+	return l;
+}
+
+// Evenly spaced points along a polyline (closed adds the return segment).
+export function resample(pts, n, closed = true) {
+	if (pts.length < 2) return pts.slice();
+	const src = closed ? [...pts, pts[0]] : pts;
+	const total = pathLength(src);
+	if (total <= 0) return Array.from({ length: n }, () => ({ x: pts[0].x, y: pts[0].y }));
+	const step = total / (closed ? n : n - 1);
+	const out = [{ x: src[0].x, y: src[0].y }];
+	let acc = 0;
+	for (let i = 1; i < src.length && out.length < n; i++) {
+		let a = src[i - 1];
+		const b = src[i];
+		let seg = dist(a, b);
+		while (acc + seg >= step && out.length < n) {
+			const t = (step - acc) / seg;
+			const p = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+			out.push(p);
+			seg = dist(p, b);
+			a = p;
+			acc = 0;
+		}
+		acc += seg;
+	}
+	while (out.length < n) out.push({ ...src[src.length - 1] });
+	return out;
+}
+
+// Light smoothing that keeps corners readable.
+export function smooth(pts, passes = 2, closed = true) {
+	let p = pts;
+	for (let k = 0; k < passes; k++) {
+		p = p.map((q, i) => {
+			if (!closed && (i === 0 || i === p.length - 1)) return q;
+			const a = p[(i - 1 + p.length) % p.length];
+			const c = p[(i + 1) % p.length];
+			return { x: (a.x + 2 * q.x + c.x) / 4, y: (a.y + 2 * q.y + c.y) / 4 };
+		});
+	}
+	return p;
+}
+
+export function signedArea(pts) {
+	let s = 0;
+	for (let i = 0; i < pts.length; i++) {
+		const a = pts[i];
+		const b = pts[(i + 1) % pts.length];
+		s += a.x * b.y - b.x * a.y;
+	}
+	return s / 2;
+}
+
+export function centroid(pts) {
+	let cx = 0, cy = 0, a = 0;
+	for (let i = 0; i < pts.length; i++) {
+		const p = pts[i];
+		const q = pts[(i + 1) % pts.length];
+		const f = p.x * q.y - q.x * p.y;
+		cx += (p.x + q.x) * f;
+		cy += (p.y + q.y) * f;
+		a += f;
+	}
+	if (Math.abs(a) < 1e-6) return { x: pts[0].x, y: pts[0].y };
+	return { x: cx / (3 * a), y: cy / (3 * a) };
+}
+
+export function bounds(pts) {
+	let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+	for (const p of pts) {
+		x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y);
+		x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y);
+	}
+	return { x0, y0, x1, y1, w: x1 - x0, h: y1 - y0 };
+}
+
+export function pointInPolygon(p, pts) {
+	let inside = false;
+	for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+		const a = pts[i];
+		const b = pts[j];
+		if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
+	}
+	return inside;
+}
+
+export function distanceToPolygon(p, pts) {
+	let best = Infinity;
+	for (let i = 0; i < pts.length; i++) {
+		const a = pts[i];
+		const b = pts[(i + 1) % pts.length];
+		const dx = b.x - a.x, dy = b.y - a.y;
+		const l2 = dx * dx + dy * dy || 1;
+		let t = ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2;
+		t = Math.max(0, Math.min(1, t));
+		best = Math.min(best, Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy)));
+	}
+	return best;
+}
+
+function segmentsCross(a, b, c, d) {
+	const o = (p, q, r) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
+	const d1 = o(c, d, a), d2 = o(c, d, b), d3 = o(a, b, c), d4 = o(a, b, d);
+	return d1 * d2 < 0 && d3 * d4 < 0;
+}
+
+export function countSelfCrossings(pts) {
+	let n = 0;
+	const m = pts.length;
+	for (let i = 0; i < m; i++) {
+		const a = pts[i], b = pts[(i + 1) % m];
+		for (let j = i + 2; j < m; j++) {
+			if (i === 0 && j === m - 1) continue;
+			if (segmentsCross(a, b, pts[j], pts[(j + 1) % m])) n++;
+		}
+	}
+	return n;
+}
+
+// Mirror mode: the player draws one half; reflect it across the fold.
+// Points that stray over the fold are clamped back onto the drawn side.
+export function mirrorOutline(stroke, foldX) {
+	if (stroke.length < 2) return stroke.slice();
+	let side = 0;
+	for (const p of stroke) side += p.x - foldX;
+	const sgn = side < 0 ? -1 : 1;
+	const pts = stroke.map((p) => ({ x: sgn > 0 ? Math.max(foldX, p.x) : Math.min(foldX, p.x), y: p.y }));
+	// Snap both ends onto the fold so the halves join cleanly.
+	pts[0] = { x: foldX, y: pts[0].y };
+	pts[pts.length - 1] = { x: foldX, y: pts[pts.length - 1].y };
+	const mirrored = pts.slice(1, -1).reverse().map((p) => ({ x: 2 * foldX - p.x, y: p.y }));
+	return [...pts, ...mirrored];
+}
+
+// Close a free stroke. Returns null if the gap is too wide to close fairly.
+export function closeStroke(stroke, maxGap) {
+	if (stroke.length < 8) return null;
+	const gap = dist(stroke[0], stroke[stroke.length - 1]);
+	if (gap > maxGap) return null;
+	return stroke.slice();
+}
+
+// The hand ring: the part of the outline passing through the ring is the
+// grip. Returns the grip point (mean of the outline inside the ring, nudged
+// to the middle of the handle) or null when the outline misses the ring.
+export function findGrip(outline, ring) {
+	const pts = resample(outline, 400, true);
+	const hits = pts.filter((p) => dist(p, ring) <= ring.r);
+	if (hits.length < 2) return null;
+	let x = 0, y = 0;
+	for (const p of hits) { x += p.x; y += p.y; }
+	return { x: x / hits.length, y: y / hits.length };
+}
+
+// Filled length of a horizontal scanline v through a polygon in (u, v).
+function scanFill(local, v) {
+	const xs = [];
+	for (let i = 0; i < local.length; i++) {
+		const a = local[i], b = local[(i + 1) % local.length];
+		if (a.v > v !== b.v > v) xs.push(a.u + ((v - a.v) / (b.v - a.v)) * (b.u - a.u));
+	}
+	xs.sort((p, q) => p - q);
+	let s = 0;
+	for (let i = 0; i + 1 < xs.length; i += 2) s += xs[i + 1] - xs[i];
+	return s;
+}
+
+// Builds the weapon frame: origin at the grip, +v along the weapon toward
+// the tip, u across it. Returns profile data used for typing and 3D.
+export function analyse(outline, grip) {
+	const pts = resample(outline, 220, true);
+	// The tip is the outline point farthest from the grip.
+	let tip = pts[0], far = 0;
+	for (const p of pts) {
+		const d = dist(p, grip);
+		if (d > far) { far = d; tip = p; }
+	}
+	far = far || 1;
+	const ax = { x: (tip.x - grip.x) / far, y: (tip.y - grip.y) / far };
+	const toLocal = (p) => {
+		const dx = p.x - grip.x, dy = p.y - grip.y;
+		return { u: dx * -ax.y + dy * ax.x, v: dx * ax.x + dy * ax.y };
+	};
+	const local = pts.map(toLocal);
+	let vMin = Infinity;
+	for (const q of local) vMin = Math.min(vMin, q.v);
+	vMin = Math.min(vMin, 0);
+	const L = far - vMin; // full length, pommel to tip
+	const BINS = 28;
+	const lo = new Array(BINS).fill(Infinity), hi = new Array(BINS).fill(-Infinity);
+	// Dense sampling of the outline edges so every bin gets hits.
+	const dense = resample(outline, 900, true).map(toLocal);
+	for (const q of dense) {
+		const b = Math.min(BINS - 1, Math.max(0, Math.floor(((q.v - vMin) / L) * BINS)));
+		lo[b] = Math.min(lo[b], q.u);
+		hi[b] = Math.max(hi[b], q.u);
+	}
+	for (let b = 0; b < BINS; b++) {
+		if (!isFinite(lo[b])) { lo[b] = b ? lo[b - 1] : 0; hi[b] = b ? hi[b - 1] : 0; }
+	}
+	const width = lo.map((l, b) => Math.max(0, hi[b] - l));
+	const center = lo.map((l, b) => (hi[b] + l) / 2);
+	// Solid width per bin (scanline through the polygon) — a crescent blade
+	// spans a wide bin but fills little of it.
+	const fill = width.map((w, b) => Math.min(w, scanFill(local, vMin + ((b + 0.5) / BINS) * L)));
+	const gripT = (0 - vMin) / L; // where the hand sits, 0..1 from pommel
+	const gripBin = Math.min(BINS - 1, Math.max(0, Math.floor(gripT * BINS)));
+	// Shaft width: the narrow part around and just above the hand.
+	const shaftBins = width.slice(gripBin, Math.min(BINS, gripBin + 4));
+	const shaftW = Math.max(4, Math.min(...shaftBins));
+	let headStartBin = -1;
+	for (let b = gripBin + 1; b < BINS; b++) {
+		if (width[b] > shaftW * 2.1 && width[b] > 18) { headStartBin = b; break; }
+	}
+	const maxW = Math.max(...width);
+	const headBins = headStartBin >= 0 ? width.slice(headStartBin) : [];
+	const headW = headBins.length ? Math.max(...headBins) : shaftW;
+	const headLen = headStartBin >= 0 ? (BINS - headStartBin) / BINS : 0;
+	// How solidly the head fills its outline box (1 = solid, ~0.3 = crescent).
+	let headFill = 1;
+	if (headBins.length) {
+		let f = 0, w = 0;
+		for (let b = headStartBin; b < BINS; b++) { f += fill[b]; w += width[b]; }
+		headFill = w ? f / w : 1;
+	}
+	// Asymmetry: how far the head's mass sits off the weapon's centre line.
+	let asym = 0;
+	if (headBins.length) {
+		let s = 0, w = 0;
+		for (let b = headStartBin; b < BINS; b++) { s += center[b] * width[b]; w += width[b]; }
+		asym = Math.abs(s / (w || 1)) / (headW || 1);
+	}
+	// Bend and wiggle of the centre line above the grip.
+	const upper = center.slice(gripBin);
+	const c0 = upper[0];
+	const bend = Math.max(...upper.map((c) => Math.abs(c - c0))) / L;
+	let wiggles = 0, prev = 0;
+	for (let b = 1; b < upper.length; b++) {
+		const d = upper[b] - upper[b - 1];
+		if (Math.abs(d) < L * 0.012) continue;
+		const s = Math.sign(d);
+		if (prev && s !== prev) wiggles++;
+		prev = s;
+	}
+	// Guard: a short wide bump right where the head starts, then narrower.
+	let guard = false;
+	// The bump can straddle a bin edge, so find its peak in the first bins.
+	if (headStartBin >= 0) {
+		let pk = headStartBin;
+		for (let b = headStartBin; b < Math.min(BINS, headStartBin + 3); b++) if (width[b] > width[pk]) pk = b;
+		if (pk + 3 < BINS) {
+			const after = (width[pk + 2] + width[pk + 3]) / 2;
+			guard = width[pk] > after * 1.6 && headLen > 0.45;
+		}
+	}
+	const tipW = (width[BINS - 1] + width[BINS - 2]) / 2;
+	const pointy = 1 - Math.min(1, tipW / (headW || 1));
+	return {
+		pts, local, grip, tip, axis: ax, far, L, vMin, BINS, width, center, fill,
+		gripT, shaftW, headStartBin, headStartT: headStartBin >= 0 ? headStartBin / BINS : 1,
+		headW, headLen, headFill, maxW, asym, bend, wiggles, guard, pointy,
+		aspect: L / (maxW || 1), crossings: countSelfCrossings(resample(outline, 90, true)),
+	};
+}
+
+// Ranks weapon types for a shape. Returns [{type, score}] best first.
+export function classify(a) {
+	const s = {};
+	const hw = a.headW / a.L;
+	const hasHead = a.headLen > 0;
+	const thin = Math.max(0, 0.72 - a.headFill); // crescent-ness of the head
+	const sym = 1 - Math.min(1, a.asym * 2.5);
+	s.sword = a.headLen * 1.6 + sym * 0.6 + (a.guard ? 0.8 : 0) + a.pointy * 0.3 - hw * 1.2 - thin * 2 - a.wiggles * 0.4 - a.bend * 4;
+	s.axe = (hasHead ? Math.min(1.4, a.asym * 4) : 0) + (hasHead && a.headLen < 0.6 ? 0.5 : 0) + hw * 1.2 - thin * 4;
+	s.blunt = (hasHead && a.headLen < 0.5 ? 0.7 : 0) + hw * 2.6 + sym * 0.5 - a.pointy * 0.8 - thin * 3 - a.asym * 1.5;
+	s.spear = (hasHead && a.headLen < 0.32 ? 0.8 : 0) + Math.min(1, a.aspect / 9) * 0.8 + a.pointy * 0.7 - hw * 2 - thin * 2;
+	s.scythe = a.bend * 9 + (a.asym > 0.3 ? 0.4 : 0) + thin * 5 - a.wiggles * 0.35;
+	s.staff = (!hasHead ? 1.4 : 0) + Math.min(1, a.aspect / 10) * 0.6 - a.pointy * 0.8 - a.bend * 10;
+	s.oddity = Math.max(0, a.wiggles - 1) * 0.55 + a.crossings * 0.6 + (a.bend > 0.25 && a.wiggles >= 2 ? 0.8 : 0);
+	return Object.entries(s).map(([type, score]) => ({ type, score })).sort((x, y) => y.score - x.score);
+}
+
+// Best guess, with the Oddity rule: shapes that fit nothing well become one.
+export function guessType(a) {
+	const ranked = classify(a);
+	if (ranked[0].score < 0.6 && ranked[0].type !== 'oddity') {
+		return [{ type: 'oddity', score: 1 }, ...ranked.filter((r) => r.type !== 'oddity')];
+	}
+	return ranked;
+}
+
+// Physical stats from the outline. Sheet pixels → metres via pxPerM.
+export const DENSITY = { iron: 1, bronze: 1.05, gold: 1.4, obsidian: 0.8, bone: 0.6, wood: 0.45 };
+export const PX_PER_M = 360;
+export function physicalStats(a, type, material = 'iron', pxPerM = PX_PER_M) {
+	const area = Math.abs(signedArea(a.pts)) / (pxPerM * pxPerM); // m²
+	const thick = THICKNESS[type] ?? 0.02;
+	const dens = (DENSITY[material] || 1) * 7800 * 0.3; // softened for game feel
+	const mass = Math.max(0.4, Math.min(14, area * thick * dens));
+	// Balance: centroid distance from the grip, in metres.
+	const c = centroid(a.pts);
+	const balance = dist(c, a.grip) / pxPerM;
+	const reach = a.far / pxPerM; // grip to tip
+	const inertia = mass * balance * balance + 0.05;
+	const speed = Math.max(0.6, Math.min(4, 2.4 / Math.sqrt(inertia + 0.1)));
+	return { mass, balance, reach, speed, area, inertia };
+}
+
+// 1–5 rating helpers for UI dots.
+export const rate = (v, lo, hi) => Math.max(1, Math.min(5, Math.round(1 + ((v - lo) / (hi - lo)) * 4)));
+
+// One call for the UI: outline + hand ring → everything the screens need.
+// Returns { error } for strokes that can't become a weapon.
+export function readWeapon(outline, ring) {
+	if (!outline || outline.length < 8) return { error: 'short' };
+	const b = bounds(outline);
+	if (Math.max(b.w, b.h) < 60) return { error: 'small' };
+	const grip = findGrip(outline, ring);
+	if (!grip) return { error: 'grip' };
+	const a = analyse(outline, grip);
+	if (a.crossings > 6) return { error: 'tangled', analysis: a };
+	const ranked = guessType(a);
+	return { grip, analysis: a, ranked, type: ranked[0].type };
+}
