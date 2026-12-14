@@ -778,110 +778,68 @@ body.craft {
 
 .quench-modal { width: min(360px, 92vw); padding: 14px; color: var(--craft-ink); overflow: hidden; }
 .quench-modal::backdrop { background: rgb(27 20 15 / 0.55); }
-.quench-scene { position: relative; height: 290px; overflow: hidden; cursor: pointer; border-bottom: 2px dashed rgb(27 20 15 / 0.25); }
-.quench-weapon { position: absolute; left: 50%; top: 0; width: 120px; height: 166px; translate: -50% -20px; }
-.quench-weapon canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-.quench-hot { filter: drop-shadow(0 0 6px #ff9a3c) drop-shadow(0 0 14px #ff5a1f); }
-.quench-tub {
-	position: absolute;
-	left: 14%;
-	right: 14%;
-	bottom: 8px;
-	height: 92px;
-	border: var(--craft-line) solid var(--craft-ink);
-	border-top: 0;
-	border-radius: 0 0 26px 26px / 0 0 18px 18px;
-	background: #6b5847;
-	box-shadow: 4px 4px 0 var(--craft-ink);
-}
-.quench-liquid {
-	position: absolute;
-	inset: 12px 0 0;
-	border-radius: 0 0 22px 22px / 0 0 14px 14px;
-	background: var(--liquid);
-	border-top: 3px solid var(--craft-ink);
-	overflow: hidden;
-}
-/* The weapon dips behind the liquid's surface. */
-.quench-tub { z-index: 2; }
-.quench-liquid i {
-	position: absolute;
-	bottom: -10px;
-	width: 9px;
-	height: 9px;
-	border: 2px solid var(--craft-ink);
-	border-radius: 50%;
-	background: rgb(255 255 255 / 0.5);
-	opacity: 0;
-}
-.quench-liquid i:nth-child(1) { left: 20%; } .quench-liquid i:nth-child(2) { left: 38%; width: 6px; height: 6px; }
-.quench-liquid i:nth-child(3) { left: 52%; } .quench-liquid i:nth-child(4) { left: 66%; width: 7px; height: 7px; }
-.quench-liquid i:nth-child(5) { left: 80%; }
-.quench-splash { position: absolute; left: 50%; top: 10px; z-index: 3; }
-.quench-splash i { position: absolute; width: 10px; height: 14px; border: 2px solid var(--craft-ink); border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%; background: var(--liquid); opacity: 0; }
-.quench-splash i:nth-child(1) { --dx: -70px; --dy: -60px; } .quench-splash i:nth-child(2) { --dx: -44px; --dy: -86px; }
-.quench-splash i:nth-child(3) { --dx: -18px; --dy: -70px; } .quench-splash i:nth-child(4) { --dx: 16px; --dy: -92px; }
-.quench-splash i:nth-child(5) { --dx: 40px; --dy: -64px; } .quench-splash i:nth-child(6) { --dx: 68px; --dy: -80px; }
-.quench-splash i:nth-child(7) { --dx: -90px; --dy: -30px; } .quench-splash i:nth-child(8) { --dx: 88px; --dy: -34px; }
-.quench-steam { position: absolute; left: 50%; bottom: 96px; z-index: 4; pointer-events: none; }
-.quench-steam i {
-	position: absolute;
-	left: var(--x, 0);
-	width: 54px;
-	height: 54px;
-	margin: -27px;
-	border: 2.5px solid rgb(27 20 15 / 0.55);
-	border-radius: 50%;
-	background: #fbf6ec;
-	opacity: 0;
-}
-.quench-steam i:nth-child(1) { --x: -60px; } .quench-steam i:nth-child(2) { --x: -28px; } .quench-steam i:nth-child(3) { --x: 6px; }
-.quench-steam i:nth-child(4) { --x: 38px; } .quench-steam i:nth-child(5) { --x: 66px; } .quench-steam i:nth-child(6) { --x: -10px; }
-.quench-steam i:nth-child(7) { --x: 22px; }
+/* The result card. Closes with the ✕, Esc, or a tap on the backdrop. */
+.quench-modal { position: relative; padding: 16px 14px 14px; max-height: 90dvh; overflow: auto; animation: q-reveal 0.3s ease-out; }
+.quench-modal .modal-close { position: absolute; top: 10px; right: 10px; width: 36px; height: 36px; padding: 0; font-size: 1rem; line-height: 1; }
+.quench-title { margin: 0 44px 8px 0; font-family: var(--craft-font-title); font-weight: 400; font-size: 1.6rem; line-height: 1.1; color: var(--power, var(--craft-ink)); }
+.quench-result { margin: 0; box-shadow: none; border: 0; padding: 0; background: none; }
+.quench-left { margin: 10px 0 0; font-size: 0.84rem; color: var(--craft-muted); }
+.quench-done { margin-top: 10px; }
+.quench-done .btn { flex: 1; }
+
+/* The smithy stage. */
+.quench-stage { flex: none; height: 34dvh; min-height: 220px; max-height: 320px; cursor: pointer; background: #2a1d16; }
+.quench-stage .stage-note { color: #f3dcc0; }
 .quench-hiss {
 	position: absolute;
-	right: 8px;
-	top: 46px;
+	right: 14px;
+	top: 18px;
 	margin: 0;
 	z-index: 5;
 	font-family: var(--craft-font-note);
-	font-size: 2rem;
-	color: var(--craft-red);
+	font-size: 2.2rem;
+	color: #fff6e6;
+	text-shadow: 2px 2px 0 var(--craft-ink);
 	transform: rotate(-12deg);
 	opacity: 0;
+	pointer-events: none;
 }
-.quench-result, .quench-done { opacity: 0; }
-.quench-result { margin-top: 12px; box-shadow: none; border: 0; padding: 0; background: none; }
-.quench-done { margin-top: 12px; justify-content: flex-end; }
-.quench-done .btn { flex: 1; }
+.quench-hiss.is-on { animation: q-hiss 1.2s ease-out forwards; }
 
-/* The timeline (2.3 s): glow, plunge, hiss and steam, cool, rise, reveal. */
-.quench-modal.is-playing .quench-weapon { animation: q-plunge 2.3s cubic-bezier(0.5, 0, 0.3, 1) forwards; }
-.quench-modal.is-playing .quench-hot { animation: q-glow 0.35s ease-in-out 3 alternate, q-cool 2.3s linear forwards; }
-.quench-modal.is-playing .quench-splash i { animation: q-splash 0.6s ease-out 0.82s forwards; }
-.quench-modal.is-playing .quench-steam i { animation: q-steam 1.3s ease-out forwards; }
-.quench-modal.is-playing .quench-steam i:nth-child(n) { animation-delay: calc(0.85s + var(--d, 0s)); }
-.quench-steam i:nth-child(2) { --d: 0.08s; } .quench-steam i:nth-child(3) { --d: 0.16s; } .quench-steam i:nth-child(4) { --d: 0.05s; }
-.quench-steam i:nth-child(5) { --d: 0.2s; } .quench-steam i:nth-child(6) { --d: 0.3s; } .quench-steam i:nth-child(7) { --d: 0.38s; }
-.quench-modal.is-playing .quench-liquid i { animation: q-bubble 0.9s ease-in 0.85s 2; }
-.quench-liquid i:nth-child(2) { animation-delay: 1s !important; } .quench-liquid i:nth-child(4) { animation-delay: 1.1s !important; }
-.quench-modal.is-playing .quench-hiss { animation: q-hiss 1.2s ease-out 0.9s forwards; }
-.quench-modal.is-done .quench-weapon { animation: none; translate: -50% 4px; }
-.quench-modal.is-done .quench-hot { animation: none; opacity: 0; }
-.quench-modal.is-done .quench-weapon { filter: drop-shadow(0 0 10px var(--power)); }
-.quench-modal.is-done .quench-result, .quench-modal.is-done .quench-done { animation: q-reveal 0.35s ease-out forwards; }
+/* The chosen liquid: what it gives, the odds, the button. */
+.liquid-card { padding: 12px 12px 12px; display: grid; gap: 8px; flex: none; }
+.liquid-head { margin: 0; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 1rem; }
+.liquid-head b { font-family: var(--craft-font-title); font-weight: 400; font-size: 1.25rem; }
+.liquid-head .arrow { color: var(--craft-muted); font-size: 0.85rem; }
+.power-chip { background: var(--power); color: #fff; font-weight: 600; font-size: 0.85rem; padding: 2px 10px; border-radius: 999px; border: 2px solid var(--craft-ink); }
+.drop { width: 16px; height: 20px; flex: none; background: var(--liquid); border: 2.5px solid var(--craft-ink); border-radius: 50% 50% 50% 50% / 62% 62% 38% 38%; rotate: 180deg; }
+.liquid-blurb { margin: 0; font-size: 0.9rem; line-height: 1.4; }
+.odds { display: grid; gap: 4px; }
+.odds-bar { display: flex; height: 14px; border: 2px solid var(--craft-ink); border-radius: 999px; overflow: hidden; }
+.odds-seg { flex-basis: 0; min-width: 0; }
+.odds-seg + .odds-seg { border-left: 2px solid var(--craft-ink); }
+.odds-seg.is-common { background: #d9cdb8; }
+.odds-seg.is-rare { background: #6aa3d8; }
+.odds-seg.is-legendary { background: repeating-linear-gradient(135deg, #e2b33c 0 4px, #f3d27a 4px 8px); }
+.odds-key { display: flex; justify-content: space-between; font-size: 0.76rem; color: var(--craft-muted); }
+.odds-key span:nth-child(2) { color: #2f5f8f; }
+.odds-key span:nth-child(3) { color: #93691a; font-weight: 600; }
+.liquid-love { margin: 0; font-size: 0.84rem; color: #7a5410; }
+.liquid-what { margin: 0; font-size: 0.84rem; color: var(--craft-muted); }
+.quench-go { width: 100%; }
 
-@keyframes q-plunge {
-	0%, 24% { translate: -50% -30px; }
-	40% { translate: -50% 112px; }
-	74% { translate: -50% 112px; }
-	100% { translate: -50% 4px; }
-}
-@keyframes q-glow { to { filter: drop-shadow(0 0 12px #ffcf5a) drop-shadow(0 0 22px #ff5a1f); } }
-@keyframes q-cool { 0%, 42% { opacity: 1; } 72%, 100% { opacity: 0; } }
-@keyframes q-splash { 0% { opacity: 1; transform: translate(0, 0); } 100% { opacity: 0; transform: translate(var(--dx), var(--dy)) rotate(40deg); } }
-@keyframes q-steam { 0% { opacity: 0; transform: translateY(0) scale(0.3); } 25% { opacity: 0.95; } 100% { opacity: 0; transform: translateY(-170px) scale(1.7); } }
-@keyframes q-bubble { 0% { opacity: 0; transform: translateY(0); } 20% { opacity: 1; } 100% { opacity: 0; transform: translateY(-70px); } }
+/* The liquid picker: tap to put one on the bench. */
+.liquids { grid-template-columns: repeat(3, 1fr); gap: 7px; }
+.liquid { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 6px; row-gap: 0; align-items: center; justify-items: start; text-align: left; padding: 6px 8px; }
+.liquid .drop { grid-row: span 2; width: 13px; height: 17px; border-width: 2px; }
+.liquid-name { font-size: 0.74rem; font-weight: 600; line-height: 1.15; }
+.liquid-power { font-size: 1rem; }
+.liquid-power b { color: #b8892a; font-family: var(--craft-font-ui); font-size: 0.8rem; }
+.liquid[aria-checked='true'] { background: #fff1d6; outline: 3px solid var(--power); outline-offset: 1px; }
+.liquid.is-last::after { content: 'in use'; grid-column: 1 / -1; font-size: 0.62rem; color: var(--craft-red); font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; }
+.liquid.is-last { outline: none; }
+.liquid[aria-checked='true'].is-last { outline: 3px solid var(--power); }
+.card-eyebrow { margin: 0 0 4px; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--craft-muted); font-weight: 600; }
 @keyframes q-hiss { 0% { opacity: 0; scale: 0.6; } 20% { opacity: 1; scale: 1.1; } 70% { opacity: 1; scale: 1; } 100% { opacity: 0; } }
 @keyframes q-reveal { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 
@@ -967,3 +925,8 @@ body.craft {
 /* Four buttons in one tidy grid: the two that matter on top. */
 .result-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .result-actions > .btn, .result-actions > .btn-primary { flex: none; width: 100%; }
+
+/* Aspects a part nudges but doesn't own: a lighter mark than the lit rows. */
+.spec-row.is-nudged { opacity: 0.85; }
+.spec-row.is-nudged .spec-label { text-decoration: underline dotted var(--craft-red); text-underline-offset: 3px; }
+.spec-row.is-nudged .spec-by { white-space: nowrap; font-size: 0.9rem; }

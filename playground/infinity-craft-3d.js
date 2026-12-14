@@ -112,6 +112,37 @@ const EXTRUDE = {
 	blunt: { depth: 0.022, bevelThickness: 0.022, bevelSize: 0.016, bevelOffset: -0.014, bevelSegments: 5 },
 };
 
+// Cuts every triangle that crosses the plane y = c, so values set per
+// vertex can change sharply there. Returns a non-indexed, position-only
+// geometry (UVs and normals are rebuilt afterwards).
+function sliceAtY(g, c) {
+	const src = (g.index ? g.toNonIndexed() : g).attributes.position;
+	const out = [];
+	const V = (i) => [src.getX(i), src.getY(i), src.getZ(i)];
+	const cut = (p, q) => {
+		const k = (c - p[1]) / (q[1] - p[1]);
+		return [p[0] + (q[0] - p[0]) * k, c, p[2] + (q[2] - p[2]) * k];
+	};
+	const push = (...tri) => { for (const v of tri) out.push(v[0], v[1], v[2]); };
+	for (let i = 0; i < src.count; i += 3) {
+		const t = [V(i), V(i + 1), V(i + 2)];
+		const up = t.map((v) => v[1] >= c);
+		const n = up.filter(Boolean).length;
+		if (n === 0 || n === 3) { push(...t); continue; }
+		// Rotate (keeping winding) so the vertex alone on its side is first.
+		const lone = up.findIndex((u) => (n === 1 ? u : !u));
+		const [A, B, C] = [t[lone], t[(lone + 1) % 3], t[(lone + 2) % 3]];
+		const pAB = cut(A, B), pAC = cut(A, C);
+		push(A, pAB, pAC);
+		push(pAB, B, C);
+		push(pAB, C, pAC);
+	}
+	g.dispose();
+	const r = new THREE.BufferGeometry();
+	r.setAttribute('position', new THREE.Float32BufferAttribute(out, 3));
+	return r;
+}
+
 // The longest straight run of the handle around the grip that stays inside
 // the outline: the round haft follows the drawing and never pokes out.
 function haftSegment(a, outlineLocal, P) {
@@ -163,11 +194,17 @@ export function buildWeapon(record) {
 	// The swell follows the drawn head, not the material seams.
 	const shapeHead = partBands(a, P).headStart;
 	if (swell !== 1) {
-		// Thicken everything above the head seam, easing in over a few cm.
+		// Thicken everything above the head seam. The flat faces are long
+		// triangles running from pommel to tip, so first cut them at the
+		// seam: the head then steps out of the haft in under a centimetre
+		// instead of thickening all the way down the handle.
+		const span = yMax0 - yMin0 || 1;
+		const seamY = yMin0 + shapeHead * span, ramp = 0.008;
+		geo = sliceAtY(sliceAtY(geo, seamY - ramp), seamY);
 		const pos = geo.attributes.position;
 		for (let i = 0; i < pos.count; i++) {
-			const t = (pos.getY(i) - yMin0) / (yMax0 - yMin0 || 1);
-			pos.setZ(i, pos.getZ(i) * (1 + (swell - 1) * smoothstep(shapeHead - 0.05, shapeHead + 0.03, t)));
+			const k = clamp((pos.getY(i) - (seamY - ramp)) / ramp, 0, 1);
+			pos.setZ(i, pos.getZ(i) * (1 + (swell - 1) * k));
 		}
 	}
 
@@ -245,6 +282,7 @@ export class Stage {
 		this.renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
 		this.renderer.outputColorSpace = THREE.SRGBColorSpace;
 		this.renderer.setClearColor(0x000000, 0);
+		this.renderer.localClippingEnabled = true; // the quench hides what's under the liquid
 		this.canvas = this.renderer.domElement;
 		this.canvas.className = 'stage-canvas';
 		this.view = null;
@@ -916,6 +954,217 @@ class Ambient {
 	}
 }
 
+// ------------------------------------------------------ backdrops -----
+// Behind a showcased weapon: an ink-wash landscape in its power's colours,
+// with weather to match. A full-frame card drawn straight to clip space, so
+// it stays put while the weapon turns. Two ridges of washed ink with a
+// darker wet edge and an inked rim, a sky in flat bands, a sun or moon, and
+// one kind of weather. Kept pale: the weapon is the star.
+const BACKDROP_VERT = `
+varying vec2 vUv;
+void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.9999, 1.0); }`;
+const BACKDROP_FRAG = `
+uniform float uTime, uAspect, uKind, uFlash, uSun, uRidge, uSeed;
+uniform vec3 uSkyTop, uSkyBot, uFar, uNear, uInk, uFx, uSunCol;
+varying vec2 vUv;
+${NOISE_GLSL}
+float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7)) + uSeed) * 43758.5453); }
+// A ridge line: rolling (fbm) or jagged (ridged noise), by uRidge.
+float ridge(float x, float z){
+	float soft = fbm(vec3(x, 0.0, z));
+	float sharp = 1.0 - abs(snoise(vec3(x * 0.9, 0.0, z))) - 0.35 * abs(snoise(vec3(x * 2.3, 1.0, z)));
+	return mix(soft, sharp - 0.4, uRidge);
+}
+// Washed ink: the colour pools darker at the wet top edge, fades lower down.
+vec3 wash(vec3 base, vec3 col, float d, float edge){
+	vec3 c = mix(base, col, 0.82);
+	c = mix(c, mix(col, uInk, 0.45), edge * exp(-d * 55.0));
+	return mix(c, mix(base, col, 0.45), smoothstep(0.05, 0.3, d) * 0.6);
+}
+void main(){
+	vec2 uv = vUv;
+	vec2 q = vec2((uv.x - 0.5) * uAspect, uv.y);
+	float t = uTime;
+	// Sky in three flat bands, their edges stirred by noise.
+	float g = uv.y + 0.05 * fbm(vec3(q * 1.6, t * 0.02));
+	float band = floor(clamp(smoothstep(0.3, 1.0, g), 0.0, 0.999) * 3.0) / 2.0;
+	vec3 col = mix(uSkyBot, uSkyTop, band);
+	// Sun or moon, with an inked rim and a halo band.
+	if (uSun > 0.0) {
+		float d = length(q - vec2(-0.24 * uAspect, 0.8));
+		col = mix(col, mix(col, uSunCol, 0.4), step(d, 0.15));
+		col = mix(col, uSunCol, step(d, 0.1));
+		col = mix(col, uInk, 0.55 * (1.0 - smoothstep(0.003, 0.006, abs(d - 0.1))));
+	}
+	// Drifting clouds: flat lighter shapes with a faint ink edge.
+	float cl = fbm(vec3(q.x * 1.4 + t * 0.015, q.y * 3.5, 2.0 + uSeed));
+	float cm = step(0.32, cl) * smoothstep(0.45, 0.65, uv.y);
+	col = mix(col, mix(col, vec3(1.0), 0.35), cm);
+	col = mix(col, uInk, 0.18 * cm * (1.0 - smoothstep(0.0, 0.04, cl - 0.32)));
+	// Far ridge, then near ridge, each with an inked rim.
+	float h1 = 0.42 + 0.13 * ridge(q.x * 1.5, 3.0 + uSeed);
+	float d1 = h1 - uv.y;
+	if (d1 > 0.0) col = wash(col, uFar, d1, 0.6);
+	col = mix(col, uInk, 0.35 * (1.0 - smoothstep(0.002, 0.005, abs(d1))));
+	float h2 = 0.2 + 0.09 * ridge(q.x * 2.4 + 4.0, 7.0 + uSeed);
+	float d2 = h2 - uv.y;
+	if (d2 > 0.0) col = wash(col, uNear, d2, 1.0);
+	col = mix(col, uInk, 0.6 * (1.0 - smoothstep(0.002, 0.006, abs(d2))));
+	// Weather. Each kind is one grid of cells, one mark per cell.
+	float k = uKind;
+	float m = 0.0; vec3 mc = uFx;
+	if (k > 0.5 && k < 1.5) {
+		// Embers rising, flickering.
+		for (int L = 0; L < 2; L++) {
+			float s = 7.0 + float(L) * 5.0;
+			vec2 st = q * s + vec2(0.0, -t * (0.5 + 0.3 * float(L)) * s * 0.12);
+			vec2 id = floor(st); vec2 f = fract(st) - 0.5;
+			float h = hash(id);
+			vec2 o = vec2(h - 0.5, hash(id + 3.1) - 0.5) * 0.6 + vec2(0.12 * sin(t * 1.7 + h * 6.0), 0.0);
+			float r = (0.06 + 0.05 * h) * (0.6 + 0.4 * sin(t * 6.0 + h * 20.0));
+			m = max(m, step(0.55, h) * (1.0 - smoothstep(r * 0.6, r, length(f - o))) * (1.2 - uv.y));
+		}
+	} else if (k > 1.5 && k < 2.5) {
+		// Snow drifting down.
+		for (int L = 0; L < 2; L++) {
+			float s = 8.0 + float(L) * 6.0;
+			vec2 st = q * s + vec2(0.0, t * (0.35 + 0.25 * float(L)) * s * 0.1);
+			vec2 id = floor(st); vec2 f = fract(st) - 0.5;
+			float h = hash(id);
+			vec2 o = vec2(0.3 * sin(t * 0.8 + h * 9.0), hash(id + 7.0) - 0.5) * 0.7;
+			m = max(m, step(0.35, h) * (1.0 - smoothstep(0.05, 0.08, length(f - o))));
+		}
+	} else if (k > 2.5 && k < 3.5) {
+		// Slanted rain, and a forked bolt when the sky flashes.
+		vec2 rq = vec2(q.x + q.y * 0.25, q.y);
+		vec2 st = rq * vec2(36.0, 3.0) + vec2(0.0, t * 9.0);
+		vec2 id = floor(st); vec2 f = fract(st);
+		float h = hash(id);
+		m = step(0.5, h) * (1.0 - smoothstep(0.04, 0.09, abs(f.x - 0.5))) * step(f.y, 0.4) * 0.55;
+		mc = mix(uSkyTop, uInk, 0.5);
+		float bx = (hash(vec2(floor(t * 0.7), 1.0)) - 0.5) * uAspect * 0.8;
+		float bolt = abs(q.x - bx - 0.06 * snoise(vec3(q.y * 7.0, floor(t * 0.7), 0.0)));
+		float bm = uFlash * step(h1, uv.y) * (1.0 - smoothstep(0.004, 0.009, bolt));
+		col = mix(col, vec3(1.0), uFlash * 0.35);
+		col = mix(col, uFx, bm);
+		col = mix(col, uInk, bm * (1.0 - smoothstep(0.0, 0.004, abs(bolt - 0.008))));
+	} else if (k > 3.5 && k < 4.5) {
+		// Bubbles rising and popping: inked rings.
+		vec2 st = q * 7.0 + vec2(0.0, -t * 0.5);
+		vec2 id = floor(st); vec2 f = fract(st) - 0.5;
+		float h = hash(id);
+		vec2 o = vec2(h - 0.5, hash(id + 2.0) - 0.5) * 0.5 + vec2(0.08 * sin(t * 2.0 + h * 8.0), 0.0);
+		float r = 0.08 + 0.1 * h;
+		float d = length(f - o);
+		m = step(0.5, h) * (1.0 - smoothstep(0.0, 0.03, abs(d - r))) * (1.1 - uv.y);
+		col = mix(col, mix(col, uFx, 0.5), step(0.5, h) * step(d, r) * (1.1 - uv.y));
+		mc = mix(uNear, uInk, 0.3);
+	} else if (k > 4.5 && k < 5.5) {
+		// Wind: long brush streaks blowing across.
+		vec2 st = q * vec2(1.6, 12.0) + vec2(-t * 1.4, 0.0);
+		vec2 id = floor(st); vec2 f = fract(st);
+		float h = hash(vec2(id.y, floor(st.x * 0.5)));
+		float lane = 1.0 - smoothstep(0.03, 0.08, abs(f.y - 0.5 - 0.15 * sin(st.x * 3.0)));
+		m = step(0.7, h) * lane * smoothstep(0.0, 0.3, f.x) * (1.0 - smoothstep(0.6, 1.0, f.x)) * 0.8;
+		mc = mix(uFx, uNear, 0.25);
+	} else if (k > 5.5 && k < 6.5) {
+		// Glints: four-point stars that swell and fade.
+		vec2 st = q * 6.0;
+		vec2 id = floor(st); vec2 f = fract(st) - 0.5;
+		float h = hash(id);
+		vec2 o = vec2(h - 0.5, hash(id + 5.0) - 0.5) * 0.5;
+		vec2 a = abs(f - o);
+		float tw = max(0.0, sin(t * 1.6 + h * 30.0));
+		float star = max(1.0 - smoothstep(0.0, 0.015, a.x) * smoothstep(0.0, 0.015, a.y) - (a.x + a.y) * 5.0 / max(tw, 0.01), 0.0);
+		m = step(0.6, h) * clamp(star, 0.0, 1.0) * tw;
+	} else if (k > 6.5 && k < 7.5) {
+		// Grit and pebbles falling.
+		vec2 st = q * 10.0 + vec2(0.0, t * 2.4);
+		vec2 id = floor(st); vec2 f = fract(st) - 0.5;
+		float h = hash(id);
+		m = step(0.7, h) * (1.0 - smoothstep(0.04, 0.07, length((f - vec2(h - 0.5, 0.0) * 0.6) * vec2(1.0, 0.6))));
+	} else if (k > 7.5) {
+		// Low mist curling over the near ridge.
+		float fg = fbm(vec3(q.x * 2.0 - t * 0.08, q.y * 6.0, t * 0.05));
+		float fm = step(0.12, fg) * (1.0 - smoothstep(0.15, 0.45, uv.y));
+		col = mix(col, uFx, fm * 0.55);
+		col = mix(col, uInk, 0.3 * fm * (1.0 - smoothstep(0.0, 0.03, fg - 0.12)));
+	}
+	col = mix(col, mc, clamp(m, 0.0, 1.0));
+	// A pale wash behind the weapon so its outline reads on any sky.
+	float cdist = length((uv - vec2(0.5, 0.52)) * vec2(uAspect, 1.0));
+	col = mix(col, mix(uSkyBot, vec3(1.0), 0.4), 0.45 * (1.0 - smoothstep(0.08, 0.42, cdist)));
+	// Paper grain and a soft vignette.
+	col *= 0.97 + 0.03 * snoise(vec3(gl_FragCoord.xy * 0.35, 0.0));
+	float v = length((uv - 0.5) * vec2(1.0, 1.2));
+	col = mix(col, col * 0.88, smoothstep(0.45, 0.8, v));
+	gl_FragColor = vec4(col, 1.0);
+}`;
+
+// kind: 1 embers, 2 snow, 3 rain + lightning, 4 bubbles, 5 wind, 6 glints,
+// 7 falling grit, 8 mist. ridge: 0 rolling hills, 1 jagged peaks.
+export const BACKDROPS = {
+	fiery: { sky: ['#F1BE84', '#F8E4C4'], far: '#D98A5C', near: '#8E3B22', fx: '#FFD27A', kind: 1, ridge: 0.8, sun: '#FFE6A3' },
+	tempered: { sky: ['#E6C8A6', '#F5E6D2'], far: '#A88E7A', near: '#5A463A', fx: '#FFB15C', kind: 1, ridge: 0.4, sun: null },
+	berserk: { sky: ['#E09378', '#F3D3C0'], far: '#B4523A', near: '#5A1E14', fx: '#FF8A5A', kind: 1, ridge: 1, sun: '#C8442A' },
+	frostbite: { sky: ['#C9DCF3', '#EEF4FB'], far: '#9DB6DA', near: '#5E7FB0', fx: '#FFFFFF', kind: 2, ridge: 1, sun: '#FFFFFF' },
+	venom: { sky: ['#C6D7A4', '#EAF0D8'], far: '#8FAE6A', near: '#3F5E2A', fx: '#C4E88E', kind: 4, ridge: 0, sun: null },
+	storm: { sky: ['#8C85B6', '#D2CEE5'], far: '#6E679A', near: '#3A3560', fx: '#F4F1FF', kind: 3, ridge: 0.9, sun: null },
+	keen: { sky: ['#D3DCE2', '#F2F4F3'], far: '#A7B4BC', near: '#5E6E78', fx: '#FFFFFF', kind: 6, ridge: 1, sun: '#FFFFFF' },
+	lucky: { sky: ['#F3DC95', '#FBF1D2'], far: '#9DBB6A', near: '#5E8A3A', fx: '#FFE27A', kind: 6, ridge: 0, sun: '#FFE9A0' },
+	swift: { sky: ['#BBE1DB', '#EAF6F2'], far: '#8CC2B8', near: '#3F7A72', fx: '#FFFFFF', kind: 5, ridge: 0.2, sun: null },
+	heavy: { sky: ['#CBC2B5', '#ECE5DA'], far: '#9A8E80', near: '#4E453C', fx: '#6E655B', kind: 7, ridge: 0.9, sun: null },
+	vampiric: { sky: ['#7A3342', '#CFA3A8'], far: '#7A3A48', near: '#2E0E16', fx: '#E9C6CC', kind: 8, ridge: 0.7, sun: '#F2D3D3' },
+	glass: { sky: ['#C8ECF5', '#F0FAFC'], far: '#9FD3E2', near: '#4E9CB8', fx: '#FFFFFF', kind: 6, ridge: 1, sun: null },
+};
+
+class Backdrop {
+	constructor() {
+		const c = (hex) => new THREE.Color().setStyle(hex, THREE.LinearSRGBColorSpace);
+		this.uniforms = {
+			uTime: { value: 0 }, uAspect: { value: 1 }, uKind: { value: 0 }, uFlash: { value: 0 }, uSun: { value: 0 }, uRidge: { value: 0 }, uSeed: { value: 0 },
+			uSkyTop: { value: c('#F4ECDD') }, uSkyBot: { value: c('#FBF6EC') }, uFar: { value: c('#D8CCBA') }, uNear: { value: c('#A89A86') },
+			uInk: { value: c('#1B140F') }, uFx: { value: c('#FFFFFF') }, uSunCol: { value: c('#FFFFFF') },
+		};
+		this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+			uniforms: this.uniforms, vertexShader: BACKDROP_VERT, fragmentShader: BACKDROP_FRAG, depthWrite: false, depthTest: false,
+		}));
+		this.mesh.frustumCulled = false;
+		this.mesh.renderOrder = -100;
+		this.flash = 0;
+		this.nextBolt = 2;
+	}
+	set(trait) {
+		const b = BACKDROPS[trait];
+		this.mesh.visible = !!b;
+		if (!b) return;
+		const u = this.uniforms;
+		u.uSkyTop.value.setStyle(b.sky[0], THREE.LinearSRGBColorSpace);
+		u.uSkyBot.value.setStyle(b.sky[1], THREE.LinearSRGBColorSpace);
+		u.uFar.value.setStyle(b.far, THREE.LinearSRGBColorSpace);
+		u.uNear.value.setStyle(b.near, THREE.LinearSRGBColorSpace);
+		u.uFx.value.setStyle(b.fx, THREE.LinearSRGBColorSpace);
+		u.uSun.value = b.sun ? 1 : 0;
+		if (b.sun) u.uSunCol.value.setStyle(b.sun, THREE.LinearSRGBColorSpace);
+		u.uKind.value = b.kind;
+		u.uRidge.value = b.ridge;
+		u.uSeed.value = (trait.length * 7.31) % 5;
+		this.kind = b.kind;
+	}
+	resize(w, h) { this.uniforms.uAspect.value = w / (h || 1); }
+	update(dt) {
+		this.uniforms.uTime.value += reducedMotion() ? dt * 0.2 : dt;
+		// Storms flash every few seconds: a quick double flicker.
+		if (this.kind === 3 && !reducedMotion()) {
+			this.nextBolt -= dt;
+			if (this.nextBolt <= 0) { this.flash = 1; this.nextBolt = 2.5 + Math.random() * 3; }
+			this.flash = Math.max(0, this.flash - dt * 2.2);
+			this.uniforms.uFlash.value = this.flash > 0.5 ? 1 : this.flash > 0.25 ? 0 : this.flash * 3;
+		} else this.uniforms.uFlash.value = 0;
+	}
+	dispose() { this.mesh.geometry.dispose(); this.mesh.material.dispose(); }
+}
+
 // A circle of hand-drawn runes for the showcase plinth.
 let runeTex = null;
 function runeTexture() {
@@ -987,7 +1236,11 @@ export class WeaponView {
 			this.runes = new THREE.Mesh(new THREE.CircleGeometry(0.3, 48), new THREE.MeshBasicMaterial({ map: runeTexture(), transparent: true, depthWrite: false, side: THREE.DoubleSide }));
 			ring.add(this.runes);
 			this.pedestal = ring;
-			this.scene.add(ring);
+			// It rides the pivot, so it turns and tilts with the weapon.
+			this.pivot.add(ring);
+			// The showcase gets a landscape behind it, in the power's colours.
+			this.backdrop = new Backdrop();
+			this.scene.add(this.backdrop.mesh);
 		}
 		this._handlers = {
 			pointerdown: (e) => this.down(e),
@@ -1030,6 +1283,7 @@ export class WeaponView {
 			this.pedestal.userData.body.material.color.set(TRAITS[record.trait]?.colour || '#C8442A');
 			this.runes.material.color.set(TRAITS[record.trait]?.colour || '#C8442A');
 			this.glow = new THREE.Color(TRAITS[record.trait]?.colour || '#000000');
+			this.backdrop?.set(record.trait);
 		}
 		this.frame();
 	}
@@ -1066,6 +1320,7 @@ export class WeaponView {
 	resize(w, h, ratio = 1) {
 		this.size = { w, h, ratio };
 		this.ambient?.resize(h, ratio, this.camera.fov);
+		this.backdrop?.resize(w, h);
 		this.frame();
 	}
 
@@ -1092,6 +1347,7 @@ export class WeaponView {
 			this.ambient.flash = Math.max(0, (this.ambient.flash || 0) - dt);
 			this.weapon.userData.mat.emissive.copy(this.glow).multiplyScalar(0.1 + 0.08 * Math.sin(t * 2.4) + flare + (this.ambient.thump || 0) * 0.3);
 		}
+		this.backdrop?.update(dt);
 		if (this.pedestal) {
 			this.pedestal.rotation.z += dt * 0.3;
 			const k = this.weapon.userData.length * 0.9 * (1 + (this.ambient?.thump || 0) * 0.25);
@@ -2211,6 +2467,7 @@ export class CarouselView {
 	resize(w, h, ratio = 1) {
 		this.size = { w, h, ratio };
 		this.ambient?.resize(h, ratio, this.camera.fov);
+		this.backdrop?.resize(w, h);
 		this.frame();
 	}
 
@@ -2276,4 +2533,357 @@ export class CarouselView {
 
 	bind(canvas) { for (const [k, fn] of Object.entries(this._handlers)) canvas.addEventListener(k, fn); }
 	unbind(canvas) { for (const [k, fn] of Object.entries(this._handlers)) canvas.removeEventListener(k, fn); this.drag = null; }
+}
+
+// ------------------------------------------------------------ quench -----
+// The quench happens where it would in a smithy: beside the anvil, at the
+// slack tub. The props are CC0 models (KayKit's dungeon barrel, torches,
+// wall and floor; an OpenGameArt anvil) re-shaded in the game's ink style.
+// The player's own weapon hangs head-down over the tub, red-hot; quenching
+// plunges it in: a splash, a burst of toon steam, the glow dies, and it
+// comes out wearing its new power.
+
+const SMITHY_FILES = ['barrel', 'anvil', 'torch', 'wall', 'floor'];
+let smithyPromise = null;
+export function preloadSmithy() {
+	smithyPromise ||= Promise.all(SMITHY_FILES.map((f) => loadGlb(f).then((g) => [f, g.scene]))).then(Object.fromEntries);
+	return smithyPromise;
+}
+
+// A prop scaled so `size` metres runs along `axis`, standing on the ground,
+// toon-shaded with an ink hull. Geometry stays shared with the loaded file.
+function smithyProp(src, size, { axis = 'y', colour = null, ink = 0.018 } = {}) {
+	const o = src.clone(true);
+	const box = new THREE.Box3().setFromObject(o);
+	const s = box.getSize(new THREE.Vector3());
+	const k = size / (s[axis] || 1);
+	o.scale.setScalar(k);
+	o.position.set((-(box.min.x + box.max.x) / 2) * k, -box.min.y * k, (-(box.min.z + box.max.z) / 2) * k);
+	const meshes = [];
+	o.traverse((m) => { if (m.isMesh) meshes.push(m); });
+	for (const m of meshes) {
+		if (!m.geometry.attributes.normal) m.geometry.computeVertexNormals();
+		const map = m.material.map || null;
+		m.material = toon({ map, color: colour ?? (map ? 0xffffff : m.material.color?.getHex() ?? 0x888888) });
+		m.userData.shared = true;
+		const hull = new THREE.Mesh(m.geometry, inkMaterial(ink / k));
+		hull.renderOrder = -1;
+		hull.userData.shared = true;
+		m.add(hull);
+	}
+	const g = new THREE.Group();
+	g.add(o);
+	g.userData.size = s.clone().multiplyScalar(k);
+	return g;
+}
+
+// The glow of hot steel along the weapon, by uv.v (0 pommel → 1 tip):
+// white-yellow at the tip, orange through the head, a red ramp, then cold.
+function heatTexture(headStart) {
+	const c = document.createElement('canvas');
+	c.width = 4;
+	c.height = 256;
+	const g = c.getContext('2d');
+	const grad = g.createLinearGradient(0, 0, 0, 256); // top of the canvas is the tip
+	const h = 1 - headStart;
+	grad.addColorStop(0, '#FFF6C8');
+	grad.addColorStop(clamp(h * 0.45, 0.02, 0.9), '#FFB347');
+	grad.addColorStop(clamp(h, 0.05, 0.95), '#E0501F');
+	grad.addColorStop(clamp(h + 0.22, 0.1, 0.98), '#5A1408');
+	grad.addColorStop(clamp(h + 0.32, 0.15, 1), '#000000');
+	grad.addColorStop(1, '#000000');
+	g.fillStyle = grad;
+	g.fillRect(0, 0, 4, 256);
+	const t = new THREE.CanvasTexture(c);
+	t.colorSpace = THREE.SRGBColorSpace;
+	return t;
+}
+
+const STEAM_GEO = new THREE.IcosahedronGeometry(1, 2);
+
+export class QuenchView {
+	constructor({ onSplash } = {}) {
+		this.scene = new THREE.Scene();
+		this.scene.add(new THREE.HemisphereLight(0xfff1dc, 0x6a5040, 1.15));
+		const key = new THREE.DirectionalLight(0xfff0dc, 1.6);
+		key.position.set(-2, 4, 4);
+		this.scene.add(key);
+		// The forge is off to the left: a warm light that breathes.
+		this.forge = new THREE.PointLight(0xff8a3c, 6, 6, 1.6);
+		this.forge.position.set(-2.4, 1.2, 0.8);
+		this.scene.add(this.forge);
+		this.camera = new THREE.PerspectiveCamera(34, 1, 0.05, 40);
+		this.look = new THREE.Vector3(0, 0.95, 0);
+		this.room = new THREE.Group();
+		this.scene.add(this.room);
+		this.rig = new THREE.Group(); // weapon holder: moves for the plunge
+		this.scene.add(this.rig);
+		this.weapon = null;
+		this.ambient = null;
+		this.heat = 1;
+		this.liquid = new THREE.Color('#9FC4FF');
+		this.liquidTarget = this.liquid.clone();
+		this.tubTop = 0.82;
+		this.tubX = 0.15;
+		this.t = 0;
+		this.play = null;
+		this.shake = 0;
+		this.onSplash = onSplash;
+		this.steam = [];
+		this.drops = [];
+		this.ready = false;
+		// Steam: toon billows with ink rims, like cel-shaded smoke.
+		this.steamMat = toon({ color: 0xf6f2ea });
+		this.steamInk = inkMaterial(0.07);
+		for (let i = 0; i < 34; i++) {
+			const m = new THREE.Mesh(STEAM_GEO, this.steamMat);
+			const hull = new THREE.Mesh(STEAM_GEO, this.steamInk);
+			hull.renderOrder = -1;
+			m.add(hull);
+			m.visible = false;
+			this.scene.add(m);
+			this.steam.push({ m, life: 0, max: 0, delay: 0, v: new THREE.Vector3(), size: 0.1 });
+		}
+		this.dropMat = toon({ color: 0x9fc4ff });
+		const dropGeo = new THREE.SphereGeometry(1, 8, 6);
+		for (let i = 0; i < 26; i++) {
+			const m = inked(dropGeo, this.dropMat, 0.3);
+			m.visible = false;
+			this.scene.add(m);
+			this.drops.push({ m, life: 0, v: new THREE.Vector3() });
+		}
+		preloadSmithy().then((p) => this.build(p)).catch((err) => console.warn('smithy', err));
+	}
+
+	build(p) {
+		if (this.ready) return;
+		const floor = smithyProp(p.floor, 3.4, { axis: 'x' });
+		floor.position.set(0, -0.06, -0.3);
+		const wall = smithyProp(p.wall, 3.6, { axis: 'x' });
+		wall.position.set(0, 0, -1.45);
+		const tub = smithyProp(p.barrel, 0.82);
+		tub.position.set(this.tubX, 0, 0);
+		this.tubTop = tub.userData.size.y;
+		const anvil = smithyProp(p.anvil, 0.62, { axis: 'x', colour: 0x5c6168, ink: 0.012 });
+		anvil.position.set(-0.95, 0, 0.35);
+		anvil.rotation.y = 0.5;
+		const torches = [[-0.9, -0.75], [1.1, -0.75]].map(([x, z]) => {
+			const t = smithyProp(p.torch, 0.95);
+			t.position.set(x, 0, z);
+			this.room.add(t);
+			const light = new THREE.PointLight(0xffa64d, 2.2, 3, 1.8);
+			light.position.set(x, 1.0, z + 0.2);
+			this.scene.add(light);
+			return light;
+		});
+		this.torchLights = torches;
+		// The liquid fills the tub to the brim: a disc with an inked rim.
+		const r = tub.userData.size.x * 0.41;
+		this.surfaceMat = new THREE.MeshToonMaterial({ gradientMap: toonGradient(), color: this.liquid, emissive: this.liquid, emissiveIntensity: 0.18 });
+		const surface = new THREE.Mesh(new THREE.CircleGeometry(r, 40), this.surfaceMat);
+		surface.rotation.x = -Math.PI / 2;
+		surface.position.set(this.tubX, this.tubTop + 0.004, 0);
+		const rim = new THREE.Mesh(new THREE.RingGeometry(r - 0.012, r + 0.004, 40), new THREE.MeshBasicMaterial({ color: INK }));
+		rim.rotation.x = -Math.PI / 2;
+		rim.position.set(this.tubX, this.tubTop + 0.006, 0);
+		// A ripple ring that spreads from the plunge.
+		this.ripple = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 40), new THREE.MeshBasicMaterial({ color: INK, transparent: true, opacity: 0 }));
+		this.ripple.rotation.x = -Math.PI / 2;
+		this.ripple.position.set(this.tubX, this.tubTop + 0.008, 0);
+		this.surfaceR = r;
+		this.room.add(floor, wall, tub, anvil, surface, rim, this.ripple);
+		this.ready = true;
+		if (this.record) this.setWeapon(this.record, { cooled: !!this.record.trait });
+	}
+
+	// Hang the weapon head-down over the tub. cooled: it has been quenched
+	// already, so show it with its power instead of glowing.
+	setWeapon(record, { cooled = false } = {}) {
+		this.record = record;
+		this.clearWeapon();
+		this.weapon = buildWeapon(record);
+		const ud = this.weapon.userData;
+		this.scale = clamp(1.05 / ud.length, 0.45, 1);
+		this.weapon.scale.setScalar(this.scale);
+		this.weapon.rotation.z = Math.PI; // tip down
+		this.holder = new THREE.Group();
+		this.holder.add(this.weapon);
+		this.holder.rotation.z = 0.18; // as if held from the side in tongs
+		this.rig.add(this.holder);
+		// Whatever is under the liquid's surface is hidden, however wide the
+		// head is next to the tub.
+		this.clip ||= new THREE.Plane(new THREE.Vector3(0, 1, 0), -(this.tubTop + 0.004));
+		this.clip.constant = -(this.tubTop + 0.004);
+		this.weapon.traverse((o) => { if (o.isMesh) o.material.clippingPlanes = [this.clip]; });
+		const head = partBands(ud.analysis, ud.P).headStart;
+		this.heatMap = heatTexture(head);
+		ud.mat.emissiveMap = this.heatMap;
+		ud.mat.needsUpdate = true;
+		// Hover height: the tip a hand above the liquid.
+		this.hover = this.tubTop + 0.1 + ud.yMax * this.scale;
+		// How far it sinks: the head and a bit, never deeper than the tub.
+		this.depth = Math.min(this.tubTop * 0.8, (1 - head) * ud.length * this.scale + 0.1);
+		this.rig.position.set(this.tubX, this.hover, 0);
+		this.setHeat(cooled ? 0 : 1);
+		if (cooled && record.trait) this.wear(record.trait);
+		this.play = null;
+		this.frame();
+	}
+
+	clearWeapon() {
+		if (this.ambient) { this.ambient.group.removeFromParent(); this.ambient.dispose(); this.ambient = null; }
+		if (this.weapon) { this.holder.removeFromParent(); this.weapon.userData.dispose(); this.weapon = null; }
+		this.heatMap?.dispose();
+		this.heatMap = null;
+	}
+
+	wear(trait) {
+		if (this.ambient) { this.ambient.group.removeFromParent(); this.ambient.dispose(); }
+		this.ambient = new Ambient(trait, this.weapon);
+		this.ambient.camera = this.camera;
+		this.weapon.add(this.ambient.group);
+		this.glow = new THREE.Color(TRAITS[trait]?.colour || '#000000');
+	}
+
+	setHeat(h) {
+		this.heat = clamp(h, 0, 1);
+		if (!this.weapon) return;
+		const mat = this.weapon.userData.mat;
+		// Hot steel cools from white-orange through cherry red to dark.
+		mat.emissive.setRGB(1, 0.35 + 0.65 * this.heat, 0.2 + 0.8 * this.heat).multiplyScalar(this.heat * 1.4);
+	}
+
+	setLiquid(hex) { this.liquidTarget.set(hex); }
+
+	frame() {
+		const asp = this.camera.aspect || 1;
+		// Fit the tub and the hanging weapon; pull back on narrow stages.
+		const top = this.hover ? this.hover + 0.15 : 2;
+		this.look.set(-0.05, top * 0.5, 0);
+		const vFov = (this.camera.fov * Math.PI) / 180;
+		const need = Math.max(top + 0.25, 2.2 / Math.max(0.6, asp));
+		this.dist = (need / 2) / Math.tan(vFov / 2) + 0.4;
+	}
+
+	resize(w, h, ratio = 1) {
+		this.ambient?.resize(h, ratio, this.camera.fov);
+		this.frame();
+	}
+
+	// Plunge. Calls onDone when the weapon is back out with its power.
+	quench(record, onDone) {
+		if (!this.weapon || this.record !== record) this.setWeapon(record);
+		if (this.ambient) { this.ambient.group.removeFromParent(); this.ambient.dispose(); this.ambient = null; }
+		this.setHeat(1);
+		this.play = { t: 0, onDone, splashed: false, worn: false, trait: record.trait };
+		if (reducedMotion()) this.skip();
+	}
+
+	skip() {
+		if (!this.play) return;
+		const p = this.play;
+		this.play = null;
+		this.rig.position.y = this.hover;
+		this.setHeat(0);
+		if (p.trait) this.wear(p.trait);
+		p.onDone?.();
+	}
+
+	get busy() { return !!this.play; }
+
+	splash() {
+		const top = this.tubTop;
+		for (let i = 0; i < this.steam.length; i++) {
+			const s = this.steam[i];
+			s.life = 0;
+			s.max = 1.3 + Math.random() * 1.4;
+			s.delay = Math.random() * 0.7;
+			s.size = 0.09 + Math.random() * 0.12;
+			const a = Math.random() * Math.PI * 2, r = Math.random() * this.surfaceR * 0.7;
+			s.m.position.set(this.tubX + Math.cos(a) * r, top + 0.03, Math.sin(a) * r * 0.6);
+			s.v.set(Math.cos(a) * 0.25, 0.55 + Math.random() * 0.7, Math.sin(a) * 0.15);
+			s.m.visible = false;
+		}
+		this.dropMat.color.copy(this.liquid);
+		for (const d of this.drops) {
+			d.life = 0.9;
+			const a = Math.random() * Math.PI * 2;
+			d.m.position.set(this.tubX + Math.cos(a) * 0.05, top + 0.02, Math.sin(a) * 0.05);
+			d.v.set(Math.cos(a) * (0.6 + Math.random() * 0.9), 1.6 + Math.random() * 1.6, Math.sin(a) * 0.5);
+			d.m.scale.setScalar(0.012 + Math.random() * 0.016);
+			d.m.visible = true;
+		}
+		this.rippleT = 0;
+		this.shake = 1;
+		this.onSplash?.();
+	}
+
+	update(dt) {
+		this.t += dt;
+		const calm = reducedMotion() ? 0.2 : 1;
+		// Torches and forge flicker.
+		this.forge.intensity = 5 + Math.sin(this.t * 3.1) * 0.8 + Math.sin(this.t * 7.3) * 0.5 * calm;
+		for (const [i, l] of (this.torchLights || []).entries()) l.intensity = 2 + Math.sin(this.t * (8 + i * 3)) * 0.35 * calm;
+		this.liquid.lerp(this.liquidTarget, Math.min(1, dt * 5));
+		if (this.surfaceMat) { this.surfaceMat.color.copy(this.liquid); this.surfaceMat.emissive.copy(this.liquid); }
+		if (this.weapon) {
+			let y = this.hover;
+			const p = this.play;
+			if (p) {
+				p.t += dt;
+				const t = p.t;
+				// Lift, plunge, hold under while it hisses, draw it out.
+				if (t < 0.35) y = this.hover + 0.07 * ease(t / 0.35);
+				else if (t < 0.6) y = this.hover + 0.07 - (this.depth + 0.07) * easeIn((t - 0.35) / 0.25);
+				else if (t < 1.9) y = this.hover - this.depth + 0.012 * Math.sin(t * 30) * (1.9 - t);
+				else if (t < 2.5) y = this.hover - this.depth + this.depth * ease((t - 1.9) / 0.6);
+				if (t >= 0.6 && !p.splashed) { p.splashed = true; this.splash(); }
+				if (t >= 0.6) this.setHeat(1 - clamp((t - 0.6) / 1.1, 0, 1));
+				if (t >= 1.95 && !p.worn) { p.worn = true; if (p.trait) this.wear(p.trait); }
+				if (t >= 3) { this.play = null; p.onDone?.(); }
+			} else if (this.heat > 0) {
+				// Waiting over the tub: a slow sway, a few wisps off the hot head.
+				y += Math.sin(this.t * 1.3) * 0.012 * calm;
+			}
+			this.rig.position.y = y;
+			this.holder.rotation.z = 0.18 + Math.sin(this.t * 0.9) * 0.025 * calm;
+			if (this.ambient) {
+				this.ambient.update(dt);
+				this.weapon.userData.mat.emissive.copy(this.glow).multiplyScalar(0.1 + 0.06 * Math.sin(this.t * 2.4));
+			}
+		}
+		// Steam billows: rise, swell, then shrink away.
+		for (const s of this.steam) {
+			if (s.max <= s.life) { s.m.visible = false; continue; }
+			if (s.delay > 0) { s.delay -= dt; continue; }
+			s.life += dt;
+			const k = s.life / s.max;
+			s.m.visible = k < 1;
+			s.v.y *= 1 - dt * 0.6;
+			s.m.position.addScaledVector(s.v, dt);
+			s.m.position.x += Math.sin(this.t * 2 + s.size * 40) * dt * 0.08;
+			const grow = Math.min(1, k * 4) * (1 - easeIn((k - 0.6) / 0.4) * (k > 0.6 ? 1 : 0));
+			s.m.scale.setScalar(s.size * (0.4 + 1.6 * k) * grow + 0.0001);
+		}
+		for (const d of this.drops) {
+			if (!d.m.visible) continue;
+			d.v.y -= 9 * dt;
+			d.m.position.addScaledVector(d.v, dt);
+			if (d.m.position.y < this.tubTop - 0.02 && d.v.y < 0) d.m.visible = false;
+		}
+		if (this.ripple && this.rippleT != null) {
+			this.rippleT += dt;
+			const k = this.rippleT / 0.9;
+			this.ripple.scale.setScalar(0.05 + this.surfaceR * 0.9 * ease(k));
+			this.ripple.material.opacity = k < 1 ? 0.6 * (1 - k) : 0;
+		}
+		// Camera: a slow drift, a jolt on the splash.
+		this.shake = Math.max(0, this.shake - dt * 3);
+		const j = this.shake * 0.03;
+		this.camera.position.set(Math.sin(this.t * 0.3) * 0.12 + (Math.random() - 0.5) * j, this.look.y + 0.45 + (Math.random() - 0.5) * j, this.dist || 4);
+		this.camera.lookAt(this.look);
+	}
+
+	bind() {}
+	unbind() {}
 }

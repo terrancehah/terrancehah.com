@@ -174,9 +174,16 @@
 				</ol>
 
 				<div class="step" data-panel="quench">
+					<!-- The smithy: your red-hot weapon over the slack tub. -->
+					<div class="stage ink-box quench-stage" data-bind="quench-stage" title="Tap to skip">
+						<p class="margin-note stage-note" data-bind="quench-note">pick a liquid below</p>
+						<p class="quench-hiss" data-bind="quench-hiss" aria-hidden="true">Hssss!</p>
+						<p class="no-webgl" data-bind="quench-fallback" hidden>3D isn't available here, but you can still quench.</p>
+					</div>
 					<p class="charges" data-bind="charges"></p>
+					<article class="liquid-card ink-box" data-bind="liquid-card" aria-live="polite"></article>
+					<div class="liquids" data-bind="liquids" role="radiogroup" aria-label="Quench liquid"></div>
 					<article class="power-card ink-box" data-bind="trait-card" aria-live="polite" hidden></article>
-					<div class="liquids" data-bind="liquids"></div>
 					<details class="quench-help">
 						<summary>How quenching works</summary>
 						<p data-bind="quench-help"></p>
@@ -331,24 +338,14 @@
 			</nav>
 		</div>
 
-		<!-- The quench: the hot weapon plunges head-first into the liquid. -->
+		<!-- The quench result: what the liquid gave. Close with the ✕, Esc or a tap outside. -->
 		<dialog class="ink-box quench-modal" data-bind="quench-modal" aria-labelledby="quench-modal-title">
-			<h2 class="visually-hidden" id="quench-modal-title" data-bind="quench-modal-title">Quenching</h2>
-			<div class="quench-scene" data-bind="quench-scene" title="Tap to skip">
-				<div class="quench-weapon">
-					<canvas class="quench-cool" data-bind="quench-cool" width="320" height="440" aria-hidden="true"></canvas>
-					<canvas class="quench-hot" data-bind="quench-hot" width="320" height="440" aria-hidden="true"></canvas>
-				</div>
-				<div class="quench-steam" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-				<div class="quench-tub" aria-hidden="true">
-					<div class="quench-splash"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-					<div class="quench-liquid"><i></i><i></i><i></i><i></i><i></i></div>
-				</div>
-				<p class="quench-hiss" aria-hidden="true">Hssssss!</p>
-			</div>
+			<button class="btn btn-small modal-close" data-action="quench-close" aria-label="Close">✕</button>
+			<h2 class="quench-title" id="quench-modal-title" data-bind="quench-modal-title">Quenched</h2>
 			<article class="power-card quench-result" data-bind="quench-result" aria-live="polite"></article>
+			<p class="quench-left" data-bind="quench-left"></p>
 			<div class="btn-row quench-done">
-				<button class="btn btn-primary" data-action="quench-close">Keep it</button>
+				<button class="btn btn-primary" data-action="quench-next">On to the blessing →</button>
 			</div>
 		</dialog>
 

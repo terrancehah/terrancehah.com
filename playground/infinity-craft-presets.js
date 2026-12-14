@@ -107,5 +107,5 @@ export const PRESETS = {
 	axe: { name: 'Woodsman’s Regret', type: 'axe', outline: axeOutline, colours: { head: 'iron', haft: 'bronze', grip: 'bone' } },
 	blunt: { name: 'Knuckle Moon', type: 'blunt', outline: maceOutline, colours: { head: 'obsidian', haft: 'iron', grip: 'bronze' } },
 	spear: { name: 'Long Goodbye', type: 'spear', outline: spearOutline, colours: { head: 'bronze', haft: 'bone', grip: 'iron' } },
-	oddity: { name: 'The Wobble', type: 'oddity', outline: squiggleOutline, colours: { head: 'gold', haft: 'obsidian', grip: 'gold' } },
+	oddity: { name: 'The Wobble', type: 'oddity', outline: squiggleOutline, colours: { head: 'gold', haft: 'bone', grip: 'gold' } },
 };

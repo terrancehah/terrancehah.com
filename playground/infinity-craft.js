@@ -5,9 +5,9 @@
 
 import { TYPES, readWeapon, mirrorOutline, closeStroke, rate, dist, physicalStats, pxPerMFor, partBands, clampBands, partAt } from './infinity-craft-shape.js';
 import {
-	MATERIALS, ASPECTS, PART_ASPECTS, pureOf, pureText, weaponStats, BLOCK, DEFAULT_COLOURS, TRAITS, LIQUIDS, RARITY, MAX_REQUENCH, ODDITY_BONUSES, BLESSINGS, WIELDERS, STRENGTH,
+	MATERIALS, ASPECTS, PART_ASPECTS, pureOf, pureText, weaponStats, BLOCK, DEFAULT_COLOURS, TRAITS, TRAIT_BLURB, LIQUIDS, RARITY, MAX_REQUENCH, ODDITY_BONUSES, BLESSINGS, WIELDERS, STRENGTH,
 	rollQuench, quenchOdds, offerBlessings, rollOddityBonus, randomName, dailyPrompt, weaponFromOutline, presetWeapon,
-	createFight, stepFight, describeEvent, describe, traitFx, fightSummary, pick, liquidFor,
+	createFight, stepFight, describeEvent, describe, traitFx, fightSummary, pick, liquidFor, CROSS, crossFor,
 } from './infinity-craft-rules.js';
 import { PRESETS, PRESET_GRIP, SHEET, swordOutline } from './infinity-craft-presets.js';
 import { drawOutline, outlinePath, drawCard, shareCanvas } from './infinity-craft-card.js';
@@ -53,6 +53,8 @@ let forgeView = null;
 let showcaseView = null;
 let arenaView = null;
 let carouselView = null;
+let quenchView = null; // the smithy, made when the quench step first opens
+let mod3d = null;
 let preloadRigs = null; // fetches the rigged fighters (about 1.8 MB) when they'll be needed
 const threeReady = import('./infinity-craft-3d.js')
 	.then((mod) => {
@@ -62,6 +64,7 @@ const threeReady = import('./infinity-craft-3d.js')
 		arenaView = new mod.ArenaView();
 		carouselView = new mod.CarouselView({ onSwipe: (d) => turnCarousel(d) });
 		preloadRigs = mod.preloadRigs;
+		mod3d = mod;
 		return true;
 	})
 	.catch((err) => {
@@ -257,12 +260,28 @@ const HAND = {
 	thumb: new Path2D('M 18 -22 C 12 -36 -12 -36 -20 -26'),
 	wrist: new Path2D('M 24 -8 L 46 4 M 21 23 L 42 33'),
 };
+// A clenched fist (OpenClipart, CC0), drawn faintly behind the hand ring
+// with the handle running through its curled fingers. FIST.at is where the
+// handle passes, in the image's own pixels. The sketch below is the
+// fallback while the image loads.
+const FIST = { img: new Image(), w: 535, h: 362, at: { x: 337, y: 185 }, ready: false };
+FIST.img.onload = () => { FIST.ready = true; if (current === 'draw') renderSheet(); };
+FIST.img.src = 'infinity-craft-hand.svg';
+
 function drawHand() {
 	const ax = draw.result?.analysis?.axis || draw.liveAxis;
 	const angle = ax ? Math.atan2(ax.x, -ax.y) : 0;
 	ctx.save();
 	ctx.translate(draw.ring.x, draw.ring.y);
 	ctx.rotate(angle);
+	if (FIST.ready) {
+		// About two and a half ring-widths tall: a hand that fits the ring.
+		const k = (draw.ring.r * 2.6) / FIST.h;
+		ctx.globalAlpha = 0.32;
+		ctx.drawImage(FIST.img, -FIST.at.x * k, -FIST.at.y * k, FIST.w * k, FIST.h * k);
+		ctx.restore();
+		return;
+	}
 	ctx.scale(1.3, 1.3);
 	ctx.lineJoin = ctx.lineCap = 'round';
 	ctx.fillStyle = 'rgba(243, 220, 192, 0.55)';
@@ -543,6 +562,7 @@ function goRead() {
 		blessing: null, offers: null, wielder: null, step: 'quench',
 		name: '', customName: false, wins: 0, losses: 0,
 	};
+	benchLiquid = null;
 	if (draft.type === 'oddity') draft.bonus = rollOddityBonus();
 	refreshDraft();
 	renderRead();
@@ -639,13 +659,15 @@ function verdict(part, key) {
 	const avg = (k) => all.reduce((a, [, n]) => a + fin(n[k]), 0) / all.length;
 	const rank = (k) => all.filter(([, n]) => fin(n[k]) > fin(mine[k])).length; // 0 = best
 	const pros = [], cons = [];
+	// Aspects this part only nudges say why, in a few words.
+	const why = Object.fromEntries(crossFor(part, key).filter((c) => c.by).map((c) => [c.aspect, c.why]));
 	for (const [k, label, , , fmt] of SPEC) {
 		if (k === 'reach' || k === 'weight') continue;
 		const a = avg(k), v = fin(mine[k]);
 		const diff = (v - a) / (Math.abs(a) || 1);
 		if (Math.abs(diff) < 0.05 && Math.abs(v - a) < 0.015) continue;
 		const best = rank(k) === 0 ? ', the best here' : '';
-		(diff > 0 ? pros : cons).push(`${label} ${fmt(mine[k])}${best}`);
+		(diff > 0 ? pros : cons).push(`${label} ${fmt(mine[k])}${best}${why[k] ? `: ${why[k]}` : ''}`);
 	}
 	return { pros, cons };
 }
@@ -699,6 +721,10 @@ function renderStats(changed = false) {
 	for (const [k, , by, [lo, hi], fmt] of SPEC) {
 		const row = box.querySelector(`[data-spec="${k}"]`);
 		row.classList.toggle('is-lit', by === activePart);
+		// Rows this part also nudges a little get a lighter mark.
+		const also = CROSS.some((c) => c.part === activePart && c.aspect === k);
+		row.classList.toggle('is-nudged', also);
+		row.querySelector('.spec-by').textContent = also ? `${by}+${activePart}` : by;
 		const v = n[k];
 		const w = v === Infinity ? 100 : Math.max(4, Math.min(100, (100 * (v - lo)) / (hi - lo)));
 		row.querySelector('i').style.width = `${w}%`;
@@ -863,6 +889,7 @@ const stepDone = (step) => (step === 'quench' ? !!draft.trait : step === 'blessi
 function goEmpower(step = draft.step || 'quench') {
 	// The fighters will be needed at the wielder step: start fetching now.
 	threeReady.then((ok) => ok && preloadRigs?.().catch(() => {}));
+	threeReady.then((ok) => ok && mod3d?.preloadSmithy().catch(() => {}));
 	draft.step = step;
 	if (!draft.offers) draft.offers = offerBlessings();
 	show('empower');
@@ -873,6 +900,7 @@ function goEmpower(step = draft.step || 'quench') {
 function renderEmpower(fresh = false) {
 	// The carousel's 3D only runs while its step is open.
 	if (draft.step !== 'wielder' && stage?.view === carouselView) stage.unmount();
+	if (draft.step !== 'quench' && stage?.view === quenchView && quenchView) stage.unmount();
 	const i = STEPS.indexOf(draft.step);
 	for (const li of $('stepper').children) {
 		const k = STEPS.indexOf(li.dataset.step);
@@ -895,35 +923,90 @@ function prosCons({ pros, cons }) {
 const strengthText = (w) => `×${(w.strength ?? RARITY[w.rarity]?.power ?? 1).toFixed(2)}`;
 const powerName = (w) => `${w.type === 'oddity' ? '1 of 1' : RARITY[w.rarity].label} ${TRAITS[w.trait].label}`;
 
+// Which liquid is on the bench: tapping a liquid only chooses it (the tub
+// fills with it); the button on its card does the quench.
+let benchLiquid = null;
+const quenchesLeft = () => 1 + MAX_REQUENCH - draft.quenches;
+
 function renderQuench(fresh) {
-	const left = 1 + MAX_REQUENCH - draft.quenches;
-	$('charges').innerHTML = `<span class="charge-row">${Array.from({ length: 1 + MAX_REQUENCH }, (_, k) => `<span class="charge${k < left ? '' : ' is-spent'}"></span>`).join('')}</span> <span>${
-		!draft.trait ? 'Pick a liquid: it always grants its power. Luck sets how strong.' : left > 0 ? `${left} left. Same liquid re-rolls the strength; another swaps the power.` : 'No charges left. This power is final.'
+	const left = quenchesLeft();
+	benchLiquid ||= draft.liquid || Object.keys(LIQUIDS).find((k) => draft.stats.affinity?.[LIQUIDS[k].grants]) || 'snowmelt';
+	$('charges').innerHTML = `<span class="charge-row" aria-hidden="true">${Array.from({ length: 1 + MAX_REQUENCH }, (_, k) => `<span class="charge${k < left ? '' : ' is-spent'}"></span>`).join('')}</span> <span>${
+		!draft.trait ? `${left} quenches. The first gives the weapon a power; each one after can swap it or re-roll its strength.`
+			: left > 0 ? `${left} quench${left > 1 ? 'es' : ''} left to change it, or move on.` : 'No quenches left. This power is final.'
 	}</span>`;
 	const box = $('liquids');
 	box.innerHTML = '';
 	for (const [key, l] of Object.entries(LIQUIDS)) {
-		const odds = quenchOdds(key, draft.stats);
 		const t = TRAITS[l.grants];
-		const used = draft.used[key] || 0;
+		const loves = !!draft.stats.affinity?.[l.grants];
 		const b = document.createElement('button');
-		b.className = `liquid${draft.liquid === key ? ' is-last' : ''}`;
-		b.disabled = left <= 0;
+		b.className = `liquid${draft.liquid === key && draft.trait ? ' is-last' : ''}`;
+		b.setAttribute('role', 'radio');
+		b.setAttribute('aria-checked', String(benchLiquid === key));
 		b.style.setProperty('--power', t.colour);
-		b.innerHTML = `<span class="flask" style="--liquid:${l.tint};--level:${Math.max(14, 72 - used * 22)}%"></span>
-			<span class="liquid-name">${l.label}</span>
-			<span class="liquid-power">${t.label}</span>
-			<small>rare+ ${pct(odds.rare)}${odds.bonus > 1.005 ? ` · <b>★ +${pct(odds.bonus - 1)}</b>` : ''}</small>`;
-		b.setAttribute('aria-label', `${draft.trait ? 'Re-quench' : 'Quench'} in ${l.label}: grants ${t.label}, ${pct(odds.rare)} chance of rare or better${odds.bonus > 1.005 ? `, your materials add ${pct(odds.bonus - 1)} strength` : ''}`);
-		b.addEventListener('click', () => quench(key));
+		b.style.setProperty('--liquid', l.tint);
+		b.innerHTML = `<span class="drop" aria-hidden="true"></span><span class="liquid-name">${l.label}</span><span class="liquid-power">${t.label}${loves ? ' <b title="Your grip loves this power">★</b>' : ''}</span>`;
+		b.setAttribute('aria-label', `${l.label}: grants ${t.label}${loves ? ', your grip loves it' : ''}`);
+		b.addEventListener('click', () => {
+			benchLiquid = key;
+			quenchView?.setLiquid(l.tint);
+			renderQuench();
+		});
 		box.appendChild(b);
 	}
-	$('quench-help').innerHTML = `Each liquid always grants the power written under it. Strength rolls from <b>×${STRENGTH.min.toFixed(2)}</b> to <b>×${(STRENGTH.min + STRENGTH.span).toFixed(2)}</b>. Rare from ×${RARITY.rare.from.toFixed(2)}, legendary from ×${RARITY.legendary.from.toFixed(2)}. Your materials' magic (×${draft.stats.magic.toFixed(2)}) tips the roll upward; ★ marks powers your materials love.`;
+	renderLiquidCard(left);
+	$('quench-help').innerHTML = `A smith quenches hot steel by plunging it into a tub of liquid to harden it. Here, the liquid also gives the weapon its power: each one always grants the power written on it, and luck decides how strong. Strength runs from <b>×${STRENGTH.min.toFixed(2)}</b> to <b>×${(STRENGTH.min + STRENGTH.span).toFixed(2)}</b>; from ×${RARITY.rare.from.toFixed(2)} it's called rare, from ×${RARITY.legendary.from.toFixed(2)} legendary. Your grip's magic (×${draft.stats.magic.toFixed(2)}) pushes rolls upward, and ★ marks powers your grip's material adds 20% to.`;
 	const card = $('trait-card');
 	card.hidden = !draft.trait;
-	if (!draft.trait) return;
-	card.innerHTML = powerCardHtml(draft);
-	card.classList.toggle('is-fresh', fresh && !reducedMotion());
+	if (draft.trait) {
+		card.innerHTML = `<p class="card-eyebrow">Your weapon's power now</p>${powerCardHtml(draft)}`;
+		card.classList.toggle('is-fresh', fresh && !reducedMotion());
+	}
+	$('quench-note').textContent = quenchView?.busy ? 'tap to skip' : draft.trait ? 'quenched' : 'red-hot and waiting';
+	// The smithy: mount it once; keep the weapon while it's the same draft.
+	mount3d($('quench-stage'), ensureQuenchView(), () => {
+		if (current !== 'empower' || draft.step !== 'quench') return;
+		quenchView.setLiquid(LIQUIDS[benchLiquid].tint);
+		if (quenchView.record !== draft && !quenchView.busy) quenchView.setWeapon(draft, { cooled: !!draft.trait });
+	}, $('quench-fallback'));
+}
+
+function ensureQuenchView() {
+	if (!quenchView && mod3d) quenchView = new mod3d.QuenchView({ onSplash: hiss });
+	return quenchView;
+}
+
+function hiss() {
+	const h = $('quench-hiss');
+	h.classList.remove('is-on');
+	void h.offsetWidth;
+	h.classList.add('is-on');
+}
+
+// The chosen liquid: what it grants, in plain words, your odds, and the button.
+function renderLiquidCard(left) {
+	const key = benchLiquid;
+	const l = LIQUIDS[key];
+	const t = TRAITS[l.grants];
+	const odds = quenchOdds(key, draft.stats);
+	const common = 1 - odds.rare, rare = odds.rare - odds.legendary, legendary = odds.legendary;
+	const seg = (k, v, label) => `<span class="odds-seg is-${k}" style="flex-grow:${Math.max(0.001, v)}" title="${label} ${pct(v)}"></span>`;
+	const gripMat = MATERIALS[draft.colours.grip]?.label.toLowerCase() || 'grip';
+	const same = draft.trait && draft.liquid === key;
+	const what = !draft.trait ? '' : same ? `Same liquid: keeps ${t.label}, rolls its strength again (now ${strengthText(draft)}).` : `Replaces your ${powerName(draft)} ${strengthText(draft)}.`;
+	$('liquid-card').style.setProperty('--power', t.colour);
+	$('liquid-card').style.setProperty('--liquid', l.tint);
+	$('liquid-card').innerHTML = `
+		<p class="liquid-head"><span class="drop" aria-hidden="true"></span><b>${l.label}</b> <span class="arrow">gives</span> <span class="power-chip">${t.label}</span></p>
+		<p class="liquid-blurb">${esc(TRAIT_BLURB[l.grants] || '')}</p>
+		<div class="odds" aria-label="Chance: common ${pct(common)}, rare ${pct(rare)}, legendary ${pct(legendary)}">
+			<span class="odds-bar">${seg('common', common, 'Common')}${seg('rare', rare, 'Rare')}${seg('legendary', legendary, 'Legendary')}</span>
+			<span class="odds-key"><span>Common ${pct(common)}</span><span>Rare ${pct(rare)}</span><span>Legendary ${pct(legendary)}</span></span>
+		</div>
+		${odds.bonus > 1.005 ? `<p class="liquid-love">★ Your ${gripMat} grip loves ${t.label.toLowerCase()}: it comes out ${pct(odds.bonus - 1)} stronger.</p>` : ''}
+		${what ? `<p class="liquid-what">${esc(what)}</p>` : ''}
+		<button class="btn btn-primary quench-go" data-action="quench-go" ${left <= 0 || quenchView?.busy ? 'disabled' : ''}>${left <= 0 ? 'No quenches left' : `${draft.trait ? 'Re-quench' : 'Quench'} in ${l.label}`}</button>`;
 }
 
 // The power card: seal, name, strength bar (with rare and legendary marks)
@@ -948,79 +1031,45 @@ function powerCardHtml(w, shown = null) {
 		<p class="power-help">${w.prevTrait ? `Replaced ${esc(w.prevTrait)}. ` : ''}${Math.abs(potency - st) > 0.005 ? `Your grip's magic${WIELDERS[w.wielder] ? ' and wielder make' : ' makes'} it ×${potency.toFixed(2)} in the arena. ` : ''}Numbers above are at that strength.</p>`;
 }
 
-// ---- the quench modal: hot weapon, head first into the liquid, steam ----
+// ---- the quench result: a card that says what the liquid gave ----
 
 const quenchModal = $('quench-modal');
-let quenchTimers = [];
-
-// The outline turned so its head points down, ready to be dipped.
-function headDown(w) {
-	const ax = w.analysis.axis;
-	const a = Math.PI - Math.atan2(ax.x, -ax.y);
-	const c = Math.cos(a), sn = Math.sin(a);
-	return w.outline.map((p) => ({ x: p.x * c - p.y * sn, y: p.x * sn + p.y * c }));
-}
-
-function paintQuenchWeapon(cv, outline, stops) {
-	const c = cv.getContext('2d');
-	c.clearRect(0, 0, cv.width, cv.height);
-	const g = c.createLinearGradient(0, cv.height, 0, 0);
-	stops.forEach((col, i) => g.addColorStop(i / (stops.length - 1), col));
-	drawOutline(c, outline, { x: 10, y: 10, w: cv.width - 20, h: cv.height - 20 }, { line: 7, fill: g, hatch: false });
-}
 
 function openQuenchModal() {
-	const l = LIQUIDS[draft.liquid];
-	const t = TRAITS[draft.trait];
-	$('quench-modal-title').textContent = `Quenching in ${l.label}`;
-	quenchModal.style.setProperty('--liquid', l.tint);
-	quenchModal.style.setProperty('--power', t.colour);
-	const outline = headDown(draft);
-	// Head down means the hot end is the bottom of the canvas.
-	paintQuenchWeapon($('quench-hot'), outline, ['#FFF2B0', '#FFB347', '#E0602F', '#8E2A1A']);
-	paintQuenchWeapon($('quench-cool'), outline, [t.colour, '#C9CED3', '#8E949A']);
 	const st = draft.strength ?? 1;
+	$('quench-modal-title').textContent = draft.prevTrait ? 'Re-quenched' : 'Quenched';
+	quenchModal.style.setProperty('--power', TRAITS[draft.trait].colour);
 	const result = $('quench-result');
 	result.innerHTML = powerCardHtml(draft, STRENGTH.min);
-	for (const id of quenchTimers) clearTimeout(id);
-	quenchTimers = [];
-	quenchModal.classList.remove('is-playing', 'is-done');
-	void quenchModal.offsetWidth; // restart the CSS timeline
-	quenchModal.showModal();
-	const countUp = () => {
-		// The strength bar fills, then the number lands.
-		const bar = result.querySelector('.strength-bar i');
-		const num = result.querySelector('.strength-num');
-		const t0 = performance.now();
-		const step = (now) => {
-			const k = reducedMotion() ? 1 : Math.min(1, (now - t0) / 700);
-			const v = STRENGTH.min + (st - STRENGTH.min) * (1 - (1 - k) ** 3);
-			bar.style.width = strengthAt(v);
-			num.textContent = `×${v.toFixed(2)}`;
-			if (k < 1) requestAnimationFrame(step);
-		};
-		requestAnimationFrame(step);
+	const left = quenchesLeft();
+	$('quench-left').textContent = left > 0 ? `Not happy? Close this and quench again: ${left} left.` : 'That was your last quench: this power is final.';
+	if (!quenchModal.open) quenchModal.showModal();
+	// The strength bar fills, then the number lands.
+	const bar = result.querySelector('.strength-bar i');
+	const num = result.querySelector('.strength-num');
+	const t0 = performance.now();
+	const step = (now) => {
+		const k = reducedMotion() ? 1 : Math.min(1, (now - t0) / 700);
+		const v = STRENGTH.min + (st - STRENGTH.min) * (1 - (1 - k) ** 3);
+		bar.style.width = strengthAt(v);
+		num.textContent = `×${v.toFixed(2)}`;
+		if (k < 1) requestAnimationFrame(step);
 	};
-	if (reducedMotion()) {
-		quenchModal.classList.add('is-done');
-		countUp();
-		return;
-	}
-	quenchModal.classList.add('is-playing');
-	quenchTimers.push(setTimeout(() => { quenchModal.classList.add('is-done'); countUp(); }, 2300));
+	requestAnimationFrame(step);
 }
 
-// Tap the scene to skip to the result.
-$('quench-scene').addEventListener('click', () => {
-	if (quenchModal.classList.contains('is-done')) return;
-	for (const id of quenchTimers) clearTimeout(id);
-	quenchModal.classList.add('is-done');
-	const result = $('quench-result');
-	result.innerHTML = powerCardHtml(draft);
-});
+function closeQuenchModal() {
+	if (quenchModal.open) quenchModal.close();
+}
+// A tap on the dim backdrop (outside the card) closes it too.
+quenchModal.addEventListener('click', (e) => { if (e.target === quenchModal) closeQuenchModal(); });
+quenchModal.addEventListener('close', () => renderEmpower());
+
+// Tap the smithy mid-plunge to skip to the result.
+$('quench-stage').addEventListener('click', () => quenchView?.busy && quenchView.skip());
 
 function quench(liquid) {
-	if (draft.quenches > MAX_REQUENCH) return;
+	if (quenchesLeft() <= 0 || quenchView?.busy) return;
 	if (draft.trait) draft.prevTrait = `${powerName(draft)} ${strengthText(draft)}`;
 	const q = rollQuench(liquid, draft.stats);
 	draft.trait = q.trait;
@@ -1030,8 +1079,14 @@ function quench(liquid) {
 	draft.used[liquid] = (draft.used[liquid] || 0) + 1;
 	draft.quenches += 1;
 	if (!draft.customName) draft.name = '';
-	renderEmpower();
-	openQuenchModal();
+	// Plunge it in the smithy; the result card opens once it's out.
+	if (stage?.view === quenchView && quenchView?.weapon) {
+		quenchView.quench(draft, () => { renderEmpower(true); openQuenchModal(); });
+		renderEmpower();
+	} else {
+		renderEmpower(true);
+		openQuenchModal();
+	}
 }
 
 function renderBlessings() {
@@ -1459,9 +1514,12 @@ const actions = {
 		if (i === STEPS.length - 1) goShowcase();
 		else { draft.step = STEPS[i + 1]; renderEmpower(); }
 	},
-	'quench-close': () => {
-		quenchModal.close();
-		$('trait-card').scrollIntoView({ block: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' });
+	'quench-close': () => closeQuenchModal(),
+	'quench-go': () => quench(benchLiquid),
+	'quench-next': () => {
+		closeQuenchModal();
+		draft.step = 'blessing';
+		renderEmpower();
 	},
 	zoom: (el) => showcaseView?.setZoom(showcaseView.zoom * (el.dataset.zoom === 'in' ? 0.85 : 1.18)),
 	'wielder-prev': () => turnCarousel(-1),

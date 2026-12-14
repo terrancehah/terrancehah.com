@@ -222,4 +222,29 @@ test('custom part seams are kept, but the grip always holds the hand', () => {
 	assert.ok(bad.gripEnd > -a.vMin / a.L && bad.headStart > bad.gripEnd);
 });
 
+
+// Hanging blades: a war scythe with a spike on the other side is two-sided,
+// but its blade hangs back down beside the haft, so it is a scythe. A
+// shepherd's crook hangs too, but no wider than its handle: a staff.
+const warScythe = () => [[205, 772], [225, 772], [222, 700], [212, 600], [207, 450], [205, 292], [230, 288], [270, 296], [305, 320], [330, 360],
+	[350, 412], [356, 380], [348, 335], [325, 295], [295, 265], [262, 250], [242, 252], [240, 224], [222, 246], [165, 252], [135, 246],
+	[100, 272], [70, 288], [72, 312], [130, 302], [182, 292], [185, 400], [190, 550], [195, 700]].map(([x, y]) => ({ x: (x - 20) * 0.82, y: (y - 70) * 0.82 }));
+const WAR_RING = { x: 156, y: 480, r: 30 };
+const crook = () => {
+	const line = [];
+	for (let i = 0; i < 20; i++) line.push({ x: 195, y: 585 - i * (440 / 19) });
+	for (let i = 1; i <= 16; i++) { const t = Math.PI - i * (Math.PI * 1.15 / 16); line.push({ x: 225 + 30 * Math.cos(t), y: 145 - 30 * Math.sin(t) }); }
+	return P.ribbon(line, 8);
+};
+const bearded = () => P.profile(195, [{ y: 578, l: 9 }, { y: 260, l: 9 }, { y: 255, l: 9, r: 20 }, { y: 230, l: 9, r: 70 }, { y: 170, l: 10, r: 85 },
+	{ y: 120, l: 10, r: 88 }, { y: 104, l: 10, r: 60 }, { y: 98, l: 8, r: 8 }, { y: 86, l: 7 }]);
+test('a war scythe with a back spike reads as a scythe, not a mace', () => assert.equal(typeOf(warScythe(), WAR_RING), 'scythe'));
+test('a shaky war scythe still reads as a scythe', () => assert.equal(typeOf(wobble(warScythe(), 1.5), WAR_RING), 'scythe'));
+test('a shepherd’s crook reads as a staff', () => assert.equal(typeOf(crook()), 'staff'));
+test('a bearded axe is still an axe', () => assert.equal(typeOf(bearded()), 'axe'));
+test('hook: the war scythe hangs, the mace and axe do not', () => {
+	assert.ok(S.analyse(warScythe(), WAR_RING).hook > 0.15);
+	assert.equal(S.analyse(P.maceOutline(), P.PRESET_GRIP).hook, 0);
+	assert.equal(S.analyse(P.axeOutline(), P.PRESET_GRIP).hook, 0);
+});
 console.log(process.exitCode ? `${passed} passed, some failed` : `${passed} passed`);

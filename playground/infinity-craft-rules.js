@@ -102,6 +102,36 @@ export const MATERIALS = {
 };
 export const DEFAULT_COLOURS = { head: 'iron', haft: 'oak', grip: 'bone' };
 
+// Each part also nudges one aspect it doesn't own, by at most half a tier:
+// what that material is like in that spot (1–5, 3 = no change). A soft head
+// gets chewed up, a whippy haft soaks the blow, a sure grip holds a parry,
+// and spells cling to a gold head.
+export const CROSS = [
+	{ part: 'head', aspect: 'durability', knack: { iron: 5, bronze: 4, gold: 1, obsidian: 2, bone: 2, oak: 2 }, good: 'a hard head spares the haft', bad: 'a soft head gets chewed up' },
+	{ part: 'head', aspect: 'magic', knack: { iron: 1, bronze: 2, gold: 5, obsidian: 3, bone: 4, oak: 2 }, good: 'spells cling to this head', bad: 'spells slide off this head' },
+	{ part: 'haft', aspect: 'power', knack: { iron: 4, bronze: 5, gold: 1, obsidian: 4, bone: 2, oak: 3 }, good: 'a stiff haft drives the blow home', bad: 'a whippy haft soaks up the blow' },
+	{ part: 'grip', aspect: 'block', knack: { iron: 2, bronze: 3, gold: 1, obsidian: 2, bone: 5, oak: 4 }, good: 'a sure grip holds a parry', bad: 'a slippery grip loses parries' },
+];
+export const CROSS_STEP = 0.25; // tiers per knack point away from 3
+
+// What the material in this part does to other parts' aspects.
+export function crossFor(part, key) {
+	return CROSS.filter((c) => c.part === part).map((c) => {
+		const by = ((c.knack[key] ?? 3) - 3) * CROSS_STEP;
+		return { aspect: c.aspect, by, why: by > 0 ? c.good : by < 0 ? c.bad : '' };
+	});
+}
+
+// A table's value at a fractional tier. Past tier 5 a mixed build keeps
+// the 4→5 slope: only a pure build reaches the tier-6 extremes.
+export function tierValue(table, level) {
+	const l = Math.max(0, level);
+	if (l >= 6) return table[6];
+	if (l > 5) return table[5] + (table[5] - table[4]) * (l - 5);
+	const i = Math.floor(l), f = l - i;
+	return f ? table[i] + (table[i + 1] - table[i]) * f : table[i];
+}
+
 const matOf = (key) => MATERIALS[key] || MATERIALS.iron;
 export const pureOf = (colours) => (colours.head === colours.haft && colours.haft === colours.grip ? colours.head : null);
 
@@ -115,7 +145,13 @@ export function tiersFor(colours) {
 		if (pure) t = m.signature === aspect ? 6 : t <= 2 ? t - 1 : t;
 		out[aspect] = t;
 	}
-	return { tiers: out, pure };
+	// Levels add the cross-part nudges to the owning part's tier. A pure
+	// build is already defined by its one material, so it takes none.
+	const levels = { ...out };
+	if (!pure) {
+		for (const c of CROSS) levels[c.aspect] = Math.min(5.5, Math.max(0, levels[c.aspect] + ((c.knack[colours[c.part]] ?? 3) - 3) * CROSS_STEP));
+	}
+	return { tiers: out, levels, pure };
 }
 
 // What a pure build does, in words: its peak and what it gives up.
@@ -164,16 +200,17 @@ export function weaponStats(a, type, colours = DEFAULT_COLOURS, pxPerM = 360, ma
 	for (const p of PARTS) partMass[p] *= squash;
 	const balance = Math.abs(mv / (mass / squash || 1));
 	const reach = a.far / pxPerM;
-	const { tiers, pure } = tiersFor(colours);
-	const speed = clamp((2.4 / Math.sqrt(inertia + 0.15)) * TIERS.speed[tiers.speed], 0.6, 4.5);
-	const power = (7.5 + mass * 1.25) * (0.85 + reach * 0.25) * (TYPES[type]?.mult ?? 1) * TIERS.power[tiers.power];
-	const integrity = TIERS.durability[tiers.durability];
-	const crit = 0.05 + TIERS.crit[tiers.crit];
-	const block = TIERS.block[tiers.block];
-	const magic = TIERS.magic[tiers.magic];
-	const potency = TIERS.potency[tiers.magic];
+	const { tiers, levels, pure } = tiersFor(colours);
+	const tv = (k, table = k) => tierValue(TIERS[table], levels[k]);
+	const speed = clamp((2.4 / Math.sqrt(inertia + 0.15)) * tv('speed'), 0.6, 4.5);
+	const power = (7.5 + mass * 1.25) * (0.85 + reach * 0.25) * (TYPES[type]?.mult ?? 1) * tv('power');
+	const integrity = levels.durability >= 6 ? Infinity : Math.round(tv('durability'));
+	const crit = 0.05 + tv('crit');
+	const block = tv('block');
+	const magic = tv('magic');
+	const potency = tierValue(TIERS.potency, levels.magic);
 	const affinity = { ...matOf(colours.grip).affinity };
-	return { mass, balance, reach, speed, handling: TIERS.speed[tiers.speed], inertia, power, integrity, crit, block, magic, potency, affinity, partMass, tiers, pure };
+	return { mass, balance, reach, speed, handling: tv('speed'), inertia, power, integrity, crit, block, magic, potency, affinity, partMass, tiers, levels, pure };
 }
 
 // ------------------------------------------------------------ effects ---
@@ -226,6 +263,22 @@ export const TRAITS = {
 };
 
 // Each liquid always grants its one power. Luck decides how strong.
+// What each power does, in plain words, for the quench screen.
+export const TRAIT_BLURB = {
+	frostbite: 'Your hits chill the foe and slow their swings. Three chills freeze them solid for a moment.',
+	fiery: 'Your hits set the foe alight: they keep burning for a few seconds after each blow.',
+	venom: 'Your hits poison. Up to three doses tick away at once.',
+	storm: 'Now and then a hit calls down lightning for half again the damage. Slightly worse at blocking.',
+	keen: 'A sharper edge: every hit does more damage. Nothing else changes.',
+	lucky: 'Far more critical hits.',
+	swift: 'You swing a lot faster, but block a little less.',
+	heavy: 'Blows can stagger the foe out of their swing. Slightly slower swings.',
+	vampiric: 'Every hit heals you a little, but you start with less health.',
+	berserk: 'The more you are hurt, the harder you hit. Worse at blocking.',
+	tempered: 'Tougher steel: more health, more blocks, and it lasts longer before cracking.',
+	glass: 'A huge damage boost, but you start with less health and it cracks sooner.',
+};
+
 export const LIQUIDS = {
 	snowmelt: { label: 'Snowmelt', tint: '#9FC4FF', grants: 'frostbite' },
 	dragonOil: { label: 'Dragon oil', tint: '#E0702F', grants: 'fiery' },
