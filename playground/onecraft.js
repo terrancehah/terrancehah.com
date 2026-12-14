@@ -1470,7 +1470,9 @@ async function startDuel(playerRec, oppKey) {
 	$('arena-kit').textContent = `${who(player)}  vs  ${who(opp)}`;
 	fight = createFight(player, opp, Date.now() & 0xffffff);
 	updateHud();
-	const ok = await mount3d($('arena-stage'), arenaView, () => arenaView.setFighters(player, opp, fight));
+	// A colosseum or a temple courtyard, turn and turn about.
+	arenaTurn = (arenaTurn + 1) % ARENA_KINDS.length;
+	const ok = await mount3d($('arena-stage'), arenaView, () => arenaView.setFighters(player, opp, fight, ARENA_KINDS[arenaTurn]));
 	if (current !== 'arena') return;
 	if (!ok) logLine({ icon: '·', text: '3D unavailable: following the fight by ear' }, -1);
 	await countdown();
@@ -1625,6 +1627,8 @@ async function endFight(won, f) {
 // ------------------------------------------------------------- armory ---
 
 let duelWeaponId = null;
+const ARENA_KINDS = ['colosseum', 'temple'];
+let arenaTurn = Math.floor(Math.random() * ARENA_KINDS.length);
 
 function renderArmory() {
 	const list = $('armory');

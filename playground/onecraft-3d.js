@@ -2601,13 +2601,17 @@ export class ArenaView {
 		this.scene = new THREE.Scene();
 		lights(this.scene);
 		this.camera = new THREE.PerspectiveCamera(36, 1, 0.1, 80);
+		// The plain ring: shown until (or unless) an arena is built.
+		this.plain = new THREE.Group();
+		this.scene.add(this.plain);
 		const ground = inked(new THREE.CylinderGeometry(4, 4, 0.2, 48), toon({ color: 0xe6d6b4 }), 0.05);
 		ground.position.y = -0.1;
-		this.scene.add(ground);
+		this.plain.add(ground);
 		const ring = new THREE.Mesh(new THREE.RingGeometry(3.55, 3.65, 64), new THREE.MeshBasicMaterial({ color: INK }));
 		ring.rotation.x = -Math.PI / 2;
 		ring.position.y = 0.012;
 		this.scene.add(ring);
+		this.env = null;
 		for (let i = 0; i < 6; i++) {
 			const a = (i / 6) * Math.PI * 2 + 0.3;
 			const post = inked(new THREE.CylinderGeometry(0.07, 0.09, 1.1, 8), toon({ color: 0x8a6a48 }), 0.02);
@@ -2617,7 +2621,7 @@ export class ArenaView {
 			post.add(flag);
 			post.rotation.y = -a;
 			post.userData.flag = flag;
-			this.scene.add(post);
+			this.plain.add(post);
 			(this.flags ||= []).push(flag);
 		}
 		this.fx = new ImpactFx(this.scene);
@@ -2629,7 +2633,23 @@ export class ArenaView {
 		this.stop = 0;
 	}
 
-	setFighters(recA, recB, fight) {
+	// Build (or keep) the arena: 'colosseum' or 'temple'.
+	setArena(kind) {
+		if (this.env?.kind === kind) return;
+		if (this.env) { this.scene.remove(this.env.group); this.env.dispose(); this.env = null; }
+		this.arenaKind = kind;
+		this.plain.visible = true;
+		const want = kind;
+		preloadArena().then((props) => {
+			if (this.arenaKind !== want || this.env) return;
+			this.env = new ArenaEnv(want, props);
+			this.scene.add(this.env.group);
+			this.plain.visible = false;
+		}).catch((err) => console.warn('OneCraft: arena unavailable', err));
+	}
+
+	setFighters(recA, recB, fight, arena = null) {
+		if (arena) this.setArena(arena);
 		for (const w of this.warriors) { this.scene.remove(w); disposeTree(w); }
 		for (const t of this.trails) { this.scene.remove(t.mesh); t.dispose(); }
 		const recs = [recA, recB];
@@ -2682,6 +2702,7 @@ export class ArenaView {
 	// A fight event from the app: drives reactions, effects and the camera.
 	event(e) {
 		if (!this.fight) return;
+		this.env?.react(e, this.camMid || 0, Math.min(1.6, this.camera.aspect || 1));
 		const st = this.state;
 		if (e.kind === 'hit') {
 			const target = 1 - e.by, s = st[target];
@@ -2740,6 +2761,7 @@ export class ArenaView {
 		if (this.stop > 0) { this.stop -= rawDt; dt *= 0.04; }
 		this.time += dt;
 		this.fx.update(dt);
+		this.env?.update(rawDt);
 		for (const [i, f] of (this.flags || []).entries()) f.rotation.y = Math.sin(this.time * 3 + i) * 0.35;
 		if (!this.fight) return;
 		const f = this.fight.f;
@@ -2861,7 +2883,9 @@ export class ArenaView {
 		}
 		const off = d * 0.25;
 		this.camera.position.set(cx + Math.sin(angle) * d + off * Math.cos(angle) + sx, 1.3 + d * 0.3 + lift + sy, Math.cos(angle) * d);
-		this.camera.lookAt(cx, 0.95, 0);
+		// With stands around, look up a little more: the crowd is the show too.
+		const tall = this.env && this.camera.aspect < 0.9 ? 0.55 : this.env ? 0.25 : 0;
+		this.camera.lookAt(cx, 0.95 + tall, 0);
 		this.camera.rotation.z += this.roll;
 		void st;
 	}
@@ -4002,4 +4026,352 @@ export class HallView {
 
 	bind(canvas) { for (const [k, fn] of Object.entries(this._handlers)) canvas.addEventListener(k, fn); }
 	unbind(canvas) { for (const [k, fn] of Object.entries(this._handlers)) canvas.removeEventListener(k, fn); }
+}
+
+// ------------------------------------------------------------ arenas -----
+// Where duels happen: a colosseum (tiers of stands, arches, banners, an
+// emperor's box) or a temple courtyard (a red-pillared hall, lanterns, a
+// drum, falling petals). Both have a crowd of the fighter models cheering,
+// and they shout in speech bubbles on big moments.
+
+const ARENA_FILES = ['wall-arched', 'banner-red', 'banner-thin-yellow', 'torch'];
+let arenaPromise = null;
+export function preloadArena() {
+	arenaPromise ||= Promise.all([...ARENA_FILES.map((f) => loadGlb(f).then((g) => [f, g.scene])), preloadRigs()]).then((r) => Object.fromEntries(r.slice(0, ARENA_FILES.length)));
+	return arenaPromise;
+}
+
+export const ARENAS = {
+	colosseum: { label: 'The Colosseum', shouts: ['Roma!', 'Again!', 'Ooooh!', 'Finish it!', 'Glory!', 'More!'] },
+	temple: { label: 'The Temple Courtyard', shouts: ['Hai-ya!', 'Hao!', 'Ho!', 'Again!', 'Kiai!', 'Ooh!'] },
+};
+
+// A ring-shaped step (outer and inner radius), height h, as an extruded slab.
+function ringSlab(rOut, rIn, h, from = 0, to = Math.PI * 2) {
+	const s = new THREE.Shape();
+	s.absarc(0, 0, rOut, from, to, false);
+	s.lineTo(Math.cos(to) * rIn, Math.sin(to) * rIn);
+	s.absarc(0, 0, rIn, to, from, true);
+	s.closePath();
+	const g = new THREE.ExtrudeGeometry(s, { depth: h, bevelEnabled: false, curveSegments: 48 });
+	g.rotateX(-Math.PI / 2);
+	return g;
+}
+
+// A speech bubble as a sprite: white, inked, a few words.
+function bubbleTexture(text) {
+	const c = document.createElement('canvas');
+	c.width = 256;
+	c.height = 128;
+	const g = c.getContext('2d');
+	g.lineJoin = 'round';
+	g.fillStyle = '#fffaf0';
+	g.strokeStyle = '#1B140F';
+	g.lineWidth = 7;
+	g.beginPath();
+	g.ellipse(128, 56, 116, 46, 0, 0, Math.PI * 2);
+	g.moveTo(96, 96);
+	g.lineTo(84, 124);
+	g.lineTo(122, 100);
+	g.fill();
+	g.stroke();
+	g.fillStyle = '#fffaf0';
+	g.beginPath();
+	g.ellipse(128, 56, 110, 40, 0, 0, Math.PI * 2);
+	g.fill();
+	g.fillStyle = '#1B140F';
+	g.font = '600 44px "Shantell Sans", "Comic Sans MS", sans-serif';
+	g.textAlign = 'center';
+	g.textBaseline = 'middle';
+	g.fillText(text, 128, 58);
+	const t = new THREE.CanvasTexture(c);
+	t.colorSpace = THREE.SRGBColorSpace;
+	return t;
+}
+
+class ArenaEnv {
+	constructor(kind, props) {
+		this.kind = kind;
+		this.group = new THREE.Group();
+		this.crowd = [];
+		this.bubbles = [];
+		this.t = 0;
+		this.thump = 0;
+		if (kind === 'temple') this.buildTemple(props);
+		else this.buildColosseum(props);
+	}
+
+	// Cheering fighters, dressed in a few colours.
+	addCrowd(spots, keys, tints) {
+		spots.forEach(([x, y, z], i) => {
+			const key = keys[i % keys.length];
+			if (!rigReady(key)) return;
+			const rig = new Rig(key);
+			rig.group.position.set(x, y, z);
+			// Rigs face +X at rest; turn each to face the middle.
+			rig.group.rotation.y = Math.atan2(z, -x);
+			rig.group.scale.setScalar(0.92);
+			rig.tint(new THREE.Color(tints[i % tints.length]), 0.35);
+			const a = rig.action(i % 3 ? 'Cheer' : 'Idle');
+			if (a) { a.setLoop(THREE.LoopRepeat, Infinity); a.play(); a.time = (i * 0.37) % a.getClip().duration; a.setEffectiveTimeScale(0.8 + (i % 4) * 0.12); }
+			this.group.add(rig.group);
+			this.crowd.push(rig);
+		});
+	}
+
+	buildColosseum(p) {
+		const sand = inked(new THREE.CylinderGeometry(7.2, 7.2, 0.2, 64), toon({ color: 0xe6c792 }), 0.03);
+		sand.position.y = -0.1;
+		this.group.add(sand);
+		// Raked rings in the sand.
+		for (const r of [2.2, 4.6]) {
+			const ring = new THREE.Mesh(new THREE.RingGeometry(r - 0.03, r + 0.03, 64), new THREE.MeshBasicMaterial({ color: 0xc9a46a }));
+			ring.rotation.x = -Math.PI / 2;
+			ring.position.y = 0.006;
+			this.group.add(ring);
+		}
+		const stone = toon({ color: 0xcdb89a }), stoneDark = toon({ color: 0xb09a7c });
+		const podium = inked(ringSlab(7.6, 7.2, 1.4), stone, 0.03);
+		this.group.add(podium);
+		// Three tiers of stands rising behind the podium.
+		const tiers = [];
+		for (let k = 0; k < 3; k++) {
+			const rIn = 7.6 + k * 0.95, top = 1.4 + (k + 1) * 0.75;
+			const slab = inked(ringSlab(rIn + 0.95, rIn, top), k % 2 ? stoneDark : stone, 0.03);
+			this.group.add(slab);
+			tiers.push({ r: rIn + 0.45, y: top });
+		}
+		// Arches around the top, behind and to the sides.
+		const rA = 7.6 + 3 * 0.95 + 0.5;
+		for (let i = 0; i < 20; i++) {
+			const a = Math.PI * 0.05 + (i / 19) * Math.PI * 0.9 + Math.PI; // the far half
+			const arch = smithyProp(p['wall-arched'], 2.6, { axis: 'x' });
+			arch.position.set(Math.cos(a) * rA, 1.4 + 3 * 0.75, Math.sin(a) * rA);
+			arch.rotation.y = -a - Math.PI / 2;
+			this.group.add(arch);
+		}
+		// Banners on the podium wall, torches on its rim.
+		for (let i = 0; i < 12; i++) {
+			const a = (i / 12) * Math.PI * 2 + 0.26;
+			const b = smithyProp(p[i % 2 ? 'banner-thin-yellow' : 'banner-red'], 1.5);
+			b.position.set(Math.cos(a) * 7.12, 0.05, Math.sin(a) * 7.12);
+			b.rotation.y = -a - Math.PI / 2;
+			this.group.add(b);
+			if (i % 3 === 0) {
+				const t = smithyProp(p.torch, 0.8);
+				t.position.set(Math.cos(a + 0.26) * 7.4, 1.4, Math.sin(a + 0.26) * 7.4);
+				this.group.add(t);
+			}
+		}
+		// The emperor's box, straight across from the camera.
+		const box = inked(new THREE.BoxGeometry(2.2, 1.1, 1.2), toon({ color: 0xe9dcc4 }), 0.03);
+		box.position.set(0, 1.4 + 3 * 0.75 + 0.55, -(rA - 0.8));
+		const canopy = inked(new THREE.BoxGeometry(2.6, 0.18, 1.6), toon({ color: 0xa32d2d }), 0.03);
+		canopy.position.set(0, 1.4 + 3 * 0.75 + 2.4, -(rA - 0.7));
+		for (const x of [-1.15, 1.15]) {
+			const post = inked(new THREE.CylinderGeometry(0.06, 0.06, 1.3, 8), toon({ color: 0xe2b33c }), 0.015);
+			post.position.set(x, 1.4 + 3 * 0.75 + 1.75, -(rA - 1.35));
+			this.group.add(post);
+		}
+		this.group.add(box, canopy);
+		const spots = [];
+		for (let i = 0; i < 12; i++) {
+			const k = i % 3, tier = tiers[k];
+			const a = Math.PI + 0.35 + ((i * 0.61) % 1) * (Math.PI - 0.7);
+			spots.push([Math.cos(a) * tier.r, tier.y, Math.sin(a) * tier.r]);
+		}
+		spots.push([0, 1.4 + 3 * 0.75 + 1.1, -(rA - 0.8)]); // the emperor
+		this.addCrowd(spots, ['knight', 'brute', 'duelist', 'mystic', 'monk'], ['#E8DCC8', '#C9A27A', '#B8C7D9', '#D9B8B8', '#C2D4B0']);
+		const emperor = this.crowd[this.crowd.length - 1];
+		if (emperor) emperor.tint(new THREE.Color('#7A3A8A'), 0.55);
+		this.shoutFrom = this.crowd.slice();
+	}
+
+	buildTemple(p) {
+		// Stone tiles with a yin-yang painted in the middle.
+		const c = document.createElement('canvas');
+		c.width = c.height = 512;
+		const g = c.getContext('2d');
+		g.fillStyle = '#cfcabd';
+		g.fillRect(0, 0, 512, 512);
+		g.strokeStyle = '#a9a394';
+		g.lineWidth = 3;
+		for (let i = 0; i <= 512; i += 42.7) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 512); g.moveTo(0, i); g.lineTo(512, i); g.stroke(); }
+		const R = 70, cx = 256, cy = 256;
+		g.lineWidth = 6;
+		g.strokeStyle = '#1B140F';
+		g.fillStyle = '#f4efe2';
+		g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.fill(); g.stroke();
+		g.fillStyle = '#2a2420';
+		g.beginPath(); g.arc(cx, cy, R, -Math.PI / 2, Math.PI / 2); g.arc(cx, cy + R / 2, R / 2, Math.PI / 2, -Math.PI / 2, true); g.arc(cx, cy - R / 2, R / 2, Math.PI / 2, -Math.PI / 2, false); g.fill();
+		g.beginPath(); g.arc(cx, cy - R / 2, R / 8, 0, Math.PI * 2); g.fillStyle = '#f4efe2'; g.fill();
+		g.beginPath(); g.arc(cx, cy + R / 2, R / 8, 0, Math.PI * 2); g.fillStyle = '#2a2420'; g.fill();
+		const tex = new THREE.CanvasTexture(c);
+		tex.colorSpace = THREE.SRGBColorSpace;
+		const floor = inked(new THREE.BoxGeometry(16, 0.2, 16), toon({ map: tex }), 0.03);
+		floor.position.y = -0.1;
+		this.group.add(floor);
+		const red = toon({ color: 0xa32d2d }), wood = toon({ color: 0x6e4a2e }), tile = toon({ color: 0x2f5a3a }), gold = toon({ color: 0xe2b33c });
+		// The hall across the courtyard.
+		const z0 = -7.2;
+		const plat = inked(new THREE.BoxGeometry(12, 0.6, 3.4), toon({ color: 0xb9ad98 }), 0.03);
+		plat.position.set(0, 0.3, z0);
+		this.group.add(plat);
+		for (let i = 0; i < 6; i++) {
+			const pil = inked(new THREE.CylinderGeometry(0.2, 0.22, 3.2, 14), red, 0.02);
+			pil.position.set(-5 + i * 2, 2.2, z0 + 1.2);
+			this.group.add(pil);
+		}
+		const beam = inked(new THREE.BoxGeometry(11.4, 0.4, 0.5), red, 0.03);
+		beam.position.set(0, 3.9, z0 + 1.2);
+		const wall = inked(new THREE.BoxGeometry(11, 3.2, 0.3), wood, 0.03);
+		wall.position.set(0, 2.2, z0 - 0.4);
+		this.group.add(beam, wall);
+		// Two roofs, each a flattened four-sided frustum with upturned corners.
+		const roof = (w, d, h, y, scaleTop) => {
+			const geo = new THREE.CylinderGeometry(scaleTop, 1, h, 4, 1);
+			geo.rotateY(Math.PI / 4);
+			geo.scale(w / Math.SQRT2, 1, d / Math.SQRT2);
+			const m = inked(geo, tile, 0.04);
+			m.position.set(0, y, z0);
+			this.group.add(m);
+			for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+				const tip = inked(new THREE.ConeGeometry(0.16, 0.7, 6), gold, 0.015);
+				tip.position.set((sx * w) / 2, y - h / 2 + 0.2, z0 + (sz * d) / 2);
+				tip.rotation.z = -sx * 0.9;
+				tip.rotation.x = sz * 0.5;
+				this.group.add(tip);
+			}
+		};
+		roof(13.6, 5.2, 1.0, 4.6, 0.62);
+		const upper = inked(new THREE.BoxGeometry(6.4, 1.2, 2.2), wood, 0.03);
+		upper.position.set(0, 5.6, z0);
+		this.group.add(upper);
+		roof(8.6, 3.6, 0.9, 6.6, 0.45);
+		// Lanterns hanging from the beam, gently swinging.
+		this.lanterns = [];
+		const lampMat = toon({ color: 0xe24b4a, emissive: new THREE.Color(0xff6a3a), emissiveIntensity: 0.5 });
+		for (let i = 0; i < 5; i++) {
+			const pivot = new THREE.Group();
+			pivot.position.set(-4 + i * 2, 3.7, z0 + 1.45);
+			const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.5, 4), new THREE.MeshBasicMaterial({ color: INK }));
+			cord.position.y = -0.25;
+			const lamp = inked(new THREE.SphereGeometry(0.28, 14, 10), lampMat, 0.02);
+			lamp.scale.y = 1.25;
+			lamp.position.y = -0.75;
+			const cap = inked(new THREE.CylinderGeometry(0.14, 0.14, 0.08, 10), gold, 0.01);
+			cap.position.y = -0.4;
+			pivot.add(cord, lamp, cap);
+			this.group.add(pivot);
+			this.lanterns.push(pivot);
+		}
+		const glow = new THREE.PointLight(0xff8a4a, 5, 10, 1.5);
+		glow.position.set(0, 2.6, z0 + 2.4);
+		this.group.add(glow);
+		// The drum, beaten when blows land.
+		const stand = inked(new THREE.BoxGeometry(0.2, 1.4, 1.6), wood, 0.02);
+		stand.position.set(-5.6, 0.7, -4.2);
+		this.drum = inked(new THREE.CylinderGeometry(0.75, 0.75, 0.9, 20), red, 0.03);
+		this.drum.rotation.z = Math.PI / 2;
+		this.drum.rotation.y = 0.6;
+		this.drum.position.set(-5.6, 1.5, -4.2);
+		const skin = new THREE.Mesh(new THREE.CircleGeometry(0.7, 20), toon({ color: 0xf1e2c4 }));
+		skin.position.y = 0.46;
+		skin.rotation.x = -Math.PI / 2;
+		this.drum.add(skin);
+		this.group.add(stand, this.drum);
+		// Wooden rails down both sides, the crowd behind them.
+		for (const sx of [-1, 1]) {
+			for (const y of [0.45, 0.95]) {
+				const rail = inked(new THREE.BoxGeometry(0.12, 0.12, 10), wood, 0.02);
+				rail.position.set(sx * 6.2, y, -0.6);
+				this.group.add(rail);
+			}
+			for (let i = 0; i < 6; i++) {
+				const post = inked(new THREE.BoxGeometry(0.16, 1.1, 0.16), wood, 0.02);
+				post.position.set(sx * 6.2, 0.55, -5.4 + i * 1.9);
+				this.group.add(post);
+			}
+		}
+		const spots = [];
+		for (let i = 0; i < 10; i++) {
+			const sx = i % 2 ? 1 : -1;
+			spots.push([sx * (7.0 + (i % 3) * 0.4), 0, -5 + Math.floor(i / 2) * 2.1]);
+		}
+		this.addCrowd(spots, ['monk', 'duelist', 'brute', 'mystic', 'knight'], ['#E9A23B', '#C9D9E8', '#E8DCC8', '#D97A5A', '#B8D0A8']);
+		this.shoutFrom = this.crowd.slice();
+		// Petals drifting down across the courtyard.
+		this.petals = [];
+		const petalMat = new THREE.MeshBasicMaterial({ color: 0xf4b6c8, side: THREE.DoubleSide });
+		const petalGeo = new THREE.CircleGeometry(0.06, 5);
+		for (let i = 0; i < 26; i++) {
+			const m = new THREE.Mesh(petalGeo, petalMat);
+			m.scale.y = 0.6;
+			m.position.set((Math.random() - 0.5) * 14, Math.random() * 6, (Math.random() - 0.5) * 12 - 2);
+			m.userData.s = 0.3 + Math.random() * 0.4;
+			this.group.add(m);
+			this.petals.push(m);
+		}
+	}
+
+	// The crowd reacts: a shout in a bubble, the drum thumps.
+	react(e, cx = 0, wide = 1) {
+		const big = e.kind === 'ko' || (e.kind === 'hit' && (e.crit || e.dmg >= 14));
+		if (e.kind === 'hit') this.thump = 1;
+		if (!big && Math.random() > 0.25) return;
+		this.shout(cx, wide);
+		if (e.kind === 'ko') { this.shout(cx, wide); this.shout(cx, wide); }
+	}
+	// cx: where the camera is looking; wide: how much of the width it sees.
+	shout(cx = 0, wide = 1) {
+		if (this.bubbles.length > 4) return;
+		const words = ARENAS[this.kind]?.shouts || ARENAS.colosseum.shouts;
+		const mat = new THREE.SpriteMaterial({ map: bubbleTexture(words[Math.floor(Math.random() * words.length)]), transparent: true, depthTest: false });
+		const sp = new THREE.Sprite(mat);
+		sp.scale.set(1.5, 0.75, 1);
+		sp.renderOrder = 10;
+		// Voices from the stands, shown where the camera can see them: across
+		// the back of the arena, above the fighters' heads.
+		sp.position.set(cx + (Math.random() - 0.5) * 2.4 * wide, 2.5 + Math.random() * 0.8, -2.6 - Math.random() * 0.8);
+		this.group.add(sp);
+		this.bubbles.push({ sp, life: 0 });
+	}
+
+	update(dt) {
+		this.t += dt;
+		for (const r of this.crowd) r.mixer.update(dt);
+		for (const b of [...this.bubbles]) {
+			b.life += dt;
+			const k = b.life;
+			b.sp.scale.set(1.5, 0.75, 1).multiplyScalar(k < 0.15 ? k / 0.15 : 1);
+			b.sp.position.y += dt * 0.25;
+			b.sp.material.opacity = k > 1.2 ? Math.max(0, 1 - (k - 1.2) / 0.4) : 1;
+			if (k > 1.6) {
+				this.group.remove(b.sp);
+				b.sp.material.map.dispose();
+				b.sp.material.dispose();
+				this.bubbles.splice(this.bubbles.indexOf(b), 1);
+			}
+		}
+		this.thump = Math.max(0, this.thump - dt * 4);
+		if (this.drum) this.drum.scale.setScalar(1 + this.thump * 0.08);
+		for (const [i, l] of (this.lanterns || []).entries()) l.rotation.z = Math.sin(this.t * 1.3 + i) * 0.08;
+		for (const m of this.petals || []) {
+			m.position.y -= dt * m.userData.s;
+			m.position.x += Math.sin(this.t + m.userData.s * 10) * dt * 0.3;
+			m.rotation.z += dt * 2;
+			m.rotation.x += dt;
+			if (m.position.y < 0) m.position.y = 6;
+		}
+	}
+
+	dispose() {
+		for (const r of this.crowd) { r.group.removeFromParent(); r.dispose(); }
+		for (const b of this.bubbles) { b.sp.material.map.dispose(); b.sp.material.dispose(); }
+		this.group.traverse((o) => {
+			if (o.userData.shared || !o.isMesh) return;
+			o.geometry.dispose();
+			for (const m of [].concat(o.material)) { m.map?.dispose(); m.dispose(); }
+		});
+	}
 }
