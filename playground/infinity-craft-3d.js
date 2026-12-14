@@ -3,6 +3,8 @@
 
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { TYPES, analyse, smooth, partBands, partAt, pointInPolygon, pxPerMFor } from './infinity-craft-shape.js';
 import { MATERIALS, TRAITS, WIELDERS } from './infinity-craft-rules.js';
 
@@ -57,7 +59,9 @@ function inked(geometry, material, width = 0.012) {
 }
 
 function disposeTree(root) {
+	root.userData.rig?.dispose();
 	root.traverse((o) => {
+		if (o.userData.shared) return; // geometry and textures shared with the loaded model
 		if (o.isMesh || o.isPoints) {
 			o.geometry.dispose();
 			for (const m of [].concat(o.material)) {
@@ -1274,6 +1278,199 @@ function applyPose(war, p, type, react = null) {
 	ud.torso.userData.cape?.rotation.set(0, 0, 0.15 + Math.max(0, q.lean) * 0.6 + Math.abs(q.lunge) * 0.8);
 }
 
+// ------------------------------------------------------ rigged fighters ---
+
+// CC0 characters by Kay Lousberg (KayKit Adventurers), slimmed for the web:
+// one small file per character and one shared animation file. They load in
+// the background; the drawn ink figures stand in until they arrive (or if
+// they never do).
+const MODEL_DIR = new URL('./infinity-craft-models/', import.meta.url);
+const RIG_FILE = { knight: 'knight', duelist: 'rogue', brute: 'barbarian', mystic: 'mage', monk: 'rogue-hooded' };
+let gltfLoader = null;
+let animsPromise = null;
+const modelPromises = {};
+const loaded = {};
+
+function loadGlb(name) {
+	gltfLoader ||= new GLTFLoader();
+	return gltfLoader.loadAsync(new URL(`${name}.glb`, MODEL_DIR).href);
+}
+export function preloadRigs(keys = Object.keys(RIG_FILE)) {
+	animsPromise ||= loadGlb('animations').then((g) => g.animations);
+	return Promise.all(keys.map((k) => {
+		const file = RIG_FILE[k] || 'knight';
+		modelPromises[file] ||= Promise.all([loadGlb(file), animsPromise]).then(([g, clips]) => (loaded[file] = { scene: g.scene, clips }));
+		return modelPromises[file];
+	}));
+}
+const rigReady = (k) => loaded[RIG_FILE[k] || 'knight'];
+
+// The weapon type's attacks from the animation set, and where in each clip
+// the blow lands (fraction of its length).
+const RIG_ATTACKS = {
+	sword: ['1H_Melee_Attack_Slice_Diagonal', '1H_Melee_Attack_Slice_Horizontal', '1H_Melee_Attack_Chop', '1H_Melee_Attack_Stab'],
+	axe: ['2H_Melee_Attack_Chop', '2H_Melee_Attack_Slice', '2H_Melee_Attack_Spin'],
+	blunt: ['2H_Melee_Attack_Chop', '1H_Melee_Attack_Chop', '2H_Melee_Attack_Spin'],
+	spear: ['2H_Melee_Attack_Stab', '1H_Melee_Attack_Stab', '2H_Melee_Attack_Slice'],
+	scythe: ['2H_Melee_Attack_Slice', '2H_Melee_Attack_Spin', '2H_Melee_Attack_Chop'],
+	staff: ['2H_Melee_Attack_Stab', '2H_Melee_Attack_Slice', '2H_Melee_Attack_Spinning'],
+	oddity: ['Dualwield_Melee_Attack_Chop', 'Unarmed_Melee_Attack_Kick', '2H_Melee_Attack_Spin'],
+};
+const HIT_AT = { '2H_Melee_Attack_Chop': 0.5, '2H_Melee_Attack_Spin': 0.55, '2H_Melee_Attack_Spinning': 0.5, '1H_Melee_Attack_Stab': 0.42, '2H_Melee_Attack_Stab': 0.42 };
+const RIG_TWO_HANDED = new Set(['axe', 'spear', 'staff', 'scythe', 'blunt']);
+const ONE_SHOT = new Set(['Hit_A', 'Hit_B', 'Block_Hit', 'Dodge_Left', 'Dodge_Right', 'Dodge_Backward', 'Death_A', 'Death_B', 'Jump_Full_Short']);
+
+const inkMats = new Map();
+function inkMaterial(width) {
+	if (inkMats.has(width)) return inkMats.get(width);
+	const mat = new THREE.MeshBasicMaterial({ color: INK, side: THREE.BackSide });
+	mat.onBeforeCompile = (shader) => {
+		shader.uniforms.uInk = { value: width };
+		shader.vertexShader = 'uniform float uInk;\n' + shader.vertexShader.replace('#include <begin_vertex>', 'vec3 transformed = position + normalize(normal) * uInk;');
+	};
+	inkMats.set(width, mat);
+	return mat;
+}
+
+class Rig {
+	constructor(key, scheme = null) {
+		const src = rigReady(key);
+		this.key = key;
+		this.group = new THREE.Group();
+		this.model = cloneSkinned(src.scene);
+		const box = new THREE.Box3().setFromObject(this.model);
+		this.k = 1.7 / Math.max(0.1, box.max.y - box.min.y);
+		this.model.scale.setScalar(this.k);
+		this.model.rotation.y = Math.PI / 2; // KayKit faces +Z; ours face +X
+		this.group.add(this.model);
+		// Re-shade in the game's style: toon steps and an ink hull.
+		this.mats = [];
+		const meshes = [];
+		this.model.traverse((o) => { if (o.isMesh) meshes.push(o); });
+		const ink = inkMaterial(0.022 / this.k);
+		for (const o of meshes) {
+			const m = toon({ map: o.material.map || null, color: 0xffffff });
+			o.material = m;
+			o.frustumCulled = false;
+			o.userData.shared = true;
+			this.mats.push(m);
+			const hull = o.isSkinnedMesh ? new THREE.SkinnedMesh(o.geometry, ink) : new THREE.Mesh(o.geometry, ink);
+			if (o.isSkinnedMesh) hull.bind(o.skeleton, o.bindMatrix);
+			hull.position.copy(o.position);
+			hull.quaternion.copy(o.quaternion);
+			hull.scale.copy(o.scale);
+			hull.renderOrder = -1;
+			hull.frustumCulled = false;
+			hull.userData.shared = true;
+			o.parent.add(hull);
+		}
+		if (scheme) for (const m of this.mats) m.color.set(scheme);
+		this.base = this.mats.map((m) => m.color.clone());
+		this.mixer = new THREE.AnimationMixer(this.model);
+		this.clips = Object.fromEntries(src.clips.map((c) => [c.name, c]));
+		this.actions = {};
+		this.w = {};
+		this.reaction = null;
+		// The right hand slot holds our weapon, in metres again.
+		this.hand = this.model.getObjectByName('handslotr') || this.model.getObjectByName('handslot.r');
+		this.wrist = new THREE.Group();
+		this.wrist.position.y = 0.03;
+		this.wrist.rotation.y = Math.PI;
+		this.wrist.scale.setScalar(1 / this.k);
+		this.hand?.add(this.wrist);
+		const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.42, 24), new THREE.MeshBasicMaterial({ color: INK, transparent: true, opacity: 0.18 }));
+		shadow.rotation.x = -Math.PI / 2;
+		shadow.position.y = 0.011;
+		this.group.add(shadow);
+		this.offset = new THREE.Group(); // dodges step sideways
+		this.group.userData = { rig: this, wrist: this.wrist, root: this.offset };
+		this.speed = 0.9 + Math.random() * 0.2;
+	}
+	action(name) {
+		if (!this.clips[name]) return null;
+		if (!this.actions[name]) {
+			const a = this.mixer.clipAction(this.clips[name]);
+			if (ONE_SHOT.has(name)) { a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; }
+			this.actions[name] = a;
+		}
+		return this.actions[name];
+	}
+	// A one-off reaction on top of whatever else is going on.
+	react(name) {
+		const a = this.action(name);
+		if (!a) return;
+		a.reset();
+		a.setEffectiveTimeScale(1);
+		a.play();
+		this.w[name] = this.w[name] || 0;
+		this.reaction = { name, t: 0, dur: a.getClip().duration };
+	}
+	attackFor(type, variant) {
+		const set = RIG_ATTACKS[type] || RIG_ATTACKS.sword;
+		return set[variant % set.length];
+	}
+	// o: { type, phase, t, variant, moving, over, won, dying, show }
+	drive(o, dt) {
+		const target = {};
+		const idle = RIG_TWO_HANDED.has(o.type) ? '2H_Melee_Idle' : 'Idle';
+		let scrub = null;
+		if (o.dying) target.Death_A = 1;
+		else if (o.won) target.Cheer = 1;
+		else if (['windup', 'swing', 'recover'].includes(o.phase)) {
+			const name = this.attackFor(o.type, o.variant);
+			const clip = this.clips[name];
+			if (clip) {
+				// The sim decides timing: wind-up, the blow, recovery map onto
+				// the clip so the hit frame lands on the sim's hit.
+				const d = clip.duration, at = HIT_AT[name] ?? 0.45;
+				const t = clamp(o.t, 0, 1);
+				const time = o.phase === 'windup' ? t * at * 0.78 * d : o.phase === 'swing' ? (0.78 + 0.22 * t) * at * d : (at + (1 - at) * t) * d;
+				target[name] = 1;
+				scrub = [name, time];
+			} else target[idle] = 1;
+		} else {
+			const walk = clamp(Math.abs(o.moving) * 1.4, 0, 1);
+			if (walk > 0.05) target[o.moving >= 0 ? 'Walking_A' : 'Walking_Backwards'] = walk;
+			target[idle] = 1 - walk;
+		}
+		if (this.reaction) {
+			this.reaction.t += dt;
+			if (this.reaction.t >= this.reaction.dur || o.dying) this.reaction = null;
+			else target[this.reaction.name] = scrub ? 0.45 : 1;
+		}
+		// Ease every weight toward its target; start and stop actions as needed.
+		for (const name of new Set([...Object.keys(this.w), ...Object.keys(target)])) {
+			const a = this.action(name);
+			if (!a) continue;
+			const goal = target[name] || 0;
+			const was = this.w[name] || 0;
+			if (goal > 0 && was === 0 && !a.isRunning()) {
+				if (!ONE_SHOT.has(name) || name === 'Death_A') a.reset();
+				a.play();
+			}
+			const now = was + (goal - was) * Math.min(1, dt * (name === 'Death_A' ? 8 : 14));
+			this.w[name] = now < 0.01 && goal === 0 ? 0 : now;
+			a.enabled = true;
+			a.setEffectiveWeight(this.w[name]);
+			if (this.w[name] === 0) { a.stop(); delete this.w[name]; }
+		}
+		if (scrub) {
+			const a = this.action(scrub[0]);
+			a.setEffectiveTimeScale(0);
+			a.time = scrub[1];
+		}
+		for (const [name, a] of Object.entries(this.actions)) if (name !== scrub?.[0] && a.getEffectiveTimeScale() === 0 && name !== 'Death_A') a.setEffectiveTimeScale(this.speed);
+		this.mixer.update(dt);
+	}
+	tint(colour, amount) {
+		this.mats.forEach((m, i) => m.color.copy(this.base[i]).lerp(colour, amount));
+	}
+	dispose() {
+		this.mixer.stopAllAction();
+		for (const m of this.mats) m.dispose();
+	}
+}
+
 // ---------------------------------------------------------- impact fx -----
 
 // Comic hit effects that live in the world: ink starbursts, sparks, dust.
@@ -1431,6 +1628,25 @@ export class ArenaView {
 		this.intro = reducedMotion() ? 1 : 0;
 		this.orbit = 0;
 		this.time = 0;
+		// Swap the ink figures for the rigged fighters as soon as they load.
+		this.rigs = [null, null];
+		const keys = recs.map((r) => r.wielder || 'knight');
+		const swap = () => { if (this.fight === fight) keys.forEach((k, i) => this.useRig(i, k)); };
+		if (keys.every(rigReady)) swap();
+		else preloadRigs(keys).then(swap).catch((err) => console.warn('Infinity Craft: rigged fighters unavailable', err));
+	}
+
+	useRig(i, key) {
+		const old = this.warriors[i];
+		const rig = new Rig(key);
+		rig.group.position.copy(old.position);
+		rig.group.rotation.y = old.rotation.y;
+		rig.wrist.add(this.weapons[i]);
+		this.scene.remove(old);
+		disposeTree(old);
+		this.scene.add(rig.group);
+		this.warriors[i] = rig.group;
+		this.rigs[i] = rig;
 	}
 
 	// A fight event from the app: drives reactions, effects and the camera.
@@ -1440,6 +1656,7 @@ export class ArenaView {
 		if (e.kind === 'hit') {
 			const target = 1 - e.by, s = st[target];
 			s.flash = 1;
+			this.rigs?.[target]?.react(e.blocked ? 'Block_Hit' : Math.random() < 0.5 ? 'Hit_A' : 'Hit_B');
 			if (e.blocked) s.block = 0.35;
 			else { s.flinch = e.crit ? 1 : 0.6; s.spinHit = e.crit ? 0.6 * (Math.random() < 0.5 ? -1 : 1) : 0; }
 			const at = this.tipOf(e.by);
@@ -1455,6 +1672,7 @@ export class ArenaView {
 			const s = st[1 - e.by];
 			s.dodge = 1;
 			s.dodgeDir = Math.random() < 0.5 ? -1 : 1;
+			this.rigs?.[1 - e.by]?.react(s.dodgeDir < 0 ? 'Dodge_Left' : 'Dodge_Right');
 		} else if (e.kind === 'status' && e.status === 'staggered') st[e.on].dizzy = 1.2;
 	}
 	// Kept for older callers.
@@ -1510,6 +1728,29 @@ export class ArenaView {
 			s.dodge = Math.max(0, s.dodge - dt * 3.5);
 			const frozen = fi.frozen > 0;
 			const won = over && this.fight.winner === i;
+			const rig = this.rigs?.[i];
+			if (rig) {
+				const t = fi.phase === 'windup' ? fi.t / fi.windup : fi.phase === 'swing' ? fi.t / 0.24 : fi.phase === 'recover' ? fi.t / fi.recover : 0;
+				const speed = dt > 0 ? (moved / dt) * (i === 0 ? 1 : -1) : 0;
+				rig.drive({ type: fi.type, phase: over ? 'idle' : fi.phase, t, variant: s.variant, moving: speed, dying: over && !won, won }, frozen ? 0 : dt);
+				const lunge = ['windup', 'swing', 'recover'].includes(fi.phase) && !over ? pose(fi.type, fi.phase, clamp(t, 0, 1), s.variant).lunge * 0.6 : 0;
+				war.position.x = fi.x + (i === 0 ? 1 : -1) * lunge;
+				rig.model.position.z = s.dodge ? Math.sin(s.dodge * Math.PI) * 0.3 * s.dodgeDir : 0;
+				if (Math.abs(moved) > 0.004 && Math.random() < 0.15) this.fx.dust(fi.x);
+				const swinging = !over && (fi.phase === 'swing' || (fi.phase === 'windup' && t > 0.85));
+				const tip = this.tipOf(i), mid = this.tipOf(i, 0.45);
+				this.trails[i].push(tip, mid, swinging);
+				if (swinging && this.colours[i] && Math.random() < 0.7) this.fx.shed(tip, this.colours[i]);
+				let tint = null, amount = 0;
+				if (frozen) [tint, amount] = [new THREE.Color(0x9fc4ff), 0.7];
+				else if (fi.burn > 0) [tint, amount] = [new THREE.Color(0xff8a3c), 0.3 + 0.2 * Math.sin(this.time * 20)];
+				else if (fi.venom > 0) [tint, amount] = [new THREE.Color(0x6fae3e), 0.15 * fi.venom];
+				else if (fi.frost > 0) [tint, amount] = [new THREE.Color(0x9fc4ff), 0.2 * fi.frost];
+				s.flash = Math.max(0, s.flash - dt * 5);
+				if (s.flash > amount) [tint, amount] = [new THREE.Color(0xffffff), s.flash * 0.7];
+				rig.tint(tint || new THREE.Color(0xffffff), tint ? amount : 0);
+				continue;
+			}
 			if (!frozen && !(over && !won)) {
 				const t = fi.phase === 'windup' ? fi.t / fi.windup : fi.phase === 'swing' ? fi.t / 0.24 : fi.phase === 'recover' ? fi.t / fi.recover : 0;
 				let p = pose(fi.type, over ? 'idle' : fi.phase, clamp(t, 0, 1), s.variant);
@@ -1569,7 +1810,7 @@ export class ArenaView {
 		const gap = Math.abs(f[1].x - f[0].x) + 2.8;
 		const vFov = (this.camera.fov * Math.PI) / 180;
 		const hFov = 2 * Math.atan(Math.tan(vFov / 2) * this.camera.aspect);
-		let d = Math.max(5.2, (gap / 2 / Math.tan(hFov / 2)) * 0.95);
+		let d = Math.max(4.6, (gap / 2 / Math.tan(hFov / 2)) * 0.9);
 		// Punch-in on a hit, eased back out.
 		this.punch = Math.max(0, this.punch - dt * 3);
 		d *= 1 - this.punch * 0.12;
@@ -1657,22 +1898,49 @@ export class CarouselView {
 	}
 
 	setWielders(keys, record, index = 0) {
-		for (const w of this.warriors) { this.platform.remove(w); disposeTree(w); }
 		if (this.weapon) { this.weapon.parent?.remove(this.weapon); this.weapon.userData.dispose(); }
+		if (this.ambient) { this.ambient.dispose(); this.ambient = null; }
+		for (const w of this.warriors) { this.platform.remove(w); disposeTree(w); }
 		this.keys = keys;
-		this.warriors = keys.map((k, i) => {
-			const w = makeWarrior(k);
-			const a = (i / keys.length) * Math.PI * 2;
-			w.position.set(Math.sin(a) * this.R, 0, Math.cos(a) * this.R);
-			w.rotation.y = a - Math.PI / 2 + 0.45;
-			w.userData.key = k;
-			this.platform.add(w);
-			return w;
-		});
+		this.warriors = keys.map((k, i) => this.place(makeWarrior(k), k, i));
 		this.weapon = record ? buildWeapon(record) : null;
-		if (this.weapon) this.weapon.scale.setScalar(clamp(1.15 / this.weapon.userData.length, 0.7, 1.25) ** 0.5);
+		if (this.weapon) {
+			this.weapon.scale.setScalar(clamp(1.15 / this.weapon.userData.length, 0.7, 1.25) ** 0.5);
+			// The weapon's power swirls around it in the fighter's hand too.
+			if (record.trait) {
+				this.ambient = new Ambient(record.trait, this.weapon);
+				this.weapon.add(this.ambient.group);
+				if (this.size) this.ambient.resize(this.size.h, this.size.ratio, this.camera.fov);
+			}
+		}
 		this.type = record?.type || 'sword';
 		this.select(index, true);
+		// Rigged fighters replace the ink figures once they have loaded.
+		const swap = () => {
+			if (this.keys !== keys) return;
+			keys.forEach((k, i) => {
+				const old = this.warriors[i];
+				if (old.userData.rig) return;
+				const rig = new Rig(k);
+				this.platform.remove(old);
+				if (this.weapon?.parent === old.userData.wrist) old.userData.wrist.remove(this.weapon);
+				disposeTree(old);
+				this.warriors[i] = this.place(rig.group, k, i);
+			});
+			if (this.weapon) this.warriors[this.index].userData.wrist.add(this.weapon);
+		};
+		if (keys.every(rigReady)) swap();
+		else preloadRigs(keys).then(swap).catch((err) => console.warn('Infinity Craft: rigged fighters unavailable', err));
+	}
+
+	place(w, k, i) {
+		const a = (i / this.keys.length) * Math.PI * 2;
+		w.position.set(Math.sin(a) * this.R, 0, Math.cos(a) * this.R);
+		// Turned well side-on, so a weapon held forward reads in profile.
+		w.rotation.y = a - Math.PI / 2 + (w.userData.rig ? 0.95 : 0.45);
+		w.userData.key = k;
+		this.platform.add(w);
+		return w;
 	}
 
 	select(i, snap = false) {
@@ -1685,7 +1953,10 @@ export class CarouselView {
 		this.target += d;
 		if (snap) this.angle = this.target;
 		if (this.weapon) this.warriors[this.index]?.userData.wrist.add(this.weapon);
-		if (prev !== this.index || snap) { this.time = 0; this.variant = 0; }
+		if (prev !== this.index || snap) {
+			this.time = 0;
+			this.warriors[this.index]?.userData.rig?.react('Jump_Full_Short');
+		}
 	}
 
 	frame() {
@@ -1694,10 +1965,15 @@ export class CarouselView {
 		this.camera.position.set(0, 1.55, this.R + d);
 		this.camera.lookAt(0, 0.95, this.R * 0.55);
 	}
-	resize() { this.frame(); }
+	resize(w, h, ratio = 1) {
+		this.size = { w, h, ratio };
+		this.ambient?.resize(h, ratio, this.camera.fov);
+		this.frame();
+	}
 
 	update(dt) {
 		this.time += dt;
+		this.ambient?.update(dt);
 		this.angle += (this.target - this.angle) * Math.min(1, dt * 6);
 		this.platform.rotation.y = this.angle;
 		// A slow drift of the camera so the scene breathes.
@@ -1708,6 +1984,20 @@ export class CarouselView {
 		this.warriors.forEach((w, i) => {
 			const ud = w.userData;
 			const front = i === this.index;
+			if (ud.rig) {
+				// Rigged: the front fighter shows the weapon's moves in turn.
+				let o = { type: front ? this.type : 'sword', phase: 'idle', t: 0, variant: 0, moving: 0 };
+				if (front && this.time > 1.1) {
+					const c = (this.time - 1.1) % 3.2;
+					const v = Math.floor((this.time - 1.1) / 3.2);
+					if (c > 0.9 && c < 1.6) o = { ...o, phase: 'windup', t: (c - 0.9) / 0.7, variant: v };
+					else if (c >= 1.6 && c < 1.86) o = { ...o, phase: 'swing', t: (c - 1.6) / 0.26, variant: v };
+					else if (c >= 1.86 && c < 2.7) o = { ...o, phase: 'recover', t: (c - 1.86) / 0.84, variant: v };
+				}
+				ud.rig.drive(o, dt);
+				ud.rig.tint(new THREE.Color(0xd8cbb0), front ? 0 : 0.4);
+				return;
+			}
 			const idle = IDLE[ud.key] || IDLE.knight;
 			const rate = idle.rate || 2.4;
 			let p = { ...REST, arm: -0.3, elbow: 0.5 };

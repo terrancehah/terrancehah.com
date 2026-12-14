@@ -148,11 +148,10 @@
 					<p class="no-webgl" data-bind="forge-fallback" hidden>3D isn't available on this device, but your weapon still works.</p>
 				</div>
 				<div class="part-picker" role="group" aria-label="Part">
-					<button class="chip" data-part="head" aria-pressed="true">Head</button>
-					<button class="chip" data-part="haft" aria-pressed="false">Haft</button>
-					<button class="chip" data-part="grip" aria-pressed="false">Grip</button>
+					<button class="chip part-chip" data-part="head" aria-pressed="true">Head<small>power &amp; crit</small></button>
+					<button class="chip part-chip" data-part="haft" aria-pressed="false">Haft<small>durability &amp; block</small></button>
+					<button class="chip part-chip" data-part="grip" aria-pressed="false">Grip<small>speed &amp; magic</small></button>
 				</div>
-				<p class="part-brief" data-bind="part-brief"></p>
 				<div class="swatches" role="group" aria-label="Material" data-bind="swatches"></div>
 				<div class="material-note ink-box" data-bind="material-note" aria-live="polite"></div>
 				<div class="spec-sheet ink-box" data-bind="forge-stats" role="list" aria-label="Weapon numbers"></div>
@@ -324,6 +323,7 @@
 					<a class="btn" href="/playground">Back to Playground</a>
 				</div>
 				<p class="smith-foot">Saved on this device only.</p>
+				<p class="smith-foot">Fighters and their moves: <a href="https://kaylousberg.com" rel="noopener" target="_blank">KayKit Adventurers by Kay Lousberg</a> (CC0).</p>
 			</section>
 
 			<nav class="tab-bar" aria-label="Game sections" data-bind="tabs">

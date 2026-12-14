@@ -53,6 +53,7 @@ let forgeView = null;
 let showcaseView = null;
 let arenaView = null;
 let carouselView = null;
+let preloadRigs = null; // fetches the rigged fighters (about 1.8 MB) when they'll be needed
 const threeReady = import('./infinity-craft-3d.js')
 	.then((mod) => {
 		stage = new mod.Stage();
@@ -60,6 +61,7 @@ const threeReady = import('./infinity-craft-3d.js')
 		showcaseView = new mod.WeaponView({ ambient: true, pedestal: true });
 		arenaView = new mod.ArenaView();
 		carouselView = new mod.CarouselView({ onSwipe: (d) => turnCarousel(d) });
+		preloadRigs = mod.preloadRigs;
 		return true;
 	})
 	.catch((err) => {
@@ -596,12 +598,17 @@ function selectPart(part) {
 
 // ---- forge panel: choose each part's material, read what it gives ----
 
-// What each part decides, in plain words.
-const PART_BRIEF = {
-	head: 'The <b>head</b> decides <b>power</b> and <b>crit</b>. A heavy head also hits harder but swings slower.',
-	haft: 'The <b>haft</b> decides <b>durability</b> and <b>block</b>. A heavy haft adds swing force but slows you down.',
-	grip: 'The <b>grip</b> decides <b>speed</b> and <b>magic</b> (quench luck and power strength).',
+// Little drawn icons for the six materials: ingot, ingot, nugget, shard,
+// bone and a log end. Ink outlines, the material's own colours.
+const MATERIAL_ICON = {
+	iron: '<path d="M6 26 L12 14 H36 L42 26 Z" fill="#8E949A"/><path d="M12 14 H36 L33 9 H15 Z" fill="#B9BEC3"/><path d="M16 12 L18 10" stroke="#fff" stroke-width="2"/>',
+	bronze: '<path d="M6 26 L12 14 H36 L42 26 Z" fill="#B9783F"/><path d="M12 14 H36 L33 9 H15 Z" fill="#D69B62"/><path d="M16 12 L18 10" stroke="#FBE3C4" stroke-width="2"/>',
+	gold: '<path d="M9 24 C6 18 12 12 18 13 C21 8 30 8 33 13 C40 13 43 20 39 25 C33 29 15 29 9 24 Z" fill="#E2B33C"/><path d="M34 6 L35 9 L38 10 L35 11 L34 14 L33 11 L30 10 L33 9 Z" fill="#fff"/><path d="M15 18 Q18 15 21 17" stroke="#FFF1B8" stroke-width="2" fill="none"/>',
+	obsidian: '<path d="M16 28 L10 16 L20 4 L30 10 L38 26 Z" fill="#3A3440"/><path d="M20 4 L22 18 L16 28 M22 18 L38 26 M22 18 L30 10" stroke="#8A7F96" stroke-width="1.5" fill="none"/>',
+	bone: '<path d="M12 12 C8 8 3 13 7 16 C3 19 8 24 12 20 L34 20 C38 24 43 19 39 16 C43 13 38 8 34 12 Z" fill="#E9DDC2"/>',
+	oak: '<ellipse cx="24" cy="17" rx="15" ry="11" fill="#A67C52"/><ellipse cx="24" cy="17" rx="10" ry="7" fill="none" stroke="#5C3F24" stroke-width="1.5"/><ellipse cx="24" cy="17" rx="5" ry="3.5" fill="none" stroke="#5C3F24" stroke-width="1.5"/><path d="M27 8 L24 15" stroke="#5C3F24" stroke-width="1.5"/>',
 };
+const materialIcon = (key) => `<svg class="mat-icon" viewBox="0 0 48 32" aria-hidden="true"><g stroke="#1B140F" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">${MATERIAL_ICON[key]}</g></svg>`;
 
 // The fight numbers for a set of materials (no blessing yet in the forge).
 function numbersFor(colours) {
@@ -637,9 +644,8 @@ function verdict(part, key) {
 		const a = avg(k), v = fin(mine[k]);
 		const diff = (v - a) / (Math.abs(a) || 1);
 		if (Math.abs(diff) < 0.05 && Math.abs(v - a) < 0.015) continue;
-		const why = k === 'power' && part !== 'head' ? ' (its weight adds swing force)' : k === 'speed' && part !== 'grip' ? (diff < 0 ? ' (its weight)' : ' (it is light)') : '';
 		const best = rank(k) === 0 ? ', the best here' : '';
-		(diff > 0 ? pros : cons).push(`${label} ${fmt(mine[k])}${best}${why}`);
+		(diff > 0 ? pros : cons).push(`${label} ${fmt(mine[k])}${best}`);
 	}
 	return { pros, cons };
 }
@@ -647,7 +653,6 @@ function verdict(part, key) {
 function renderSwatches() {
 	const box = $('swatches');
 	box.innerHTML = '';
-	$('part-brief').innerHTML = PART_BRIEF[activePart];
 	for (const [key, m] of Object.entries(MATERIALS)) {
 		const b = document.createElement('button');
 		b.className = 'swatch';
@@ -655,7 +660,7 @@ function renderSwatches() {
 		b.setAttribute('aria-pressed', String(draft.colours[activePart] === key));
 		b.setAttribute('aria-label', `Use ${m.label} for the ${activePart}`);
 		// Two little bars: how good this material is at this part's two jobs.
-		b.innerHTML = `<i class="swatch-bars">${PART_ASPECTS[activePart].map((k) => `<b style="width:${m.rating[k] * 20}%"></b>`).join('')}</i><span>${m.label}</span>`;
+		b.innerHTML = `${materialIcon(key)}<span>${m.label}</span>`;
 		b.addEventListener('click', () => {
 			if (draft.colours[activePart] === key) return;
 			draft.colours[activePart] = key;
@@ -675,7 +680,7 @@ function renderSwatches() {
 		<p class="choice-head"><b>${m.label} ${activePart}</b> <span>${esc(m.note)}</span></p>
 		<p class="choice-sub">Against the other five ${activePart}s:</p>
 		${pros.length || cons.length ? prosCons({ pros, cons }) : '<p class="choice-sub">Middle of the pack on everything.</p>'}
-		${pure ? `<p class="pure-line">${pureLine(pure)}</p>` : '<p class="pure-hint">Use one material for all three parts for a pure build: one stat maxed, its weak ones lower.</p>'}`;
+		${pure ? `<p class="pure-line"><span class="pure-found">Discovered!</span> ${pureLine(pure)}</p>` : ''}`;
 }
 
 // One spec sheet. Rows are built once so bars glide when a choice changes
@@ -856,6 +861,8 @@ const STEPS = ['quench', 'blessing', 'wielder'];
 const stepDone = (step) => (step === 'quench' ? !!draft.trait : step === 'blessing' ? !!draft.blessing : !!draft.wielder);
 
 function goEmpower(step = draft.step || 'quench') {
+	// The fighters will be needed at the wielder step: start fetching now.
+	threeReady.then((ok) => ok && preloadRigs?.().catch(() => {}));
 	draft.step = step;
 	if (!draft.offers) draft.offers = offerBlessings();
 	show('empower');

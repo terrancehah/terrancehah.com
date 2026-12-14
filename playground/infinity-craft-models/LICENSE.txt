@@ -1,0 +1,14 @@
+Infinity Craft fighters
+
+Characters and animations: KayKit Character Pack: Adventurers 1.0
+by Kay Lousberg (www.kaylousberg.com)
+https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0
+
+License: Creative Commons Zero (CC0)
+http://creativecommons.org/publicdomain/zero/1.0/
+
+Changes for this game: each character keeps only its body, hat and cape
+(no weapons, shields or props), and the animations are in one shared file
+with 27 of the 76 clips (attacks, blocks, hits, dodges, deaths, idles,
+walks, cheer and a jump). Channels that never leave the rest pose are
+dropped. The characters are re-shaded in the game's ink style at load.
