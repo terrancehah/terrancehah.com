@@ -272,7 +272,8 @@ export async function drawCard(weapon, snapshot, { result = null } = {}) {
 
 	// Hero: the forged weapon on an ink burst.
 	aura(ctx, W / 2 + 40, 500, 360, accent);
-	if (snapshot) ctx.drawImage(snapshot, W / 2 - 290, 150, 640, 760);
+	// The snapshot keeps its own shape (720 × 900), centred on the aura.
+	if (snapshot) ctx.drawImage(snapshot, W / 2 + 40 - 304, 150, 608, 760);
 
 	// The original stroke, taped on.
 	ctx.save();

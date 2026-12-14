@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
-import { TYPES, analyse, smooth, partBands, partAt, pointInPolygon, pxPerMFor } from './infinity-craft-shape.js';
+import { TYPES, analyse, smooth, partBands, partAt, partOf, seamLine, pointInPolygon, pxPerMFor } from './infinity-craft-shape.js';
 import { MATERIALS, TRAITS, WIELDERS } from './infinity-craft-rules.js';
 
 const INK = 0x1b140f;
@@ -74,10 +74,68 @@ function disposeTree(root) {
 
 // ------------------------------------------------------ weapon mesh -----
 
+// Which part each spot of the texture belongs to, row by row: a list of
+// [x0, x1, part] runs per canvas row. uvMap ties the texture to the
+// weapon: u across (texture x) and t along (texture y, tip at the top).
+function partRuns(W, H, bands, uvMap, rows = H) {
+	const out = [];
+	const { a, P, xMin, xMax } = uvMap;
+	const cols = 48;
+	for (let r = 0; r < rows; r++) {
+		const t = 1 - (r + 0.5) / rows;
+		const v = a.vMin + t * a.L;
+		const runs = [];
+		for (let c = 0; c < cols; c++) {
+			const u = (xMin + ((c + 0.5) / cols) * (xMax - xMin)) * P;
+			const part = partOf(a, bands, u, v);
+			const x0 = (c / cols) * W, x1 = ((c + 1) / cols) * W;
+			const last = runs[runs.length - 1];
+			if (last && last[2] === part) last[1] = x1;
+			else runs.push([x0, x1, part]);
+		}
+		out.push(runs);
+	}
+	return out;
+}
+
 // Canvas texture in outline UV space: v runs pommel → tip, u across.
-function paintParts(canvas, colours, bands) {
+// Seams can lean (drawn at an angle), so parts are painted row by row.
+function paintParts(canvas, colours, bands, uvMap = null) {
 	const ctx = canvas.getContext('2d');
 	const W = canvas.width, H = canvas.height;
+	const mat = (part) => MATERIALS[colours[part]] || MATERIALS.iron;
+	if (uvMap) {
+		const rows = 256, rh = H / rows;
+		partRuns(W, H, bands, uvMap, rows).forEach((runs, r) => {
+			for (const [x0, x1, part] of runs) {
+				ctx.fillStyle = mat(part).base;
+				ctx.fillRect(x0, r * rh, x1 - x0 + 0.5, rh + 0.5);
+			}
+		});
+		// Hatching in a darker tone of whatever is underneath.
+		ctx.save();
+		ctx.globalCompositeOperation = 'multiply';
+		ctx.strokeStyle = 'rgba(60, 50, 40, 0.28)';
+		ctx.lineWidth = 2;
+		for (let x = -H; x < W + H; x += 14) { ctx.beginPath(); ctx.moveTo(x, H); ctx.lineTo(x + H, 0); ctx.stroke(); }
+		ctx.restore();
+		// Ink seams along the drawn lines.
+		const { a, P, xMin, xMax } = uvMap;
+		ctx.strokeStyle = '#1B140F';
+		ctx.lineWidth = 6;
+		for (const which of ['grip', 'head']) {
+			const l = seamLine(a, bands, which);
+			ctx.beginPath();
+			for (let i = 0; i <= 16; i++) {
+				const x = (i / 16) * W;
+				const u = (xMin + (i / 16) * (xMax - xMin)) * P;
+				const t = (l.v0 + l.k * (u - l.u0) - a.vMin) / a.L;
+				(i ? ctx.lineTo : ctx.moveTo).call(ctx, x, H - t * H);
+			}
+			ctx.stroke();
+		}
+		return;
+	}
 	const band = (from, to, matKey) => {
 		const m = MATERIALS[matKey] || MATERIALS.iron;
 		const y0 = H - to * H, y1 = H - from * H;
@@ -116,17 +174,23 @@ const EXTRUDE = {
 // vertex can change sharply there. Returns a non-indexed, position-only
 // geometry (UVs and normals are rebuilt afterwards).
 function sliceAtY(g, c) {
+	return sliceAlong(g, 0, 1, -c);
+}
+
+// The same along any line in the weapon's plane: A·x + B·y + C = 0.
+function sliceAlong(g, A, B, C) {
 	const src = (g.index ? g.toNonIndexed() : g).attributes.position;
 	const out = [];
 	const V = (i) => [src.getX(i), src.getY(i), src.getZ(i)];
+	const f = (v) => A * v[0] + B * v[1] + C;
 	const cut = (p, q) => {
-		const k = (c - p[1]) / (q[1] - p[1]);
-		return [p[0] + (q[0] - p[0]) * k, c, p[2] + (q[2] - p[2]) * k];
+		const k = f(p) / (f(p) - f(q));
+		return [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k, p[2] + (q[2] - p[2]) * k];
 	};
 	const push = (...tri) => { for (const v of tri) out.push(v[0], v[1], v[2]); };
 	for (let i = 0; i < src.count; i += 3) {
 		const t = [V(i), V(i + 1), V(i + 2)];
-		const up = t.map((v) => v[1] >= c);
+		const up = t.map((v) => f(v) >= 0);
 		const n = up.filter(Boolean).length;
 		if (n === 0 || n === 3) { push(...t); continue; }
 		// Rotate (keeping winding) so the vertex alone on its side is first.
@@ -179,7 +243,7 @@ function haftSegment(a, outlineLocal, P) {
 // Builds the weapon as a group whose origin is the grip and +Y the tip.
 // userData.sheetAngle turns it back to how it was drawn on the sheet.
 export function buildWeapon(record) {
-	const a = record.analysis || analyse(record.outline, record.grip);
+	const a = record.analysis || analyse(record.outline, record.grip, { mirror: !!record.mirror });
 	const type = TYPES[record.type] || TYPES.oddity;
 	const P = record.pxPerM || pxPerMFor(record.sheet);
 	let bands = partBands(a, P, record.bands);
@@ -189,21 +253,22 @@ export function buildWeapon(record) {
 	const ex = type.blade ? EXTRUDE.blade : EXTRUDE.blunt;
 	let geo = new THREE.ExtrudeGeometry(shape, { ...ex, steps: 1, curveSegments: 1 });
 	geo.translate(0, 0, -ex.depth / 2);
-	const yMin0 = a.vMin / P, yMax0 = a.far / P;
 	const swell = HEAD_SWELL[record.type] ?? 1;
-	// The swell follows the drawn head, not the material seams.
-	const shapeHead = partBands(a, P).headStart;
 	if (swell !== 1) {
-		// Thicken everything above the head seam. The flat faces are long
-		// triangles running from pommel to tip, so first cut them at the
-		// seam: the head then steps out of the haft in under a centimetre
-		// instead of thickening all the way down the handle.
-		const span = yMax0 - yMin0 || 1;
-		const seamY = yMin0 + shapeHead * span, ramp = 0.008;
-		geo = sliceAtY(sliceAtY(geo, seamY - ramp), seamY);
+		// Thicken everything past the head seam, the player's own seam, at
+		// whatever angle it was drawn. The flat faces are long triangles
+		// running pommel to tip, so first cut them along the seam: the head
+		// then steps out of the haft within a centimetre.
+		const l = seamLine(a, bands, 'head');
+		const n = Math.hypot(1, l.k);
+		// Signed distance (metres) from the seam, positive on the head side.
+		const A = -l.k / n, B = 1 / n, C = (-(l.v0 - l.k * l.u0) / P) / n;
+		const ramp = 0.008;
+		geo = sliceAlong(sliceAlong(geo, A, B, C + ramp), A, B, C);
 		const pos = geo.attributes.position;
 		for (let i = 0; i < pos.count; i++) {
-			const k = clamp((pos.getY(i) - (seamY - ramp)) / ramp, 0, 1);
+			const d = A * pos.getX(i) + B * pos.getY(i) + C;
+			const k = clamp((d + ramp) / ramp, 0, 1);
 			pos.setZ(i, pos.getZ(i) * (1 + (swell - 1) * k));
 		}
 	}
@@ -243,7 +308,8 @@ export function buildWeapon(record) {
 	const canvas = document.createElement('canvas');
 	canvas.width = 128;
 	canvas.height = 1024;
-	paintParts(canvas, record.colours, bands);
+	const uvMap = { a, P, xMin, xMax };
+	paintParts(canvas, record.colours, bands, uvMap);
 	const tex = new THREE.CanvasTexture(canvas);
 	tex.colorSpace = THREE.SRGBColorSpace;
 	tex.anisotropy = 4;
@@ -260,8 +326,13 @@ export function buildWeapon(record) {
 		setColours(colours, newBands = bands) {
 			bands = newBands;
 			group.userData.bands = bands;
-			paintParts(canvas, colours, bands);
+			paintParts(canvas, colours, bands, uvMap);
 			tex.needsUpdate = true;
+		},
+		uvMap,
+		// The part under a point of the texture (a raycast hit's uv).
+		partAtUV(uv) {
+			return partOf(a, bands, (xMin + uv.x * (xMax - xMin)) * P, a.vMin + uv.y * a.L);
 		},
 		dispose() {
 			group.traverse((o) => {
@@ -347,6 +418,7 @@ export class Stage {
 		scene.add(pivot);
 		const cam = new THREE.PerspectiveCamera(30, w / h, 0.05, 50);
 		cam.position.set(0, 0, fitDistance(weapon.userData.length * 0.82, cam));
+		scene.add(cam);
 		// The power's particles, run for a couple of seconds so the card
 		// catches them mid-swirl, and the weapon's glow.
 		let ambient = null;
@@ -354,11 +426,22 @@ export class Stage {
 			ambient = new Ambient(record.trait, weapon);
 			weapon.add(ambient.group);
 			ambient.camera = cam;
-			scene.add(cam);
 			scene.updateMatrixWorld();
 			for (let i = 0; i < 75; i++) ambient.update(1 / 30);
 			weapon.userData.mat.emissive.set(TRAITS[record.trait].colour).multiplyScalar(0.14);
 		}
+		// Fit the camera to the tilted weapon itself (not its length), so a
+		// wide head is never cut off by the frame.
+		scene.updateMatrixWorld();
+		const box = new THREE.Box3();
+		weapon.traverse((o) => { if (o.isMesh && o.material.isMeshToonMaterial) box.expandByObject(o); });
+		const size = box.getSize(new THREE.Vector3()), mid = box.getCenter(new THREE.Vector3());
+		pivot.position.sub(mid);
+		const tanV = Math.tan((cam.fov * Math.PI) / 360);
+		const fit = Math.max(size.y / 2 / tanV, size.x / 2 / (tanV * cam.aspect)) * 1.18 + size.z / 2;
+		cam.position.set(0, 0, fit);
+		cam.lookAt(0, 0, 0);
+		scene.updateMatrixWorld();
 		const prev = new THREE.Vector2();
 		this.renderer.getSize(prev);
 		const prevRatio = this.renderer.getPixelRatio();
@@ -1296,12 +1379,12 @@ export class WeaponView {
 		if (!this.weapon) return;
 		const ud = this.weapon.userData;
 		ud.setColours(record.colours, partBands(ud.analysis, ud.P, record.bands));
-		if (this.lit) this.highlight(this.lit.part);
+		if (this.lit) this.highlight(this.lit.part, MATERIALS[record.colours[this.lit.part]]?.base);
 	}
 
 	// Light up one part (head, haft or grip) so it's clear what a material
 	// choice will change. null clears it.
-	highlight(part) {
+	highlight(part, colour = this.lit?.colour || '#ffc25a') {
 		if (!this.weapon) return;
 		const mat = this.weapon.userData.mat;
 		if (!part) {
@@ -1311,21 +1394,35 @@ export class WeaponView {
 			mat.needsUpdate = true;
 			return;
 		}
-		const b = this.weapon.userData.bands;
-		const [lo, hi] = part === 'head' ? [b.headStart, 1] : part === 'grip' ? [0, b.gripEnd] : [b.gripEnd, b.headStart];
-		this.litCanvas ||= Object.assign(document.createElement('canvas'), { width: 4, height: 256 });
+		const ud = this.weapon.userData;
+		this.litCanvas ||= Object.assign(document.createElement('canvas'), { width: 32, height: 256 });
 		const g = this.litCanvas.getContext('2d');
 		g.fillStyle = '#000';
-		g.fillRect(0, 0, 4, 256);
+		g.fillRect(0, 0, 32, 256);
 		g.fillStyle = '#fff';
-		g.fillRect(0, (1 - hi) * 256, 4, (hi - lo) * 256);
+		partRuns(32, 256, ud.bands, ud.uvMap, 256).forEach((runs, r) => {
+			for (const [x0, x1, p] of runs) if (p === part) g.fillRect(x0, r, x1 - x0 + 0.5, 1);
+		});
 		if (!this.litTex) {
 			this.litTex = new THREE.CanvasTexture(this.litCanvas);
 			this.litTex.colorSpace = THREE.SRGBColorSpace;
 		}
 		this.litTex.needsUpdate = true;
 		if (mat.emissiveMap !== this.litTex) { mat.emissiveMap = this.litTex; mat.needsUpdate = true; }
-		this.lit = { part, t: this.lit?.part === part ? this.lit.t : 0 };
+		this.lit = { part, colour, t: this.lit?.part === part ? this.lit.t : 0 };
+	}
+
+	// Where a screen point lands on the weapon, in its own frame (sheet
+	// pixels: u across, v along), or null if it misses. For drawn seams.
+	localAt(clientX, clientY, rect) {
+		if (!this.weapon) return null;
+		const ndc = new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+		this.raycaster.setFromCamera(ndc, this.camera);
+		const hit = this.raycaster.intersectObject(this.weapon, true).find((h) => h.object.material.isMeshToonMaterial);
+		if (!hit) return null;
+		const p = this.weapon.worldToLocal(hit.point.clone());
+		const P = this.weapon.userData.P;
+		return { u: p.x * P, v: p.y * P };
 	}
 
 	// Where along the weapon (0 pommel → 1 tip) a screen point lands, or
@@ -1390,8 +1487,9 @@ export class WeaponView {
 		if (this.lit) {
 			// The chosen part breathes a warm glow.
 			this.lit.t += dt;
-			const k = 0.38 + 0.16 * Math.sin(this.lit.t * 4);
-			this.weapon.userData.mat.emissive.set(0xffc25a).multiplyScalar(k * Math.min(1, this.lit.t * 4));
+			// In the part's own material colour, so iron still reads as iron.
+			const k = 0.32 + 0.14 * Math.sin(this.lit.t * 4);
+			this.weapon.userData.mat.emissive.set(this.lit.colour).multiplyScalar(k * Math.min(1, this.lit.t * 4));
 		}
 		this.pivot.rotation.set(this.pitch, this.yaw, 0);
 		this.ambient?.update(dt);
@@ -1455,7 +1553,7 @@ export class WeaponView {
 		const ndc = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
 		this.raycaster.setFromCamera(ndc, this.camera);
 		const hit = this.raycaster.intersectObject(this.weapon, true).find((h) => h.object.material.isMeshToonMaterial);
-		if (hit?.uv) this.onPartTap(partAt(hit.uv.y, this.weapon.userData.bands), { x: e.clientX - r.left, y: e.clientY - r.top });
+		if (hit?.uv) this.onPartTap(this.weapon.userData.partAtUV(hit.uv), { x: e.clientX - r.left, y: e.clientY - r.top });
 	}
 }
 
@@ -1849,15 +1947,34 @@ function loadGlb(name) {
 	gltfLoader ||= new GLTFLoader();
 	return gltfLoader.loadAsync(new URL(`${name}.glb`, MODEL_DIR).href);
 }
+let propsPromise = null;
 export function preloadRigs(keys = Object.keys(RIG_FILE)) {
 	animsPromise ||= loadGlb('animations').then((g) => g.animations);
-	return Promise.all(keys.map((k) => {
+	// The staff and open book the blessers carry (from KayKit's mage).
+	propsPromise ||= loadGlb('props').then((g) => (loaded.props = g.scene)).catch(() => null);
+	return Promise.all([propsPromise, ...keys.map((k) => {
 		const file = RIG_FILE[k] || 'knight';
 		modelPromises[file] ||= Promise.all([loadGlb(file), animsPromise]).then(([g, clips]) => (loaded[file] = { scene: g.scene, clips }));
 		return modelPromises[file];
-	}));
+	})]);
 }
 const rigReady = (k) => loaded[RIG_FILE[k] || 'knight'];
+
+// Wings in the toon style: a flat, thick cut-out with an ink hull.
+// feather: scalloped feather tips; bat: ribs ending in claws, webbed between.
+const WING_SHAPES = {
+	feather: [[0, 0], [0.1, 0.17], [0.3, 0.3], [0.52, 0.34], [0.62, 0.27], [0.55, 0.17], [0.57, 0.1], [0.46, 0.1], [0.45, 0.0], [0.34, 0.03], [0.3, -0.1], [0.2, -0.04], [0.13, -0.15], [0.06, -0.06]],
+	bat: [[0, 0], [0.12, 0.2], [0.34, 0.32], [0.62, 0.4], [0.5, 0.22], [0.57, 0.04], [0.42, 0.11], [0.38, -0.08], [0.27, 0.05], [0.17, -0.12], [0.1, 0.0]],
+};
+const wingGeos = {};
+function wingGeometry(kind) {
+	if (wingGeos[kind]) return wingGeos[kind];
+	const shape = new THREE.Shape((WING_SHAPES[kind] || WING_SHAPES.feather).map(([x, y]) => new THREE.Vector2(x, y)));
+	const g = new THREE.ExtrudeGeometry(shape, { depth: 0.016, bevelEnabled: true, bevelThickness: 0.006, bevelSize: 0.006, bevelSegments: 1 });
+	g.translate(0, 0, -0.008);
+	wingGeos[kind] = g;
+	return g;
+}
 
 // The weapon type's attacks from the animation set, and where in each clip
 // the blow lands (fraction of its length).
@@ -1902,6 +2019,8 @@ class Rig {
 		const meshes = [];
 		this.model.traverse((o) => { if (o.isMesh) meshes.push(o); });
 		const ink = inkMaterial(0.022 / this.k);
+		this.meshes = meshes;
+		this.hulls = [];
 		for (const o of meshes) {
 			const m = toon({ map: o.material.map || null, color: 0xffffff });
 			o.material = m;
@@ -1917,6 +2036,7 @@ class Rig {
 			hull.frustumCulled = false;
 			hull.userData.shared = true;
 			o.parent.add(hull);
+			this.hulls.push(hull);
 		}
 		if (scheme) for (const m of this.mats) m.color.set(scheme);
 		this.base = this.mats.map((m) => m.color.clone());
@@ -2019,30 +2139,113 @@ class Rig {
 	tint(colour, amount) {
 		this.mats.forEach((m, i) => m.color.copy(this.base[i]).lerp(colour, amount));
 	}
-	// Dress the model as someone else: a colour wash, a size, or a statue
-	// (one flat colour, no texture). Used for the blessers.
+	// Dress the model as someone else, part by part: hide pieces (a hat),
+	// recolour each piece, change size and build, and add what they carry
+	// or wear (a book, a staff, a halo, wings). Used for the blessers.
+	// look.parts: { MeshName: [tint, amount] | null (leave as is) }.
 	dress(look = {}) {
-		const c = new THREE.Color(look.tint || '#ffffff');
-		const amount = look.amount ?? 0.5;
-		for (const m of this.mats) {
-			if (look.statue) { m.map = null; m.color.copy(c); m.needsUpdate = true; continue; }
-			// Recolour the texture: keep its light and dark, swap its hue for
-			// the tint (a colour multiply can't turn green robes black).
-			// The colour is baked into the shader: one program per look.
+		const recolour = (m, hex, amount) => {
+			const c = new THREE.Color(hex);
+			if (look.statue) { m.map = null; m.color.copy(c); m.needsUpdate = true; return; }
+			// Keep the texture's light and dark, swap its hue for the tint (a
+			// colour multiply can't turn green robes black). The colour is
+			// baked into the shader: one program per tint.
 			const v = `vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)})`;
-			const key = `dress:${v}:${amount}`;
+			// Skin-toned texels (warm: red over green over blue) keep their
+			// colour unless the look says otherwise (a red devil).
+			const skin = look.skin === false ? '0.0' : 'step(c.g * 1.06, c.r) * step(c.b * 1.05, c.g) * step(0.32, c.r)';
+			const key = `dress:${v}:${amount}:${skin.length}`;
 			m.onBeforeCompile = (sh) => {
 				sh.fragmentShader = sh.fragmentShader.replace(
 					'#include <map_fragment>',
-					`#include <map_fragment>\n{ float lum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)); diffuseColor.rgb = mix(diffuseColor.rgb, ${v} * (0.3 + lum * 1.4), ${amount.toFixed(3)}); }`,
+					`#include <map_fragment>\n{ vec3 c = diffuseColor.rgb; float lum = dot(c, vec3(0.299, 0.587, 0.114)); float keep = ${skin}; diffuseColor.rgb = mix(c, ${v} * (0.3 + lum * 1.4), ${amount.toFixed(3)} * (1.0 - keep)); }`,
 				);
 			};
 			m.customProgramCacheKey = () => key;
 			m.needsUpdate = true;
-		}
+		};
+		const named = (o, list) => list.find((k) => o.name.startsWith(k));
+		this.meshes.forEach((o, i) => {
+			if (named(o, look.hide || [])) { o.visible = false; this.hulls[i].visible = false; return; }
+			const key = named(o, Object.keys(look.parts || {}));
+			const spec = key ? look.parts[key] : look.tint ? [look.tint, look.amount ?? 0.5] : null;
+			if (spec) recolour(this.mats[i], spec[0], spec[1] ?? 0.5);
+		});
 		this.base = this.mats.map((m) => m.color.clone());
 		if (look.scale) this.group.scale.setScalar(look.scale);
+		if (look.wide) this.model.scale.set(this.k * look.wide, this.k, this.k * look.wide);
+		this.adorn(look);
 	}
+
+	// Things attached to bones, so they move with the body. Positions are
+	// worked out in the rest pose, in the rig's own space.
+	adorn(look) {
+		this.group.updateMatrixWorld(true);
+		const toGroup = new THREE.Matrix4().copy(this.group.matrixWorld).invert();
+		const boneMat = (bone) => new THREE.Matrix4().multiplyMatrices(toGroup, bone.matrixWorld);
+		// Put obj on a bone, at a place/turn/size given in the rig's space.
+		const attach = (bone, obj, pos, quat = new THREE.Quaternion(), size = 1) => {
+			const m = new THREE.Matrix4().compose(pos, quat, new THREE.Vector3(size, size, size));
+			m.premultiply(boneMat(bone).invert());
+			m.decompose(obj.position, obj.quaternion, obj.scale);
+			bone.add(obj);
+		};
+		const at = (bone) => new THREE.Vector3().setFromMatrixPosition(boneMat(bone));
+		const head = this.model.getObjectByName('head');
+		const chest = this.model.getObjectByName('chest') || this.model.getObjectByName('spine');
+		this.extras = [];
+		if (look.prop && loaded.props) {
+			const src = loaded.props.getObjectByName(look.prop.name);
+			const hand = this.model.getObjectByName(look.prop.hand === 'l' ? 'handslotl' : 'handslotr') || this.model.getObjectByName(look.prop.hand === 'l' ? 'handslot.l' : 'handslot.r');
+			if (src && hand) {
+				const prop = src.clone();
+				const parts = [];
+				prop.traverse((o) => { if (o.isMesh) parts.push(o); });
+				parts.forEach((o) => {
+					const m = toon({ map: o.material.map || null, color: look.prop.tint ? new THREE.Color(look.prop.tint) : 0xffffff });
+					this.mats.push(m);
+					o.material = m;
+					o.userData.shared = true;
+					const hull = new THREE.Mesh(o.geometry, inkMaterial(0.02 / this.k));
+					hull.renderOrder = -1;
+					hull.userData.shared = true;
+					o.add(hull);
+				});
+				hand.add(prop);
+			}
+		}
+		const top = new THREE.Box3().setFromObject(this.model).max.y;
+		if (look.halo && head) {
+			const ring = inked(new THREE.TorusGeometry(0.15, 0.022, 8, 32), toon({ color: look.halo, emissive: new THREE.Color(look.halo), emissiveIntensity: 0.5 }), 0.012);
+			const hp = at(head);
+			const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2 - 0.25, 0, 0.2));
+			attach(head, ring, new THREE.Vector3(hp.x - 0.04, top + 0.12, hp.z), q);
+			this.extras.push({ obj: ring, kind: 'halo' });
+		}
+		if (look.wings && chest) {
+			const geo = wingGeometry(look.wings);
+			const mat = toon({ color: look.wingColour || '#ffffff' });
+			const cp = at(chest);
+			// The rig faces +X: wings sit on the back (-X), spread sideways.
+			for (const side of [1, -1]) {
+				const pivot = new THREE.Group();
+				attach(chest, pivot, new THREE.Vector3(cp.x - 0.14, cp.y + 0.12, cp.z + side * 0.06));
+				const wing = inked(geo, mat, 0.012);
+				wing.rotation.y = side * (-Math.PI / 2 - 0.45);
+				wing.scale.set(1.55, 1.55, side < 0 ? -1.55 : 1.55);
+				pivot.add(wing);
+				this.extras.push({ obj: wing, kind: 'wing', side, base: wing.rotation.y });
+			}
+		}
+	}
+
+	// Wings flap, halos bob: called with the time each frame.
+	flutter(t) {
+		for (const e of this.extras || []) {
+			if (e.kind === 'wing') e.obj.rotation.y = e.base + e.side * Math.sin(t * 3.2) * 0.22;
+		}
+	}
+
 	// A scripted run of clips, crossfaded one into the next, instead of
 	// drive(). steps: [{ clip, dur?, loop?, speed?, cues?: [[fraction, fn]] }].
 	// onEnd runs after the last; drive() then eases back to its own moves.
@@ -2477,6 +2680,9 @@ const IDLE = {
 // What each wielder does with the weapon set down: a vow to the sky, a
 // roll and a back-step, a few punches and a roar, a long spell, a sit and a
 // kick.
+// Fighters out of the spotlight fade toward this.
+const SHADE = new THREE.Color(0x2a221d);
+
 const SIGNATURE = {
 	knight: ['Spellcast_Raise'],
 	duelist: ['Dodge_Forward', 'Dodge_Backward'],
@@ -2713,7 +2919,7 @@ export class CarouselView {
 				let o = { type: front ? this.type : 'sword', phase: 'idle', t: 0, variant: 0, moving: 0 };
 				if (ud.rig.script) {
 					ud.rig.animate(dt);
-					ud.rig.tint(new THREE.Color(0x5b5048), front ? 0 : 0.6);
+					ud.rig.tint(SHADE, front ? 0 : 0.9);
 					return;
 				}
 				if (front && !this.signing && this.time > 1.1) {
@@ -2725,7 +2931,7 @@ export class CarouselView {
 				}
 				ud.rig.drive(o, dt);
 				// Out of the spotlight, the others stand in shadow.
-				ud.rig.tint(new THREE.Color(0x5b5048), front ? 0 : 0.6);
+				ud.rig.tint(SHADE, front ? 0 : 0.9);
 				return;
 			}
 			const idle = IDLE[ud.key] || IDLE.knight;
@@ -2871,8 +3077,7 @@ export class BlessView {
 		this.ring.material.color.set(glow);
 		if (!this.rig) { this.flare(); onDone?.(); return; }
 		const look = this.look;
-		const steps = [{ clip: look.clip, speed: look.statue ? 0.6 : 1, cues: [[0.5, () => this.flare()]] }];
-		if (look.clip === 'Cheer') steps.push({ clip: 'Jump_Full_Short' });
+		const steps = [{ clip: look.clip, speed: look.speed ?? (look.statue ? 0.6 : 1), cues: [[0.5, () => this.flare()]] }];
 		this.rig.perform(steps, () => onDone?.());
 		if (reducedMotion()) { this.rig.script = null; this.flare(); onDone?.(); }
 	}
@@ -2902,6 +3107,9 @@ export class BlessView {
 			if (this.rig.script) this.rig.animate(dt);
 			else if (this.look?.statue) this.rig.mixer.update(0);
 			else this.rig.drive({ type: 'sword', phase: 'idle', t: 0, variant: 0, moving: 0 }, dt);
+			this.rig.flutter(this.t);
+			// The angel hovers.
+			if (this.look?.float) this.rig.group.position.y = this.look.float + Math.sin(this.t * 2) * 0.04;
 		}
 		// The beam swells in and fades; the ring rolls out; motes rise.
 		if (this.fx >= 0) {

@@ -204,16 +204,35 @@ function scanRuns(local, v) {
 
 // Builds the weapon frame: origin at the grip, +v along the weapon toward
 // the tip, u across it. Returns profile data used for typing and 3D.
-export function analyse(outline, grip) {
+export function analyse(outline, grip, opts = {}) {
 	const pts = resample(outline, 220, true);
-	// The tip is the outline point farthest from the grip.
-	let tip = pts[0], far = 0;
-	for (const p of pts) {
-		const d = dist(p, grip);
-		if (d > far) { far = d; tip = p; }
-	}
+	// The tip: the far end of the weapon from the grip. Not just the one
+	// farthest point: a wide symmetric head (a double axe) has two far wing
+	// tips, and picking one tilts the whole weapon. Average every point
+	// nearly as far, so the axis runs up the middle.
+	let far = 0, tip0 = pts[0];
+	for (const p of pts) { const d = dist(p, grip); if (d > far) { far = d; tip0 = p; } }
 	far = far || 1;
-	const ax = { x: (tip.x - grip.x) / far, y: (tip.y - grip.y) / far };
+	// Points nearly as far as the farthest. If they spread wide (a flat or
+	// two-winged head, like a double axe), the tip is between the two ends
+	// of that spread, not one wing tip; that would tilt the whole weapon.
+	const near = pts.filter((p) => dist(p, grip) >= far * 0.9);
+	let ea = tip0, eb = tip0, spread = 0;
+	for (const a of near) for (const b of near) { const d = dist(a, b); if (d > spread) { spread = d; ea = a; eb = b; } }
+	const aim = spread > far * 0.3 ? { x: (ea.x + eb.x) / 2, y: (ea.y + eb.y) / 2 } : tip0;
+	let ax = { x: aim.x - grip.x, y: aim.y - grip.y };
+	// A mirrored drawing is symmetric about the vertical fold: that's the axis.
+	if (opts.mirror) ax = { x: 0, y: aim.y < grip.y ? -1 : 1 };
+	const al = Math.hypot(ax.x, ax.y) || 1;
+	ax = { x: ax.x / al, y: ax.y / al };
+	// Reach is the farthest the outline gets along that axis.
+	far = 1;
+	for (const p of pts) far = Math.max(far, (p.x - grip.x) * ax.x + (p.y - grip.y) * ax.y);
+	let tip = pts[0], best = -Infinity;
+	for (const p of pts) {
+		const d = (p.x - grip.x) * ax.x + (p.y - grip.y) * ax.y;
+		if (d > best) { best = d; tip = p; }
+	}
 	const toLocal = (p) => {
 		const dx = p.x - grip.x, dy = p.y - grip.y;
 		return { u: dx * -ax.y + dy * ax.x, v: dx * ax.x + dy * ax.y };
@@ -348,7 +367,7 @@ export function analyse(outline, grip) {
 	const tipW = (width[BINS - 1] + width[BINS - 2]) / 2;
 	const pointy = 1 - Math.min(1, tipW / (headW || 1));
 	return {
-		pts, local, grip, tip, axis: ax, far, L, vMin, BINS, width, center, fill,
+		pts, local, grip, tip, axis: ax, far, L, vMin, BINS, width, center, fill, mirror: !!opts.mirror,
 		gripT, shaftW, headStartBin, headStartT: headStartBin >= 0 ? headStartBin / BINS : 1,
 		headW, headLen, headFill, maxW, asym, twoSided, hook, hookW, crook, bend, wiggles, guard, pointy,
 		aspect: L / (maxW || 1), crossings: countSelfCrossings(resample(outline, 90, true)),
@@ -376,6 +395,8 @@ export function classify(a) {
 	s.scythe = a.bend * 9 + (a.asym > 0.3 ? 0.4 : 0) + thin * 5 - a.wiggles * 0.35 + hook * 2.2;
 	s.staff = (!hasHead ? 1.4 : 0) + Math.min(1, a.aspect / 10) * 0.6 - a.pointy * 0.8 - a.bend * 10 * (1 - crook) + crook * 2.6;
 	s.oddity = Math.max(0, a.wiggles - 1) * 0.55 + a.crossings * 0.6 + (a.bend > 0.25 && a.wiggles >= 2 ? 0.8 : 0);
+	// A mirrored drawing is the same on both sides: never a scythe.
+	if (a.mirror) s.scythe = -9;
 	return Object.entries(s).map(([type, score]) => ({ type, score })).sort((x, y) => y.score - x.score);
 }
 
@@ -406,15 +427,36 @@ export function partBands(a, pxPerM = PX_PER_M, custom = null) {
 	const gripEnd = Math.min(1, (hand - a.vMin) / a.L);
 	let headStart = a.headStartBin >= 0 ? a.headStartT : 0.86;
 	headStart = Math.max(headStart, Math.min(gripEnd + 0.02, 0.95));
-	return { gripEnd: Math.min(gripEnd, headStart), headStart };
+	return { gripEnd: Math.min(gripEnd, headStart), headStart, gripTilt: 0, headTilt: 0 };
 }
 
 export const MIN_PART = 0.03;
+export const MAX_TILT = 0.9; // radians: seams can be drawn up to ~50° off square
 export function clampBands(a, b) {
 	const handT = Math.max(0, Math.min(1, -a.vMin / a.L));
 	const gripEnd = Math.max(Math.min(handT + 0.03, 0.9), Math.min(b.gripEnd, 1 - 2 * MIN_PART));
 	const headStart = Math.max(gripEnd + MIN_PART, Math.min(b.headStart, 1 - MIN_PART));
-	return { gripEnd, headStart };
+	const tilt = (x) => Math.max(-MAX_TILT, Math.min(MAX_TILT, Number(x) || 0));
+	return { gripEnd, headStart, gripTilt: tilt(b.gripTilt), headTilt: tilt(b.headTilt) };
+}
+
+// A seam as a line in the weapon's own frame (u across, v along, sheet
+// pixels): it crosses the weapon's middle at its t and leans by its tilt.
+// v on the line at u is v0 + k * (u - u0).
+export function seamLine(a, bands, which) {
+	const t = which === 'head' ? bands.headStart : bands.gripEnd;
+	const tilt = (which === 'head' ? bands.headTilt : bands.gripTilt) || 0;
+	const bin = Math.max(0, Math.min(a.BINS - 1, Math.floor(t * a.BINS)));
+	return { v0: a.vMin + t * a.L, u0: a.center[bin], k: Math.tan(tilt) };
+}
+
+// Which part a point of the weapon (u, v) belongs to, seams and all.
+export function partOf(a, bands, u, v) {
+	const h = seamLine(a, bands, 'head');
+	if (v >= h.v0 + h.k * (u - h.u0)) return 'head';
+	const g = seamLine(a, bands, 'grip');
+	if (v <= g.v0 + g.k * (u - g.u0)) return 'grip';
+	return 'haft';
 }
 
 export function partAt(t, bands) {
@@ -427,10 +469,30 @@ export function partAt(t, bands) {
 export function partProfile(a, pxPerM = PX_PER_M, custom = null) {
 	const bands = partBands(a, pxPerM, custom);
 	const binLen = a.L / a.BINS;
-	const bins = a.fill.map((f, b) => {
+	const k = pxPerM * pxPerM;
+	if (!bands.headTilt && !bands.gripTilt) {
+		const bins = a.fill.map((f, b) => {
+			const t = (b + 0.5) / a.BINS;
+			return { t, part: partAt(t, bands), v: (a.vMin + t * a.L) / pxPerM, area: (f * binLen) / k };
+		});
+		return { bands, bins };
+	}
+	// Tilted seams cut across a slice: split its solid runs where the seam
+	// lines cross them, and give each piece to its own part.
+	const h = seamLine(a, bands, 'head'), g = seamLine(a, bands, 'grip');
+	const bins = [];
+	for (let b = 0; b < a.BINS; b++) {
 		const t = (b + 0.5) / a.BINS;
-		return { t, part: partAt(t, bands), v: (a.vMin + t * a.L) / pxPerM, area: (f * binLen) / (pxPerM * pxPerM) };
-	});
+		const v = a.vMin + t * a.L;
+		const cuts = [h, g].filter((l) => l.k).map((l) => l.u0 + (v - l.v0) / l.k);
+		for (const [u0, u1] of scanRuns(a.local, v)) {
+			const xs = [u0, ...cuts.filter((x) => x > u0 && x < u1).sort((p, q) => p - q), u1];
+			for (let i = 0; i + 1 < xs.length; i++) {
+				const w = xs[i + 1] - xs[i];
+				if (w > 0) bins.push({ t, part: partOf(a, bands, (xs[i] + xs[i + 1]) / 2, v), v: v / pxPerM, area: (w * binLen) / k });
+			}
+		}
+	}
 	return { bands, bins };
 }
 export function physicalStats(a, type, material = 'iron', pxPerM = PX_PER_M) {
@@ -452,13 +514,13 @@ export const rate = (v, lo, hi) => Math.max(1, Math.min(5, Math.round(1 + ((v - 
 
 // One call for the UI: outline + hand ring → everything the screens need.
 // Returns { error } for strokes that can't become a weapon.
-export function readWeapon(outline, ring) {
+export function readWeapon(outline, ring, opts = {}) {
 	if (!outline || outline.length < 8) return { error: 'short' };
 	const b = bounds(outline);
 	if (Math.max(b.w, b.h) < 60) return { error: 'small' };
 	const grip = findGrip(outline, ring);
 	if (!grip) return { error: 'grip' };
-	const a = analyse(outline, grip);
+	const a = analyse(outline, grip, opts);
 	if (a.crossings > 6) return { error: 'tangled', analysis: a };
 	const ranked = guessType(a);
 	return { grip, analysis: a, ranked, type: ranked[0].type };

@@ -70,7 +70,7 @@
 				<div class="sheet" data-bind="sheet">
 					<canvas class="sheet-canvas" data-bind="canvas" aria-label="Drawing sheet"></canvas>
 					<div class="fold-line" data-bind="fold" hidden></div>
-					<div class="hand-ring" data-bind="ring" role="slider" tabindex="0" aria-label="Hand ring: drag to where the grip goes" aria-valuetext="grip position">
+					<div class="hand-ring" data-bind="ring" aria-hidden="true">
 						<span class="hand-ring-label">hand</span>
 					</div>
 					<div class="margin-note live-guess" data-bind="guess" aria-live="polite"></div>
@@ -86,7 +86,7 @@
 						<p class="eyebrow">How to draw a weapon</p>
 						<ol class="info-steps">
 							<li>Draw the whole outline in <b>one stroke</b>. Lift near where you began and the gap is sealed.</li>
-							<li>The part that passes through the dashed <b>hand ring</b> becomes the grip. Drag the ring to move it.</li>
+							<li>The part that passes through the dashed <b>hand ring</b> becomes the grip.</li>
 							<li><b>Mirror</b> draws half: the other side is reflected along the fold.</li>
 							<li>Bigger drawings make bigger, heavier, longer-reaching weapons.</li>
 						</ol>
@@ -140,13 +140,11 @@
 				<div class="stage ink-box" data-bind="forge-stage">
 					<div class="part-ruler" data-bind="ruler">
 						<canvas data-bind="ruler-canvas" aria-hidden="true"></canvas>
-						<button class="seam" data-seam="headStart" role="slider" aria-label="Where the head starts" aria-valuemin="0" aria-valuemax="100"><span>head</span></button>
-						<button class="seam" data-seam="gripEnd" role="slider" aria-label="Where the grip ends" aria-valuemin="0" aria-valuemax="100"><span>grip</span></button>
+						<button class="seam" data-seam="headStart" aria-label="Draw where the head starts"><span>✎ head</span></button>
+						<button class="seam" data-seam="gripEnd" aria-label="Draw where the grip ends"><span>✎ grip</span></button>
 					</div>
-					<p class="margin-note ruler-note">seams</p>
+					<p class="margin-note ruler-note">tap ✎, draw</p>
 					<p class="margin-note stage-note" data-bind="forge-note">drag to turn · tap a part</p>
-					<!-- The seam pen: draw a line across the weapon to cut it there. -->
-					<button class="btn btn-small pen-toggle" data-action="seam-pen" aria-pressed="false" aria-label="Draw a seam across the weapon">✎ seam</button>
 					<canvas class="seam-pen" data-bind="seam-pen" aria-hidden="true" hidden></canvas>
 					<p class="part-tip" data-bind="part-tip" role="status" hidden></p>
 					<p class="no-webgl" data-bind="forge-fallback" hidden>3D isn't available on this device, but your weapon still works.</p>
@@ -184,6 +182,8 @@
 					<div class="stage ink-box quench-stage" data-bind="quench-stage" title="Tap to skip">
 						<p class="margin-note stage-note" data-bind="quench-note">pick a liquid below</p>
 						<p class="quench-hiss" data-bind="quench-hiss" aria-hidden="true">Hssss!</p>
+						<!-- After a quench, the power sits here as a seal: tap it to look again. -->
+						<button class="power-badge" data-action="power-badge" data-bind="power-badge" hidden></button>
 						<p class="no-webgl" data-bind="quench-fallback" hidden>3D isn't available here, but you can still quench.</p>
 					</div>
 					<p class="charges" data-bind="charges"></p>

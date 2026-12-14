@@ -180,14 +180,14 @@ export const CRACK = { dmgMul: 0.6, critMul: 0.5 };
 // the player's own part seams, if they moved them.
 export function weaponStats(a, type, colours = DEFAULT_COLOURS, pxPerM = 360, massMul = 1, bands = null) {
 	const { bins } = partProfile(a, pxPerM, bands);
-	// Bulk follows the drawn head's shape, not where the material seams sit.
+	// Bulk follows the head seam: move it and the thick part moves too.
 	const bulk = HEAD_BULK[type] ?? 1;
-	const shapeHead = partBands(a, pxPerM).headStart;
 	const k = (THICKNESS[type] ?? 0.02) * 7800 * 0.3 * massMul;
 	let mass = 0, mv = 0, inertia = 0;
 	const partMass = { head: 0, haft: 0, grip: 0 };
 	for (const b of bins) {
-		const m = b.area * k * (MATERIALS[colours[b.part]] || MATERIALS.iron).density * (b.t >= shapeHead ? bulk : 1);
+		// The head is bulkier wherever the player's head seam puts it.
+		const m = b.area * k * (MATERIALS[colours[b.part]] || MATERIALS.iron).density * (b.part === 'head' ? bulk : 1);
 		mass += m;
 		mv += m * b.v;
 		inertia += m * b.v * b.v;
@@ -356,28 +356,41 @@ export function offerBlessings(rng = Math.random, n = 3) {
 export const BLESSERS = {
 	priest: {
 		label: 'The Priest', pool: ['secondWind', 'ironWill'], glow: '#FFE7A0',
-		line: 'Murmurs a long prayer over it.',
-		look: { rig: 'mystic', tint: '#FFF6E0', amount: 0.7, clip: 'Spellcast_Long' },
+		line: 'Reads a long prayer from the book over it.',
+		look: {
+			rig: 'mystic', clip: 'Spellcast_Long', hide: ['Mage_Hat'],
+			tint: '#2A2630', amount: 0.85, parts: { Mage_Head: null, Mage_Cape: ['#F4EFE2', 0.85] },
+			prop: { name: 'Spellbook_open', hand: 'l' },
+		},
 	},
 	nun: {
 		label: 'The Nun', pool: ['riposte', 'hawkEye'], glow: '#CFE2FF',
 		line: 'Lays a hand on it and asks it to be watchful.',
-		look: { rig: 'monk', tint: '#57506A', amount: 0.92, clip: 'Interact' },
+		look: { rig: 'monk', clip: 'Interact', tint: '#2C2A34', amount: 1, parts: { Rogue_Cape: ['#F2EEE6', 0.9] } },
 	},
-	demon: {
-		label: 'The Demon', pool: ['reckless', 'thorns'], glow: '#FF4A2A',
+	devil: {
+		label: 'The Devil', pool: ['reckless', 'thorns'], glow: '#FF4A2A',
 		line: 'Strikes a bargain. It always takes something back.',
-		look: { rig: 'brute', tint: '#C42A1E', amount: 0.85, clip: 'Spellcast_Shoot' },
+		look: { rig: 'brute', clip: 'Spellcast_Shoot', skin: false, tint: '#C42A1E', amount: 0.9, parts: { Barbarian_Hat: ['#2A1A1A', 0.9], Barbarian_Cape: ['#1E1414', 0.9] }, wings: 'bat', wingColour: '#3A1418' },
 	},
-	child: {
-		label: 'The Child', pool: ['featherweight', 'hawkEye'], glow: '#BFF0C4',
-		line: 'Cheers at it, very sincerely.',
-		look: { rig: 'duelist', tint: '#F2B04A', amount: 0.45, scale: 0.6, clip: 'Cheer' },
+	divine: {
+		label: 'The Divine', pool: ['whetstone', 'secondWind', 'ironWill'], glow: '#FFFFFF',
+		line: 'Raises a hand. The light does the rest.',
+		look: {
+			rig: 'mystic', clip: 'Spellcast_Raise', speed: 0.7, scale: 1.18, hide: ['Mage_Hat'],
+			tint: '#FBF7EE', amount: 0.85, parts: { Mage_Head: null, Mage_Cape: ['#C9A24A', 0.8] },
+			halo: '#F3D27A', prop: { name: '2H_Staff', hand: 'r', tint: '#8A6A3A' },
+		},
 	},
-	oldGod: {
-		label: 'An Old God', pool: ['whetstone', 'ironWill', 'secondWind'], glow: '#FFFFFF',
-		line: 'The statue stirs, and lifts its hand.',
-		look: { rig: 'mystic', tint: '#C9A24A', amount: 1, scale: 1.5, statue: true, clip: 'Spellcast_Raise' },
+	hercules: {
+		label: 'Hercules', pool: ['whetstone', 'ironWill'], glow: '#F2B04A',
+		line: 'Flexes at it until it feels stronger too.',
+		look: { rig: 'brute', clip: 'Cheer', wide: 1.28, scale: 1.08, hide: ['Barbarian_Hat'], tint: '#B07A3A', amount: 0.35, parts: { Barbarian_Cape: ['#D9A441', 0.85], Barbarian_Head: null } },
+	},
+	angel: {
+		label: 'The Angel', pool: ['featherweight', 'hawkEye', 'secondWind'], glow: '#FFF4C8',
+		line: 'Hovers over it and hums. It feels lighter at once.',
+		look: { rig: 'duelist', clip: 'Spellcast_Raise', float: 0.18, tint: '#FFFFFF', amount: 0.8, parts: { Rogue_Head: ['#F7E7C8', 0.3], Rogue_Cape: ['#F3D27A', 0.7] }, halo: '#F3D27A', wings: 'feather', wingColour: '#FFFFFF' },
 	},
 };
 
@@ -398,7 +411,7 @@ export function offerBlessers(rng = Math.random, n = 3) {
 		}
 		if (out.length === n) return out;
 	}
-	return [{ blesser: 'priest', blessing: 'secondWind' }, { blesser: 'demon', blessing: 'reckless' }, { blesser: 'child', blessing: 'featherweight' }];
+	return [{ blesser: 'priest', blessing: 'secondWind' }, { blesser: 'devil', blessing: 'reckless' }, { blesser: 'angel', blessing: 'featherweight' }];
 }
 
 // Who swings it. Each has their own look in the arena.
@@ -479,7 +492,7 @@ export function dailyPrompt(date = new Date()) {
 // drawing's sheet sets the scale, so the same drawing is the same weapon on
 // any screen.
 export function weaponFromOutline(outline, grip, opts = {}) {
-	const a = analyse(outline, grip);
+	const a = analyse(outline, grip, { mirror: !!opts.mirror });
 	const type = opts.type || guessType(a)[0].type;
 	const colours = { ...DEFAULT_COLOURS, ...(opts.colours || {}) };
 	const pxPerM = pxPerMFor(opts.sheet || SHEET);

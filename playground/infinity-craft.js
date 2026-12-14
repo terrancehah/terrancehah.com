@@ -3,7 +3,7 @@
 // rules in infinity-craft-rules.js, and three.js only in infinity-craft-3d.js
 // (loaded lazily so the 2D game still works if WebGL or the CDN is missing).
 
-import { TYPES, readWeapon, mirrorOutline, closeStroke, rate, dist, physicalStats, pxPerMFor, partBands, clampBands, partAt } from './infinity-craft-shape.js';
+import { TYPES, readWeapon, mirrorOutline, closeStroke, rate, dist, physicalStats, pxPerMFor, partBands, clampBands, partAt, partOf, seamLine } from './infinity-craft-shape.js';
 import {
 	MATERIALS, ASPECTS, PART_ASPECTS, pureOf, pureText, weaponStats, BLOCK, DEFAULT_COLOURS, TRAITS, TRAIT_BLURB, LIQUIDS, RARITY, MAX_REQUENCH, ODDITY_BONUSES, BLESSINGS, WIELDERS, STRENGTH,
 	rollQuench, quenchOdds, offerBlessings, offerBlessers, BLESSERS, rollOddityBonus, randomName, dailyPrompt, weaponFromOutline, presetWeapon,
@@ -369,7 +369,7 @@ function showDots(r) {
 function liveGuess() {
 	if (draw.stroke.length < 20) return;
 	const outline = draw.mirror ? mirrorOutline(draw.stroke, draw.w / 2) : draw.stroke;
-	const r = readWeapon(outline, draw.ring);
+	const r = readWeapon(outline, draw.ring, { mirror: draw.mirror });
 	if (r.error) {
 		$('guess').textContent = r.error === 'grip' ? 'through the hand…' : 'hmm…';
 		return;
@@ -418,15 +418,12 @@ function finishStroke() {
 
 function evaluate() {
 	if (!draw.outline) return;
-	const r = readWeapon(draw.outline, draw.ring);
+	const r = readWeapon(draw.outline, draw.ring, { mirror: draw.mirror });
 	draw.result = r;
 	document.querySelector('[data-action="read"]').disabled = !!r.error;
 	ringEl.classList.toggle('is-missed', r.error === 'grip');
 	if (r.error === 'grip') {
-		hint("The hand can't reach it!", [
-			redrawAction,
-			['Move the hand', () => { $('hint').hidden = true; ringEl.focus(); }],
-		]);
+		hint("The hand can't reach it! Draw through the dashed ring.", [redrawAction]);
 	} else if (r.error === 'tangled') {
 		hint('Too tangled for the anvil. Try a cleaner outline with fewer crossings.', [redrawAction]);
 	} else if (r.error) {
@@ -440,41 +437,7 @@ function evaluate() {
 	renderSheet();
 }
 
-// Hand ring: drag it anywhere; re-reads the shape when dropped.
-let ringDrag = null;
-ringEl.addEventListener('pointerdown', (e) => {
-	e.preventDefault();
-	e.stopPropagation();
-	stopIntro();
-	ringEl.setPointerCapture(e.pointerId);
-	ringDrag = { dx: e.clientX - draw.ring.x, dy: e.clientY - draw.ring.y };
-});
-ringEl.addEventListener('pointermove', (e) => {
-	if (!ringDrag) return;
-	draw.ring.x = Math.min(draw.w - 20, Math.max(20, e.clientX - ringDrag.dx));
-	draw.ring.y = Math.min(draw.h - 20, Math.max(20, e.clientY - ringDrag.dy));
-	draw.ringPlaced = true;
-	placeRing();
-	renderSheet();
-});
-const ringUp = () => {
-	if (!ringDrag) return;
-	ringDrag = null;
-	evaluate();
-};
-ringEl.addEventListener('pointerup', ringUp);
-ringEl.addEventListener('pointercancel', ringUp);
-ringEl.addEventListener('keydown', (e) => {
-	const step = e.shiftKey ? 24 : 8;
-	const d = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
-	if (!d) return;
-	e.preventDefault();
-	draw.ring.x = Math.min(draw.w - 20, Math.max(20, draw.ring.x + d[0]));
-	draw.ring.y = Math.min(draw.h - 20, Math.max(20, draw.ring.y + d[1]));
-	draw.ringPlaced = true;
-	placeRing();
-	evaluate();
-});
+// The hand ring stays where it is: the stroke has to pass through it.
 
 $('mirror').addEventListener('change', (e) => {
 	draw.mirror = e.target.checked;
@@ -616,7 +579,7 @@ function selectPart(part) {
 	activePart = part;
 	for (const b of document.querySelectorAll('[data-part]')) b.setAttribute('aria-pressed', String(b.dataset.part === part));
 	$('part-now').innerHTML = `<b>${PART_LABEL[part]}</b> <span>${PART_JOB[part]}</span> · pick its material <small>(tap the weapon for another part)</small>`;
-	forgeView?.highlight(part);
+	if (draft?.colours) forgeView?.highlight(part, MATERIALS[draft.colours[part]].base);
 	renderSwatches();
 	renderRuler();
 	if (draft?.stats) renderStats();
@@ -706,6 +669,7 @@ function renderSwatches() {
 			if (draft.colours[activePart] === key) return;
 			draft.colours[activePart] = key;
 			forgeView?.setColours(draft.colours);
+			forgeView?.highlight(activePart, m.base);
 			refreshDraft();
 			renderSwatches();
 			renderStats(true);
@@ -780,7 +744,7 @@ function goForge() {
 	mount3d($('forge-stage'), forgeView, () => {
 		if (current !== 'forge') return;
 		forgeView.setWeapon(draft, { fold: true });
-		forgeView.highlight(activePart);
+		forgeView.highlight(activePart, MATERIALS[draft.colours[activePart]].base);
 	}, $('forge-fallback'));
 	requestAnimationFrame(renderRuler);
 }
@@ -804,8 +768,9 @@ function rulerGeom() {
 	const cx = (w - KNOB) / 2 + 2;
 	const mid = (u0 + u1) / 2;
 	return {
-		w, h, s,
+		w, h, s, u0, u1,
 		x: (u) => cx + (u - mid) * s,
+		uOfX: (x) => mid + (x - cx) / s,
 		y: (v) => top + (a.far - v) * s,
 		yOfT: (t) => top + (1 - t) * a.L * s,
 		tOfY: (y) => 1 - (y - top) / (a.L * s),
@@ -827,54 +792,74 @@ function renderRuler() {
 		draft.analysis.local.forEach((q, i) => (i ? c.lineTo(g.x(q.u), g.y(q.v)) : c.moveTo(g.x(q.u), g.y(q.v))));
 		c.closePath();
 	};
-	// Each part in its material, the chosen part hatched.
-	c.save();
-	trace();
-	c.clip();
-	for (const [part, from, to] of [['grip', 0, bands.gripEnd], ['haft', bands.gripEnd, bands.headStart], ['head', bands.headStart, 1]]) {
-		const y0 = g.yOfT(to), y1 = g.yOfT(from);
+	// Each part in its material, the chosen part hatched. Seams can lean,
+	// so parts are regions either side of each seam line.
+	const a = draft.analysis;
+	const lines = { grip: seamLine(a, bands, 'grip'), head: seamLine(a, bands, 'head') };
+	const uL = g.u0 - 40, uR = g.u1 + 40, vTop = a.far + 60, vBot = a.vMin - 60;
+	const side = (l, above) => {
+		c.beginPath();
+		c.moveTo(g.x(uL), g.y(l.v0 + l.k * (uL - l.u0)));
+		c.lineTo(g.x(uR), g.y(l.v0 + l.k * (uR - l.u0)));
+		c.lineTo(g.x(uR), g.y(above ? vTop : vBot));
+		c.lineTo(g.x(uL), g.y(above ? vTop : vBot));
+		c.closePath();
+	};
+	const region = (part) => {
+		if (part === 'grip') { side(lines.grip, false); c.clip(); }
+		else if (part === 'head') { side(lines.head, true); c.clip(); }
+		else { side(lines.grip, true); c.clip(); side(lines.head, false); c.clip(); }
+	};
+	for (const part of ['grip', 'haft', 'head']) {
+		c.save();
+		trace();
+		c.clip();
+		region(part);
 		c.fillStyle = MATERIALS[draft.colours[part]].base;
-		c.fillRect(0, y0, g.w, y1 - y0);
+		c.fillRect(0, 0, g.w, g.h);
 		if (part === activePart) {
 			c.strokeStyle = 'rgba(27, 20, 15, 0.45)';
 			c.lineWidth = 1.5;
-			for (let x = -g.h; x < g.w; x += 6) { c.beginPath(); c.moveTo(x, y1); c.lineTo(x + (y1 - y0), y0); c.stroke(); }
+			for (let x = -g.h; x < g.w; x += 6) { c.beginPath(); c.moveTo(x, g.h); c.lineTo(x + g.h, 0); c.stroke(); }
 		}
+		c.restore();
 	}
-	c.restore();
 	trace();
 	c.strokeStyle = C.ink;
 	c.lineWidth = 2.5;
 	c.lineJoin = 'round';
 	c.stroke();
-	// The seams.
+	// The seams, at the angle they were drawn.
 	c.setLineDash([4, 3]);
 	c.lineWidth = 2;
-	for (const t of [bands.gripEnd, bands.headStart]) {
+	for (const l of [lines.grip, lines.head]) {
+		const span = (g.u1 - g.u0) / 2 + 14;
 		c.beginPath();
-		c.moveTo(2, g.yOfT(t));
-		c.lineTo(g.w - 4, g.yOfT(t));
+		c.moveTo(g.x(l.u0 - span), g.y(l.v0 - l.k * span));
+		c.lineTo(g.x(l.u0 + span), g.y(l.v0 + l.k * span));
 		c.stroke();
 	}
 	c.setLineDash([]);
 	for (const el of rulerEl.querySelectorAll('[data-seam]')) {
 		const t = bands[el.dataset.seam];
 		el.style.top = `${g.yOfT(t)}px`;
-		el.setAttribute('aria-valuenow', String(Math.round(t * 100)));
+		el.classList.toggle('is-armed', pen.on && pen.seam === el.dataset.seam);
 	}
 }
 
 // ---- the seam pen: draw a line across the weapon, the nearer seam moves there ----
 
-const pen = { on: false, pts: [], el: $('seam-pen') };
-function setPen(on) {
+const pen = { on: false, seam: null, pts: [], el: $('seam-pen') };
+function setPen(seam) {
+	const on = !!seam;
 	pen.on = on;
+	pen.seam = seam || null;
 	pen.pts = [];
-	const btn = document.querySelector('[data-action="seam-pen"]');
-	btn.setAttribute('aria-pressed', String(on));
 	pen.el.hidden = !on;
+	$('forge-stage').classList.toggle('is-penning', on);
 	if (forgeView) forgeView.faceOn = on;
-	$('forge-note').textContent = on ? 'draw a line across the weapon' : 'drag to turn · tap a part';
+	$('forge-note').textContent = on ? `draw where the ${seam === 'headStart' ? 'head starts' : 'grip ends'}, across the weapon` : 'drag to turn · tap a part';
+	for (const el of rulerEl.querySelectorAll('[data-seam]')) el.classList.toggle('is-armed', on && pen.seam === el.dataset.seam);
 	if (on) {
 		const r = $('forge-stage').getBoundingClientRect();
 		pen.el.width = r.width * devicePixelRatio;
@@ -910,71 +895,79 @@ pen.el.addEventListener('pointermove', (e) => {
 });
 pen.el.addEventListener('pointerup', () => {
 	const pts = pen.pts;
-	if (pts.length < 2 || !forgeView || !stage?.canvas) return setPen(true);
-	// Where the line crosses the weapon, along its length.
+	const seam = pen.seam;
+	if (pts.length < 2 || !forgeView || !stage?.canvas) return setPen(seam);
+	// Where the line crosses the weapon, in the weapon's own frame.
 	const rect = stage.canvas.getBoundingClientRect();
-	const ts = [];
-	for (let i = 0; i < pts.length; i++) {
-		const t = forgeView.tAt(pts[i].cx, pts[i].cy, rect);
-		if (t != null) ts.push(t);
+	// Sample every few pixels along the stroke, however fast it was drawn.
+	const dense = [];
+	for (let i = 1; i < pts.length; i++) {
+		const p = pts[i - 1], q = pts[i];
+		const n = Math.max(1, Math.ceil(Math.hypot(q.cx - p.cx, q.cy - p.cy) / 4));
+		for (let j = 0; j < n; j++) dense.push({ cx: p.cx + ((q.cx - p.cx) * j) / n, cy: p.cy + ((q.cy - p.cy) * j) / n });
 	}
+	dense.push(pts[pts.length - 1]);
+	const hits = dense.map((p) => forgeView.localAt(p.cx, p.cy, rect)).filter(Boolean);
 	const mid = pts[pts.length >> 1];
-	if (!ts.length) {
+	if (hits.length < 2) {
 		showPartTip(null, mid, 'Missed! Draw <b>across</b> the weapon.');
-		return setPen(true);
+		return setPen(seam);
 	}
-	ts.sort((a, b) => a - b);
-	const t = ts[ts.length >> 1];
-	const b = currentBands();
-	const seam = Math.abs(t - b.headStart) < Math.abs(t - b.gripEnd) ? 'headStart' : 'gripEnd';
-	moveSeam(seam, t);
+	// A straight line through the hits: v = c + k·u, its lean is the seam's.
+	const n = hits.length;
+	const mu = hits.reduce((t, h) => t + h.u, 0) / n, mv = hits.reduce((t, h) => t + h.v, 0) / n;
+	let su = 0, suv = 0;
+	for (const h of hits) { su += (h.u - mu) ** 2; suv += (h.u - mu) * (h.v - mv); }
+	const k = su > 25 ? suv / su : 0;
+	const a = draft.analysis;
+	// Where it crosses the weapon's middle line there.
+	const bin = Math.max(0, Math.min(a.BINS - 1, Math.floor(((mv - a.vMin) / a.L) * a.BINS)));
+	const vMid = mv + k * (a.center[bin] - mu);
+	moveSeam(seam, (vMid - a.vMin) / a.L, Math.atan(k));
 	showPartTip(null, mid, seam === 'headStart' ? 'The <b>head</b> starts here.' : 'The <b>grip</b> ends here.');
 	setTimeout(() => setPen(false), 500);
 });
 
-function moveSeam(seam, t) {
+function moveSeam(seam, t, tilt) {
+	const tiltKey = seam === 'headStart' ? 'headTilt' : 'gripTilt';
 	const b = { ...currentBands(), [seam]: t };
+	if (tilt != null) b[tiltKey] = tilt;
 	draft.bands = clampBands(draft.analysis, b);
 	refreshDraft();
 	renderRuler();
 	renderStats();
-	forgeView?.setParts(draft);
+	// Maces and axes have a thick head: moving its seam reshapes the 3D.
+	if (seam === 'headStart' && ['blunt', 'axe'].includes(draft.type) && forgeView?.weapon) {
+		forgeView.setWeapon(draft, { keepView: true });
+		forgeView.faceOn = pen.on;
+		forgeView.highlight(activePart, MATERIALS[draft.colours[activePart]].base);
+	} else forgeView?.setParts(draft);
 }
 
-let seamDrag = null;
+// The seam pens on the ruler: tap one, then draw that seam on the weapon.
+// Arrow keys still nudge (up/down) and lean (left/right) it.
 for (const el of rulerEl.querySelectorAll('[data-seam]')) {
-	el.addEventListener('pointerdown', (e) => {
-		e.preventDefault();
+	el.addEventListener('click', (e) => {
 		e.stopPropagation();
-		el.setPointerCapture?.(e.pointerId);
-		seamDrag = el.dataset.seam;
-		el.classList.add('is-dragging');
+		setPen(pen.on && pen.seam === el.dataset.seam ? false : el.dataset.seam);
 	});
-	el.addEventListener('pointermove', (e) => {
-		if (seamDrag !== el.dataset.seam) return;
-		const r = rulerEl.getBoundingClientRect();
-		moveSeam(seamDrag, rulerGeom().tOfY(e.clientY - r.top));
-	});
-	const up = () => {
-		if (seamDrag !== el.dataset.seam) return;
-		seamDrag = null;
-		el.classList.remove('is-dragging');
-		moveSeam(el.dataset.seam, currentBands()[el.dataset.seam]);
-	};
-	el.addEventListener('pointerup', up);
-	el.addEventListener('pointercancel', up);
 	el.addEventListener('keydown', (e) => {
+		const seam = el.dataset.seam, tiltKey = seam === 'headStart' ? 'headTilt' : 'gripTilt';
+		const b = currentBands();
 		const d = { ArrowUp: 0.01, ArrowDown: -0.01, PageUp: 0.05, PageDown: -0.05 }[e.key];
-		if (!d) return;
+		const lean = { ArrowLeft: -0.08, ArrowRight: 0.08 }[e.key];
+		if (!d && !lean) return;
 		e.preventDefault();
-		moveSeam(el.dataset.seam, currentBands()[el.dataset.seam] + d);
+		moveSeam(seam, b[seam] + (d || 0), (b[tiltKey] || 0) + (lean || 0));
 	});
 }
 // Tap a part on the ruler to pick its material.
 rulerCanvas.addEventListener('click', (e) => {
 	const r = rulerEl.getBoundingClientRect();
-	const t = rulerGeom().tOfY(e.clientY - r.top);
-	if (t >= 0 && t <= 1) selectPart(partAt(t, currentBands()));
+	const g = rulerGeom();
+	const t = g.tOfY(e.clientY - r.top);
+	const a = draft.analysis;
+	if (t >= 0 && t <= 1) selectPart(partOf(a, currentBands(), g.uOfX(e.clientX - r.left), a.vMin + t * a.L));
 });
 new ResizeObserver(() => renderRuler()).observe(rulerEl);
 
@@ -1058,12 +1051,9 @@ function renderQuench(fresh) {
 	}
 	renderLiquidCard(left);
 	$('quench-help').innerHTML = `A smith quenches hot steel by plunging it into a tub of liquid to harden it. Here, the liquid also gives the weapon its power: each one always grants the power written on it, and luck decides how strong. Strength runs from <b>×${STRENGTH.min.toFixed(2)}</b> to <b>×${(STRENGTH.min + STRENGTH.span).toFixed(2)}</b>; from ×${RARITY.rare.from.toFixed(2)} it's called rare, from ×${RARITY.legendary.from.toFixed(2)} legendary. Your grip's magic (×${draft.stats.magic.toFixed(2)}) pushes rolls upward, and ★ marks powers your grip's material adds 20% to.`;
-	const card = $('trait-card');
-	card.hidden = !draft.trait;
-	if (draft.trait) {
-		card.innerHTML = `<p class="card-eyebrow">Your weapon's power now</p>${powerCardHtml(draft)}`;
-		card.classList.toggle('is-fresh', fresh && !reducedMotion());
-	}
+	// The power lives on the smithy as a seal, top left; tap to see it.
+	$('trait-card').hidden = true;
+	renderPowerBadge();
 	$('quench-note').textContent = quenchView?.busy ? 'tap to skip' : draft.trait ? 'quenched' : 'red-hot and waiting';
 	// The smithy: mount it once; keep the weapon while it's the same draft.
 	mount3d($('quench-stage'), ensureQuenchView(), () => {
@@ -1120,10 +1110,10 @@ function powerCardHtml(w, shown = null) {
 	const st = w.strength ?? RARITY[w.rarity].power;
 	const r = w.type === 'oddity' ? '1 of 1' : RARITY[w.rarity].label;
 	const bar = shown ?? st;
+	// The seal is the headline: power and rarity. No title repeating it.
 	return `
-		<div class="wax-seal" style="--seal:${t.colour}">${t.label}<small>${r}</small></div>
-		<p class="power-kind">${t.kind} power · ${LIQUIDS[w.liquid]?.label || ''}</p>
-		<p class="power-title">${powerName(w)}</p>
+		<div class="wax-seal is-hero" style="--seal:${t.colour}">${t.label}<small>${r}</small></div>
+		<p class="power-kind">${t.kind} power · from ${LIQUIDS[w.liquid]?.label || 'the tub'}</p>
 		<div class="strength" role="meter" aria-valuemin="${STRENGTH.min}" aria-valuemax="${STRENGTH.min + STRENGTH.span * 1.2}" aria-valuenow="${st}" aria-label="Strength ${strengthText(w)}">
 			<span class="strength-bar"><i style="width:${strengthAt(bar)}"></i><b style="left:${strengthAt(RARITY.rare.from)}" title="Rare"></b><b style="left:${strengthAt(RARITY.legendary.from)}" title="Legendary"></b></span>
 			<span class="strength-num">×${bar.toFixed(2)}</span>
@@ -1136,6 +1126,34 @@ function powerCardHtml(w, shown = null) {
 
 const quenchModal = $('quench-modal');
 
+function renderPowerBadge() {
+	const b = $('power-badge');
+	b.hidden = !draft.trait || quenchModal.open;
+	if (!draft.trait) return;
+	const t = TRAITS[draft.trait];
+	const r = draft.type === 'oddity' ? '1 of 1' : RARITY[draft.rarity].label;
+	b.style.setProperty('--seal', t.colour);
+	b.innerHTML = `<span class="wax-seal">${t.label}<small>${r}</small></span><span class="power-badge-num">${strengthText(draft)}</span>`;
+	b.setAttribute('aria-label', `Your weapon's power: ${r} ${t.label} ${strengthText(draft)}. Show details.`);
+}
+
+// The card grows out of the badge and shrinks back into it.
+function badgeMorph(card, opening) {
+	const badge = $('power-badge');
+	const was = badge.hidden;
+	badge.hidden = false;
+	const from = badge.getBoundingClientRect();
+	badge.hidden = was;
+	const to = card.getBoundingClientRect();
+	if (reducedMotion() || !from.width || !to.width) return Promise.resolve();
+	const dx = from.left + from.width / 2 - (to.left + to.width / 2);
+	const dy = from.top + from.height / 2 - (to.top + to.height / 2);
+	const k = Math.max(0.12, from.width / to.width);
+	const small = { transform: `translate(${dx}px, ${dy}px) scale(${k})`, opacity: 0.4 };
+	const big = { transform: 'none', opacity: 1 };
+	return card.animate(opening ? [small, big] : [big, small], { duration: 360, easing: 'cubic-bezier(0.3, 1.2, 0.5, 1)' }).finished.catch(() => {});
+}
+
 function openQuenchModal() {
 	const st = draft.strength ?? 1;
 	$('quench-modal-title').textContent = draft.prevTrait ? 'Re-quenched' : 'Quenched';
@@ -1144,7 +1162,11 @@ function openQuenchModal() {
 	result.innerHTML = powerCardHtml(draft, STRENGTH.min);
 	const left = quenchesLeft();
 	$('quench-left').textContent = left > 0 ? `Not happy? Close this and quench again (${left} left), or press Next when you're done.` : "That was your last quench: this power is final. Press Next when you're ready.";
-	if (!quenchModal.open) quenchModal.showModal();
+	if (!quenchModal.open) {
+		quenchModal.showModal();
+		$('power-badge').hidden = true;
+		badgeMorph(quenchModal, true);
+	}
 	// The strength bar fills, then the number lands.
 	const bar = result.querySelector('.strength-bar i');
 	const num = result.querySelector('.strength-num');
@@ -1159,15 +1181,30 @@ function openQuenchModal() {
 	requestAnimationFrame(step);
 }
 
-function closeQuenchModal() {
-	if (quenchModal.open) quenchModal.close();
+let closing = false;
+async function closeQuenchModal() {
+	if (!quenchModal.open || closing) return;
+	closing = true;
+	await badgeMorph(quenchModal, false);
+	quenchModal.close();
+	closing = false;
+	const b = $('power-badge');
+	renderPowerBadge();
+	b.classList.remove('is-landing');
+	void b.offsetWidth;
+	b.classList.add('is-landing');
 }
 // A tap on the dim backdrop (outside the card) closes it too.
 quenchModal.addEventListener('click', (e) => { if (e.target === quenchModal) closeQuenchModal(); });
 quenchModal.addEventListener('close', () => renderEmpower());
+// Esc shrinks it back into the seal too.
+quenchModal.addEventListener('cancel', (e) => { e.preventDefault(); closeQuenchModal(); });
 
 // Tap the smithy mid-plunge to skip to the result.
-$('quench-stage').addEventListener('click', () => quenchView?.busy && quenchView.skip());
+$('quench-stage').addEventListener('click', (e) => {
+	if (e.target.closest('.power-badge')) return;
+	if (quenchView?.busy) quenchView.skip();
+});
 
 function quench(liquid) {
 	if (quenchesLeft() <= 0 || quenchView?.busy) return;
@@ -1662,7 +1699,7 @@ const actions = {
 		else { draft.step = STEPS[i + 1]; renderEmpower(); }
 	},
 	'quench-close': () => closeQuenchModal(),
-	'seam-pen': () => setPen(!pen.on),
+	'power-badge': () => draft.trait && openQuenchModal(),
 	'note-info': () => {
 		noteInfo = !noteInfo;
 		renderSwatches();
