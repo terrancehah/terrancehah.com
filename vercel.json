@@ -39,6 +39,14 @@
             "destination": "/api/biwa-trip/pair"
         },
         {
+            "source": "/api/biwa-photo",
+            "destination": "/api/biwa-place/photo"
+        },
+        {
+            "source": "/projects/biwa-ride/api/biwa-photo",
+            "destination": "/api/biwa-place/photo"
+        },
+        {
             "source": "/projects/running-posture-analyser/analyse",
             "destination": "/api/analyse"
         },

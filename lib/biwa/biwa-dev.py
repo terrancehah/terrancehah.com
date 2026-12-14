@@ -58,7 +58,7 @@ def _load(module_key, path):
 biwa_trip = _load("biwa_trip_endpoint", os.path.join(_API_DIR, "biwa-trip.py"))
 biwa_route = _load("biwa_route_endpoint", os.path.join(_API_DIR, "biwa-route.py"))
 biwa_place = _load("biwa_place_endpoint", os.path.join(_API_DIR, "biwa-place.py"))
-biwa_photo = _load("biwa_photo_endpoint", os.path.join(_API_DIR, "biwa-photo.py"))
+biwa_photo = _load("biwa_photo_endpoint", os.path.join(os.path.dirname(os.path.abspath(__file__)), "biwa-photo-endpoint.py"))
 
 app = FastAPI(title="biwa-dev")
 app.add_api_route("/api/biwa-trip", biwa_trip.get_trip, methods=["GET"])

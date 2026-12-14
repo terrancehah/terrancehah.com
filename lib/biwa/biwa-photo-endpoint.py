@@ -33,7 +33,9 @@ def _load(module_key, path):
     return module
 
 
-biwa_store = _load("biwa_store", os.path.join(os.path.dirname(_HERE), "lib", "biwa", "biwa-store.py"))
+# Moved from api/biwa-photo.py into lib/ (it is not a function of its own:
+# the deploy was past the 12-function cap); served by api/biwa-place.py.
+biwa_store = _load("biwa_store", os.path.join(_HERE, "biwa-store.py"))
 biwa_models = biwa_store.load_biwa_module("biwa-models")
 biwa_places = biwa_store.load_biwa_module("biwa-places")
 biwa_google_cache = biwa_store.load_biwa_module("biwa-google-cache")

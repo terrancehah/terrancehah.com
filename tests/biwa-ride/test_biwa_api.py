@@ -47,7 +47,8 @@ biwa_trip = load("biwa_trip_endpoint", os.path.join(API_DIR, "biwa-trip.py"))
 biwa_pair = biwa_trip.biwa_pair
 biwa_route = load("biwa_route_endpoint", os.path.join(API_DIR, "biwa-route.py"))
 biwa_place = load("biwa_place_endpoint", os.path.join(API_DIR, "biwa-place.py"))
-biwa_photo = load("biwa_photo_endpoint", os.path.join(API_DIR, "biwa-photo.py"))
+# Photos moved out of api/ (12-function cap): served by biwa-place.
+biwa_photo = load("biwa_photo_endpoint", os.path.join(ROOT, "lib", "biwa", "biwa-photo-endpoint.py"))
 
 from fastapi.testclient import TestClient
 
