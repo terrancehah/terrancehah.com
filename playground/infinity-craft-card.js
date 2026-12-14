@@ -162,10 +162,11 @@ function meter(ctx, x, y, label, value, w = 380) {
 	}
 }
 
-function stamp(ctx, x, y, text, colour) {
+function stamp(ctx, x, y, text, colour, scale = 1) {
 	ctx.save();
 	ctx.translate(x, y);
 	ctx.rotate(-0.12);
+	ctx.scale(scale, scale);
 	ctx.font = '86px "IM Fell English SC", serif';
 	const w = ctx.measureText(text).width + 60;
 	ctx.strokeStyle = colour;
@@ -243,7 +244,7 @@ export async function drawCard(weapon, snapshot, { result = null } = {}) {
 	ctx.restore();
 
 	// Trait seal.
-	if (trait) seal(ctx, W - 210, 770, 110, trait.colour, trait.label, weapon.type === 'oddity' ? '1 of 1' : RARITY[weapon.rarity]?.label || 'Common');
+	if (trait) seal(ctx, W - 210, 770, 110, trait.colour, trait.label, `${weapon.type === 'oddity' ? '1 of 1' : RARITY[weapon.rarity]?.label || 'Common'}${weapon.strength ? ` ×${weapon.strength.toFixed(2)}` : ''}`);
 
 	// Name, type and who wields it.
 	ctx.textAlign = 'left';
@@ -261,12 +262,12 @@ export async function drawCard(weapon, snapshot, { result = null } = {}) {
 
 	// Stats.
 	const st = weapon.stats;
-	inkBox(ctx, 92, 1030, 470, 236, 14, C.paper, 6);
-	meter(ctx, 120, 1082, 'Power', rate(st.power, 7, 22));
-	meter(ctx, 120, 1124, 'Speed', rate(st.speed, 0.9, 3.4));
-	meter(ctx, 120, 1166, 'Reach', rate(st.reach, 0.5, 1.6));
-	meter(ctx, 120, 1208, 'Durability', rate(st.durability, 0.5, 1.1));
-	meter(ctx, 120, 1250, 'Magic', rate(st.magic, 0.9, 1.9));
+	inkBox(ctx, 92, 1014, 470, 228, 14, C.paper, 6);
+	meter(ctx, 120, 1062, 'Power', rate(st.power, 7, 22));
+	meter(ctx, 120, 1102, 'Speed', rate(st.speed, 0.9, 3.4));
+	meter(ctx, 120, 1142, 'Reach', rate(st.reach, 0.5, 1.6));
+	meter(ctx, 120, 1182, 'Durability', rate(st.integrity ?? 20, 6, 34));
+	meter(ctx, 120, 1222, 'Magic', rate(st.magic, 0.9, 1.9));
 
 	// Kit and record.
 	ctx.textAlign = 'left';
@@ -275,16 +276,16 @@ export async function drawCard(weapon, snapshot, { result = null } = {}) {
 	if (ODDITY_BONUSES[weapon.bonus]) kit.push(`✧ ${ODDITY_BONUSES[weapon.bonus].label}`);
 	ctx.font = '40px Caveat, cursive';
 	ctx.fillStyle = C.red;
-	kit.forEach((k, i) => ctx.fillText(k, 600, 1080 + i * 46));
+	kit.forEach((k, i) => ctx.fillText(k, 600, 1062 + i * 44));
 	ctx.font = '600 40px Inter, sans-serif';
 	ctx.fillStyle = C.ink;
-	ctx.fillText(`Record ${weapon.wins || 0}W – ${weapon.losses || 0}L`, 600, 1080 + kit.length * 46 + 14);
-	if (result) stamp(ctx, W - 250, 1238, result === 'win' ? 'Victory' : 'Defeated', result === 'win' ? C.red : C.blue);
+	ctx.fillText(`Record ${weapon.wins || 0}W – ${weapon.losses || 0}L`, 600, 1062 + kit.length * 44 + 10);
+	if (result) stamp(ctx, W - 232, 1206, result === 'win' ? 'Victory' : 'Defeated', result === 'win' ? C.red : C.blue, 0.82);
 
-	ctx.font = '26px Inter, sans-serif';
+	ctx.font = '24px Inter, sans-serif';
 	ctx.fillStyle = C.muted;
 	ctx.textAlign = 'center';
-	ctx.fillText('terrancehah.com/playground/infinity-craft', W / 2, H - 62);
+	ctx.fillText('terrancehah.com/playground/infinity-craft', W / 2, H - 70);
 	return cv;
 }
 

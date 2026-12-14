@@ -2,7 +2,7 @@
 // smith's blessings, wielders, names, daily prompts and the scripted duel.
 // Pure (no DOM, no three.js) so everything here runs in Node tests.
 
-import { TYPES, analyse, guessType, partProfile, pxPerMFor } from './infinity-craft-shape.js';
+import { TYPES, analyse, guessType, partProfile, partBands, pxPerMFor } from './infinity-craft-shape.js';
 import { PRESETS, PRESET_GRIP, SHEET } from './infinity-craft-presets.js';
 
 // ------------------------------------------------------------ helpers ---
@@ -42,33 +42,34 @@ const normalise = (weights) => {
 
 // ---------------------------------------------------------- materials ---
 
-// density: weight · edge: damage when it's the head · durability: block
-// chance · handling: swing speed (grip and haft) · crit: added crit chance ·
-// magic: rarer quench results · affinity: quench traits it leans toward.
+// density: weight · edge: damage when it's the head · durability: how many
+// blows before the weapon cracks · handling: swing speed (grip and haft) ·
+// crit: added crit chance · magic: stronger quench rolls · affinity: quench
+// powers it strengthens.
 export const MATERIALS = {
 	iron: {
-		label: 'Iron', base: '#8E949A', shade: '#4E555C', note: 'Honest and sturdy. No surprises.',
+		label: 'Iron', base: '#8E949A', shade: '#4E555C', note: 'Honest and sturdy. Takes a beating.',
 		density: 1, edge: 1, durability: 1, handling: 1, crit: 0, magic: 1, affinity: { heavy: 1, tempered: 1 },
 	},
 	bronze: {
 		label: 'Bronze', base: '#B9783F', shade: '#6E4220', note: 'Warm metal that loves fire.',
-		density: 1.08, edge: 1, durability: 0.9, handling: 1, crit: 0, magic: 1.25, affinity: { fiery: 1.4, berserk: 0.6 },
+		density: 1.08, edge: 1, durability: 0.85, handling: 1, crit: 0, magic: 1.25, affinity: { fiery: 1, berserk: 1 },
 	},
 	gold: {
 		label: 'Gold', base: '#E2B33C', shade: '#93691A', note: 'Heavy, soft, and lucky. Spells cling to it.',
-		density: 1.6, edge: 0.9, durability: 0.65, handling: 0.92, crit: 0.02, magic: 2, affinity: { lucky: 1.5, storm: 0.6 },
+		density: 1.6, edge: 0.9, durability: 0.6, handling: 0.92, crit: 0.02, magic: 2, affinity: { lucky: 1, storm: 1 },
 	},
 	obsidian: {
-		label: 'Obsidian', base: '#3A3440', shade: '#16121A', note: 'A wicked edge that shatters easily.',
-		density: 0.85, edge: 1.06, durability: 0.45, handling: 1, crit: 0.05, magic: 1.4, affinity: { venom: 1, glass: 1, keen: 0.6 },
+		label: 'Obsidian', base: '#3A3440', shade: '#16121A', note: 'A wicked edge that cracks early.',
+		density: 0.85, edge: 1.04, durability: 0.3, handling: 1, crit: 0.05, magic: 1.4, affinity: { venom: 1, glass: 1, keen: 1 },
 	},
 	bone: {
-		label: 'Bone', base: '#E9DDC2', shade: '#A8987A', note: 'Light and grippy. Cold things like it.',
-		density: 0.6, edge: 0.95, durability: 0.8, handling: 1.1, crit: 0.03, magic: 1.5, affinity: { frostbite: 1.2, vampiric: 1 },
+		label: 'Bone', base: '#E9DDC2', shade: '#A8987A', note: 'Light and grippy, but brittle. Cold things like it.',
+		density: 0.6, edge: 0.98, durability: 0.5, handling: 1.1, crit: 0.04, magic: 1.5, affinity: { frostbite: 1, vampiric: 1 },
 	},
 	oak: {
-		label: 'Oak', base: '#A67C52', shade: '#5C3F24', note: 'Feather-light and tough, but blunt.',
-		density: 0.35, edge: 0.96, durability: 1.15, handling: 1.12, crit: 0, magic: 1.1, affinity: { swift: 1.2, tempered: 0.6 },
+		label: 'Oak', base: '#A67C52', shade: '#5C3F24', note: 'Feather-light and quick, but splinters under heavy blows.',
+		density: 0.35, edge: 0.99, durability: 0.6, handling: 1.12, crit: 0, magic: 1.1, affinity: { swift: 1, tempered: 0.5 },
 	},
 };
 export const PARTS = ['head', 'haft', 'grip'];
@@ -76,7 +77,7 @@ export const DEFAULT_COLOURS = { head: 'iron', haft: 'oak', grip: 'bone' };
 
 // How much each part decides each property.
 const ROLE = {
-	durability: { head: 0.35, haft: 0.45, grip: 0.2 },
+	durability: { head: 0.5, haft: 0.35, grip: 0.15 },
 	handling: { head: 0, haft: 0.4, grip: 0.6 },
 	crit: { head: 0.6, haft: 0, grip: 0.4 },
 	magic: { head: 0.5, haft: 0.25, grip: 0.25 },
@@ -90,14 +91,27 @@ const byRole = (role, colours, key) => {
 // Thickness of the forged piece, metres. Blades are thin, blunt heads puffy.
 const THICKNESS = { sword: 0.012, axe: 0.02, blunt: 0.026, spear: 0.012, scythe: 0.01, staff: 0.022, oddity: 0.015 };
 
-// Weapon stats from the outline and the material of every part.
-export function weaponStats(a, type, colours = DEFAULT_COLOURS, pxPerM = 360, massMul = 1) {
-	const { bins } = partProfile(a, pxPerM);
+// Heads that are thicker than their handle (the 3D model swells them too).
+export const HEAD_BULK = { blunt: 1.35, axe: 1.15 };
+
+// Wear: an all-iron weapon lasts about 34 blows, an obsidian one about 8.
+// A landed blow costs 1, a crit 1.5, a blow that hits a block 1.5, and
+// blocking one costs the blocker 1. At 0 the weapon cracks.
+export const integrityFor = (toughness) => Math.round(4 + 30 * toughness * toughness);
+export const CRACK = { dmgMul: 0.6, critMul: 0.5 };
+
+// Weapon stats from the outline and the material of every part. bands are
+// the player's own part seams, if they moved them.
+export function weaponStats(a, type, colours = DEFAULT_COLOURS, pxPerM = 360, massMul = 1, bands = null) {
+	const { bins } = partProfile(a, pxPerM, bands);
+	// Bulk follows the drawn head's shape, not where the material seams sit.
+	const bulk = HEAD_BULK[type] ?? 1;
+	const shapeHead = partBands(a, pxPerM).headStart;
 	const k = (THICKNESS[type] ?? 0.02) * 7800 * 0.3 * massMul;
 	let mass = 0, mv = 0, inertia = 0;
 	const partMass = { head: 0, haft: 0, grip: 0 };
 	for (const b of bins) {
-		const m = b.area * k * (MATERIALS[colours[b.part]] || MATERIALS.iron).density;
+		const m = b.area * k * (MATERIALS[colours[b.part]] || MATERIALS.iron).density * (b.t >= shapeHead ? bulk : 1);
 		mass += m;
 		mv += m * b.v;
 		inertia += m * b.v * b.v;
@@ -115,6 +129,7 @@ export function weaponStats(a, type, colours = DEFAULT_COLOURS, pxPerM = 360, ma
 	const head = MATERIALS[colours.head] || MATERIALS.iron;
 	const power = (7.5 + mass * 1.25) * (0.85 + reach * 0.25) * (TYPES[type]?.mult ?? 1) * head.edge;
 	const durability = byRole('durability', colours, 'durability');
+	const integrity = integrityFor(durability);
 	const crit = 0.05 + byRole('crit', colours, 'crit');
 	const magic = byRole('magic', colours, 'magic');
 	const affinity = {};
@@ -122,7 +137,7 @@ export function weaponStats(a, type, colours = DEFAULT_COLOURS, pxPerM = 360, ma
 		const w = ROLE.magic[part];
 		for (const [t, v] of Object.entries((MATERIALS[colours[part]] || MATERIALS.iron).affinity)) affinity[t] = (affinity[t] || 0) + w * v;
 	}
-	return { mass, balance, reach, speed, inertia, power, durability, crit, magic, affinity, partMass };
+	return { mass, balance, reach, speed, inertia, power, durability, integrity, crit, magic, affinity, partMass };
 }
 
 // ------------------------------------------------------------ effects ---
@@ -136,8 +151,8 @@ export function describe(fx, potency = 1) {
 	const pros = [], cons = [];
 	const say = (good, text) => (good ? pros : cons).push(text);
 	if (fx.element === 'frost') pros.push(`Hits chill: the foe swings 12% slower per stack. 3 stacks freeze them for ${(0.9 + 0.3 * potency).toFixed(1)} s`);
-	if (fx.element === 'burn') pros.push(`Hits set the foe burning: ${(1.8 * potency).toFixed(1)} damage/s for 3 s`);
-	if (fx.element === 'venom') pros.push(`Hits poison, stacking ×3: ${(0.7 * potency).toFixed(1)} damage/s per stack for 5 s`);
+	if (fx.element === 'burn') pros.push(`Hits set the foe burning: ${(1.6 * potency).toFixed(1)} damage/s for 3 s`);
+	if (fx.element === 'venom') pros.push(`Hits poison, stacking ×3: ${(0.6 * potency).toFixed(1)} damage/s per stack for 5 s`);
 	if (fx.storm) pros.push(`${pct(fx.storm)} chance a hit arcs for +50% damage`);
 	if (fx.dmgMul && fx.dmgMul !== 1) say(fx.dmgMul > 1, `${fx.dmgMul > 1 ? '+' : '−'}${pct(fx.dmgMul - 1)} damage per hit`);
 	if (fx.rateMul && fx.rateMul !== 1) say(fx.rateMul > 1, fx.rateMul > 1 ? `+${pct(fx.rateMul - 1)} attack speed` : `${pct(1 - fx.rateMul)} slower swings`);
@@ -149,11 +164,12 @@ export function describe(fx, potency = 1) {
 	if (fx.lifesteal) pros.push(`Heal ${pct(fx.lifesteal)} of damage dealt`);
 	if (fx.thorns) pros.push(`Reflect ${pct(fx.thorns)} of damage taken`);
 	if (fx.counter) pros.push(`${pct(fx.counter)} chance to counter-strike when hit`);
-	if (fx.secondWind) pros.push('Once per fight, heal 20% when below 30% health');
+	if (fx.secondWind) pros.push('Once per fight, heal 17% when below 30% health');
 	if (fx.berserk) pros.push(`Up to +${pct(fx.berserk)} damage as your health drops`);
 	if (fx.potencyMul && fx.potencyMul !== 1) say(fx.potencyMul > 1, `Quench trait ×${fx.potencyMul.toFixed(2)} as strong`);
 	if (fx.massMul && fx.massMul !== 1) if (fx.massMul < 1) { pros.push(`${pct(1 - fx.massMul)} lighter, so faster swings`); cons.push('Lighter weapons hit softer'); }
 	if (fx.hpAdd) say(fx.hpAdd > 0, `${fx.hpAdd > 0 ? '+' : '−'}${Math.abs(Math.round(fx.hpAdd))} health`);
+	if (fx.toughMul && fx.toughMul !== 1) say(fx.toughMul > 1, fx.toughMul > 1 ? `Lasts ${pct(fx.toughMul - 1)} longer before cracking` : `Cracks ${pct(1 - fx.toughMul)} sooner`);
 	return { pros, cons };
 }
 
@@ -162,54 +178,80 @@ export const TRAITS = {
 	frostbite: { label: 'Frostbite', kind: 'Element', colour: '#2F4BA0', fx: () => ({ element: 'frost' }) },
 	fiery: { label: 'Fiery', kind: 'Element', colour: '#C8442A', fx: () => ({ element: 'burn' }) },
 	venom: { label: 'Venom', kind: 'Element', colour: '#4F7A2E', fx: () => ({ element: 'venom' }) },
-	storm: { label: 'Stormcall', kind: 'Element', colour: '#6A5BB8', fx: (p) => ({ storm: 0.32 * p, blockAdd: -0.03 }) },
-	keen: { label: 'Keen', kind: 'Edge', colour: '#1B140F', fx: (p) => ({ dmgMul: 1 + 0.16 * p }) },
-	lucky: { label: 'Lucky', kind: 'Fortune', colour: '#B8892A', fx: (p) => ({ critAdd: 0.22 * p }) },
-	swift: { label: 'Swift', kind: 'Tempo', colour: '#2E7A78', fx: (p) => ({ rateMul: 1 + 0.36 * p, blockAdd: -0.03 }) },
+	storm: { label: 'Stormcall', kind: 'Element', colour: '#6A5BB8', fx: (p) => ({ storm: 0.36 * p, blockAdd: -0.03 }) },
+	keen: { label: 'Keen', kind: 'Edge', colour: '#1B140F', fx: (p) => ({ dmgMul: 1 + 0.18 * p }) },
+	lucky: { label: 'Lucky', kind: 'Fortune', colour: '#B8892A', fx: (p) => ({ critAdd: 0.25 * p }) },
+	swift: { label: 'Swift', kind: 'Tempo', colour: '#2E7A78', fx: (p) => ({ rateMul: 1 + 0.4 * p, blockAdd: -0.03 }) },
 	heavy: { label: 'Heavy', kind: 'Force', colour: '#5E5245', fx: (p) => ({ staggerAdd: 0.3 * p, dmgMul: 1 + 0.05 * p, rateMul: 0.9 }) },
 	vampiric: { label: 'Vampiric', kind: 'Curse', colour: '#7A1F2E', fx: (p) => ({ lifesteal: 0.3 * p, hpAdd: -10 }) },
 	berserk: { label: 'Berserk', kind: 'Fury', colour: '#A3361C', fx: (p) => ({ berserk: 0.45 * p, blockAdd: -0.06 }) },
-	tempered: { label: 'Tempered', kind: 'Steel', colour: '#46505A', fx: (p) => ({ blockAdd: 0.1 * p, hpAdd: 25 * p, rateMul: 0.96 }) },
-	glass: { label: 'Glass edge', kind: 'Gamble', colour: '#3E8FB0', fx: (p) => ({ dmgMul: 1 + 0.34 * p, hpAdd: -35 }) },
+	tempered: { label: 'Tempered', kind: 'Steel', colour: '#46505A', fx: (p) => ({ toughMul: 1 + 0.6 * p, blockAdd: 0.06 * p, hpAdd: 18 * p, rateMul: 0.96 }) },
+	glass: { label: 'Glass edge', kind: 'Gamble', colour: '#3E8FB0', fx: (p) => ({ dmgMul: 1 + 0.34 * p, hpAdd: -25, toughMul: 0.6 }) },
 };
 
+// Each liquid always grants its one power. Luck decides how strong.
 export const LIQUIDS = {
-	snowmelt: { label: 'Snowmelt', tint: '#9FC4FF', note: 'cold and calm', lean: { frostbite: 5, tempered: 2.5, keen: 1 } },
-	dragonOil: { label: 'Dragon oil', tint: '#E0702F', note: 'hot and angry', lean: { fiery: 5, berserk: 2.5, heavy: 2 } },
-	nightshade: { label: 'Nightshade', tint: '#6B4C8A', note: 'sly and hungry', lean: { venom: 5, vampiric: 2.5, lucky: 1.5 } },
-	stormwater: { label: 'Storm water', tint: '#7FD0C8', note: 'quick and crackling', lean: { storm: 4.5, swift: 3, glass: 1.5 } },
+	snowmelt: { label: 'Snowmelt', tint: '#9FC4FF', grants: 'frostbite' },
+	dragonOil: { label: 'Dragon oil', tint: '#E0702F', grants: 'fiery' },
+	nightshade: { label: 'Nightshade', tint: '#5E9A3A', grants: 'venom' },
+	stormwater: { label: 'Storm water', tint: '#8F7FE0', grants: 'storm' },
+	whetOil: { label: 'Whet oil', tint: '#C9C2B4', grants: 'keen' },
+	cloverDew: { label: 'Clover dew', tint: '#E8C547', grants: 'lucky' },
+	quicksilver: { label: 'Quicksilver', tint: '#7FD0C8', grants: 'swift' },
+	moltenLead: { label: 'Molten lead', tint: '#77706A', grants: 'heavy' },
+	bloodWine: { label: 'Blood wine', tint: '#9E2238', grants: 'vampiric' },
+	wolfBile: { label: 'Wolf bile', tint: '#C2562E', grants: 'berserk' },
+	forgeBrine: { label: 'Forge brine', tint: '#6C8796', grants: 'tempered' },
+	crystalBrine: { label: 'Crystal brine', tint: '#A9E3F2', grants: 'glass' },
 };
+export const liquidFor = (trait) => Object.keys(LIQUIDS).find((k) => LIQUIDS[k].grants === trait) || null;
 
+// Strength of a power, ×0.70 to ×2.00 (before material affinity). Low rolls
+// are common; magic pushes rolls up. Rarity is just a name for the strength.
+export const STRENGTH = { min: 0.7, span: 1.3 };
 export const RARITY = {
-	common: { label: 'Common', power: 1, weight: 70 },
-	rare: { label: 'Rare', power: 1.45, weight: 24 },
-	legendary: { label: 'Legendary', power: 2, weight: 6 },
+	common: { label: 'Common', power: 1, from: 0 },
+	rare: { label: 'Rare', power: 1.45, from: 1.3 },
+	legendary: { label: 'Legendary', power: 2, from: 1.75 },
 };
+export const rarityOf = (strength) => (strength >= RARITY.legendary.from ? 'legendary' : strength >= RARITY.rare.from ? 'rare' : 'common');
 export const MAX_REQUENCH = 2;
 
-// Chances for a liquid on this weapon: the liquid leans, the materials'
-// affinities nudge, and magic makes rare and legendary results likelier.
+// Materials that like this power make it up to 20% stronger.
+export const affinityBonus = (trait, stats) => 1 + 0.2 * Math.min(1, stats?.affinity?.[trait] || 0);
+
+// What a liquid will do to this weapon: the power it grants, the strength
+// range, and the chance of a rare or legendary roll. A roll u in [0,1) is
+// raised to the power 1/magic, so magic skews it toward the top.
 export function quenchOdds(liquid, stats = null) {
 	const l = LIQUIDS[liquid] || LIQUIDS.snowmelt;
-	const w = {};
-	for (const t of Object.keys(TRAITS)) w[t] = 0.6 + (l.lean[t] || 0) + 2 * (stats?.affinity?.[t] || 0);
 	const magic = stats?.magic ?? 1;
-	const r = { common: RARITY.common.weight, rare: RARITY.rare.weight * magic, legendary: RARITY.legendary.weight * magic * magic };
-	return { traits: normalise(w), rarity: normalise(r) };
+	const bonus = affinityBonus(l.grants, stats);
+	const atLeast = (x) => {
+		const q = clamp(Math.sqrt(Math.max(0, (x / bonus - STRENGTH.min) / STRENGTH.span)), 0, 1);
+		return 1 - Math.pow(q, magic);
+	};
+	return {
+		trait: l.grants, bonus, magic,
+		min: STRENGTH.min * bonus, max: (STRENGTH.min + STRENGTH.span) * bonus,
+		rare: atLeast(RARITY.rare.from), legendary: atLeast(RARITY.legendary.from),
+	};
 }
 
 export function rollQuench(liquid, stats = null, rng = Math.random) {
 	const odds = quenchOdds(liquid, stats);
-	return { trait: weighted(odds.traits, rng), rarity: weighted(odds.rarity, rng), liquid };
+	const u = Math.pow(rng(), 1 / odds.magic);
+	const strength = Math.round((STRENGTH.min + STRENGTH.span * u * u) * odds.bonus * 100) / 100;
+	return { trait: odds.trait, strength, rarity: rarityOf(strength), liquid };
 }
 
 // The smith's blessing: three are offered, you take one.
 export const BLESSINGS = {
 	whetstone: { label: 'Whetstone', icon: '◆', fx: { dmgMul: 1.12 } },
-	featherweight: { label: 'Featherweight', icon: '❦', fx: { massMul: 0.85, rateMul: 1.12 } },
+	featherweight: { label: 'Featherweight', icon: '❦', fx: { massMul: 0.85, rateMul: 1.18 } },
 	ironWill: { label: 'Iron will', icon: '✚', fx: { hpAdd: 30 } },
 	hawkEye: { label: 'Hawk eye', icon: '◎', fx: { missMul: 0.45 } },
-	riposte: { label: 'Riposte', icon: '↺', fx: { counter: 0.22 } },
+	riposte: { label: 'Riposte', icon: '↺', fx: { counter: 0.26 } },
 	secondWind: { label: 'Second wind', icon: '❀', fx: { secondWind: 1 } },
 	thorns: { label: 'Thorns', icon: '✳', fx: { thorns: 0.15 } },
 	reckless: { label: 'Reckless', icon: '✦', fx: { dmgMul: 1.24, blockAdd: -0.08 } },
@@ -227,9 +269,10 @@ export function offerBlessings(rng = Math.random, n = 3) {
 // Who swings it. Each has their own look in the arena.
 export const WIELDERS = {
 	knight: { label: 'Sir Brannoc', role: 'Knight', fx: { hpAdd: 30, blockAdd: 0.05, rateMul: 0.92 }, look: { body: '#2F4BA0', hat: 'helm', build: 1.05 } },
-	duelist: { label: 'Vesna', role: 'Duelist', fx: { rateMul: 1.12, critAdd: 0.06, dodgeAdd: 0.05, hpAdd: -20 }, look: { body: '#2E7A78', hat: 'feather', build: 0.92 } },
+	duelist: { label: 'Vesna', role: 'Duelist', fx: { rateMul: 1.12, critAdd: 0.06, dodgeAdd: 0.06, hpAdd: -15 }, look: { body: '#2E7A78', hat: 'feather', build: 0.92 } },
 	brute: { label: 'Ogg', role: 'Brute', fx: { dmgMul: 1.18, staggerAdd: 0.1, missMul: 1.6 }, look: { body: '#8A5A33', hat: 'horns', build: 1.2 } },
 	mystic: { label: 'Ilse', role: 'Mystic', fx: { potencyMul: 1.6, dmgMul: 0.95 }, look: { body: '#6B4C8A', hat: 'hood', build: 0.95 } },
+	monk: { label: 'Brother Pell', role: 'Monk', fx: { dodgeAdd: 0.1, counter: 0.15, dmgMul: 0.95 }, look: { body: '#D08A2E', hat: 'band', build: 0.98 } },
 };
 
 // Oddities are 1 of 1 and get one random bonus on top of everything else.
@@ -244,7 +287,8 @@ export const rollOddityBonus = (rng = Math.random) => pick(Object.keys(ODDITY_BO
 // The trait's effects for this weapon (rarity × the wielder's potency).
 export function traitFx(w) {
 	if (!w.trait || !TRAITS[w.trait]) return { fx: {}, potency: 1 };
-	const potency = (RARITY[w.rarity]?.power ?? 1) * (WIELDERS[w.wielder]?.fx.potencyMul ?? 1);
+	const strength = w.strength ?? RARITY[w.rarity]?.power ?? 1;
+	const potency = strength * (WIELDERS[w.wielder]?.fx.potencyMul ?? 1);
 	return { fx: TRAITS[w.trait].fx(potency), potency };
 }
 
@@ -308,9 +352,10 @@ export function weaponFromOutline(outline, grip, opts = {}) {
 	return {
 		name: opts.name || 'Unnamed',
 		type, outline, grip, colours, sheet: opts.sheet || SHEET, pxPerM,
-		trait: opts.trait || null, rarity: opts.rarity || 'common', bonus: opts.bonus || null,
-		blessing: opts.blessing || null, wielder: opts.wielder || null,
-		stats: weaponStats(a, type, colours, pxPerM, massMul),
+		trait: opts.trait || null, strength: opts.strength ?? null,
+		rarity: opts.strength != null ? rarityOf(opts.strength) : opts.rarity || 'common', bonus: opts.bonus || null,
+		blessing: opts.blessing || null, wielder: opts.wielder || null, bands: opts.bands || null,
+		stats: weaponStats(a, type, colours, pxPerM, massMul, opts.bands),
 		analysis: a,
 	};
 }
@@ -323,7 +368,7 @@ export function presetWeapon(key, rng = Math.random) {
 	const q = rollQuench(pick(Object.keys(LIQUIDS), rng), base.stats, rng);
 	return weaponFromOutline(p.outline(), PRESET_GRIP, {
 		type: p.type, name: p.name, colours: p.colours,
-		trait: q.trait, rarity: q.rarity === 'legendary' ? 'rare' : q.rarity,
+		trait: q.trait, strength: Math.min(1.6, q.strength),
 		bonus: p.type === 'oddity' ? rollOddityBonus(rng) : null,
 		blessing: pick(Object.keys(BLESSINGS), rng),
 		wielder: pick(Object.keys(WIELDERS), rng),
@@ -334,6 +379,8 @@ export function presetWeapon(key, rng = Math.random) {
 
 const ARM = 0.55; // shoulder to hand, metres
 export const FIGHT = { hp: 175, start: 4.2, walk: 1.25, swing: 0.24, miss: 0.12, critMul: 1.8, blockCut: 0.5 };
+// Base block chance by shape: a staff parries best, a mace barely at all.
+export const BLOCK = { sword: 0.08, axe: 0.05, blunt: 0.04, spear: 0.06, scythe: 0.04, staff: 0.13, oddity: 0.05 };
 
 // All effect bags that apply to a weapon, in order.
 export function effectsOf(w) {
@@ -351,7 +398,8 @@ export function makeFighter(w, side) {
 		side, name: w.name, type: w.type, trait: w.trait, wielder: w.wielder,
 		reach: st.reach + ARM, mass: st.mass,
 		dmg: st.power, windup: Math.max(0.35, 1.5 / st.speed), recover: 0.35 + st.mass * 0.05,
-		hp: FIGHT.hp, crit: st.crit, block: 0.03 + 0.07 * st.durability, dodge: 0, miss: FIGHT.miss,
+		hp: FIGHT.hp, crit: st.crit, block: BLOCK[w.type] ?? 0.06, dodge: 0, miss: FIGHT.miss,
+		integrity: st.integrity ?? integrityFor(st.durability ?? 1), cracked: false,
 		stagger: 0, lifesteal: 0, thorns: 0, counter: 0, secondWind: false, berserk: 0, storm: 0,
 		element: null, potency: traitFx(w).potency,
 	};
@@ -372,7 +420,9 @@ export function makeFighter(w, side) {
 		if (fx.berserk) f.berserk += fx.berserk;
 		if (fx.storm) f.storm += fx.storm;
 		if (fx.element) f.element = fx.element;
+		if (fx.toughMul) f.integrity *= fx.toughMul;
 	}
+	f.integrity = Math.max(3, Math.round(f.integrity));
 	f.windup /= rate;
 	f.recover /= rate;
 	f.crit = clamp(f.crit, 0, 0.6);
@@ -381,7 +431,7 @@ export function makeFighter(w, side) {
 	f.miss = clamp(f.miss, 0.02, 0.4);
 	f.hp = Math.max(60, f.hp);
 	return {
-		...f, maxHp: f.hp,
+		...f, maxHp: f.hp, maxIntegrity: f.integrity,
 		x: side === 0 ? -FIGHT.start / 2 : FIGHT.start / 2,
 		phase: 'idle', t: 0, cool: 0.4 + side * 0.3,
 		frost: 0, frozen: 0, burn: 0, venom: 0, venomT: 0, slowT: 0, stunned: 0,
@@ -394,7 +444,7 @@ export function fightSummary(w) {
 	const cycle = f.windup + FIGHT.swing + f.recover + 0.5;
 	return {
 		damage: f.dmg, perSecond: 1 / cycle, dps: (f.dmg * (1 + f.crit * (FIGHT.critMul - 1)) * (1 - f.miss)) / cycle,
-		crit: f.crit, block: f.block, dodge: f.dodge, hp: f.maxHp, reach: f.reach, miss: f.miss,
+		crit: f.crit, block: f.block, dodge: f.dodge, hp: f.maxHp, reach: f.reach, miss: f.miss, integrity: f.maxIntegrity,
 	};
 }
 
@@ -404,11 +454,23 @@ export function createFight(a, b, seed = Date.now()) {
 
 function emit(s, e) { s.events.push({ ...e, time: s.time }); }
 
+// Each blow wears the weapon; at 0 it cracks and hits much softer.
+function wear(s, f, amount) {
+	if (f.cracked) return;
+	f.integrity -= amount;
+	if (f.integrity > 0) return;
+	f.integrity = 0;
+	f.cracked = true;
+	f.dmg *= CRACK.dmgMul;
+	f.crit *= CRACK.critMul;
+	emit(s, { kind: 'status', on: f.side, status: 'cracked' });
+}
+
 function hurt(s, target, amount, by) {
 	target.hp = Math.max(0, target.hp - amount);
 	if (target.secondWind && target.hp > 0 && target.hp < target.maxHp * 0.3) {
 		target.secondWind = false;
-		target.hp += target.maxHp * 0.2;
+		target.hp += target.maxHp * 0.17;
 		emit(s, { kind: 'status', on: target.side, status: 'second wind' });
 	}
 	if (target.hp <= 0 && !s.over) {
@@ -437,6 +499,8 @@ function strike(s, me, foe, scale = 1, counter = false) {
 	emit(s, { kind: 'hit', by: me.side, dmg, crit, blocked, counter, verb: TYPES[me.type]?.verb || 'HIT!' });
 	hurt(s, foe, dmg, me.side);
 	if (s.over) return;
+	wear(s, me, blocked || crit ? 1.5 : 1);
+	if (blocked) wear(s, foe, 1);
 	if (me.lifesteal) me.hp = Math.min(me.maxHp, me.hp + dmg * me.lifesteal);
 	if (foe.thorns) {
 		const back = Math.round(dmg * foe.thorns);
@@ -465,11 +529,11 @@ function strike(s, me, foe, scale = 1, counter = false) {
 	} else if (me.element === 'burn') {
 		if (foe.burn <= 0) emit(s, { kind: 'status', on: foe.side, status: 'burning' });
 		foe.burn = 3;
-		foe.burnDps = 1.8 * p;
+		foe.burnDps = 1.6 * p;
 	} else if (me.element === 'venom') {
 		foe.venom = Math.min(3, foe.venom + 1);
 		foe.venomT = 5;
-		foe.venomDps = 0.7 * p;
+		foe.venomDps = 0.6 * p;
 		emit(s, { kind: 'status', on: foe.side, status: 'poisoned', stacks: foe.venom });
 	}
 	if (me.stagger && (foe.phase === 'windup' ? rng() < me.stagger * 1.6 : rng() < me.stagger)) {
@@ -568,6 +632,7 @@ export function describeEvent(e, names) {
 				thorns: ['✳', `${n} is cut by thorns for ${e.amount}`],
 				'struck by lightning': ['ϟ', `Lightning arcs into ${n} for ${e.amount}`],
 				'second wind': ['❀', `${n} gets a second wind`],
+				cracked: ['✕', `${n}'s weapon cracks! Hits 40% softer`],
 			};
 			const [icon, text] = map[e.status] || ['·', `${n}: ${e.status}`];
 			return { icon, text };

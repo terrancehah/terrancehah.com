@@ -3,11 +3,11 @@
 // rules in infinity-craft-rules.js, and three.js only in infinity-craft-3d.js
 // (loaded lazily so the 2D game still works if WebGL or the CDN is missing).
 
-import { TYPES, readWeapon, mirrorOutline, closeStroke, rate, dist, physicalStats, pxPerMFor } from './infinity-craft-shape.js';
+import { TYPES, readWeapon, mirrorOutline, closeStroke, rate, dist, physicalStats, pxPerMFor, partBands, clampBands, partAt } from './infinity-craft-shape.js';
 import {
-	MATERIALS, DEFAULT_COLOURS, TRAITS, LIQUIDS, RARITY, MAX_REQUENCH, ODDITY_BONUSES, BLESSINGS, WIELDERS,
+	MATERIALS, DEFAULT_COLOURS, TRAITS, LIQUIDS, RARITY, MAX_REQUENCH, ODDITY_BONUSES, BLESSINGS, WIELDERS, STRENGTH,
 	rollQuench, quenchOdds, offerBlessings, rollOddityBonus, randomName, dailyPrompt, weaponFromOutline, presetWeapon,
-	createFight, stepFight, describeEvent, describe, traitFx, fightSummary, pick,
+	createFight, stepFight, describeEvent, describe, traitFx, fightSummary, pick, liquidFor,
 } from './infinity-craft-rules.js';
 import { PRESETS, PRESET_GRIP, SHEET, swordOutline } from './infinity-craft-presets.js';
 import { drawOutline, outlinePath, drawCard, shareCanvas } from './infinity-craft-card.js';
@@ -52,12 +52,14 @@ let stage = null;
 let forgeView = null;
 let showcaseView = null;
 let arenaView = null;
+let carouselView = null;
 const threeReady = import('./infinity-craft-3d.js')
 	.then((mod) => {
 		stage = new mod.Stage();
 		forgeView = new mod.WeaponView({ onPartTap: selectPart });
 		showcaseView = new mod.WeaponView({ ambient: true, pedestal: true });
 		arenaView = new mod.ArenaView();
+		carouselView = new mod.CarouselView({ onSwipe: (d) => turnCarousel(d) });
 		return true;
 	})
 	.catch((err) => {
@@ -95,7 +97,7 @@ function show(name) {
 		if (b.dataset.tab === name) b.setAttribute('aria-current', 'page');
 		else b.removeAttribute('aria-current');
 	}
-	if (stage && !['forge', 'arena', 'showcase'].includes(name)) stage.unmount();
+	if (stage && !['forge', 'arena', 'showcase', 'empower'].includes(name)) stage.unmount();
 	document.querySelector(`[data-screen="${name}"]`).scrollTop = 0;
 	({ home: renderHome, armory: renderArmory, duels: renderDuels, smith: renderSmith, draw: enterDraw }[name])?.();
 }
@@ -502,7 +504,7 @@ function goRead() {
 		ranked: r.ranked,
 		type: r.type,
 		colours: { ...DEFAULT_COLOURS },
-		trait: null, rarity: 'common', bonus: null, liquid: null, quenches: 0, used: {},
+		trait: null, strength: null, rarity: 'common', bonus: null, liquid: null, quenches: 0, used: {}, bands: null,
 		blessing: null, offers: null, wielder: null, step: 'quench',
 		name: '', customName: false, wins: 0, losses: 0,
 	};
@@ -532,22 +534,6 @@ function renderRead() {
 	$('read-note').textContent = odd
 		? `never seen anything like it. bonus: ${ODDITY_BONUSES[draft.bonus].label.toLowerCase()}!`
 		: `${TYPES[draft.type].style.toLowerCase()} · ${st.mass.toFixed(1)} kg · ${st.reach.toFixed(2)} m reach`;
-	const chips = $('read-chips');
-	chips.innerHTML = '';
-	for (const alt of draft.ranked.filter((x) => x.type !== draft.type).slice(0, 2)) {
-		const b = document.createElement('button');
-		b.className = 'chip';
-		b.textContent = TYPES[alt.type].label;
-		b.addEventListener('click', () => {
-			draft.type = alt.type;
-			if (alt.type === 'oddity' && !draft.bonus) draft.bonus = rollOddityBonus();
-			if (alt.type !== 'oddity') draft.bonus = null;
-			draft.ranked = [alt, ...draft.ranked.filter((x) => x.type !== alt.type)];
-			refreshDraft();
-			renderRead();
-		});
-		chips.appendChild(b);
-	}
 }
 
 // -------------------------------------------------------------- forge ---
@@ -555,16 +541,18 @@ function renderRead() {
 let activePart = 'head';
 
 // What a material does in each part, in words.
+// Durability is shared: the head takes half the blows, the haft a third.
 const PART_ROLE = {
-	head: (m) => `edge ×${m.edge.toFixed(2)}, weight ×${m.density.toFixed(2)}${m.crit ? `, +${pct(m.crit * 0.6)} crit` : ''}`,
-	haft: (m) => `durability ×${m.durability.toFixed(2)}, handling ×${m.handling.toFixed(2)}, weight ×${m.density.toFixed(2)}`,
-	grip: (m) => `handling ×${m.handling.toFixed(2)}${m.crit ? `, +${pct(m.crit * 0.4)} crit` : ''}, durability ×${m.durability.toFixed(2)}`,
+	head: (m) => `edge ×${m.edge.toFixed(2)}, weight ×${m.density.toFixed(2)}, durability ×${m.durability.toFixed(2)} (half the wear)${m.crit ? `, +${pct(m.crit * 0.6)} crit` : ''}`,
+	haft: (m) => `handling ×${m.handling.toFixed(2)}, weight ×${m.density.toFixed(2)}, durability ×${m.durability.toFixed(2)} (a third of the wear)`,
+	grip: (m) => `handling ×${m.handling.toFixed(2)}${m.crit ? `, +${pct(m.crit * 0.4)} crit` : ''}, weight ×${m.density.toFixed(2)}`,
 };
 
 function selectPart(part) {
 	activePart = part;
 	for (const b of document.querySelectorAll('[data-part]')) b.setAttribute('aria-pressed', String(b.dataset.part === part));
 	renderSwatches();
+	renderRuler();
 }
 
 function renderSwatches() {
@@ -583,6 +571,7 @@ function renderSwatches() {
 			refreshDraft();
 			renderSwatches();
 			renderStats();
+			renderRuler();
 		});
 		box.appendChild(b);
 	}
@@ -597,7 +586,7 @@ function renderStats() {
 		['Reach', rate(st.reach, 0.4, 1.6), `${st.reach.toFixed(2)} m`],
 		['Speed', rate(st.speed, 0.9, 3.4), `${st.speed.toFixed(1)}`],
 		['Power', rate(st.power, 7, 22), `${st.power.toFixed(0)} / hit`],
-		['Durability', rate(st.durability, 0.5, 1.1), `${pct(0.03 + 0.07 * st.durability)} block`],
+		['Durability', rate(st.integrity, 6, 34), `${st.integrity} blows`],
 		['Magic', rate(st.magic, 0.9, 1.9), `×${st.magic.toFixed(2)}`],
 	];
 	$('forge-stats').innerHTML = rows
@@ -608,14 +597,136 @@ function renderStats() {
 function goForge() {
 	show('forge');
 	$('forge-type').textContent = TYPES[draft.type].label.toLowerCase();
-	const th = $('forge-thumb');
-	const c = th.getContext('2d');
-	c.clearRect(0, 0, th.width, th.height);
-	drawOutline(c, draft.outline, { x: 4, y: 4, w: th.width - 8, h: th.height - 8 }, { line: 4, hatch: false });
 	selectPart('head');
 	renderStats();
 	mount3d($('forge-stage'), forgeView, () => current === 'forge' && forgeView.setWeapon(draft, { fold: true }), $('forge-fallback'));
+	requestAnimationFrame(renderRuler);
 }
+
+// ---- part ruler: your drawing, stood upright, with seams you can drag ----
+
+const rulerEl = $('ruler');
+const rulerCanvas = $('ruler-canvas');
+const KNOB = 26; // room on the right for the seam handles
+
+const currentBands = () => partBands(draft.analysis, draft.pxPerM, draft.bands);
+
+function rulerGeom() {
+	const a = draft.analysis;
+	const w = rulerEl.clientWidth, h = rulerEl.clientHeight;
+	const pad = 10;
+	let u0 = Infinity, u1 = -Infinity;
+	for (const q of a.local) { u0 = Math.min(u0, q.u); u1 = Math.max(u1, q.u); }
+	const s = Math.min((w - KNOB - pad * 2) / (u1 - u0 || 1), (h - pad * 2) / a.L);
+	const top = (h - a.L * s) / 2;
+	const cx = (w - KNOB) / 2 + 2;
+	const mid = (u0 + u1) / 2;
+	return {
+		w, h, s,
+		x: (u) => cx + (u - mid) * s,
+		y: (v) => top + (a.far - v) * s,
+		yOfT: (t) => top + (1 - t) * a.L * s,
+		tOfY: (y) => 1 - (y - top) / (a.L * s),
+	};
+}
+
+function renderRuler() {
+	if (!draft?.analysis || current !== 'forge' || !rulerEl.clientHeight) return;
+	const g = rulerGeom();
+	const dpr = Math.min(3, devicePixelRatio || 1);
+	rulerCanvas.width = Math.round(g.w * dpr);
+	rulerCanvas.height = Math.round(g.h * dpr);
+	const c = rulerCanvas.getContext('2d');
+	c.setTransform(dpr, 0, 0, dpr, 0, 0);
+	c.clearRect(0, 0, g.w, g.h);
+	const bands = currentBands();
+	const trace = () => {
+		c.beginPath();
+		draft.analysis.local.forEach((q, i) => (i ? c.lineTo(g.x(q.u), g.y(q.v)) : c.moveTo(g.x(q.u), g.y(q.v))));
+		c.closePath();
+	};
+	// Each part in its material, the chosen part hatched.
+	c.save();
+	trace();
+	c.clip();
+	for (const [part, from, to] of [['grip', 0, bands.gripEnd], ['haft', bands.gripEnd, bands.headStart], ['head', bands.headStart, 1]]) {
+		const y0 = g.yOfT(to), y1 = g.yOfT(from);
+		c.fillStyle = MATERIALS[draft.colours[part]].base;
+		c.fillRect(0, y0, g.w, y1 - y0);
+		if (part === activePart) {
+			c.strokeStyle = 'rgba(27, 20, 15, 0.45)';
+			c.lineWidth = 1.5;
+			for (let x = -g.h; x < g.w; x += 6) { c.beginPath(); c.moveTo(x, y1); c.lineTo(x + (y1 - y0), y0); c.stroke(); }
+		}
+	}
+	c.restore();
+	trace();
+	c.strokeStyle = C.ink;
+	c.lineWidth = 2.5;
+	c.lineJoin = 'round';
+	c.stroke();
+	// The seams.
+	c.setLineDash([4, 3]);
+	c.lineWidth = 2;
+	for (const t of [bands.gripEnd, bands.headStart]) {
+		c.beginPath();
+		c.moveTo(2, g.yOfT(t));
+		c.lineTo(g.w - 4, g.yOfT(t));
+		c.stroke();
+	}
+	c.setLineDash([]);
+	for (const el of rulerEl.querySelectorAll('[data-seam]')) {
+		const t = bands[el.dataset.seam];
+		el.style.top = `${g.yOfT(t)}px`;
+		el.setAttribute('aria-valuenow', String(Math.round(t * 100)));
+	}
+}
+
+function moveSeam(seam, t) {
+	const b = { ...currentBands(), [seam]: t };
+	draft.bands = clampBands(draft.analysis, b);
+	refreshDraft();
+	renderRuler();
+	renderStats();
+	forgeView?.setParts(draft);
+}
+
+let seamDrag = null;
+for (const el of rulerEl.querySelectorAll('[data-seam]')) {
+	el.addEventListener('pointerdown', (e) => {
+		e.preventDefault();
+		e.stopPropagation();
+		el.setPointerCapture?.(e.pointerId);
+		seamDrag = el.dataset.seam;
+		el.classList.add('is-dragging');
+	});
+	el.addEventListener('pointermove', (e) => {
+		if (seamDrag !== el.dataset.seam) return;
+		const r = rulerEl.getBoundingClientRect();
+		moveSeam(seamDrag, rulerGeom().tOfY(e.clientY - r.top));
+	});
+	const up = () => {
+		if (seamDrag !== el.dataset.seam) return;
+		seamDrag = null;
+		el.classList.remove('is-dragging');
+		moveSeam(el.dataset.seam, currentBands()[el.dataset.seam]);
+	};
+	el.addEventListener('pointerup', up);
+	el.addEventListener('pointercancel', up);
+	el.addEventListener('keydown', (e) => {
+		const d = { ArrowUp: 0.01, ArrowDown: -0.01, PageUp: 0.05, PageDown: -0.05 }[e.key];
+		if (!d) return;
+		e.preventDefault();
+		moveSeam(el.dataset.seam, currentBands()[el.dataset.seam] + d);
+	});
+}
+// Tap a part on the ruler to pick its material.
+rulerCanvas.addEventListener('click', (e) => {
+	const r = rulerEl.getBoundingClientRect();
+	const t = rulerGeom().tOfY(e.clientY - r.top);
+	if (t >= 0 && t <= 1) selectPart(partAt(t, currentBands()));
+});
+new ResizeObserver(() => renderRuler()).observe(rulerEl);
 
 for (const b of document.querySelectorAll('[data-part]')) b.addEventListener('click', () => selectPart(b.dataset.part));
 
@@ -633,6 +744,8 @@ function goEmpower(step = draft.step || 'quench') {
 }
 
 function renderEmpower(fresh = false) {
+	// The carousel's 3D only runs while its step is open.
+	if (draft.step !== 'wielder' && stage?.view === carouselView) stage.unmount();
 	const i = STEPS.indexOf(draft.step);
 	for (const li of $('stepper').children) {
 		const k = STEPS.indexOf(li.dataset.step);
@@ -644,7 +757,7 @@ function renderEmpower(fresh = false) {
 	for (const p of document.querySelectorAll('[data-panel]')) p.hidden = p.dataset.panel !== draft.step;
 	const next = $('step-next');
 	next.disabled = !stepDone(draft.step);
-	next.textContent = draft.step === 'wielder' ? 'Behold →' : 'Next →';
+	next.textContent = draft.step === 'wielder' ? `Arm ${WIELDERS[draft.wielder]?.label || 'them'} →` : 'Next →';
 	({ quench: () => renderQuench(fresh), blessing: renderBlessings, wielder: renderWielders })[draft.step]();
 }
 
@@ -652,46 +765,60 @@ function prosCons({ pros, cons }) {
 	return `<ul class="pros">${pros.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>${cons.length ? `<ul class="cons">${cons.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>` : ''}`;
 }
 
+const strengthText = (w) => `×${(w.strength ?? RARITY[w.rarity]?.power ?? 1).toFixed(2)}`;
+const powerName = (w) => `${w.type === 'oddity' ? '1 of 1' : RARITY[w.rarity].label} ${TRAITS[w.trait].label}`;
+
 function renderQuench(fresh) {
 	const left = 1 + MAX_REQUENCH - draft.quenches;
 	$('charges').innerHTML = `Quench charges ${Array.from({ length: 1 + MAX_REQUENCH }, (_, k) => `<span class="charge${k < left ? '' : ' is-spent'}"></span>`).join('')} <span>${
-		!draft.trait ? 'First one is free.' : left > 0 ? `${left} re-quench${left === 1 ? '' : 'es'} left. Each one replaces the current power.` : 'All used. This power is final.'
+		!draft.trait ? 'Pick a liquid. It always grants its power; luck sets the strength.' : left > 0 ? `${left} left. Same liquid re-rolls the strength; another swaps the power.` : 'All used. This power is final.'
 	}</span>`;
 	const box = $('liquids');
 	box.innerHTML = '';
 	for (const [key, l] of Object.entries(LIQUIDS)) {
 		const odds = quenchOdds(key, draft.stats);
-		const top = Object.entries(odds.traits).sort((a, b) => b[1] - a[1]).slice(0, 3);
+		const t = TRAITS[l.grants];
 		const used = draft.used[key] || 0;
 		const b = document.createElement('button');
 		b.className = `liquid${draft.liquid === key ? ' is-last' : ''}`;
 		b.disabled = left <= 0;
-		b.innerHTML = `<span class="flask" style="--liquid:${l.tint};--level:${Math.max(12, 70 - used * 22)}%"></span>${l.label}<span class="note">${l.note}</span>
-			<small>${top.map(([t, p]) => `${TRAITS[t].label} ${pct(p)}`).join(' · ')}<br />rare or better ${pct(odds.rarity.rare + odds.rarity.legendary)}</small>`;
-		b.setAttribute('aria-label', `${draft.trait ? 'Re-quench' : 'Quench'} in ${l.label}: ${top.map(([t, p]) => `${TRAITS[t].label} ${pct(p)}`).join(', ')}`);
-		b.addEventListener('click', () => quench(key, b));
+		b.style.setProperty('--power', t.colour);
+		b.innerHTML = `<span class="flask" style="--liquid:${l.tint};--level:${Math.max(14, 72 - used * 22)}%"></span>
+			<span class="liquid-name">${l.label}</span>
+			<span class="liquid-power">${t.label}</span>
+			<small>rare+ ${pct(odds.rare)}${odds.bonus > 1.005 ? ` · <b>★ +${pct(odds.bonus - 1)}</b>` : ''}</small>`;
+		b.setAttribute('aria-label', `${draft.trait ? 'Re-quench' : 'Quench'} in ${l.label}: grants ${t.label}, ${pct(odds.rare)} chance of rare or better${odds.bonus > 1.005 ? `, your materials add ${pct(odds.bonus - 1)} strength` : ''}`);
+		b.addEventListener('click', () => quench(key));
 		box.appendChild(b);
 	}
+	$('quench-help').innerHTML = `Strength rolls from <b>×${STRENGTH.min.toFixed(2)}</b> to <b>×${(STRENGTH.min + STRENGTH.span).toFixed(2)}</b>. Rare from ×${RARITY.rare.from.toFixed(2)}, legendary from ×${RARITY.legendary.from.toFixed(2)}. Your materials' magic (×${draft.stats.magic.toFixed(2)}) tips the roll upward; ★ marks powers your materials love.`;
 	const card = $('trait-card');
 	card.hidden = !draft.trait;
 	if (!draft.trait) return;
 	const t = TRAITS[draft.trait];
 	const { fx, potency } = traitFx(draft);
+	const st = draft.strength ?? RARITY[draft.rarity].power;
 	const r = draft.type === 'oddity' ? '1 of 1' : RARITY[draft.rarity].label;
+	const at = (x) => `${(100 * (x - STRENGTH.min)) / (STRENGTH.span * 1.2)}%`;
 	card.innerHTML = `
 		<div class="wax-seal" style="--seal:${t.colour}">${t.label}<small>${r}</small></div>
-		<p class="power-kind">${t.kind} power · ${RARITY[draft.rarity].label}${potency !== 1 ? ` · strength ×${potency.toFixed(2)}` : ''}</p>
-		<p class="power-title">${RARITY[draft.rarity].label} ${t.label}</p>
+		<p class="power-kind">${t.kind} power · ${LIQUIDS[draft.liquid]?.label || ''}</p>
+		<p class="power-title">${powerName(draft)}</p>
+		<div class="strength" role="meter" aria-valuemin="${STRENGTH.min}" aria-valuemax="${STRENGTH.min + STRENGTH.span * 1.2}" aria-valuenow="${st}" aria-label="Strength ${strengthText(draft)}">
+			<span class="strength-bar"><i style="width:${at(st)}"></i><b style="left:${at(RARITY.rare.from)}" title="Rare"></b><b style="left:${at(RARITY.legendary.from)}" title="Legendary"></b></span>
+			<span class="strength-num">${strengthText(draft)}</span>
+		</div>
 		${prosCons(describe(fx, potency))}
-		<p class="power-help">${draft.prevTrait ? `Replaced ${esc(draft.prevTrait)}. ` : ''}Rarity multiplies the strength: Rare ×1.45, Legendary ×2. Your materials' magic (×${draft.stats.magic.toFixed(2)}) raises those odds.</p>`;
+		<p class="power-help">${draft.prevTrait ? `Replaced ${esc(draft.prevTrait)}. ` : ''}${potency !== st ? `${esc(WIELDERS[draft.wielder]?.label || 'Your wielder')} makes it ×${potency.toFixed(2)} in the arena. ` : ''}Numbers above are at this strength.</p>`;
 	card.classList.toggle('is-fresh', fresh && !reducedMotion());
 }
 
-function quench(liquid, btn) {
+function quench(liquid) {
 	if (draft.quenches > MAX_REQUENCH) return;
-	if (draft.trait) draft.prevTrait = `${RARITY[draft.rarity].label} ${TRAITS[draft.trait].label}`;
+	if (draft.trait) draft.prevTrait = `${powerName(draft)} ${strengthText(draft)}`;
 	const q = rollQuench(liquid, draft.stats);
 	draft.trait = q.trait;
+	draft.strength = q.strength;
 	draft.rarity = q.rarity;
 	draft.liquid = liquid;
 	draft.used[liquid] = (draft.used[liquid] || 0) + 1;
@@ -699,6 +826,7 @@ function quench(liquid, btn) {
 	if (!draft.customName) draft.name = '';
 	renderEmpower(true);
 	if (!reducedMotion()) document.querySelector(`.liquid.is-last`)?.classList.add('is-bubbling');
+	$('trait-card').scrollIntoView({ block: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' });
 }
 
 function renderBlessings() {
@@ -719,20 +847,29 @@ function renderBlessings() {
 	}
 }
 
+// The wielder carousel: one fighter in front at a time, with their card.
+const WIELDER_KEYS = Object.keys(WIELDERS);
+
 function renderWielders() {
-	const box = $('wielders');
-	box.innerHTML = '';
-	for (const [key, w] of Object.entries(WIELDERS)) {
-		const el = document.createElement('button');
-		el.className = 'choice';
-		el.setAttribute('aria-pressed', String(draft.wielder === key));
-		el.innerHTML = `<span class="choice-icon" style="--icon-bg:${w.look.body}">${w.role[0]}</span><p class="choice-title">${w.label}</p><p class="choice-sub">${w.role}</p>${prosCons(describe(w.fx))}`;
-		el.addEventListener('click', () => {
-			draft.wielder = key;
-			renderEmpower();
-		});
-		box.appendChild(el);
-	}
+	if (!draft.wielder) draft.wielder = WIELDER_KEYS[0];
+	const i = WIELDER_KEYS.indexOf(draft.wielder);
+	const w = WIELDERS[draft.wielder];
+	$('carousel-dots').innerHTML = WIELDER_KEYS.map((k, j) => `<span class="${j === i ? 'on' : ''}" style="--dot:${WIELDERS[k].look.body}"></span>`).join('');
+	$('wielder-card').innerHTML = `
+		<span class="choice-icon" style="--icon-bg:${w.look.body}">${w.role[0]}</span>
+		<p class="choice-title">${w.label}</p><p class="choice-sub">${w.role} · ${i + 1} of ${WIELDER_KEYS.length}</p>
+		${prosCons(describe(w.fx))}`;
+	$('step-next').disabled = false;
+	$('step-next').textContent = `Arm ${w.label} →`;
+	if (stage?.view === carouselView) carouselView.select(i);
+	else mount3d($('carousel-stage'), carouselView, () => current === 'empower' && draft.step === 'wielder' && carouselView.setWielders(WIELDER_KEYS, draft, i), $('carousel-fallback'));
+}
+
+function turnCarousel(d) {
+	if (!draft || draft.step !== 'wielder') return;
+	const i = WIELDER_KEYS.indexOf(draft.wielder);
+	draft.wielder = WIELDER_KEYS[(i + d + WIELDER_KEYS.length) % WIELDER_KEYS.length];
+	renderEmpower();
 }
 
 // ----------------------------------------------------------- showcase ---
@@ -742,7 +879,7 @@ let inspectId = null;
 
 function kitChips(w) {
 	const chips = [];
-	if (TRAITS[w.trait]) chips.push(`<span class="kit-chip is-trait" style="--chip:${TRAITS[w.trait].colour}">${w.type === 'oddity' ? '1 of 1' : RARITY[w.rarity].label} ${TRAITS[w.trait].label}</span>`);
+	if (TRAITS[w.trait]) chips.push(`<span class="kit-chip is-trait" style="--chip:${TRAITS[w.trait].colour}">${powerName(w)} ${strengthText(w)}</span>`);
 	if (BLESSINGS[w.blessing]) chips.push(`<span class="kit-chip">${BLESSINGS[w.blessing].icon} ${BLESSINGS[w.blessing].label}</span>`);
 	if (WIELDERS[w.wielder]) chips.push(`<span class="kit-chip">${WIELDERS[w.wielder].label} · ${WIELDERS[w.wielder].role}</span>`);
 	if (ODDITY_BONUSES[w.bonus]) chips.push(`<span class="kit-chip">✧ ${ODDITY_BONUSES[w.bonus].label}</span>`);
@@ -754,7 +891,7 @@ function kitDetails(w) {
 	const parts = [];
 	if (TRAITS[w.trait]) {
 		const { fx, potency } = traitFx(w);
-		parts.push(`<h3>${RARITY[w.rarity].label} ${TRAITS[w.trait].label}</h3>${prosCons(describe(fx, potency))}`);
+		parts.push(`<h3>${powerName(w)} ${strengthText(w)}</h3>${prosCons(describe(fx, potency))}`);
 	}
 	if (BLESSINGS[w.blessing]) parts.push(`<h3>${BLESSINGS[w.blessing].label}</h3>${prosCons(describe(BLESSINGS[w.blessing].fx))}`);
 	if (WIELDERS[w.wielder]) parts.push(`<h3>${WIELDERS[w.wielder].label} the ${WIELDERS[w.wielder].role}</h3>${prosCons(describe(WIELDERS[w.wielder].fx))}`);
@@ -772,6 +909,8 @@ function fightNumbers(w) {
 		['Crit', pct(s.crit)],
 		['Block', pct(s.block)],
 		['Reach', `${s.reach.toFixed(1)} m`],
+		['Lasts', `${s.integrity} blows`],
+		['Dodge', pct(s.dodge)],
 	];
 	return rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
 }
@@ -818,8 +957,8 @@ function saveDraft() {
 	const rec = {
 		id: draft.id || `w${Date.now().toString(36)}${Math.floor(Math.random() * 1e4).toString(36)}`,
 		name: draft.name, type: draft.type, outline: draft.outline, grip: draft.grip,
-		ring: draft.ring, mirror: draft.mirror, sheet: draft.sheet, colours: draft.colours,
-		trait: draft.trait, rarity: draft.rarity, bonus: draft.bonus, blessing: draft.blessing, wielder: draft.wielder,
+		ring: draft.ring, mirror: draft.mirror, sheet: draft.sheet, colours: draft.colours, bands: draft.bands,
+		trait: draft.trait, strength: draft.strength, rarity: draft.rarity, bonus: draft.bonus, blessing: draft.blessing, wielder: draft.wielder,
 		wins: draft.wins || 0, losses: draft.losses || 0, created: draft.created || Date.now(),
 	};
 	draft.id = rec.id;
@@ -910,7 +1049,7 @@ function logLine({ icon, text }, side, crit = false) {
 	li.className = `log-line${crit ? ' is-crit' : ''}`;
 	li.dataset.side = String(side);
 	// Numbers in the handwritten red.
-	li.innerHTML = `<span class="log-icon" aria-hidden="true">${icon}</span><span>${esc(text).replace(/(\d+)/g, '<b>$1</b>')}</span>`;
+	li.innerHTML = `<span class="log-icon" aria-hidden="true">${icon}</span><span>${esc(text).replace(/(&#\d+;)|(\d+)/g, (m, entity, n) => entity || `<b>${n}</b>`)}</span>`;
 	const log = $('log');
 	log.appendChild(li);
 	while (log.children.length > 5) log.firstChild.remove();
@@ -938,6 +1077,9 @@ function onFightEvent(e, names) {
 		pop(`burst${e.crit ? ' is-crit' : ''}`, e.crit ? `${e.verb.replace('!', '')} CRIT!` : e.blocked ? 'BLOCK!' : e.verb, target, -30);
 		pop('damage', `-${e.dmg}`, target, 40);
 		arenaView?.hit(target);
+	} else if (e.kind === 'status' && e.status === 'cracked') {
+		pop('burst is-crack', 'CRACK!', e.on, -10);
+		arenaView?.crack(e.on);
 	} else if (e.kind === 'status') {
 		pop('damage is-status', e.status === 'chilled' ? `chill ${e.stacks}/3` : e.status, e.on, 70);
 	} else if (e.kind === 'miss') {
@@ -947,7 +1089,7 @@ function onFightEvent(e, names) {
 
 function statusText(f) {
 	if (f.frozen > 0) return 'frozen!';
-	const bits = [];
+	const bits = f.cracked ? ['cracked'] : [];
 	if (f.burn > 0) bits.push('burning');
 	if (f.venom > 0) bits.push(`poison ×${f.venom}`);
 	if (f.frost > 0) bits.push(`chill ${f.frost}/3`);
@@ -959,6 +1101,7 @@ function updateHud() {
 	if (!f) return;
 	for (let i = 0; i < 2; i++) {
 		$(`hp-${i}`).style.width = `${(100 * f[i].hp) / f[i].maxHp}%`;
+		$(`wear-${i}`).style.width = `${(100 * f[i].integrity) / (f[i].maxIntegrity || 1)}%`;
 		$(`status-${i}`).textContent = statusText(f[i]);
 	}
 }
@@ -1109,6 +1252,8 @@ const actions = {
 		else { draft.step = STEPS[i + 1]; renderEmpower(); }
 	},
 	zoom: (el) => showcaseView?.setZoom(showcaseView.zoom * (el.dataset.zoom === 'in' ? 0.85 : 1.18)),
+	'wielder-prev': () => turnCarousel(-1),
+	'wielder-next': () => turnCarousel(1),
 	dice: () => {
 		draft.name = randomName(draft.type, draft.trait);
 		draft.customName = false;
