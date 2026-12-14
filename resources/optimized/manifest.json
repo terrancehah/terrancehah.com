@@ -187,6 +187,9 @@
   "resources/optimized/icons/instagram-png-128.webp": "resources/icons/instagram.png",
   "resources/optimized/icons/linkedin-png-128.webp": "resources/icons/linkedin.png",
   "resources/optimized/icons/x-png-128.webp": "resources/icons/x.png",
+  "resources/optimized/playground/onecraft-forge-hall-jpg-1280.webp": "resources/playground/onecraft-forge-hall.jpg",
+  "resources/optimized/playground/onecraft-forge-hall-jpg-1920.webp": "resources/playground/onecraft-forge-hall.jpg",
+  "resources/optimized/playground/onecraft-forge-hall-jpg-640.webp": "resources/playground/onecraft-forge-hall.jpg",
   "resources/optimized/projects/biwa-ride/assets/brian-kelly-s-dguzqrqi-unsplash-jpg-554.webp": "projects/biwa-ride/assets/brian-kelly-S__DGUzQRqI-unsplash.jpg",
   "resources/optimized/projects/foodtracker/anmour-jpg-1280.webp": "resources/projects/foodtracker/anmour.jpg",
   "resources/optimized/projects/foodtracker/anmour-jpg-1920.webp": "resources/projects/foodtracker/anmour.jpg",
@@ -3077,6 +3080,49 @@
      "height": 128,
      "path": "resources/optimized/icons/x-png-128.webp",
      "width": 128
+    }
+   ]
+  },
+  "resources/playground/onecraft-forge-hall.jpg": {
+   "bytes": 194556,
+   "orig_height": 1200,
+   "orig_width": 2400,
+   "recipe": {
+    "format": "webp",
+    "frame": 0,
+    "ladder": [
+     640,
+     1280,
+     1920
+    ],
+    "method": 6,
+    "quality": 72,
+    "source_format": "JPEG",
+    "version": 3
+   },
+   "sha256": "3efe2c2b8bbfa485f86ec73dda9b9dbc9cc0307a818276608c7aa8b3d9bd30e7",
+   "skipped_variants": [],
+   "variants": [
+    {
+     "bytes": 11020,
+     "edge": 640,
+     "height": 320,
+     "path": "resources/optimized/playground/onecraft-forge-hall-jpg-640.webp",
+     "width": 640
+    },
+    {
+     "bytes": 22860,
+     "edge": 1280,
+     "height": 640,
+     "path": "resources/optimized/playground/onecraft-forge-hall-jpg-1280.webp",
+     "width": 1280
+    },
+    {
+     "bytes": 36118,
+     "edge": 1920,
+     "height": 960,
+     "path": "resources/optimized/playground/onecraft-forge-hall-jpg-1920.webp",
+     "width": 1920
     }
    ]
   },

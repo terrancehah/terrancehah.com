@@ -347,3 +347,14 @@
     color: #4b5563;
     margin-top: auto;
 }
+
+/* OneCraft's hero is a render from the game: keep the smith and the anvil
+   in frame when a narrow screen crops the sides, and warm the gradient to
+   the forge's light instead of the default violet. */
+.toy-hero-onecraft .toy-hero-image img {
+    object-position: 58% 50%;
+}
+
+.toy-hero-onecraft .toy-hero-overlay {
+    background: linear-gradient(to bottom, rgba(43, 33, 27, 0.05) 45%, rgba(43, 33, 27, 0.55) 72%, rgba(27, 20, 15, 0.9) 100%);
+}
