@@ -924,3 +924,21 @@ body.craft {
 .spec-delta.is-good { color: #3c6e2e; }
 .spec-delta.is-bad { color: var(--craft-red); }
 @keyframes delta-pop { 0% { transform: translateY(6px) scale(0.6); } 60% { transform: translateY(-2px) scale(1.2); } }
+
+/* -------------------------------------------- forge: tidier picks --- */
+
+.part-chip { display: grid; gap: 1px; line-height: 1.1; padding: 6px 4px; }
+.part-chip small { font-weight: 500; font-size: 0.7rem; opacity: 0.75; }
+.swatch { flex-direction: column; justify-content: flex-end; align-items: center; gap: 2px; background: var(--craft-sheet); min-height: 56px; padding: 4px 0 3px; }
+.swatch .mat-icon { width: 100%; height: 28px; }
+.swatch span { background: none; font-size: 0.66rem; padding: 0; }
+.swatch[aria-pressed='true'] { background: #fff1d6; }
+.pure-found { font-family: var(--craft-font-note); font-size: 1.15rem; color: var(--craft-red); margin-right: 2px; }
+.material-note .pure-line { animation: delta-pop 0.5s ease-out; }
+/* The rows the chosen part decides: highlighter on the label, red ink in the bar; the rest step back. */
+.spec-row { transition: opacity 250ms; }
+.spec-row:not(.is-lit) { opacity: 0.5; }
+.spec-row.is-lit { background: none; box-shadow: none; }
+.spec-row.is-lit .spec-label { background: linear-gradient(transparent 52%, #f5d36b 52%, #f5d36b 88%, transparent 88%); border-radius: 2px; justify-self: start; padding: 0 2px; }
+.spec-row.is-lit .stat-bar i { background: repeating-linear-gradient(135deg, var(--craft-red) 0 3px, transparent 3px 6px); }
+.spec-row.is-lit .stat-num { color: var(--craft-ink); font-weight: 600; }
