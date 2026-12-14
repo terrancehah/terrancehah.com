@@ -11,6 +11,7 @@ import {
 } from './onecraft-rules.js';
 import { PRESETS, PRESET_GRIP, SHEET, swordOutline } from './onecraft-presets.js';
 import { drawOutline, outlinePath, drawCard, shareCanvas } from './onecraft-card.js';
+import * as sfx from './onecraft-audio.js';
 
 const $ = (name) => document.querySelector(`[data-bind="${name}"]`);
 const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -65,6 +66,7 @@ const threeReady = import('./onecraft-3d.js')
 		forgeView = new mod.WeaponView({ onPartTap: (part, at) => { selectPart(part); showPartTip(part, at); } });
 		showcaseView = new mod.WeaponView({ ambient: true, pedestal: true });
 		arenaView = new mod.ArenaView();
+		arenaView.onSound = arenaSound;
 		carouselView = new mod.CarouselView({ onSwipe: (d) => turnCarousel(d) });
 		preloadRigs = mod.preloadRigs;
 		mod3d = mod;
@@ -97,6 +99,8 @@ let current = 'home';
 
 function show(name) {
 	if (current === 'arena' && name !== 'arena') stopFight();
+	// The crowd only murmurs while you're in the arena.
+	if (name !== 'arena') sfx.stop('crowd-ambience');
 	current = name;
 	for (const s of document.querySelectorAll('.screen')) s.hidden = s.dataset.screen !== name;
 	const tabs = $('tabs');
@@ -132,7 +136,18 @@ function renderHome() {
 
 let hallView = null;
 function ensureHallView() {
-	if (!hallView && mod3d) hallView = new mod3d.HallView();
+	if (!hallView && mod3d) {
+		hallView = new mod3d.HallView();
+		// The smith's hammer rings on the anvil, softly, while you're home.
+		hallView.onStrike = () => { if (current === 'home') sfx.play('anvil', { volume: 0.28, rate: 1.15, detune: 0.05 }); };
+		// A hiss as the work goes in the tub; a clatter as he jolts awake.
+		hallView.onSound = (kind) => {
+			if (current !== 'home') return;
+			if (kind === 'quench') sfx.play('slice', { volume: 0.3, rate: 0.45 });
+			else if (kind === 'wake') { sfx.play('clash', { volume: 0.4, rate: 1.3 }); sfx.play('thud', { volume: 0.5, delay: 0.35 }); }
+		};
+	}
+	sfx.preload(['anvil', 'slice', 'clash', 'thud']);
 	return hallView;
 }
 
@@ -627,9 +642,13 @@ function showPartTip(part, at, text = null) {
 	const tip = $('part-tip');
 	tip.innerHTML = text ?? `<b>${PART_LABEL[part]}</b> · ${PART_JOB[part]}<br><small>pick its material below ↓</small>`;
 	tip.hidden = false;
+	// To the right of the weapon (it stands in the middle), level with the
+	// tap, so the note never covers the part it names.
 	const box = $('forge-stage').getBoundingClientRect();
-	tip.style.left = `${Math.max(8, Math.min(box.width - 160, at.x - 70))}px`;
-	tip.style.top = `${Math.max(8, Math.min(box.height - 70, at.y - 70))}px`;
+	tip.style.maxWidth = `${Math.max(120, Math.min(190, box.width * 0.34))}px`;
+	const w = tip.offsetWidth, h = tip.offsetHeight;
+	tip.style.left = `${Math.max(8, box.width - w - 10)}px`;
+	tip.style.top = `${Math.max(8, Math.min(box.height - h - 8, at.y - h / 2))}px`;
 	tip.classList.remove('is-on');
 	void tip.offsetWidth;
 	tip.classList.add('is-on');
@@ -972,10 +991,17 @@ pen.el.addEventListener('pointermove', (e) => {
 	pen.pts.push({ x: e.clientX - r.left, y: e.clientY - r.top, cx: e.clientX, cy: e.clientY });
 	penDraw();
 });
-pen.el.addEventListener('pointerup', () => {
+pen.el.addEventListener('pointerup', (e) => {
 	const pts = pen.pts;
 	const seam = pen.seam;
-	if (pts.length < 2 || !forgeView || !stage?.canvas) return setPen(seam);
+	if (!forgeView || !stage?.canvas) return setPen(false);
+	// A tap, not a stroke: off the weapon, it puts the pen away; on it, the
+	// pen stays ready.
+	const travel = pts.reduce((t, p, i) => t + (i ? Math.hypot(p.cx - pts[i - 1].cx, p.cy - pts[i - 1].cy) : 0), 0);
+	if (pts.length < 2 || travel < 10) {
+		const onWeapon = forgeView.localAt(e.clientX, e.clientY, stage.canvas.getBoundingClientRect());
+		return setPen(onWeapon ? seam : false);
+	}
 	// Where the line crosses the weapon, in the weapon's own frame.
 	const rect = stage.canvas.getBoundingClientRect();
 	// Sample every few pixels along the stroke, however fast it was drawn.
@@ -989,8 +1015,10 @@ pen.el.addEventListener('pointerup', () => {
 	const hits = dense.map((p) => forgeView.localAt(p.cx, p.cy, rect)).filter(Boolean);
 	const mid = pts[pts.length >> 1];
 	if (hits.length < 2) {
-		showPartTip(null, mid, 'Missed! Draw <b>across</b> the weapon.');
-		return setPen(seam);
+		// A stroke that never crossed the weapon cancels the seam: nobody
+		// is made to keep drawing until it works.
+		showPartTip(null, mid, 'Seam left as it was.');
+		return setPen(false);
 	}
 	// A straight line through the hits: v = c + k·u, its lean is the seam's.
 	const n = hits.length;
@@ -1033,6 +1061,14 @@ function moveSeam(seam, t, tilt, path = undefined) {
 		forgeView.highlight(activePart, MATERIALS[draft.colours[activePart]].base);
 	} else forgeView?.setParts(draft);
 }
+
+// Touching anywhere outside the stage (but not a seam pen, which toggles
+// itself), or pressing Escape, puts the pen away.
+document.addEventListener('pointerdown', (e) => {
+	if (!pen.on || pen.el.contains(e.target) || e.target.closest?.('[data-seam]')) return;
+	setPen(false);
+}, true);
+document.addEventListener('keydown', (e) => { if (pen.on && e.key === 'Escape') setPen(false); });
 
 // The seam pens on the ruler: tap one, then draw that seam on the weapon.
 // Arrow keys still nudge (up/down) and lean (left/right) it.
@@ -1106,6 +1142,17 @@ function prosCons({ pros, cons }) {
 
 const strengthText = (w) => `×${(w.strength ?? RARITY[w.rarity]?.power ?? 1).toFixed(2)}`;
 const powerName = (w) => `${w.type === 'oddity' ? '1 of 1' : RARITY[w.rarity].label} ${TRAITS[w.trait].label}`;
+// A weapon's grade is its power's rarity: common, rare, legendary (an
+// oddity is one of a kind). None before it has a power.
+const rarityKey = (w) => (!TRAITS[w.trait] ? null : w.type === 'oddity' ? 'unique' : RARITY[w.rarity] ? w.rarity : 'common');
+const rarityLabel = (w) => ({ unique: '1 of 1' }[rarityKey(w)] || RARITY[rarityKey(w)]?.label || '');
+function setRarityBadge(el, w) {
+	const k = rarityKey(w);
+	el.hidden = !k;
+	if (!k) return;
+	el.className = `${el.className.replace(/\s*is-(common|rare|legendary|unique)/g, '')} is-${k}`;
+	el.textContent = rarityLabel(w);
+}
 
 // Which liquid is on the bench: tapping a liquid only chooses it (the tub
 // fills with it); the button on its card does the quench.
@@ -1407,11 +1454,12 @@ const WIELDER_KEYS = Object.keys(WIELDERS);
 
 // ---- choose a fighter: before every duel, whoever you like carries it ----
 
-let pending = null; // { rec, oppKey, back }
-function chooseFighter(rec, oppKey = null, back = 'armory') {
-	pending = { rec, oppKey, back, key: store.data.lastFighter && WIELDERS[store.data.lastFighter] ? store.data.lastFighter : WIELDER_KEYS[0] };
+let pending = null; // { rec, foe, back }: foe is a challenger, or null for any
+function chooseFighter(rec, foe = null, back = 'armory') {
+	pending = { rec, foe, back, key: store.data.lastFighter && WIELDERS[store.data.lastFighter] ? store.data.lastFighter : WIELDER_KEYS[0] };
 	show('fighter');
-	$('fighter-sub').textContent = `Who carries ${rec.name} into the arena? Turn the plinth to meet them.`;
+	const against = foe ? ` against ${WIELDERS[foe.wielder].label}` : '';
+	$('fighter-sub').textContent = `Who carries ${rec.name} into the arena${against}? Turn the plinth to meet them.`;
 	renderWielders(true);
 }
 
@@ -1445,7 +1493,8 @@ let inspectId = null;
 // made of. (Fighters aren't part of a weapon: they're chosen per duel.)
 function kitChips(w) {
 	const rows = [];
-	if (TRAITS[w.trait]) rows.push(['Power', `<span class="kit-chip is-trait" style="--chip:${TRAITS[w.trait].colour}">${powerName(w)} <b>${strengthText(w)}</b></span>`]);
+	// The power by name only; its rarity is the badge on the stage.
+	if (TRAITS[w.trait]) rows.push(['Power', `<span class="kit-chip is-trait" style="--chip:${TRAITS[w.trait].colour}">${TRAITS[w.trait].label}</span>`]);
 	if (BLESSINGS[w.blessing]) rows.push(['Blessing', `<span class="kit-chip">${BLESSINGS[w.blessing].icon} ${BLESSINGS[w.blessing].label}${BLESSERS[w.blesser] ? ` <small>from ${BLESSERS[w.blesser].label.replace(/^The /, 'the ')}</small>` : ''}</span>`]);
 	if (ODDITY_BONUSES[w.bonus]) rows.push(['Oddity', `<span class="kit-chip">✧ ${ODDITY_BONUSES[w.bonus].label}</span>`]);
 	rows.push(['Made of', ['head', 'haft', 'grip'].map((p) => `<span class="kit-chip is-mat">${materialIcon(w.colours[p])}${MATERIALS[w.colours[p]]?.label || ''} <small>${p}</small></span>`).join('')]);
@@ -1496,6 +1545,7 @@ function renderShowcase(w) {
 	$('showcase-title').textContent = isNew ? 'Behold' : '';
 	$('showcase-title').hidden = !isNew;
 	$('showcase-type').textContent = TYPES[w.type].label.toLowerCase();
+	setRarityBadge($('showcase-rarity'), w);
 	$('name-field').hidden = !isNew;
 	$('showcase-name').hidden = isNew;
 	$('showcase-name').textContent = w.name;
@@ -1552,30 +1602,78 @@ function saveDraft() {
 
 let fight = null;
 let fightRaf = 0;
-let duel = null; // { playerId, oppKey, player, opp }
+let duel = null; // { playerId, foe, player, opp, wielder }
 
-async function startDuel(playerRec, oppKey, wielder = playerRec.wielder) {
-	oppKey = oppKey || pick(Object.keys(PRESETS));
+// ---- challengers: a fighter you can see, carrying a weapon you can't ----
+// Each carries one of the house's weapons or one you forged yourself
+// (never the one you're bringing). Nothing about it shows until the arena.
+let roster = null; // { forId, list }
+function challengerWeapon(source, wielder) {
+	const rec = source.armory && store.data.weapons.find((x) => x.id === source.armory);
+	if (rec) return hydrate({ ...rec, wielder });
+	return { ...presetWeapon(source.preset || pick(Object.keys(PRESETS))), wielder };
+}
+function makeRoster(w, n = 4) {
+	const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+	const yours = shuffle(store.data.weapons.filter((x) => x.id !== w.id).map((x) => ({ armory: x.id })));
+	const house = shuffle(Object.keys(PRESETS).map((key) => ({ preset: key })));
+	// About half from your own armory, when you have enough.
+	const pool = [...yours.slice(0, Math.ceil(n / 2)), ...house];
+	const picks = shuffle(pool.slice(0, n));
+	const fighters = shuffle([...WIELDER_KEYS]);
+	return { forId: w.id, list: picks.map((source, i) => {
+		const wielder = fighters[i % fighters.length];
+		return { id: `c${i}`, wielder, source, weapon: challengerWeapon(source, wielder) };
+	}) };
+}
+function rosterFor(w) {
+	if (!roster || roster.forId !== w.id) roster = makeRoster(w);
+	return roster.list;
+}
+
+async function startDuel(playerRec, foe, wielder = playerRec.wielder) {
+	foe = foe || pick(rosterFor(playerRec));
 	const player = hydrate({ ...playerRec, wielder });
-	const opp = presetWeapon(oppKey);
-	duel = { playerId: playerRec.id, oppKey, player, opp, wielder };
+	const opp = foe.weapon;
+	duel = { playerId: playerRec.id, foe, player, opp, wielder };
 	show('arena');
 	$('hp-name-0').textContent = player.name;
-	$('hp-name-1').textContent = opp.name;
+	// The challenger's weapon is sealed until they draw it.
+	$('hp-name-1').textContent = WIELDERS[foe.wielder]?.label || '???';
 	$('log').innerHTML = '';
 	$('bursts').innerHTML = '';
 	const who = (w) => `${WIELDERS[w.wielder]?.role || 'Someone'}${w.trait ? ` · ${TRAITS[w.trait].label}` : ''}`;
-	$('arena-kit').textContent = `${who(player)}  vs  ${who(opp)}`;
+	$('arena-kit').textContent = `${who(player)}  vs  ${WIELDERS[foe.wielder]?.role || 'Challenger'} · ?`;
 	fight = createFight(player, opp, Date.now() & 0xffffff);
 	updateHud();
+	sfx.preload(ARENA_SOUNDS);
+	sfx.loop('crowd-ambience', { volume: 0.32 });
 	// A colosseum or a temple courtyard, turn and turn about.
 	arenaTurn = (arenaTurn + 1) % ARENA_KINDS.length;
 	const ok = await mount3d($('arena-stage'), arenaView, () => arenaView.setFighters(player, opp, fight, ARENA_KINDS[arenaTurn]));
 	if (current !== 'arena') return;
 	if (!ok) logLine({ icon: '·', text: '3D unavailable: following the fight by ear' }, -1);
+	await reveal(foe);
+	if (current !== 'arena') return;
+	$('hp-name-1').textContent = opp.name;
+	$('arena-kit').textContent = `${who(player)}  vs  ${who(opp)}`;
 	await countdown();
 	if (current !== 'arena') return;
 	runFight();
+}
+
+// The challenger draws: their weapon's name, type and whose forge it came from.
+async function reveal(foe) {
+	const el = $('countdown');
+	const w = foe.weapon;
+	const yours = !!foe.source.armory;
+	el.classList.add('is-reveal');
+	el.innerHTML = `<span class="reveal-card"><small>${esc(WIELDERS[foe.wielder].label)} draws</small><b></b><em>${esc(TYPES[w.type].label.toLowerCase())}${w.trait ? ` · ${esc(TRAITS[w.trait].label)}` : ''}${yours ? ' · one of yours!' : ''}</em></span>`;
+	el.querySelector('b').textContent = w.name;
+	sfx.play('clash', { volume: 0.5, rate: 0.8 });
+	await new Promise((r) => setTimeout(r, reducedMotion() ? 900 : 1700));
+	el.classList.remove('is-reveal');
+	el.textContent = '';
 }
 
 async function countdown() {
@@ -1619,6 +1717,34 @@ function runFight() {
 	fightRaf = requestAnimationFrame(loop);
 }
 
+// ------------------------------------------------------------- sound ---
+
+const ARENA_SOUNDS = ['swing', 'clash', 'parry', 'thud', 'slice', 'chop', 'crowd-ambience', 'crowd-roar'];
+const BLADED = new Set(['sword', 'axe', 'spear', 'scythe']);
+// What the arena hears: blades whoosh, ring off each other, bite or thud.
+function arenaSound(kind, { type } = {}) {
+	const sharp = BLADED.has(type);
+	if (kind === 'swing') sfx.play('swing', { volume: 0.45, rate: type === 'blunt' ? 0.8 : type === 'staff' ? 0.9 : 1.05 });
+	else if (kind === 'block') sfx.play('clash', { volume: 0.75 });
+	else if (kind === 'parry') {
+		sfx.play('parry', { volume: 0.95 });
+		sfx.play('crowd-roar', { volume: 0.22, delay: 0.1 });
+	} else if (kind === 'hit' || kind === 'crit') {
+		const big = kind === 'crit';
+		if (sharp) sfx.play(type === 'axe' ? 'chop' : 'slice', { volume: big ? 0.9 : 0.7 });
+		sfx.play('thud', { volume: sharp ? (big ? 0.6 : 0.35) : big ? 1 : 0.8, rate: type === 'blunt' ? 0.85 : 1 });
+		if (big) sfx.play('crowd-roar', { volume: 0.3 });
+	} else if (kind === 'ko') sfx.play('crowd-roar', { volume: 0.6 });
+}
+
+// One mute for the whole game, remembered; every mute button shows it.
+sfx.onMuteChange((muted) => {
+	for (const b of document.querySelectorAll('[data-action="mute"]')) {
+		b.setAttribute('aria-pressed', String(muted));
+		b.setAttribute('aria-label', muted ? 'Turn sound on' : 'Mute sound');
+	}
+});
+
 function stopFight() {
 	cancelAnimationFrame(fightRaf);
 	fight = null;
@@ -1638,7 +1764,7 @@ function logLine({ icon, text }, side, crit = false) {
 
 function onFightEvent(e, names) {
 	if (stage?.view === arenaView) arenaView.event(e);
-	const side = e.kind === 'hit' ? e.by : e.kind === 'miss' ? (e.dodged ? 1 - e.by : e.by) : e.kind === 'status' ? e.on : -1;
+	const side = e.kind === 'hit' ? e.by : e.kind === 'miss' ? (e.dodged ? 1 - e.by : e.by) : e.kind === 'status' || e.kind === 'parry' ? e.on : -1;
 	if (e.kind !== 'miss' || Math.random() < 0.5) logLine(describeEvent(e, names), side, e.kind === 'hit' && e.crit);
 	const box = $('bursts');
 	const r = box.getBoundingClientRect();
@@ -1658,6 +1784,9 @@ function onFightEvent(e, names) {
 		const target = 1 - e.by;
 		pop(`burst${e.crit ? ' is-crit' : ''}`, e.crit ? `${e.verb.replace('!', '')} CRIT!` : e.blocked ? 'BLOCK!' : e.verb, target, -30);
 		pop('damage', `-${e.dmg}`, target, 40);
+	} else if (e.kind === 'parry') {
+		pop('burst is-parry', 'PARRY!', e.on, -30);
+		pop('damage is-status', 'thrown off', e.by, 40);
 	} else if (e.kind === 'status' && e.status === 'cracked') {
 		pop('burst is-crack', 'CRACK!', e.on, -10);
 		arenaView?.crack(e.on);
@@ -1691,6 +1820,7 @@ let lastCard = null;
 
 async function endFight(won, f) {
 	if (stage) stage.timeScale = 1;
+	roster = null; // fresh challengers after every duel
 	const rec = store.data.weapons.find((w) => w.id === duel.playerId);
 	if (rec) {
 		if (won) rec.wins = (rec.wins || 0) + 1;
@@ -1740,13 +1870,18 @@ function renderArmory() {
 		li.tabIndex = 0;
 		li.setAttribute('role', 'button');
 		li.setAttribute('aria-label', `Inspect ${w.name}`);
+		// Grade in the corner; then name, type, power, blessing and record.
+		// Sharing lives on the weapon's own page.
+		const t = TRAITS[w.trait], bl = BLESSINGS[w.blessing];
 		li.innerHTML = `
+			<span class="rarity-badge armory-rarity" hidden></span>
 			<svg class="thumb" viewBox="0 0 100 100" aria-hidden="true"><path d="${outlinePath(w.outline)}" /></svg>
 			<p class="weapon-name"></p>
-			<p class="weapon-meta">${esc(metaLine(w))}<br />${w.wins || 0}W – ${w.losses || 0}L</p>
-			<button class="btn btn-small armory-share" aria-label="Share ${esc(w.name)}"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3"/><path d="M8 7l4-4 4 4"/><path d="M5 11v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8"/></svg></button>`;
+			<p class="armory-type">${esc(TYPES[w.type].label.toLowerCase())}</p>
+			<p class="armory-kit">${t ? `<span class="armory-power" style="--chip:${t.colour}">${esc(t.label)}</span>` : '<span class="armory-none">No power</span>'}${bl ? `<span class="armory-bless">${bl.icon} ${esc(bl.label)}</span>` : ''}</p>
+			<p class="armory-record"><span class="rec-w">${w.wins || 0}W</span> <span class="rec-l">${w.losses || 0}L</span></p>`;
 		li.querySelector('.weapon-name').textContent = w.name;
-		li.querySelector('.armory-share').addEventListener('click', (e) => { e.stopPropagation(); openShare(w); });
+		setRarityBadge(li.querySelector('.armory-rarity'), w);
 		li.addEventListener('click', () => inspect(w.id));
 		li.addEventListener('keydown', (e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), inspect(w.id)));
 		list.appendChild(li);
@@ -1804,14 +1939,18 @@ function renderDuels() {
 		list.appendChild(li);
 		return;
 	}
-	for (const [key, p] of Object.entries(PRESETS)) {
+	// Challengers: the fighter is known, the weapon sealed, grade and all,
+	// so nobody can steer round the hard ones.
+	for (const c of rosterFor(w)) {
+		const F = WIELDERS[c.wielder];
 		const li = document.createElement('li');
-		li.className = 'ink-box opponent';
+		li.className = 'ink-box opponent challenger';
 		li.innerHTML = `
-			<svg class="thumb" viewBox="0 0 100 100" aria-hidden="true"><path d="${outlinePath(p.outline())}" /></svg>
-			<div><p class="weapon-name">${p.name}</p><p class="weapon-meta">${TYPES[p.type].label} · ${TYPES[p.type].style}</p></div>
+			<span class="choice-icon challenger-icon" style="--icon-bg:${F.look.body}">${F.role[0]}</span>
+			<div><p class="weapon-name">${esc(F.label)}</p><p class="weapon-meta">${esc(F.role)}</p>
+			<p class="sealed"><span class="sealed-thumb" aria-hidden="true">?</span><span>weapon sealed${c.source.armory ? ' · forged by you' : ''}</span></p></div>
 			<button class="btn btn-small btn-primary">Fight</button>`;
-		li.querySelector('button').addEventListener('click', () => chooseFighter(w, key, 'duels'));
+		li.querySelector('button').addEventListener('click', () => chooseFighter(w, c, 'duels'));
 		list.appendChild(li);
 	}
 }
@@ -1891,8 +2030,8 @@ const actions = {
 		if (!pending) return;
 		store.data.lastFighter = pending.key;
 		store.save();
-		const { rec, oppKey, key } = pending;
-		startDuel(rec, oppKey, key);
+		const { rec, foe, key } = pending;
+		startDuel(rec, foe, key);
 	},
 	melt: () => {
 		const w = store.data.weapons.find((x) => x.id === inspectId);
@@ -1903,9 +2042,10 @@ const actions = {
 		show('duels');
 	},
 	forfeit: () => show('home'),
+	mute: () => sfx.setMuted(!sfx.isMuted()),
 	rematch: () => {
 		const rec = store.data.weapons.find((w) => w.id === duel?.playerId);
-		if (rec) startDuel(rec, duel.oppKey, duel.wielder);
+		if (rec) startDuel(rec, duel.foe, duel.wielder);
 		else show('home');
 	},
 	'inspect-share': () => {

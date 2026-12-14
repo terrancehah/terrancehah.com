@@ -720,6 +720,7 @@ body.craft {
 .wear-bar i { display: block; height: 100%; width: 100%; background: var(--craft-muted); transition: width 200ms ease; }
 .hp[data-side='1'] .wear-bar i { margin-left: auto; }
 .burst.is-crack { background: var(--craft-sheet); color: var(--craft-ink); font-size: 2rem; }
+.burst.is-parry { background: var(--craft-blue); color: #fff6e6; font-size: 2rem; }
 .fight-numbers { grid-template-columns: repeat(4, 1fr); }
 .fight-numbers dd { font-size: 1.2rem; }
 
@@ -1190,3 +1191,96 @@ body.craft {
 .kit-chip b { font-weight: 700; }
 .kit-chip.is-mat { display: inline-flex; align-items: center; gap: 4px; padding-left: 4px; }
 .kit-chip.is-mat .mat-icon { width: 26px; height: 18px; }
+
+/* ---------------------------------------------- rarity: a weapon's grade --- */
+/* Its power's rarity, inked like the share card's rubber stamp: a double
+   rule, tilted, in the grade's ink: umber, blue, gold; violet for a
+   one-of-a-kind oddity. */
+.rarity-badge {
+	display: inline-block;
+	padding: 3px 9px 1px;
+	color: var(--stamp, var(--craft-muted));
+	border: 3px solid currentColor;
+	outline: 1.5px solid currentColor;
+	outline-offset: -6px;
+	border-radius: 4px;
+	background: rgb(248 240 222 / 0.72);
+	transform: rotate(-7deg);
+	font-family: var(--craft-font-title);
+	font-size: 0.86rem;
+	letter-spacing: 0.08em;
+	line-height: 1.2;
+	text-transform: uppercase;
+	white-space: nowrap;
+	pointer-events: none;
+}
+.rarity-badge.is-common { --stamp: #6f6356; }
+.rarity-badge.is-rare { --stamp: var(--craft-blue); }
+.rarity-badge.is-legendary { --stamp: #b07a12; }
+.rarity-badge.is-unique { --stamp: #6b3fa0; }
+.armory-item { position: relative; }
+.armory-rarity { position: absolute; left: 8px; top: 10px; z-index: 1; font-size: 0.7rem; padding: 3px 8px 1px; }
+/* Room above the drawing for the stamp, so it never sits on the weapon. */
+.armory-item .thumb { margin-top: 26px; }
+.armory-type { margin: -4px 0 0; font-family: var(--craft-font-note); font-size: 1.15rem; line-height: 1; color: var(--craft-red); }
+.armory-kit { margin: 0; display: flex; flex-wrap: wrap; gap: 4px; }
+.armory-power, .armory-bless, .armory-none { font-size: 0.74rem; font-weight: 600; padding: 2px 8px; border: 1.5px solid var(--craft-ink); border-radius: 999px; background: var(--craft-sheet); }
+.armory-power { background: var(--chip); color: #fff6e6; }
+.armory-none { color: var(--craft-muted); border-style: dashed; }
+.armory-record { margin: 0; font-size: 0.78rem; font-weight: 700; }
+.armory-record .rec-w { color: #24501f; }
+.armory-record .rec-l { color: #7a1f14; }
+/* On the weapon's stage: the grade top right, zoom bottom right. */
+.showcase-rarity { position: absolute; right: 10px; top: 10px; z-index: 2; }
+.showcase-stage .zoom-controls { top: auto; bottom: 8px; grid-auto-flow: column; }
+
+/* ----------------------------------------------------------- sound --- */
+.mute-btn { width: 40px; padding: 0; display: inline-grid; place-items: center; }
+.mute-btn .btn-icon { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.mute-btn .spk { fill: currentColor; }
+.mute-btn .cross { display: none; }
+.mute-btn[aria-pressed='true'] .wave { display: none; }
+.mute-btn[aria-pressed='true'] .cross { display: inline; }
+.hall-stage .mute-btn { position: absolute; top: 8px; right: 8px; z-index: 3; }
+.arena-bottom { display: flex; align-items: center; gap: 8px; }
+.arena-bottom .arena-kit { flex: 1; }
+
+/* ------------------------------------------------- duels: challengers --- */
+/* The fighter in full; the weapon sealed, but for its grade. */
+.challenger .challenger-icon {
+	flex: none;
+	width: 48px;
+	height: 48px;
+	border-radius: 50% 46% 52% 48%;
+	border: var(--craft-line) solid var(--craft-ink);
+	background: var(--icon-bg);
+	display: grid;
+	place-items: center;
+	font-family: var(--craft-font-title);
+	font-size: 1.4rem;
+	color: #fff6e6;
+}
+.sealed { margin: 4px 0 0; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 0.8rem; color: var(--craft-muted); }
+.sealed-thumb { width: 26px; height: 26px; display: grid; place-items: center; border: 2px dashed var(--craft-ink); border-radius: 6px; font-family: var(--craft-font-title); color: var(--craft-ink); background: var(--craft-sheet); }
+.sealed-rarity { font-size: 0.64rem; padding: 2px 7px 1px; }
+
+/* The challenger draws: a card that stamps down over the arena. */
+.countdown.is-reveal { font-size: 1rem; }
+.reveal-card {
+	display: grid;
+	justify-items: center;
+	gap: 2px;
+	padding: 12px 20px 10px;
+	background: var(--craft-sheet);
+	border: var(--craft-line) solid var(--craft-ink);
+	border-radius: var(--craft-wobble);
+	box-shadow: var(--craft-shadow);
+	transform: rotate(-3deg);
+	animation: stamp-down 0.42s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+	text-shadow: none;
+	max-width: 86%;
+	text-align: center;
+}
+.reveal-card small { font-family: var(--craft-font-ui); font-size: 0.8rem; color: var(--craft-muted); letter-spacing: 0.06em; text-transform: uppercase; }
+.reveal-card b { font-family: var(--craft-font-title); font-weight: 400; font-size: 1.7rem; line-height: 1.1; color: var(--craft-ink); }
+.reveal-card em { font-family: var(--craft-font-note); font-style: normal; font-size: 1.25rem; color: var(--craft-red); }

@@ -307,4 +307,30 @@ test('a short drawn seam cuts only what it crosses', () => {
 	assert.ok(Math.abs(sum(drawn) - sum(flat)) / sum(flat) < 0.06);
 });
 
+
+// Spear, staff or mace: a spear's head is a small blade that narrows to a
+// point; a staff's knob or orb is small for its length with no point; a
+// mace's lump is big and stays full to the top.
+const orb = (cy, rad, shaft) => {
+	const rows = [];
+	for (let i = 0; i <= 14; i++) {
+		const y = cy + rad - (i / 14) * 2 * rad;
+		rows.push({ y, l: Math.max(shaft, Math.sqrt(Math.max(0, rad * rad - (y - cy) ** 2))) });
+	}
+	return [...rows, { y: cy - rad - 2, l: 0 }];
+};
+const leafSpear = () => P.profile(195, [{ y: 580, l: 8 }, { y: 205, l: 8 }, { y: 190, l: 26 }, { y: 150, l: 32 }, { y: 110, l: 18 }, { y: 60, l: 0 }]);
+const broadSpear = () => P.profile(195, [{ y: 580, l: 10 }, { y: 170, l: 10 }, { y: 160, l: 45 }, { y: 120, l: 30 }, { y: 70, l: 0 }]);
+const orbStaff = () => P.profile(195, [{ y: 590, l: 9 }, { y: 158, l: 9 }, ...orb(128, 28, 9)]);
+const ballMace = () => P.profile(195, [{ y: 590, l: 11 }, { y: 175, l: 11 }, ...orb(135, 40, 11)]);
+test('a leaf-bladed spear reads as a spear, not a mace', () => assert.equal(typeOf(leafSpear()), 'spear'));
+test('a broad-bladed spear reads as a spear', () => assert.equal(typeOf(broadSpear()), 'spear'));
+test('a staff with a small orb reads as a staff', () => assert.equal(typeOf(orbStaff()), 'staff'));
+test('a big ball on a stick still reads as a mace', () => assert.equal(typeOf(ballMace()), 'blunt'));
+test('taper: spear heads narrow to the tip, mace heads stay full', () => {
+	const t = (o) => S.analyse(o, P.PRESET_GRIP).taper;
+	assert.ok(t(leafSpear()) < 0.45 && t(P.spearOutline()) < 0.45);
+	assert.ok(t(P.maceOutline()) > 0.6 && t(ballMace()) > 0.6);
+});
+
 console.log(process.exitCode ? `${passed} passed, some failed` : `${passed} passed`);

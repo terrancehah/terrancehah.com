@@ -529,7 +529,7 @@ export function presetWeapon(key, rng = Math.random) {
 // ---------------------------------------------------------------- duel ----
 
 const ARM = 0.55; // shoulder to hand, metres
-export const FIGHT = { hp: 175, start: 4.2, walk: 1.25, swing: 0.24, miss: 0.12, critMul: 1.8, blockCut: 0.5 };
+export const FIGHT = { hp: 175, start: 4.2, walk: 1.25, swing: 0.24, miss: 0.12, critMul: 1.8, blockCut: 0.5, parryOpen: 0.45, riposte: 0.65 };
 // Base block chance by shape: a staff parries best, a mace barely at all.
 export const BLOCK = { sword: 0.08, axe: 0.05, blunt: 0.04, spear: 0.06, scythe: 0.04, staff: 0.13, oddity: 0.05 };
 
@@ -579,6 +579,10 @@ export function makeFighter(w, side) {
 	f.recover /= rate;
 	f.crit = clamp(f.crit, 0, 1);
 	f.block = clamp(f.block, 0, 0.4);
+	// Parry: the clean, rarer half of blocking. Comes with a good guard and
+	// a quick hand: the faster the wind-up, the likelier the turn.
+	const quick = clamp((1.3 - f.windup) / 1, 0, 1);
+	f.parry = clamp(f.block * (0.3 + 0.5 * quick), 0, 0.14);
 	f.dodge = clamp(f.dodge, 0, 0.3);
 	f.miss = clamp(f.miss, 0.02, 0.4);
 	f.hp = Math.max(60, f.hp);
@@ -596,7 +600,7 @@ export function fightSummary(w) {
 	const cycle = f.windup + FIGHT.swing + f.recover + 0.5;
 	return {
 		damage: f.dmg, perSecond: 1 / cycle, dps: (f.dmg * (1 + f.crit * (FIGHT.critMul - 1)) * (1 - f.miss)) / cycle,
-		crit: f.crit, block: f.block, dodge: f.dodge, hp: f.maxHp, reach: f.reach, miss: f.miss, integrity: f.maxIntegrity,
+		crit: f.crit, block: f.block, parry: f.parry, dodge: f.dodge, hp: f.maxHp, reach: f.reach, miss: f.miss, integrity: f.maxIntegrity,
 	};
 }
 
@@ -640,6 +644,17 @@ function strike(s, me, foe, scale = 1, counter = false) {
 		return;
 	}
 	const crit = rng() < me.crit;
+	// Parried: the blades meet, the blow goes wide and nothing lands. The
+	// attacker is thrown off balance; the defender may cut back at once.
+	if (!crit && !counter && foe.phase !== 'swing' && foe.frozen <= 0 && rng() < foe.parry) {
+		emit(s, { kind: 'parry', by: me.side, on: foe.side });
+		me.phase = 'recover';
+		me.t = -FIGHT.parryOpen;
+		me.x += me.side === 0 ? -0.15 : 0.15;
+		wear(s, me, 1);
+		if (rng() < FIGHT.riposte) strike(s, foe, me, 0.7, true);
+		return 'parried';
+	}
 	const fury = 1 + me.berserk * (1 - me.hp / me.maxHp);
 	let dmg = me.dmg * (0.85 + rng() * 0.3) * (crit ? FIGHT.critMul : 1) * fury * scale;
 	if (foe.frozen > 0) dmg *= 1.25;
@@ -738,9 +753,10 @@ export function stepFight(s, dt) {
 			if (me.t >= me.windup) { me.phase = 'swing'; me.t = 0; }
 		} else if (me.phase === 'swing') {
 			if (me.t >= FIGHT.swing) {
-				strike(s, me, foe);
+				const out = strike(s, me, foe);
 				me.phase = 'recover';
-				me.t = 0;
+				// A parried swing leaves its wielder open for longer.
+				me.t = out === 'parried' ? -FIGHT.parryOpen : 0;
 			}
 		} else if (me.phase === 'recover') {
 			if (me.t >= me.recover) { me.phase = 'idle'; me.t = 0; me.cool = 0.25 + s.rng() * 0.5; }
@@ -773,6 +789,7 @@ export function describeEvent(e, names) {
 			return { icon: e.crit ? '✶' : e.counter ? '↺' : '⚔', text: `${names[e.by]} ${how} for ${e.dmg}${e.blocked ? ' (blocked half)' : ''}` };
 		}
 		case 'miss': return { icon: '·', text: e.dodged ? `${names[1 - e.by]} dodges` : `${names[e.by]} whiffs` };
+		case 'parry': return { icon: '⚔', text: `${names[e.on]} parries ${names[e.by]}!` };
 		case 'status': {
 			const n = names[e.on];
 			const map = {
