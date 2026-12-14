@@ -36,6 +36,8 @@ biwa_models = biwa_store.load_biwa_module("biwa-models")
 biwa_places = biwa_store.load_biwa_module("biwa-places")
 biwa_google_cache = biwa_store.load_biwa_module("biwa-google-cache")
 
+biwa_photo = _load("biwa_photo_endpoint", os.path.join(os.path.dirname(_HERE), "lib", "biwa", "biwa-photo-endpoint.py"))
+
 app = biwa_store.create_biwa_app("biwa-place")
 store = biwa_store.BiwaStore()
 
@@ -175,3 +177,17 @@ async def get_place(request: Request):
         "details": details,
         "source": source_info,
     })
+
+
+# Photos were a standalone function (api/biwa-photo.py) until the deploy went
+# past the 12-function cap; the handler now lives in lib/biwa and is mounted
+# here. vercel.json rewrites the public GET /api/biwa-photo URL (and its
+# /projects/biwa-ride/api/biwa-photo alias) to /api/biwa-place/photo; as with
+# pairing on biwa-trip, the handler is registered on every path the runtime
+# might hand over.
+@app.get("/api/biwa-place/photo")
+@app.get("/api/biwa-photo")
+@app.get("/projects/biwa-ride/api/biwa-photo")
+@app.get("/photo")
+async def get_photo(request: Request):
+    return await biwa_photo.get_photo(request)
