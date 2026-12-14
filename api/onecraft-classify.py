@@ -16,14 +16,15 @@ import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler
 
-TYPES = ["sword", "axe", "mace", "spear", "wand", "scythe", "bow", "gun", "oddity"]
+# Guns are kept out of the game for now: a firearm drawing is an oddity.
+TYPES = ["sword", "axe", "mace", "spear", "wand", "scythe", "bow", "oddity"]
 # Words the model may use for one of the types, and the game's own names
 # (a mace is "blunt", a magic wand is "staff").
 SYNONYMS = {
     "staff": "wand", "rod": "wand", "crook": "wand", "sceptre": "wand", "scepter": "wand", "stick": "wand",
     "hammer": "mace", "club": "mace", "maul": "mace", "flail": "mace",
     "crossbow": "bow", "longbow": "bow",
-    "pistol": "gun", "rifle": "gun", "musket": "gun", "firearm": "gun", "blaster": "gun",
+    "gun": "oddity", "pistol": "oddity", "rifle": "oddity", "musket": "oddity", "firearm": "oddity", "blaster": "oddity",
     "lance": "spear", "trident": "spear", "halberd": "spear", "pike": "spear", "javelin": "spear",
     "sickle": "scythe", "blade": "sword", "dagger": "sword", "knife": "sword", "katana": "sword",
     "hatchet": "axe", "glaive": "axe",
@@ -34,7 +35,7 @@ MAX_BODY = 300_000  # a small drawing is a few tens of KB
 PROMPT = (
     "This is a one-stroke hand drawing of a weapon, with its handle at the bottom. "
     "Reply with exactly one lowercase word from this list and nothing else: "
-    "sword, axe, mace, spear, wand, scythe, bow, gun, oddity.\n"
+    "sword, axe, mace, spear, wand, scythe, bow, oddity.\n"
     "- sword: a long straight or curved blade, often with a crossguard.\n"
     "- axe: a handle with a broad blade on one side near the top.\n"
     "- mace: a short handle with a heavy, solid lump or block on top (hammers and clubs too).\n"
@@ -43,8 +44,7 @@ PROMPT = (
     "or a curl or hook like a shepherd's crook.\n"
     "- scythe: a long handle with a long curved blade hanging off to one side.\n"
     "- bow: a curved bow, with or without its string or an arrow.\n"
-    "- gun: a pistol, rifle or other firearm.\n"
-    "- oddity: only if it is clearly none of these.\n"
+    "- oddity: only if it is clearly none of these (firearms count as oddity).\n"
     "If unsure, choose the closest type from the list rather than oddity or any other word."
 )
 
