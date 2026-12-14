@@ -189,6 +189,19 @@ function scanFill(local, v) {
 	return s;
 }
 
+// The solid runs a scanline crosses at height v: [[from, to], ...].
+function scanRuns(local, v) {
+	const xs = [];
+	for (let i = 0; i < local.length; i++) {
+		const a = local[i], b = local[(i + 1) % local.length];
+		if (a.v > v !== b.v > v) xs.push(a.u + ((v - a.v) / (b.v - a.v)) * (b.u - a.u));
+	}
+	xs.sort((p, q) => p - q);
+	const runs = [];
+	for (let i = 0; i + 1 < xs.length; i += 2) runs.push([xs[i], xs[i + 1]]);
+	return runs;
+}
+
 // Builds the weapon frame: origin at the grip, +v along the weapon toward
 // the tip, u across it. Returns profile data used for typing and 3D.
 export function analyse(outline, grip) {
@@ -295,12 +308,49 @@ export function analyse(outline, grip) {
 		if (prev && s !== prev) wiggles++;
 		prev = s;
 	}
+	// Hook: a blade that hangs back down beside the haft (scythe, pick, war
+	// scythe). Scanlines there cross two separate strands, the haft and the
+	// hanging blade, with clear air between. A mace, hammer or axe head is
+	// one solid strand at every height, however wide it is.
+	// hookW is the hanging strand's widest run: a blade is wider than the
+	// haft, a shepherd's crook curls back no wider than it.
+	// Only strands that hang from above count: joined wide above, the bare
+	// haft below. Guard wings swept up toward the tip are the other way up.
+	let hookBins = 0, hookW = 0;
+	const split = [];
+	for (let b = 0; b < BINS; b++) {
+		split.push(0);
+		if (b <= gripBin) continue;
+		const runs = scanRuns(local, vMin + ((b + 0.5) / BINS) * L);
+		let gap = 0;
+		for (let i = 1; i < runs.length; i++) gap = Math.max(gap, runs[i][0] - runs[i - 1][1]);
+		if (runs.length >= 2 && gap > Math.max(shaftW * 1.5, L * 0.03)) {
+			// The strand farthest from the handle line is the hanging one.
+			const c = center[gripBin];
+			const far = runs.reduce((m, r) => (Math.abs((r[0] + r[1]) / 2 - c) > Math.abs((m[0] + m[1]) / 2 - c) ? r : m));
+			split[b] = far[1] - far[0];
+		}
+	}
+	for (let b = 0; b < BINS; b++) {
+		if (!split[b] || split[b - 1]) continue;
+		let e = b;
+		while (e + 1 < BINS && split[e + 1]) e++;
+		const above = e + 1 < BINS ? width[e + 1] : 0;
+		const below = width[b - 1] ?? 0;
+		if (above > below * 1.3) {
+			for (let k = b; k <= e; k++) hookW = Math.max(hookW, split[k]);
+			hookBins += e - b + 1;
+		}
+		b = e;
+	}
+	const hook = hookBins / BINS;
+	const crook = hook > 0 && hookW < shaftW * 1.5;
 	const tipW = (width[BINS - 1] + width[BINS - 2]) / 2;
 	const pointy = 1 - Math.min(1, tipW / (headW || 1));
 	return {
 		pts, local, grip, tip, axis: ax, far, L, vMin, BINS, width, center, fill,
 		gripT, shaftW, headStartBin, headStartT: headStartBin >= 0 ? headStartBin / BINS : 1,
-		headW, headLen, headFill, maxW, asym, twoSided, bend, wiggles, guard, pointy,
+		headW, headLen, headFill, maxW, asym, twoSided, hook, hookW, crook, bend, wiggles, guard, pointy,
 		aspect: L / (maxW || 1), crossings: countSelfCrossings(resample(outline, 90, true)),
 	};
 }
@@ -314,12 +364,17 @@ export function classify(a) {
 	const sym = 1 - Math.min(1, a.asym * 2.5);
 	s.sword = a.headLen * 1.6 + sym * 0.6 + (a.guard ? 0.8 : 0) + a.pointy * 0.3 - hw * 1.2 - thin * 2 - a.wiggles * 0.4 - a.bend * 4;
 	// A head that sticks out on both sides is a mace or hammer, not an axe.
-	const both = (a.twoSided || 0) * Math.min(1, hw * 6);
-	s.axe = (hasHead ? Math.min(1.4, a.asym * 4) : 0) + (hasHead && a.headLen < 0.6 ? 0.5 : 0) + hw * 1.2 - thin * 4 - both * 1.4;
-	s.blunt = (hasHead && a.headLen < 0.5 ? 0.7 : 0) + hw * 2.6 + sym * 0.5 - a.pointy * 0.8 - thin * 3 - a.asym * 1.5 + both * 1.1;
+	// A hanging blade is a scythe's, even when a spike on the other side
+	// makes the head two-sided.
+	const hook = a.crook ? 0 : Math.min(1, (a.hook || 0) * 5);
+	// A curl no wider than the handle is a shepherd's crook: a staff.
+	const crook = a.crook ? 1 : 0;
+	const both = (a.twoSided || 0) * Math.min(1, hw * 6) * (1 - hook);
+	s.axe = (hasHead ? Math.min(1.4, a.asym * 4) : 0) + (hasHead && a.headLen < 0.6 ? 0.5 : 0) + hw * 1.2 - thin * 4 - both * 1.4 - hook * 1.5;
+	s.blunt = (hasHead && a.headLen < 0.5 ? 0.7 : 0) + hw * 2.6 + sym * 0.5 - a.pointy * 0.8 - thin * 3 - a.asym * 1.5 + both * 1.1 - hook * 2.5;
 	s.spear = (hasHead && a.headLen < 0.32 ? 0.8 : 0) + Math.min(1, a.aspect / 9) * 0.8 + a.pointy * 0.7 - hw * 2 - thin * 2;
-	s.scythe = a.bend * 9 + (a.asym > 0.3 ? 0.4 : 0) + thin * 5 - a.wiggles * 0.35;
-	s.staff = (!hasHead ? 1.4 : 0) + Math.min(1, a.aspect / 10) * 0.6 - a.pointy * 0.8 - a.bend * 10;
+	s.scythe = a.bend * 9 + (a.asym > 0.3 ? 0.4 : 0) + thin * 5 - a.wiggles * 0.35 + hook * 2.2;
+	s.staff = (!hasHead ? 1.4 : 0) + Math.min(1, a.aspect / 10) * 0.6 - a.pointy * 0.8 - a.bend * 10 * (1 - crook) + crook * 2.6;
 	s.oddity = Math.max(0, a.wiggles - 1) * 0.55 + a.crossings * 0.6 + (a.bend > 0.25 && a.wiggles >= 2 ? 0.8 : 0);
 	return Object.entries(s).map(([type, score]) => ({ type, score })).sort((x, y) => y.score - x.score);
 }

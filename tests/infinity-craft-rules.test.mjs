@@ -260,4 +260,19 @@ test('no material, wielder or trait wins far too often', () => {
 	for (const [k, [w, n]] of Object.entries(tally)) assert.ok(w / n > 0.32 && w / n < 0.68, `${k} wins ${(w / n).toFixed(2)}`);
 });
 
+test('each part nudges one aspect it does not own, by at most half a tier', () => {
+	const st = (c) => swordWith(c).stats;
+	// A soft oak head wears the haft out faster than a hard iron one.
+	assert.ok(st({ head: 'oak', haft: 'iron', grip: 'bone' }).integrity < st({ head: 'iron', haft: 'iron', grip: 'bone' }).integrity);
+	// A whippy gold haft soaks up the blow; a sure bone grip holds a parry.
+	assert.ok(st({ head: 'bronze', haft: 'gold', grip: 'bone' }).power < st({ head: 'bronze', haft: 'bronze', grip: 'bone' }).power);
+	assert.ok(st({ head: 'iron', haft: 'oak', grip: 'bone' }).block > st({ head: 'iron', haft: 'oak', grip: 'gold' }).block);
+	for (const part of ['head', 'haft', 'grip'])
+		for (const m of Object.keys(R.MATERIALS))
+			for (const c of R.crossFor(part, m)) assert.ok(Math.abs(c.by) <= 0.5, `${part} ${m}`);
+	// Pure builds take no nudges: their tiers are exactly their levels.
+	const p = R.tiersFor({ head: 'iron', haft: 'iron', grip: 'iron' });
+	assert.deepEqual(p.levels, p.tiers);
+});
+
 console.log(process.exitCode ? `${passed} passed, some failed` : `${passed} passed`);

@@ -12,3 +12,19 @@ Changes for this game: each character keeps only its body, hat and cape
 with 27 of the 76 clips (attacks, blocks, hits, dodges, deaths, idles,
 walks, cheer and a jump). Channels that never leave the rest pose are
 dropped. The characters are re-shaded in the game's ink style at load.
+
+Smithy props (quench step): barrel.glb, torch.glb, wall.glb, floor.glb
+from KayKit : Dungeon Remastered 1.0 by Kay Lousberg (www.kaylousberg.com)
+https://github.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0
+(barrel_large, torch_lit, wall, floor_tile_large; unchanged)
+License: Creative Commons Zero (CC0)
+
+anvil.glb: "Low poly iron anvil" by Lucian Pavel, OpenGameArt
+https://opengameart.org/content/low-poly-iron-anvil
+License: Creative Commons Zero (CC0)
+Changes: converted from FBX to glTF, geometry only (no texture), scaled
+to 1 unit long and set on the ground. It is toon-shaded at load.
+
+Hand sketch (draw screen): ../infinity-craft-hand.svg, "Flower in fist" by
+OpenClipart, https://freesvg.org/flower-in-fist, Public Domain (CC0).
+The flower is removed and the canvas cropped to the fist.
