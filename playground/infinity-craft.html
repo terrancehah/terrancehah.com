@@ -174,11 +174,13 @@
 				</ol>
 
 				<div class="step" data-panel="quench">
-					<p class="screen-sub">Plunge it while it's hot. Each liquid grants one power for certain; how strong it comes out is luck.</p>
 					<p class="charges" data-bind="charges"></p>
 					<article class="power-card ink-box" data-bind="trait-card" aria-live="polite" hidden></article>
 					<div class="liquids" data-bind="liquids"></div>
-					<p class="quench-help" data-bind="quench-help"></p>
+					<details class="quench-help">
+						<summary>How quenching works</summary>
+						<p data-bind="quench-help"></p>
+					</details>
 				</div>
 
 				<div class="step" data-panel="blessing" hidden>
@@ -330,6 +332,27 @@
 				<button data-action="tab" data-tab="smith">Smith</button>
 			</nav>
 		</div>
+
+		<!-- The quench: the hot weapon plunges head-first into the liquid. -->
+		<dialog class="ink-box quench-modal" data-bind="quench-modal" aria-labelledby="quench-modal-title">
+			<h2 class="visually-hidden" id="quench-modal-title" data-bind="quench-modal-title">Quenching</h2>
+			<div class="quench-scene" data-bind="quench-scene" title="Tap to skip">
+				<div class="quench-weapon">
+					<canvas class="quench-cool" data-bind="quench-cool" width="320" height="440" aria-hidden="true"></canvas>
+					<canvas class="quench-hot" data-bind="quench-hot" width="320" height="440" aria-hidden="true"></canvas>
+				</div>
+				<div class="quench-steam" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+				<div class="quench-tub" aria-hidden="true">
+					<div class="quench-splash"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+					<div class="quench-liquid"><i></i><i></i><i></i><i></i><i></i></div>
+				</div>
+				<p class="quench-hiss" aria-hidden="true">Hssssss!</p>
+			</div>
+			<article class="power-card quench-result" data-bind="quench-result" aria-live="polite"></article>
+			<div class="btn-row quench-done">
+				<button class="btn btn-primary" data-action="quench-close">Keep it</button>
+			</div>
+		</dialog>
 
 		<dialog class="ink-box confirm" data-bind="confirm">
 			<form method="dialog">
