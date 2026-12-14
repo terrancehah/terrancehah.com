@@ -1,0 +1,12 @@
+{
+	"name": "OneCraft",
+	"short_name": "OneCraft",
+	"description": "Draw a weapon in one stroke, forge it in 3D, and take it into the arena.",
+	"start_url": "/playground/onecraft",
+	"scope": "/playground/",
+	"display": "standalone",
+	"orientation": "portrait",
+	"background_color": "#f1e6cf",
+	"theme_color": "#f1e6cf",
+	"icons": [{ "src": "/resources/icons/TH-logo.png", "sizes": "936x926", "type": "image/png", "purpose": "any" }]
+}

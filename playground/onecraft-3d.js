@@ -7,6 +7,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { TYPES, analyse, smooth, partBands, partAt, partOf, seamLine, pointInPolygon, pxPerMFor } from './onecraft-shape.js';
 import { MATERIALS, TRAITS, WIELDERS } from './onecraft-rules.js';
+import { swordOutline } from './onecraft-presets.js';
 
 const INK = 0x1b140f;
 const PAPER = 0xf1e6cf;
@@ -119,20 +120,21 @@ function paintParts(canvas, colours, bands, uvMap = null) {
 		ctx.lineWidth = 2;
 		for (let x = -H; x < W + H; x += 14) { ctx.beginPath(); ctx.moveTo(x, H); ctx.lineTo(x + H, 0); ctx.stroke(); }
 		ctx.restore();
-		// Ink seams along the drawn lines.
+		// Ink only where one part meets another: a drawn seam that stops
+		// short leaves no line across the rest of the weapon.
 		const { a, P, xMin, xMax } = uvMap;
-		ctx.strokeStyle = '#1B140F';
-		ctx.lineWidth = 6;
-		for (const which of ['grip', 'head']) {
-			const l = seamLine(a, bands, which);
-			ctx.beginPath();
-			for (let i = 0; i <= 16; i++) {
-				const x = (i / 16) * W;
-				const u = (xMin + (i / 16) * (xMax - xMin)) * P;
-				const t = (l.v0 + l.k * (u - l.u0) - a.vMin) / a.L;
-				(i ? ctx.lineTo : ctx.moveTo).call(ctx, x, H - t * H);
-			}
-			ctx.stroke();
+		const R = 256, Cn = 96;
+		const code = new Uint8Array(R * Cn);
+		const ids = { grip: 1, haft: 2, head: 3 };
+		for (let r = 0; r < R; r++) {
+			const v = a.vMin + (1 - (r + 0.5) / R) * a.L;
+			for (let c = 0; c < Cn; c++) code[r * Cn + c] = ids[partOf(a, bands, (xMin + ((c + 0.5) / Cn) * (xMax - xMin)) * P, v)];
+		}
+		ctx.fillStyle = '#1B140F';
+		const cw = W / Cn, ch = H / R;
+		for (let r = 0; r < R; r++) for (let c = 0; c < Cn; c++) {
+			const k = code[r * Cn + c];
+			if ((c + 1 < Cn && code[r * Cn + c + 1] !== k) || (r + 1 < R && code[(r + 1) * Cn + c] !== k)) ctx.fillRect(c * cw - 2, r * ch - 2, cw + 4, ch + 4);
 		}
 		return;
 	}
@@ -938,6 +940,16 @@ class Ambient {
 			u.uUp.value.set(l > 0.2 ? up.x / l : 0, l > 0.2 ? up.y / l : 1);
 			if (r.aura.pulse) u.uPulse.value = Math.pow(Math.max(0, Math.sin(this.t * 5)), 6) * 0.6;
 			if (r.aura.flicker) u.uFlick.value = Math.random() < 0.2 ? 0.5 : 0;
+			// Turn the card to face the eye round the weapon's long axis, and
+			// squeeze it as the weapon foreshortens: its outline then matches
+			// the weapon as seen from any side, never a thin sheet. Edge-on
+			// it keeps the width of the weapon's own thickness.
+			if (this.camera) {
+				const yaw = Math.atan2(this.eye.x, this.eye.z);
+				const c = Math.cos(yaw);
+				m.rotation.y = yaw;
+				m.scale.x = (c < 0 ? -1 : 1) * Math.max(Math.abs(c), 0.28);
+			}
 		}
 
 		// Strokes: each follows its own path round the weapon, born and dried out in a cycle.
@@ -1050,7 +1062,7 @@ const BACKDROP_VERT = `
 varying vec2 vUv;
 void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.9999, 1.0); }`;
 const BACKDROP_FRAG = `
-uniform float uTime, uAspect, uKind, uFlash, uSun, uRidge, uSeed, uLand, uFly, uFog;
+uniform float uTime, uAspect, uKind, uFlash, uSun, uRidge, uSeed, uLand, uFly, uFog, uMode;
 uniform vec3 uSkyTop, uSkyBot, uFar, uNear, uInk, uFx, uSunCol, uFogCol;
 varying vec2 vUv;
 ${NOISE_GLSL}
@@ -1068,6 +1080,19 @@ float sdTri(vec2 p, vec2 p0, vec2 p1, vec2 p2){
 	float s = sign(e0.x * e2.y - e0.y * e2.x);
 	vec2 d = min(min(vec2(dot(pq0, pq0), s * (v0.x * e0.y - v0.y * e0.x)), vec2(dot(pq1, pq1), s * (v1.x * e1.y - v1.y * e1.x))), vec2(dot(pq2, pq2), s * (v2.x * e2.y - v2.y * e2.x)));
 	return -sqrt(d.x) * sign(d.y);
+}
+// Moving things are laid on two ways: straight onto the painting (mode 0),
+// or into a see-through layer over a baked still (mode 2). Mode 1 is the
+// still itself: none of them. ov is that layer, straight alpha.
+vec4 ov = vec4(0.0);
+vec3 col;
+void lay(vec3 c, float a){
+	a = clamp(a, 0.0, 1.0);
+	if (a <= 0.0) return;
+	if (uMode < 0.5) col = mix(col, c, a);
+	float na = ov.a + a * (1.0 - ov.a);
+	ov.rgb = (ov.rgb * ov.a * (1.0 - a) + c * a) / max(na, 1e-4);
+	ov.a = na;
 }
 // A landmark on the far ridge, in units of its own height (base at 0).
 float landmark(vec2 p, float k, float t){
@@ -1220,7 +1245,7 @@ void main(){
 	// Sky in three flat bands, their edges stirred by noise.
 	float g = uv.y + 0.05 * fbm(vec3(q * 1.6, t * 0.02));
 	float band = floor(clamp(smoothstep(0.3, 1.0, g), 0.0, 0.999) * 3.0) / 2.0;
-	vec3 col = mix(uSkyBot, uSkyTop, band);
+	col = mix(uSkyBot, uSkyTop, band);
 	// Sun or moon, with an inked rim and a halo band.
 	if (uSun > 0.0) {
 		float d = length(q - vec2(-0.24 * uAspect, 0.8));
@@ -1268,8 +1293,8 @@ void main(){
 			float fl = sin(t * (uFly < 2.5 && uFly > 1.5 ? 9.0 : 12.0) + fi * 2.0);
 			float df = flyer((q - c) / sz, uFly, fl) * sz;
 			vec3 fc = uFly > 1.5 && uFly < 2.5 ? uFx : mix(uInk, uFar, 0.25);
-			col = mix(col, fc, 1.0 - smoothstep(0.0, 0.0012, df));
-			if (uFly > 1.5 && uFly < 2.5) col = mix(col, uInk, 0.6 * (1.0 - smoothstep(0.0008, 0.0025, abs(df))));
+			lay(fc, 1.0 - smoothstep(0.0, 0.0012, df));
+			if (uFly > 1.5 && uFly < 2.5) lay(uInk, 0.6 * (1.0 - smoothstep(0.0008, 0.0025, abs(df))));
 		}
 	}
 	float h2 = 0.2 + 0.09 * ridge(q.x * 2.4 + 4.0, 7.0 + uSeed);
@@ -1311,9 +1336,9 @@ void main(){
 		float bx = (hash(vec2(floor(t * 0.7), 1.0)) - 0.5) * uAspect * 0.8;
 		float bolt = abs(q.x - bx - 0.06 * snoise(vec3(q.y * 7.0, floor(t * 0.7), 0.0)));
 		float bm = uFlash * step(h1, uv.y) * (1.0 - smoothstep(0.004, 0.009, bolt));
-		col = mix(col, vec3(1.0), uFlash * 0.35);
-		col = mix(col, uFx, bm);
-		col = mix(col, uInk, bm * (1.0 - smoothstep(0.0, 0.004, abs(bolt - 0.008))));
+		lay(vec3(1.0), uFlash * 0.35);
+		lay(uFx, bm);
+		lay(uInk, bm * (1.0 - smoothstep(0.0, 0.004, abs(bolt - 0.008))));
 	} else if (k > 3.5 && k < 4.5) {
 		// Bubbles rising and popping: inked rings.
 		vec2 st = q * 7.0 + vec2(0.0, -t * 0.5);
@@ -1323,7 +1348,7 @@ void main(){
 		float r = 0.08 + 0.1 * h;
 		float d = length(f - o);
 		m = step(0.5, h) * (1.0 - smoothstep(0.0, 0.03, abs(d - r))) * (1.1 - uv.y);
-		col = mix(col, mix(col, uFx, 0.5), step(0.5, h) * step(d, r) * (1.1 - uv.y));
+		lay(uFx, 0.5 * step(0.5, h) * step(d, r) * (1.1 - uv.y));
 		mc = mix(uNear, uInk, 0.3);
 	} else if (k > 4.5 && k < 5.5) {
 		// Wind: long brush streaks blowing across.
@@ -1353,17 +1378,21 @@ void main(){
 		// Low mist curling over the near ridge.
 		float fg = fbm(vec3(q.x * 2.0 - t * 0.08, q.y * 6.0, t * 0.05));
 		float fm = step(0.12, fg) * (1.0 - smoothstep(0.15, 0.45, uv.y));
-		col = mix(col, uFx, fm * 0.55);
-		col = mix(col, uInk, 0.3 * fm * (1.0 - smoothstep(0.0, 0.03, fg - 0.12)));
+		lay(uFx, fm * 0.55);
+		lay(uInk, 0.3 * fm * (1.0 - smoothstep(0.0, 0.03, fg - 0.12)));
 	}
-	col = mix(col, mc, clamp(m, 0.0, 1.0));
+	lay(mc, m);
 	// Low fog creeping over the ground (a swamp's, say).
 	if (uFog > 0.5) {
 		float fg = fbm(vec3(q.x * 1.6 - t * 0.06, q.y * 5.0, t * 0.04 + 3.0));
 		float fm = step(0.05, fg) * (1.0 - smoothstep(0.12, 0.42, uv.y));
-		col = mix(col, uFogCol, fm * 0.6);
-		col = mix(col, uInk, 0.25 * fm * (1.0 - smoothstep(0.0, 0.03, fg - 0.05)));
+		lay(uFogCol, fm * 0.6);
+		lay(uInk, 0.25 * fm * (1.0 - smoothstep(0.0, 0.03, fg - 0.05)));
 	}
+	// The see-through layer of moving things, for over a baked still.
+	if (uMode > 1.5) { gl_FragColor = ov; return; }
+	// The still (mode 1) gets its wash, grain and vignette when shown.
+	if (uMode > 0.5) { gl_FragColor = vec4(col, 1.0); return; }
 	// A pale wash behind the weapon so its outline reads on any sky.
 	float cdist = length((uv - vec2(0.5, 0.52)) * vec2(uAspect, 1.0));
 	col = mix(col, mix(uSkyBot, vec3(1.0), 0.4), 0.45 * (1.0 - smoothstep(0.08, 0.42, cdist)));
@@ -1449,7 +1478,7 @@ class Scenery {
 		return (this.pending = Promise.all(list.map(([m]) => loadScenery(m))).then((scenes) => {
 			if (this.key !== key) return false;
 			list.forEach(([, x, z, h, turn, tint, lift], i) => {
-				const prop = smithyProp(scenes[i], h, { colour: tint || null, ink: 0.03 });
+				const prop = smithyProp(scenes[i], h, { axis: 'max', colour: tint || null, ink: 0.03 });
 				prop.position.set(x, lift || 0, z);
 				prop.rotation.y = turn || 0;
 				this.group.add(prop);
@@ -1475,19 +1504,22 @@ class Scenery {
 }
 
 class Backdrop {
-	constructor() {
+	// mode 0: the whole painting, live. 1: the still parts only (for baking).
+	// 2: only the moving parts, see-through (over a baked still).
+	constructor({ mode = 0 } = {}) {
 		const c = (hex) => new THREE.Color().setStyle(hex, THREE.LinearSRGBColorSpace);
 		this.uniforms = {
+			uMode: { value: mode },
 			uTime: { value: 0 }, uAspect: { value: 1 }, uKind: { value: 0 }, uFlash: { value: 0 }, uSun: { value: 0 }, uRidge: { value: 0 }, uSeed: { value: 0 },
 			uLand: { value: 0 }, uFly: { value: 0 }, uFog: { value: 0 }, uFogCol: { value: c('#C4E88E') },
 			uSkyTop: { value: c('#F4ECDD') }, uSkyBot: { value: c('#FBF6EC') }, uFar: { value: c('#D8CCBA') }, uNear: { value: c('#A89A86') },
 			uInk: { value: c('#1B140F') }, uFx: { value: c('#FFFFFF') }, uSunCol: { value: c('#FFFFFF') },
 		};
 		this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
-			uniforms: this.uniforms, vertexShader: BACKDROP_VERT, fragmentShader: BACKDROP_FRAG, depthWrite: false, depthTest: false,
+			uniforms: this.uniforms, vertexShader: BACKDROP_VERT, fragmentShader: BACKDROP_FRAG, depthWrite: false, depthTest: false, transparent: mode === 2,
 		}));
 		this.mesh.frustumCulled = false;
-		this.mesh.renderOrder = -100;
+		this.mesh.renderOrder = mode === 2 ? -99 : -100;
 		this.flash = 0;
 		this.nextBolt = 2;
 	}
@@ -1524,6 +1556,120 @@ class Backdrop {
 		} else this.uniforms.uFlash.value = 0;
 	}
 	dispose() { this.mesh.geometry.dispose(); this.mesh.material.dispose(); }
+}
+
+// ------------------------------------------------------ painted scene -----
+// A scene behind a weapon as one painting: the sky, the hills and the
+// landmark models are baked together into a still image (the models
+// recoloured into the scene's own palette, so they sit in it), and paper
+// grain, a vignette and a pale wash go over the lot when it's shown. Only
+// what moves (snow, rain, embers, bubbles, fog, bats, birds) is drawn live,
+// as a see-through layer on top.
+
+const PAINT_SHOW_FRAG = `
+uniform sampler2D uTex; uniform float uAspect; uniform vec3 uWash;
+varying vec2 vUv;
+${NOISE_GLSL}
+void main(){
+	vec3 col = texture2D(uTex, vUv).rgb;
+	float cdist = length((vUv - vec2(0.5, 0.52)) * vec2(uAspect, 1.0));
+	col = mix(col, uWash, 0.45 * (1.0 - smoothstep(0.08, 0.42, cdist)));
+	col *= 0.97 + 0.03 * snoise(vec3(gl_FragCoord.xy * 0.35, 0.0));
+	float v = length((vUv - 0.5) * vec2(1.0, 1.2));
+	col = mix(col, col * 0.88, smoothstep(0.45, 0.8, v));
+	gl_FragColor = vec4(col, 1.0);
+}`;
+
+class PaintedScene {
+	constructor() {
+		this.still = new Backdrop({ mode: 1 });
+		this.live = new Backdrop({ mode: 2 });
+		this.scenery = new Scenery();
+		this.bakeScene = new THREE.Scene();
+		this.bakeScene.add(new THREE.HemisphereLight(0xfff6e6, 0x8a7a66, 1.5));
+		const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+		sun.position.set(2, 4, 5);
+		this.bakeScene.add(sun, this.still.mesh, this.scenery.group);
+		this.target = new THREE.WebGLRenderTarget(4, 4, { colorSpace: THREE.SRGBColorSpace });
+		this.showMat = new THREE.ShaderMaterial({
+			uniforms: { uTex: { value: this.target.texture }, uAspect: { value: 1 }, uWash: { value: new THREE.Color(1, 1, 1) } },
+			vertexShader: BACKDROP_VERT, fragmentShader: PAINT_SHOW_FRAG, depthWrite: false, depthTest: false,
+		});
+		this.show = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.showMat);
+		this.show.frustumCulled = false;
+		this.show.renderOrder = -100;
+		this.group = new THREE.Group();
+		this.group.add(this.show, this.live.mesh);
+		this.dirty = true;
+		this.key = null;
+		this.aspect = 1;
+	}
+	// key: a power, or bless_<blesser>. place: where its landmark stands.
+	set(key, place) {
+		this.place = place || this.place;
+		if (key === this.key) return;
+		this.key = key;
+		this.still.set(key);
+		this.live.set(key);
+		this.group.visible = !!BACKDROPS[key];
+		this.dirty = true;
+		this.scenery.set(key).then((ok) => {
+			if (this.key !== key) return;
+			if (ok) this.still.uniforms.uLand.value = 0; // the model replaces the sketch
+			this.paint();
+			this.dirty = true;
+		});
+	}
+	// Recolour the models into the scene's palette: their light and dark
+	// kept, their hue taken from the hills.
+	paint() {
+		const b = BACKDROPS[this.key];
+		if (!b) return;
+		const far = new THREE.Color(b.far), near = new THREE.Color(b.near), sky = new THREE.Color(b.sky[1]);
+		const paint = far.clone().lerp(near, 0.12);
+		const v = `vec3(${paint.r.toFixed(4)}, ${paint.g.toFixed(4)}, ${paint.b.toFixed(4)})`;
+		const haze = `vec3(${sky.r.toFixed(4)}, ${sky.g.toFixed(4)}, ${sky.b.toFixed(4)})`;
+		this.scenery.group.traverse((o) => {
+			if (!o.isMesh || !o.material?.isMeshToonMaterial) return;
+			o.material.onBeforeCompile = (sh) => {
+				sh.fragmentShader = sh.fragmentShader.replace(
+					'#include <map_fragment>',
+					`#include <map_fragment>\n{ float lum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)); diffuseColor.rgb = mix(mix(diffuseColor.rgb, ${v} * (0.35 + lum * 1.3), 0.62), ${haze}, 0.12); }`,
+				);
+			};
+			o.material.customProgramCacheKey = () => `paint:${v}`;
+			o.material.needsUpdate = true;
+		});
+	}
+	resize(w, h) {
+		this.aspect = w / (h || 1);
+		this.still.resize(w, h);
+		this.live.resize(w, h);
+		this.showMat.uniforms.uAspect.value = this.aspect;
+		this.dirty = true;
+	}
+	update(dt) { this.live.update(dt); }
+	// Bake when something changed. camera: the view's camera at rest.
+	bake(renderer, camera) {
+		if (!this.dirty || !this.group.visible) return;
+		this.dirty = false;
+		const size = renderer.getDrawingBufferSize(new THREE.Vector2());
+		if (this.target.width !== size.x || this.target.height !== size.y) this.target.setSize(size.x, size.y);
+		const b = BACKDROPS[this.key];
+		if (b) this.showMat.uniforms.uWash.value.set(b.sky[1]).lerp(new THREE.Color(1, 1, 1), 0.4);
+		this.still.uniforms.uTime.value = 3.3; // a still moment
+		camera.updateMatrixWorld();
+		if (this.place) this.scenery.place(camera, ...this.place);
+		const prev = renderer.getRenderTarget();
+		const clear = renderer.getClearAlpha();
+		renderer.setClearAlpha(1);
+		renderer.setRenderTarget(this.target);
+		renderer.clear();
+		renderer.render(this.bakeScene, camera);
+		renderer.setRenderTarget(prev);
+		renderer.setClearAlpha(clear);
+	}
+	dispose() { this.target.dispose(); this.showMat.dispose(); this.still.dispose(); this.live.dispose(); }
 }
 
 // A circle of hand-drawn runes for the showcase plinth.
@@ -1601,10 +1747,9 @@ export class WeaponView {
 			this.pivot.add(ring);
 			// The showcase gets a landscape behind it, in the power's colours,
 			// with real scenery standing on its far hills.
-			this.backdrop = new Backdrop();
-			this.scene.add(this.backdrop.mesh);
-			this.scenery = new Scenery();
-			this.scene.add(this.scenery.group);
+			this.painted = new PaintedScene();
+			this.scene.add(this.painted.group);
+			this.bakeCam = this.camera.clone();
 		}
 		this._handlers = {
 			pointerdown: (e) => this.down(e),
@@ -1648,11 +1793,8 @@ export class WeaponView {
 			this.pedestal.userData.body.material.color.set(TRAITS[record.trait]?.colour || '#C8442A');
 			this.runes.material.color.set(TRAITS[record.trait]?.colour || '#C8442A');
 			this.glow = new THREE.Color(TRAITS[record.trait]?.colour || '#000000');
-			this.backdrop?.set(record.trait);
-			if (this.scenery) {
-				const want = record.trait;
-				this.scenery.set(want).then((ok) => { if (ok && this.record?.trait === want) this.backdrop.uniforms.uLand.value = 0; });
-			}
+			this.painted?.set(record.trait, [0.26, -0.1, ud.length * 6, 0.27]);
+			if (this.painted) this.painted.dirty = true;
 		}
 		this.frame();
 	}
@@ -1739,13 +1881,12 @@ export class WeaponView {
 		this.camera.position.set(0, 0, fitDistance(this.weapon.userData.length, this.camera) * this.zoom);
 		this.camera.lookAt(0, 0, 0);
 		this.camera.updateMatrixWorld();
-		this.scenery?.place(this.camera, 0.26, -0.1, this.weapon.userData.length * 6, 0.27);
 	}
 
 	resize(w, h, ratio = 1) {
 		this.size = { w, h, ratio };
 		this.ambient?.resize(h, ratio, this.camera.fov);
-		this.backdrop?.resize(w, h);
+		this.painted?.resize(w, h);
 		this.frame();
 	}
 
@@ -1785,12 +1926,28 @@ export class WeaponView {
 			this.ambient.flash = Math.max(0, (this.ambient.flash || 0) - dt);
 			this.weapon.userData.mat.emissive.copy(this.glow).multiplyScalar(0.1 + 0.08 * Math.sin(t * 2.4) + flare + (this.ambient.thump || 0) * 0.3);
 		}
-		this.backdrop?.update(dt);
+		this.painted?.update(dt);
 		if (this.pedestal) {
 			this.pedestal.rotation.z += dt * 0.3;
 			const k = this.weapon.userData.length * 0.9 * (1 + (this.ambient?.thump || 0) * 0.25);
 			this.pedestal.scale.setScalar(k);
 		}
+	}
+
+	// The painted scene is baked from the camera at rest, so zooming and
+	// turning the weapon never repaints it.
+	render(renderer) {
+		if (this.painted?.dirty && this.weapon) {
+			const c = this.bakeCam;
+			c.fov = this.camera.fov;
+			c.aspect = this.camera.aspect;
+			c.updateProjectionMatrix();
+			c.position.set(0, 0, fitDistance(this.weapon.userData.length, this.camera) * (this.useAmbient ? 1.22 : 1));
+			c.lookAt(0, 0, 0);
+			c.updateMatrixWorld();
+			this.painted.bake(renderer, c);
+		}
+		renderer.render(this.scene, this.camera);
 	}
 
 	bind(canvas) {
@@ -3371,11 +3528,9 @@ export class BlessView {
 		this.group = new THREE.Group();
 		this.scene.add(this.group);
 		// A soft dawn behind: pale hills and glints.
-		this.backdrop = new Backdrop();
-		this.backdrop.set('blessing');
-		this.scene.add(this.backdrop.mesh);
-		this.scenery = new Scenery();
-		this.scene.add(this.scenery.group);
+		this.painted = new PaintedScene();
+		this.painted.set('blessing', [0.42, -0.02, 13, 0.19]);
+		this.scene.add(this.painted.group);
 		const disc = inked(new THREE.CylinderGeometry(1.5, 1.6, 0.16, 48), toon({ color: 0xe6d6b4 }), 0.025);
 		disc.position.y = -0.08;
 		const plinth = inked(new THREE.CylinderGeometry(0.16, 0.2, 0.5, 20), toon({ color: 0xa79c8c }), 0.012);
@@ -3439,8 +3594,7 @@ export class BlessView {
 		this.rig.dress(look);
 		const s = look.scale || 1;
 		const scene = BACKDROPS[`bless_${key}`] ? `bless_${key}` : 'blessing';
-		this.backdrop.set(scene);
-		this.scenery.set(scene).then((ok) => { if (ok && this.key === key) this.backdrop.uniforms.uLand.value = 0; });
+		this.painted.set(scene);
 		this.rig.group.position.set(-0.7 - 0.35 * (s - 1), 0, -0.3 - 0.4 * (s - 1));
 		this.rig.group.rotation.y = -0.35;
 		this.group.add(this.rig.group);
@@ -3489,13 +3643,17 @@ export class BlessView {
 		this.camera.position.set(-0.05, 1.2, d + 0.3);
 		this.camera.lookAt(-0.05, 0.95, 0);
 		this.camera.updateMatrixWorld();
-		this.scenery?.place(this.camera, 0.42, -0.02, 13, 0.19);
 	}
-	resize(w, h, ratio = 1) { this.backdrop.resize(w, h); this.ambient?.resize(h, ratio, this.camera.fov); this.frame(); }
+	resize(w, h, ratio = 1) { this.painted.resize(w, h); this.ambient?.resize(h, ratio, this.camera.fov); this.frame(); }
+	render(renderer) {
+		this.camera.updateMatrixWorld();
+		this.painted.bake(renderer, this.camera);
+		renderer.render(this.scene, this.camera);
+	}
 
 	update(dt) {
 		this.t += dt;
-		this.backdrop.update(dt);
+		this.painted.update(dt);
 		this.holder.rotation.y += dt * 0.6;
 		this.holder.position.y = 0.55 + Math.sin(this.t * 1.6) * 0.02;
 		if (this.rig) {
@@ -3602,7 +3760,8 @@ function smithyProp(src, size, { axis = 'y', colour = null, ink = 0.018 } = {}) 
 	const o = src.clone(true);
 	const box = new THREE.Box3().setFromObject(o);
 	const s = box.getSize(new THREE.Vector3());
-	const k = size / (s[axis] || 1);
+	// axis 'max': size the longest side (a flat lily pad has almost no height).
+	const k = size / ((axis === 'max' ? Math.max(s.x, s.y, s.z) : s[axis]) || 1);
 	o.scale.setScalar(k);
 	o.position.set((-(box.min.x + box.max.x) / 2) * k, -box.min.y * k, (-(box.min.z + box.max.z) / 2) * k);
 	const meshes = [];
@@ -3941,7 +4100,8 @@ export class QuenchView {
 // tap one to look at it. Built from the same CC0 parts as the smithy.
 
 // A smith's hammer, forged the same way as the player's weapons.
-const HAMMER_OUTLINE = [[189, 578], [201, 578], [201, 300], [222, 300], [222, 250], [168, 250], [168, 300], [189, 300]].map(([x, y]) => ({ x, y }));
+// A short handle and a big, blocky head: a smith's hammer, not a mallet.
+const HAMMER_OUTLINE = [[188, 578], [202, 578], [202, 420], [242, 420], [242, 336], [148, 336], [148, 420], [188, 420]].map(([x, y]) => ({ x, y }));
 
 // Camera shots for the hall, close and cinematic: where the camera sits,
 // what it looks at, and what's in focus ('smith' or 'racks').
@@ -4035,7 +4195,7 @@ export class HallView {
 			this.smith.group.rotation.y = Math.PI + 0.3;
 			this.scene.add(this.smith.group);
 			const hammer = buildWeapon({ outline: HAMMER_OUTLINE, grip: { x: 195, y: 540 }, type: 'blunt', colours: { head: 'iron', haft: 'oak', grip: 'oak' }, sheet: { w: 390, h: 620 } });
-			hammer.scale.setScalar(0.9);
+			hammer.scale.setScalar(1.0);
 			this.smith.wrist.add(hammer);
 			const a = this.smith.action('1H_Melee_Attack_Chop');
 			if (a) { a.setLoop(THREE.LoopRepeat, Infinity); a.play(); this.chop = a; }
@@ -4051,6 +4211,23 @@ export class HallView {
 	}
 	stand(records) {
 		for (const h of [...this.racks.children]) { this.racks.remove(h); h.children[0]?.userData.dispose?.(); }
+		// On the anvil: the newest weapon (or a plain sword), lying flat, its
+		// head still glowing from the forge.
+		if (this.onAnvil) { this.onAnvil.removeFromParent(); this.onAnvil.children[0]?.userData.dispose?.(); this.onAnvil = null; }
+		const fresh = records[0] || { outline: swordOutline(), grip: { x: 195, y: 520 }, type: 'sword', colours: { head: 'iron', haft: 'oak', grip: 'bone' }, sheet: { w: 390, h: 620 } };
+		try {
+			const w = buildWeapon(fresh);
+			const k = clamp(0.9 / w.userData.length, 0.35, 1);
+			w.scale.setScalar(k);
+			w.position.y = -((w.userData.yMin + w.userData.yMax) / 2) * k;
+			const lay = new THREE.Group();
+			lay.add(w);
+			lay.rotation.set(-Math.PI / 2, 0, Math.PI / 2 + 0.25);
+			lay.position.set(this.anvilTop.x + 0.05, this.anvilTop.y + 0.03, this.anvilTop.z);
+			w.userData.mat.emissive.set(0xff6a2a).multiplyScalar(0.35);
+			this.racks.add(lay);
+			this.onAnvil = lay;
+		} catch (err) { console.warn('hall: anvil weapon', err); }
 		records.forEach((rec, i) => {
 			const spot = this.rackSpots[i];
 			if (!spot) return;
