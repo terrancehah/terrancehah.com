@@ -5,7 +5,7 @@
 
 import { TYPES, readWeapon, mirrorOutline, closeStroke, rate, dist, physicalStats, pxPerMFor, partBands, clampBands, partAt } from './infinity-craft-shape.js';
 import {
-	MATERIALS, DEFAULT_COLOURS, TRAITS, LIQUIDS, RARITY, MAX_REQUENCH, ODDITY_BONUSES, BLESSINGS, WIELDERS, STRENGTH,
+	MATERIALS, ASPECTS, PART_ASPECTS, pureOf, pureText, DEFAULT_COLOURS, TRAITS, LIQUIDS, RARITY, MAX_REQUENCH, ODDITY_BONUSES, BLESSINGS, WIELDERS, STRENGTH,
 	rollQuench, quenchOdds, offerBlessings, rollOddityBonus, randomName, dailyPrompt, weaponFromOutline, presetWeapon,
 	createFight, stepFight, describeEvent, describe, traitFx, fightSummary, pick, liquidFor,
 } from './infinity-craft-rules.js';
@@ -178,6 +178,7 @@ function resetStroke() {
 	draw.stroke = [];
 	draw.outline = null;
 	draw.result = null;
+	draw.liveAxis = null;
 	$('guess').textContent = '';
 	$('live-dots').hidden = true;
 	$('hint').hidden = true;
@@ -212,6 +213,7 @@ function renderSheet() {
 		ctx.lineTo(draw.w - 10, y);
 		ctx.stroke();
 	}
+	drawHand();
 	if (draw.ghost) renderGhost();
 	// Sealed outline: hatch the inside, then draw the closing seam.
 	if (draw.outline && draw.result && !draw.result.error) {
@@ -241,6 +243,35 @@ function renderSheet() {
 		strokeSegment(s[s.length - 1], s[0], 4);
 		ctx.setLineDash([]);
 	}
+}
+
+// A faint sketched fist behind the hand ring, gripping the handle, so it's
+// clear how the weapon will be held. It turns to follow the weapon's axis.
+// Drawn in a frame where the handle runs straight up through (0, 0).
+const HAND = {
+	body: new Path2D('M -16 -24 L 14 -24 Q 24 -24 24 -12 L 24 16 Q 24 26 12 26 L -16 26 Z'),
+	fingers: new Path2D('M -16 -24 C -28 -24 -28 -12 -16 -12 C -28 -12 -28 0 -16 0 C -28 0 -28 12 -16 12 C -28 12 -28 26 -16 26'),
+	creases: new Path2D('M -16 -12 L 4 -12 M -16 0 L 6 0 M -16 12 L 4 12'),
+	thumb: new Path2D('M 18 -22 C 12 -36 -12 -36 -20 -26'),
+	wrist: new Path2D('M 24 -8 L 46 4 M 21 23 L 42 33'),
+};
+function drawHand() {
+	const ax = draw.result?.analysis?.axis || draw.liveAxis;
+	const angle = ax ? Math.atan2(ax.x, -ax.y) : 0;
+	ctx.save();
+	ctx.translate(draw.ring.x, draw.ring.y);
+	ctx.rotate(angle);
+	ctx.scale(1.3, 1.3);
+	ctx.lineJoin = ctx.lineCap = 'round';
+	ctx.fillStyle = 'rgba(243, 220, 192, 0.55)';
+	ctx.fill(HAND.body);
+	ctx.fill(HAND.fingers);
+	ctx.strokeStyle = 'rgba(27, 20, 15, 0.42)';
+	ctx.lineWidth = 2;
+	for (const k of ['body', 'fingers', 'thumb', 'wrist']) ctx.stroke(HAND[k]);
+	ctx.lineWidth = 1.4;
+	ctx.stroke(HAND.creases);
+	ctx.restore();
 }
 
 function toSheet(e) {
@@ -321,6 +352,7 @@ function liveGuess() {
 		$('guess').textContent = r.error === 'grip' ? 'through the hand…' : 'hmm…';
 		return;
 	}
+	draw.liveAxis = r.analysis.axis;
 	const label = TYPES[r.type].label.toLowerCase();
 	const s = draw.stroke;
 	const sure = draw.mirror || dist(s[0], s[s.length - 1]) < maxGap();
@@ -401,6 +433,7 @@ ringEl.addEventListener('pointermove', (e) => {
 	draw.ring.y = Math.min(draw.h - 20, Math.max(20, e.clientY - ringDrag.dy));
 	draw.ringPlaced = true;
 	placeRing();
+	renderSheet();
 });
 const ringUp = () => {
 	if (!ringDrag) return;
@@ -540,19 +573,25 @@ function renderRead() {
 
 let activePart = 'head';
 
-// What a material does in each part, in words.
-// Durability is shared: the head takes half the blows, the haft a third.
-const PART_ROLE = {
-	head: (m) => `edge ×${m.edge.toFixed(2)}, weight ×${m.density.toFixed(2)}, durability ×${m.durability.toFixed(2)} (half the wear)${m.crit ? `, +${pct(m.crit * 0.6)} crit` : ''}`,
-	haft: (m) => `handling ×${m.handling.toFixed(2)}, weight ×${m.density.toFixed(2)}, durability ×${m.durability.toFixed(2)} (a third of the wear)`,
-	grip: (m) => `handling ×${m.handling.toFixed(2)}${m.crit ? `, +${pct(m.crit * 0.4)} crit` : ''}, weight ×${m.density.toFixed(2)}`,
-};
+// What a material does in each part, in words: only that part's two aspects.
+const dotsFor = (n) => '●'.repeat(Math.max(0, Math.min(5, n))) + '○'.repeat(Math.max(0, 5 - n));
+const PART_ROLE = Object.fromEntries(Object.entries(PART_ASPECTS).map(([part, aspects]) => [
+	part,
+	(m) => `${aspects.map((k) => `${ASPECTS[k].label.toLowerCase()} ${dotsFor(m.rating[k])}`).join(', ')}, weight ×${m.density.toFixed(2)}`,
+]));
+
+function pureLine(key) {
+	const m = MATERIALS[key];
+	const { peak, lost } = pureText(key);
+	return `<b>Pure ${m.label.toLowerCase()}</b>: ${peak}${lost.length ? `, but ${lost.join(', ')} sink lower` : ''}.`;
+}
 
 function selectPart(part) {
 	activePart = part;
 	for (const b of document.querySelectorAll('[data-part]')) b.setAttribute('aria-pressed', String(b.dataset.part === part));
 	renderSwatches();
 	renderRuler();
+	if (draft?.stats) renderStats();
 }
 
 function renderSwatches() {
@@ -564,7 +603,9 @@ function renderSwatches() {
 		b.style.setProperty('--swatch', m.base);
 		b.setAttribute('aria-pressed', String(draft.colours[activePart] === key));
 		b.setAttribute('aria-label', `${m.label} ${activePart}`);
-		b.innerHTML = `<span>${m.label}</span>`;
+		// Two little bars: how good this material is at this part's two jobs.
+		b.innerHTML = `<i class="swatch-bars">${PART_ASPECTS[activePart].map((k) => `<b style="width:${m.rating[k] * 20}%"></b>`).join('')}</i><span>${m.label}</span>`;
+		b.title = `${m.label} ${activePart}: ${PART_ROLE[activePart](m)}`;
 		b.addEventListener('click', () => {
 			draft.colours[activePart] = key;
 			forgeView?.setColours(draft.colours);
@@ -576,22 +617,26 @@ function renderSwatches() {
 		box.appendChild(b);
 	}
 	const m = MATERIALS[draft.colours[activePart]];
-	$('material-note').innerHTML = `<b>${m.label} ${activePart}</b>: ${esc(m.note)} In the ${activePart}: ${PART_ROLE[activePart](m)}. Magic ×${m.magic.toFixed(2)}.`;
+	const pure = pureOf(draft.colours);
+	$('material-note').innerHTML = `<b>${m.label} ${activePart}</b>: ${esc(m.note)} The ${activePart} sets ${PART_ROLE[activePart](m)}.`
+		+ (pure ? `<span class="pure-line">${pureLine(pure)}</span>` : `<span class="pure-hint">All three parts in one material makes a pure build: one aspect maxed, its weak ones lower.</span>`);
 }
 
+// The numbers, grouped by the part that decides them.
 function renderStats() {
 	const st = draft.stats;
-	const rows = [
-		['Weight', rate(st.mass, 0.5, 8), `${st.mass.toFixed(1)} kg`],
-		['Reach', rate(st.reach, 0.4, 1.6), `${st.reach.toFixed(2)} m`],
-		['Speed', rate(st.speed, 0.9, 3.4), `${st.speed.toFixed(1)}`],
-		['Power', rate(st.power, 7, 22), `${st.power.toFixed(0)} / hit`],
-		['Durability', rate(st.integrity, 6, 34), `${st.integrity} blows`],
-		['Magic', rate(st.magic, 0.9, 1.9), `×${st.magic.toFixed(2)}`],
+	const f = fightSummary(draft);
+	const groups = [
+		['head', 'Head', [['Power', rate(st.power, 7, 22), `${st.power.toFixed(0)}/hit`], ['Crit', rate(f.crit, 0.04, 0.22), pct(f.crit)]]],
+		['haft', 'Haft', [['Durability', st.integrity === Infinity ? 5 : rate(st.integrity, 4, 34), st.integrity === Infinity ? '∞' : `${st.integrity}`], ['Block', rate(f.block, 0, 0.2), pct(f.block)]]],
+		['grip', 'Grip', [['Speed', rate(st.speed, 0.9, 3.4), st.speed.toFixed(1)], ['Magic', rate(st.magic, 0.6, 2.5), `×${st.magic.toFixed(2)}`]]],
+		['shape', 'Shape', [['Weight', rate(st.mass, 0.5, 8), `${st.mass.toFixed(1)} kg`], ['Reach', rate(st.reach, 0.4, 1.6), `${st.reach.toFixed(2)} m`]]],
 	];
-	$('forge-stats').innerHTML = rows
-		.map(([k, n, v]) => `<dt>${k}</dt><dd><span class="stat-bar" role="meter" aria-valuemin="1" aria-valuemax="5" aria-valuenow="${n}" aria-label="${k} ${n} of 5"><i style="width:${n * 20}%"></i></span></dd><dd class="stat-num">${v}</dd>`)
-		.join('');
+	$('forge-stats').innerHTML = groups.map(([part, title, rows]) => `
+		<div class="stat-group${part === activePart ? ' is-active' : ''}${st.pure && part !== 'shape' ? ' is-pure' : ''}">
+			<p class="stat-group-title">${title}${part === 'shape' ? ' <small>from your drawing</small>' : ` <small>${MATERIALS[draft.colours[part]].label}</small>`}</p>
+			<dl class="stat-bars">${rows.map(([k, n, v]) => `<dt>${k}</dt><dd><span class="stat-bar" role="meter" aria-valuemin="1" aria-valuemax="5" aria-valuenow="${n}" aria-label="${k} ${n} of 5"><i style="width:${n * 20}%"></i></span></dd><dd class="stat-num">${v}</dd>`).join('')}</dl>
+		</div>`).join('');
 }
 
 function goForge() {
@@ -896,7 +941,8 @@ function kitDetails(w) {
 	if (BLESSINGS[w.blessing]) parts.push(`<h3>${BLESSINGS[w.blessing].label}</h3>${prosCons(describe(BLESSINGS[w.blessing].fx))}`);
 	if (WIELDERS[w.wielder]) parts.push(`<h3>${WIELDERS[w.wielder].label} the ${WIELDERS[w.wielder].role}</h3>${prosCons(describe(WIELDERS[w.wielder].fx))}`);
 	if (ODDITY_BONUSES[w.bonus]) parts.push(`<h3>${ODDITY_BONUSES[w.bonus].label}</h3>${prosCons(describe(ODDITY_BONUSES[w.bonus].fx))}`);
-	parts.push(`<h3>Materials</h3><ul class="pros">${['head', 'haft', 'grip'].map((p) => `<li>${MATERIALS[w.colours[p]].label} ${p}: ${PART_ROLE[p](MATERIALS[w.colours[p]])}</li>`).join('')}</ul>`);
+	const pure = pureOf(w.colours);
+	parts.push(`<h3>Materials</h3><ul class="pros">${['head', 'haft', 'grip'].map((p) => `<li>${MATERIALS[w.colours[p]].label} ${p}: ${PART_ROLE[p](MATERIALS[w.colours[p]])}</li>`).join('')}</ul>${pure ? `<p>${pureLine(pure)}</p>` : ''}`);
 	return parts.join('');
 }
 
@@ -909,7 +955,7 @@ function fightNumbers(w) {
 		['Crit', pct(s.crit)],
 		['Block', pct(s.block)],
 		['Reach', `${s.reach.toFixed(1)} m`],
-		['Lasts', `${s.integrity} blows`],
+		['Lasts', s.integrity === Infinity ? '∞' : `${s.integrity} blows`],
 		['Dodge', pct(s.dodge)],
 	];
 	return rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
@@ -1101,7 +1147,7 @@ function updateHud() {
 	if (!f) return;
 	for (let i = 0; i < 2; i++) {
 		$(`hp-${i}`).style.width = `${(100 * f[i].hp) / f[i].maxHp}%`;
-		$(`wear-${i}`).style.width = `${(100 * f[i].integrity) / (f[i].maxIntegrity || 1)}%`;
+		$(`wear-${i}`).style.width = f[i].maxIntegrity === Infinity ? '100%' : `${(100 * f[i].integrity) / (f[i].maxIntegrity || 1)}%`;
 		$(`status-${i}`).textContent = statusText(f[i]);
 	}
 }

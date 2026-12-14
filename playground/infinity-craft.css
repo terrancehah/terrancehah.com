@@ -729,3 +729,23 @@ body.craft {
 .burst.is-crack { background: var(--craft-sheet); color: var(--craft-ink); font-size: 2rem; }
 .fight-numbers { grid-template-columns: repeat(4, 1fr); }
 .fight-numbers dd { font-size: 1.2rem; }
+
+/* ------------------------------------------------ stats by part --- */
+
+.stat-groups { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.stat-group { padding: 6px 8px 8px; border: 2px solid var(--craft-ink); border-radius: var(--craft-wobble-alt); background: var(--craft-sheet); }
+.stat-group.is-active { background: #fff6e6; box-shadow: 0 0 0 2px var(--craft-sheet), 0 0 0 4px var(--craft-red); }
+.stat-group.is-pure { border-style: double; border-width: 4px; }
+.stat-group-title { margin: 0 0 4px; font-family: var(--craft-font-title); font-size: 1rem; line-height: 1; }
+.stat-group-title small { font-family: var(--craft-font-note); font-size: 0.95rem; color: var(--craft-red); }
+.stat-group .stat-bars { gap: 4px 6px; font-size: 0.78rem; }
+.stat-group .stat-bar { height: 10px; }
+.stat-group .stat-num { min-width: 3.2em; font-size: 0.78rem; }
+.swatch-bars { position: absolute; top: 5px; left: 6px; right: 6px; display: grid; gap: 2px; }
+.swatch-bars b { display: block; height: 4px; background: var(--craft-ink); border-radius: 2px; box-shadow: 0 0 0 1px var(--craft-sheet); }
+.pure-line, .pure-hint { display: block; margin-top: 4px; }
+.pure-line { color: var(--craft-ink); background: #fff6e6; border-left: 4px solid var(--craft-red); padding: 2px 8px; }
+.pure-hint { font-size: 0.8rem; font-style: italic; }
+/* Seams can sit close together: the head handle sits above its line, the grip's below. */
+.seam[data-seam='headStart'] span { top: auto; bottom: 50%; transform: translateY(2px); }
+.seam[data-seam='gripEnd'] span { top: 50%; transform: translateY(-2px); }
