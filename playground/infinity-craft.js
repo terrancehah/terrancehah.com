@@ -5,7 +5,7 @@
 
 import { TYPES, readWeapon, mirrorOutline, closeStroke, rate, dist, physicalStats, pxPerMFor, partBands, clampBands, partAt } from './infinity-craft-shape.js';
 import {
-	MATERIALS, ASPECTS, PART_ASPECTS, pureOf, pureText, DEFAULT_COLOURS, TRAITS, LIQUIDS, RARITY, MAX_REQUENCH, ODDITY_BONUSES, BLESSINGS, WIELDERS, STRENGTH,
+	MATERIALS, ASPECTS, PART_ASPECTS, pureOf, pureText, weaponStats, BLOCK, DEFAULT_COLOURS, TRAITS, LIQUIDS, RARITY, MAX_REQUENCH, ODDITY_BONUSES, BLESSINGS, WIELDERS, STRENGTH,
 	rollQuench, quenchOdds, offerBlessings, rollOddityBonus, randomName, dailyPrompt, weaponFromOutline, presetWeapon,
 	createFight, stepFight, describeEvent, describe, traitFx, fightSummary, pick, liquidFor,
 } from './infinity-craft-rules.js';
@@ -594,49 +594,124 @@ function selectPart(part) {
 	if (draft?.stats) renderStats();
 }
 
+// ---- forge panel: choose each part's material, read what it gives ----
+
+// What each part decides, in plain words.
+const PART_BRIEF = {
+	head: 'The <b>head</b> decides <b>power</b> and <b>crit</b>. A heavy head also hits harder but swings slower.',
+	haft: 'The <b>haft</b> decides <b>durability</b> and <b>block</b>. A heavy haft adds swing force but slows you down.',
+	grip: 'The <b>grip</b> decides <b>speed</b> and <b>magic</b> (quench luck and power strength).',
+};
+
+// The fight numbers for a set of materials (no blessing yet in the forge).
+function numbersFor(colours) {
+	const st = weaponStats(draft.analysis, draft.type, colours, draft.pxPerM, 1, draft.bands);
+	return {
+		power: st.power, crit: st.crit, durability: st.integrity, block: (BLOCK[draft.type] ?? 0.06) + st.block,
+		speed: st.speed, magic: st.magic, weight: st.mass, reach: st.reach,
+	};
+}
+
+const SPEC = [
+	// key, label, decided by, bar range, format
+	['power', 'Power', 'head', [7, 22], (v) => `${v.toFixed(0)}/hit`],
+	['crit', 'Crit', 'head', [0.04, 0.3], (v) => pct(Math.min(1, v))],
+	['durability', 'Durability', 'haft', [4, 36], (v) => (v === Infinity ? 'unbreakable' : `${v} blows`)],
+	['block', 'Block', 'haft', [0, 0.25], (v) => pct(Math.max(0, v))],
+	['speed', 'Speed', 'grip', [0.9, 4], (v) => v.toFixed(1)],
+	['magic', 'Magic', 'grip', [0.5, 3], (v) => `×${v.toFixed(2)}`],
+	['weight', 'Weight', 'shape', [0.5, 9], (v) => `${v.toFixed(1)} kg`],
+	['reach', 'Reach', 'shape', [0.4, 1.6], (v) => `${v.toFixed(2)} m`],
+];
+const fin = (v) => (v === Infinity ? 60 : v);
+
+// How this material compares with the other five choices for this part.
+function verdict(part, key) {
+	const all = Object.keys(MATERIALS).map((m) => [m, numbersFor({ ...draft.colours, [part]: m })]);
+	const mine = all.find(([m]) => m === key)[1];
+	const avg = (k) => all.reduce((a, [, n]) => a + fin(n[k]), 0) / all.length;
+	const rank = (k) => all.filter(([, n]) => fin(n[k]) > fin(mine[k])).length; // 0 = best
+	const pros = [], cons = [];
+	for (const [k, label, , , fmt] of SPEC) {
+		if (k === 'reach' || k === 'weight') continue;
+		const a = avg(k), v = fin(mine[k]);
+		const diff = (v - a) / (Math.abs(a) || 1);
+		if (Math.abs(diff) < 0.05 && Math.abs(v - a) < 0.015) continue;
+		const why = k === 'power' && part !== 'head' ? ' (its weight adds swing force)' : k === 'speed' && part !== 'grip' ? (diff < 0 ? ' (its weight)' : ' (it is light)') : '';
+		const best = rank(k) === 0 ? ', the best here' : '';
+		(diff > 0 ? pros : cons).push(`${label} ${fmt(mine[k])}${best}${why}`);
+	}
+	return { pros, cons };
+}
+
 function renderSwatches() {
 	const box = $('swatches');
 	box.innerHTML = '';
+	$('part-brief').innerHTML = PART_BRIEF[activePart];
 	for (const [key, m] of Object.entries(MATERIALS)) {
 		const b = document.createElement('button');
 		b.className = 'swatch';
 		b.style.setProperty('--swatch', m.base);
 		b.setAttribute('aria-pressed', String(draft.colours[activePart] === key));
-		b.setAttribute('aria-label', `${m.label} ${activePart}`);
+		b.setAttribute('aria-label', `Use ${m.label} for the ${activePart}`);
 		// Two little bars: how good this material is at this part's two jobs.
 		b.innerHTML = `<i class="swatch-bars">${PART_ASPECTS[activePart].map((k) => `<b style="width:${m.rating[k] * 20}%"></b>`).join('')}</i><span>${m.label}</span>`;
-		b.title = `${m.label} ${activePart}: ${PART_ROLE[activePart](m)}`;
 		b.addEventListener('click', () => {
+			if (draft.colours[activePart] === key) return;
 			draft.colours[activePart] = key;
 			forgeView?.setColours(draft.colours);
 			refreshDraft();
 			renderSwatches();
-			renderStats();
+			renderStats(true);
 			renderRuler();
 		});
 		box.appendChild(b);
 	}
-	const m = MATERIALS[draft.colours[activePart]];
+	const key = draft.colours[activePart];
+	const m = MATERIALS[key];
+	const { pros, cons } = verdict(activePart, key);
 	const pure = pureOf(draft.colours);
-	$('material-note').innerHTML = `<b>${m.label} ${activePart}</b>: ${esc(m.note)} The ${activePart} sets ${PART_ROLE[activePart](m)}.`
-		+ (pure ? `<span class="pure-line">${pureLine(pure)}</span>` : `<span class="pure-hint">All three parts in one material makes a pure build: one aspect maxed, its weak ones lower.</span>`);
+	$('material-note').innerHTML = `
+		<p class="choice-head"><b>${m.label} ${activePart}</b> <span>${esc(m.note)}</span></p>
+		<p class="choice-sub">Against the other five ${activePart}s:</p>
+		${pros.length || cons.length ? prosCons({ pros, cons }) : '<p class="choice-sub">Middle of the pack on everything.</p>'}
+		${pure ? `<p class="pure-line">${pureLine(pure)}</p>` : '<p class="pure-hint">Use one material for all three parts for a pure build: one stat maxed, its weak ones lower.</p>'}`;
 }
 
-// The numbers, grouped by the part that decides them.
-function renderStats() {
-	const st = draft.stats;
-	const f = fightSummary(draft);
-	const groups = [
-		['head', 'Head', [['Power', rate(st.power, 7, 22), `${st.power.toFixed(0)}/hit`], ['Crit', rate(f.crit, 0.04, 0.22), pct(f.crit)]]],
-		['haft', 'Haft', [['Durability', st.integrity === Infinity ? 5 : rate(st.integrity, 4, 34), st.integrity === Infinity ? '∞' : `${st.integrity}`], ['Block', rate(f.block, 0, 0.2), pct(f.block)]]],
-		['grip', 'Grip', [['Speed', rate(st.speed, 0.9, 3.4), st.speed.toFixed(1)], ['Magic', rate(st.magic, 0.6, 2.5), `×${st.magic.toFixed(2)}`]]],
-		['shape', 'Shape', [['Weight', rate(st.mass, 0.5, 8), `${st.mass.toFixed(1)} kg`], ['Reach', rate(st.reach, 0.4, 1.6), `${st.reach.toFixed(2)} m`]]],
-	];
-	$('forge-stats').innerHTML = groups.map(([part, title, rows]) => `
-		<div class="stat-group${part === activePart ? ' is-active' : ''}${st.pure && part !== 'shape' ? ' is-pure' : ''}">
-			<p class="stat-group-title">${title}${part === 'shape' ? ' <small>from your drawing</small>' : ` <small>${MATERIALS[draft.colours[part]].label}</small>`}</p>
-			<dl class="stat-bars">${rows.map(([k, n, v]) => `<dt>${k}</dt><dd><span class="stat-bar" role="meter" aria-valuemin="1" aria-valuemax="5" aria-valuenow="${n}" aria-label="${k} ${n} of 5"><i style="width:${n * 20}%"></i></span></dd><dd class="stat-num">${v}</dd>`).join('')}</dl>
-		</div>`).join('');
+// One spec sheet. Rows are built once so bars glide when a choice changes
+// them; the rows the current part decides are lit.
+let lastNumbers = null;
+function renderStats(changed = false) {
+	const n = numbersFor(draft.colours);
+	const box = $('forge-stats');
+	if (!box.children.length) {
+		box.innerHTML = SPEC.map(([k, label, by]) => `
+			<div class="spec-row" data-spec="${k}" data-by="${by}">
+				<span class="spec-by">${by}</span><span class="spec-label">${label}</span>
+				<span class="stat-bar"><i></i></span><span class="stat-num"></span><span class="spec-delta" aria-hidden="true"></span>
+			</div>`).join('');
+	}
+	for (const [k, , by, [lo, hi], fmt] of SPEC) {
+		const row = box.querySelector(`[data-spec="${k}"]`);
+		row.classList.toggle('is-lit', by === activePart);
+		const v = n[k];
+		const w = v === Infinity ? 100 : Math.max(4, Math.min(100, (100 * (v - lo)) / (hi - lo)));
+		row.querySelector('i').style.width = `${w}%`;
+		row.querySelector('.stat-num').textContent = fmt(v);
+		row.setAttribute('aria-label', `${row.querySelector('.spec-label').textContent}: ${fmt(v)}, set by the ${by}`);
+		// After a choice: a small badge says what just moved, then fades.
+		const d = row.querySelector('.spec-delta');
+		const before = lastNumbers?.[k];
+		if (changed && before != null && fin(before) !== fin(v) && Math.abs(fin(v) - fin(before)) / (Math.abs(fin(before)) || 1) > 0.01) {
+			const up = fin(v) > fin(before);
+			const good = k === 'weight' ? null : up;
+			d.textContent = up ? '▲' : '▼';
+			d.className = `spec-delta is-on ${good === null ? '' : good ? 'is-good' : 'is-bad'}`;
+			clearTimeout(d._t);
+			d._t = setTimeout(() => (d.className = 'spec-delta'), 1600);
+		}
+	}
+	lastNumbers = n;
 }
 
 function goForge() {
@@ -1143,7 +1218,9 @@ function runFight() {
 		if (!fight) return;
 		acc += Math.min(0.1, (now - last) / 1000);
 		last = now;
-		while (acc >= STEP && !fight.over) {
+		// Hit-stop: the duel pauses for a few frames when a blow lands.
+		if (arenaView?.frozen()) acc = 0;
+		while (acc >= STEP && !fight.over && !arenaView?.frozen()) {
 			acc -= STEP;
 			for (const e of stepFight(fight, STEP)) onFightEvent(e, names);
 		}
@@ -1180,6 +1257,7 @@ function logLine({ icon, text }, side, crit = false) {
 }
 
 function onFightEvent(e, names) {
+	if (stage?.view === arenaView) arenaView.event(e);
 	const side = e.kind === 'hit' ? e.by : e.kind === 'miss' ? (e.dodged ? 1 - e.by : e.by) : e.kind === 'status' ? e.on : -1;
 	if (e.kind !== 'miss' || Math.random() < 0.5) logLine(describeEvent(e, names), side, e.kind === 'hit' && e.crit);
 	const box = $('bursts');
@@ -1200,7 +1278,6 @@ function onFightEvent(e, names) {
 		const target = 1 - e.by;
 		pop(`burst${e.crit ? ' is-crit' : ''}`, e.crit ? `${e.verb.replace('!', '')} CRIT!` : e.blocked ? 'BLOCK!' : e.verb, target, -30);
 		pop('damage', `-${e.dmg}`, target, 40);
-		arenaView?.hit(target);
 	} else if (e.kind === 'status' && e.status === 'cracked') {
 		pop('burst is-crack', 'CRACK!', e.on, -10);
 		arenaView?.crack(e.on);

@@ -671,6 +671,47 @@ class Ambient {
 	dispose() { for (const l of Object.values(this.layers)) l.dispose(); }
 }
 
+// A circle of hand-drawn runes for the showcase plinth.
+let runeTex = null;
+function runeTexture() {
+	if (runeTex) return runeTex;
+	const c = document.createElement('canvas');
+	c.width = c.height = 256;
+	const g = c.getContext('2d');
+	g.translate(128, 128);
+	g.strokeStyle = '#fff';
+	g.lineCap = g.lineJoin = 'round';
+	g.lineWidth = 3;
+	for (const r of [118, 92]) { g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2); g.stroke(); }
+	// Little glyphs between the circles.
+	for (let i = 0; i < 12; i++) {
+		g.save();
+		g.rotate((i / 12) * Math.PI * 2);
+		g.translate(0, -105);
+		g.beginPath();
+		const kind = i % 4;
+		if (kind === 0) { g.moveTo(-6, 7); g.lineTo(0, -7); g.lineTo(6, 7); g.moveTo(-4, 2); g.lineTo(4, 2); }
+		else if (kind === 1) { g.moveTo(0, -8); g.lineTo(0, 8); g.moveTo(0, -2); g.lineTo(6, -7); }
+		else if (kind === 2) { g.arc(0, 0, 6, 0.3, Math.PI * 1.8); }
+		else { g.moveTo(-6, -6); g.lineTo(6, 6); g.moveTo(6, -6); g.lineTo(-6, 6); }
+		g.stroke();
+		g.restore();
+	}
+	// A six-pointed star: two triangles.
+	g.lineWidth = 2;
+	for (const off of [0, Math.PI / 3]) {
+		g.beginPath();
+		for (let i = 0; i < 3; i++) {
+			const a = (i / 3) * Math.PI * 2 - Math.PI / 2 + off;
+			(i ? g.lineTo : g.moveTo).call(g, Math.cos(a) * 88, Math.sin(a) * 88);
+		}
+		g.closePath();
+		g.stroke();
+	}
+	runeTex = new THREE.CanvasTexture(c);
+	return runeTex;
+}
+
 // ----------------------------------------------------------- viewer -----
 
 // Turntable: drag to turn, pinch or wheel to zoom, tap a part. Used by the
@@ -697,6 +738,9 @@ export class WeaponView {
 		if (pedestal) {
 			const ring = inked(new THREE.TorusGeometry(0.3, 0.012, 8, 48), toon({ color: 0xc8442a }), 0.006);
 			ring.rotation.x = Math.PI / 2;
+			// A rune circle inside the ring, tinted by the power.
+			this.runes = new THREE.Mesh(new THREE.CircleGeometry(0.3, 48), new THREE.MeshBasicMaterial({ map: runeTexture(), transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+			ring.add(this.runes);
 			this.pedestal = ring;
 			this.scene.add(ring);
 		}
@@ -739,6 +783,8 @@ export class WeaponView {
 			this.pedestal.scale.setScalar(ud.length * 0.9);
 			this.pedestal.position.y = -ud.length * 0.52;
 			this.pedestal.userData.body.material.color.set(TRAITS[record.trait]?.colour || '#C8442A');
+			this.runes.material.color.set(TRAITS[record.trait]?.colour || '#C8442A');
+			this.glow = new THREE.Color(TRAITS[record.trait]?.colour || '#000000');
 		}
 		this.frame();
 	}
@@ -794,6 +840,13 @@ export class WeaponView {
 		if (this.pointers.size === 0 && this.idle > 1.6 && this.fold >= 1) this.yaw += dt * (reducedMotion() ? 0.12 : 0.5);
 		this.pivot.rotation.set(this.pitch, this.yaw, 0);
 		this.ambient?.update(dt);
+		// The weapon glows faintly in its power's colour, flaring with bolts.
+		if (this.ambient && this.glow) {
+			const t = this.ambient.t;
+			const flare = (this.ambient.flash || 0) > 0 ? 0.6 : 0;
+			this.ambient.flash = Math.max(0, (this.ambient.flash || 0) - dt);
+			this.weapon.userData.mat.emissive.copy(this.glow).multiplyScalar(0.1 + 0.08 * Math.sin(t * 2.4) + flare + (this.ambient.thump || 0) * 0.3);
+		}
 		if (this.pedestal) {
 			this.pedestal.rotation.z += dt * 0.3;
 			const k = this.weapon.userData.length * 0.9 * (1 + (this.ambient?.thump || 0) * 0.25);
@@ -853,25 +906,71 @@ export class WeaponView {
 // ------------------------------------------------------------ arena -----
 
 const capsule = (r, len, mat, ink = 0.022) => inked(new THREE.CapsuleGeometry(r, len, 5, 14), mat, ink);
+const ball = (r, mat, ink = 0.015) => inked(new THREE.SphereGeometry(r, 14, 10), mat, ink);
 
-// A jointed ink figure. Faces +X; wielders differ in build and headgear.
+// Two-handed weapons get the back hand on the haft too.
+const TWO_HANDED = new Set(['axe', 'spear', 'staff', 'scythe']);
+const SEG = 0.2; // upper arm and forearm length
+
+// An arm: shoulder → upper arm → elbow → forearm → hand. Points along +X.
+function makeArm(mat, skin, k, side) {
+	const shoulder = new THREE.Group();
+	const upper = capsule(0.068 * k, SEG - 0.04, mat, 0.018);
+	upper.rotation.z = -Math.PI / 2;
+	upper.position.x = SEG / 2;
+	shoulder.add(upper);
+	const elbow = new THREE.Group();
+	elbow.position.x = SEG;
+	shoulder.add(elbow);
+	const fore = capsule(0.06 * k, SEG - 0.04, mat, 0.016);
+	fore.rotation.z = -Math.PI / 2;
+	fore.position.x = SEG / 2;
+	elbow.add(fore);
+	const hand = new THREE.Group();
+	hand.position.x = SEG + 0.03;
+	elbow.add(hand);
+	hand.add(ball(0.072 * k, skin));
+	const wrist = new THREE.Group();
+	hand.add(wrist);
+	return { shoulder, elbow, hand, wrist, side, fore };
+}
+
+// A jointed ink figure facing +X. Each wielder has their own build, face,
+// headgear and kit; the front (+Z) hand holds the weapon.
 function makeWarrior(wielderKey) {
 	const look = WIELDERS[wielderKey]?.look || { body: '#5E5245', hat: 'none', build: 1 };
 	const g = new THREE.Group();
 	const body = toon({ color: look.body });
 	const skin = toon({ color: 0xf3dcc0 });
 	const dark = toon({ color: 0x3a2e26 });
+	const steel = toon({ color: 0x9aa0a6 });
+	const red = toon({ color: 0xc8442a });
 	const k = look.build;
+	const root = new THREE.Group(); // spins and hops; g only moves
+	g.add(root);
 	const hips = new THREE.Group();
 	hips.position.y = 0.5;
-	g.add(hips);
+	root.add(hips);
 	const legs = [];
-	for (const z of [-0.12, 0.12]) {
+	const robed = look.hat === 'hood';
+	for (const z of [-0.11, 0.11]) {
 		const hip = new THREE.Group();
-		hip.position.z = z;
-		const leg = capsule(0.085 * k, 0.32, dark);
-		leg.position.y = -0.24;
-		hip.add(leg);
+		hip.position.z = z * k;
+		const thigh = capsule(0.08 * k, 0.16, dark);
+		thigh.position.y = -0.12;
+		hip.add(thigh);
+		const knee = new THREE.Group();
+		knee.position.y = -0.26;
+		hip.add(knee);
+		const shin = capsule(0.07 * k, 0.12, dark);
+		shin.position.y = -0.08;
+		knee.add(shin);
+		const boot = capsule(0.065 * k, 0.09, toon({ color: 0x2a201a }), 0.016);
+		boot.rotation.z = Math.PI / 2;
+		boot.position.set(0.04, -0.2, 0);
+		knee.add(boot);
+		hip.userData.knee = knee;
+		if (robed) hip.visible = false;
 		hips.add(hip);
 		legs.push(hip);
 	}
@@ -879,49 +978,132 @@ function makeWarrior(wielderKey) {
 	torso.position.y = 0.1;
 	hips.add(torso);
 	const chest = capsule(0.24 * k, 0.28, body, 0.026);
-	chest.position.y = 0.2;
-	chest.scale.set(1, 1, 0.85);
+	chest.position.y = 0.22;
+	chest.scale.set(1, 1, 0.82);
 	torso.add(chest);
 	const belt = inked(new THREE.CylinderGeometry(0.235 * k, 0.24 * k, 0.07, 18), dark, 0.015);
-	belt.position.y = 0.02;
+	belt.position.y = 0.04;
 	torso.add(belt);
+	const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.06, 0.08), new THREE.MeshBasicMaterial({ color: 0xe2b33c }));
+	buckle.position.set(0.235 * k, 0.04, 0);
+	torso.add(buckle);
+	// Head and face.
 	const head = new THREE.Group();
-	head.position.y = 0.66;
+	head.position.y = 0.68;
 	torso.add(head);
 	head.add(inked(new THREE.SphereGeometry(0.2, 20, 14), skin, 0.022));
-	const eyeGeo = new THREE.SphereGeometry(0.028, 8, 6);
-	const eyeMat = new THREE.MeshBasicMaterial({ color: INK });
+	const inkMat = new THREE.MeshBasicMaterial({ color: INK });
+	const eyes = [], brows = [];
 	for (const z of [-0.075, 0.075]) {
-		const eye = new THREE.Mesh(eyeGeo, eyeMat);
+		const eye = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), inkMat);
 		eye.position.set(0.18, 0.03, z);
 		head.add(eye);
+		eyes.push(eye);
+		const brow = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.018, 0.07), inkMat);
+		brow.position.set(0.185, 0.085, z);
+		brow.rotation.x = z > 0 ? 0.35 : -0.35; // a determined frown
+		head.add(brow);
+		brows.push(brow);
 	}
+	const nose = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), toon({ color: 0xe8c2a0 }));
+	nose.position.set(0.2, -0.01, 0);
+	head.add(nose);
+	const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.015, 0.016, 0.08), inkMat);
+	mouth.position.set(0.185, -0.075, 0);
+	head.add(mouth);
 	addHat(head, look.hat, toon({ color: look.body }), dark);
-	// Back arm hangs; the front arm holds the weapon at the hand.
-	const backArm = capsule(0.07 * k, 0.3, body, 0.018);
-	backArm.position.set(-0.02, 0.2, -0.3 * k);
-	backArm.rotation.z = 0.25;
-	torso.add(backArm);
-	const shoulder = new THREE.Group();
-	shoulder.position.set(0.02, 0.36, 0.3 * k);
-	torso.add(shoulder);
-	const arm = capsule(0.07 * k, 0.26, body, 0.018);
-	arm.rotation.z = -Math.PI / 2;
-	arm.position.x = 0.17;
-	shoulder.add(arm);
-	const hand = new THREE.Group();
-	hand.position.x = 0.36;
-	shoulder.add(hand);
-	const fist = inked(new THREE.SphereGeometry(0.075, 12, 10), skin, 0.015);
-	hand.add(fist);
-	const wrist = new THREE.Group();
-	hand.add(wrist);
+	// Arms: back (−Z) and front (+Z, holds the weapon).
+	const armMat = look.hat === 'band' ? skin : body; // the monk's arms are bare
+	const front = makeArm(armMat, skin, k, 1);
+	front.shoulder.position.set(0.02, 0.38, 0.29 * k);
+	torso.add(front.shoulder);
+	const back = makeArm(armMat, skin, k, -1);
+	back.shoulder.position.set(0.02, 0.38, -0.29 * k);
+	torso.add(back.shoulder);
+	addKit(look, { torso, head, front, back, hips, k, body, dark, steel, red, skin });
 	const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.42, 24), new THREE.MeshBasicMaterial({ color: INK, transparent: true, opacity: 0.18 }));
 	shadow.rotation.x = -Math.PI / 2;
 	shadow.position.y = 0.011;
 	g.add(shadow);
-	g.userData = { body, base: new THREE.Color(look.body), hips, torso, legs, shoulder, hand, wrist, head };
+	g.userData = {
+		body, base: new THREE.Color(look.body), root, hips, torso, legs, head, eyes, brows, mouth, front, back,
+		shoulder: front.shoulder, hand: front.hand, wrist: front.wrist, look, robed,
+	};
 	return g;
+}
+
+// Wielder kit: what makes each one recognisable at a glance.
+function addKit(look, p) {
+	const { torso, front, back, hips, k, dark, steel, red, skin } = p;
+	if (look.hat === 'helm') {
+		// Knight: pauldrons, a round shield on the back arm, a cape.
+		for (const a of [front, back]) {
+			const pad = inked(new THREE.SphereGeometry(0.11 * k, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), steel, 0.012);
+			pad.position.set(0, 0.02, 0);
+			a.shoulder.add(pad);
+		}
+		const shield = new THREE.Group();
+		const disc = inked(new THREE.CylinderGeometry(0.22, 0.22, 0.04, 24), toon({ color: 0x2f4ba0 }), 0.014);
+		disc.rotation.x = Math.PI / 2;
+		shield.add(disc);
+		const boss = ball(0.05, toon({ color: 0xe2b33c }), 0.01);
+		boss.position.z = -0.03;
+		shield.add(boss);
+		shield.position.set(0.02, 0, -0.05);
+		back.hand.add(shield);
+		back.shield = shield;
+		addCape(torso, red, k, 0.55);
+	} else if (look.hat === 'feather') {
+		// Duelist: a short cape and a slim build.
+		addCape(torso, toon({ color: 0xc8442a }), k, 0.38);
+	} else if (look.hat === 'horns') {
+		// Brute: a belly, bracers and a beard.
+		const belly = ball(0.2 * k, p.body, 0.02);
+		belly.position.set(0.09, 0.12, 0);
+		belly.scale.set(0.8, 0.8, 1);
+		torso.add(belly);
+		for (const a of [front, back]) {
+			const bracer = inked(new THREE.CylinderGeometry(0.075 * k, 0.075 * k, 0.1, 12), dark, 0.012);
+			bracer.rotation.z = Math.PI / 2;
+			bracer.position.x = SEG * 0.6;
+			a.elbow.add(bracer);
+		}
+		const beard = inked(new THREE.ConeGeometry(0.13, 0.22, 12), toon({ color: 0x5c3f24 }), 0.012);
+		beard.rotation.z = Math.PI;
+		beard.position.set(0.13, -0.16, 0);
+		p.head.add(beard);
+	} else if (look.hat === 'hood') {
+		// Mystic: a long robe instead of legs, and an orb that floats by.
+		const robe = inked(new THREE.ConeGeometry(0.36 * k, 0.62, 20, 1, true), toon({ color: look.body, side: THREE.DoubleSide }), 0.018);
+		robe.position.y = -0.2;
+		hips.add(robe);
+		const orb = ball(0.07, toon({ color: 0x9fc4ff }), 0.01);
+		orb.position.set(-0.1, 0.62, -0.45);
+		torso.add(orb);
+		torso.userData.orb = orb;
+	} else if (look.hat === 'band') {
+		// Monk: a sash and prayer beads.
+		const sash = inked(new THREE.TorusGeometry(0.235 * k, 0.03, 6, 24), red, 0.01);
+		sash.rotation.x = Math.PI / 2;
+		sash.position.y = 0.04;
+		torso.add(sash);
+		for (let i = 0; i < 10; i++) {
+			const a = (i / 10) * Math.PI;
+			const bead = new THREE.Mesh(new THREE.SphereGeometry(0.022, 6, 5), toon({ color: 0x5c3f24 }));
+			bead.position.set(0.19 + Math.sin(a) * 0.06, 0.5 - Math.sin(a) * 0.14, Math.cos(a) * 0.16);
+			torso.add(bead);
+		}
+	}
+}
+
+function addCape(torso, mat, k, len) {
+	const cape = new THREE.Group();
+	cape.position.set(-0.2 * k, 0.48, 0);
+	const cloth = inked(new THREE.BoxGeometry(0.03, len, 0.46 * k), mat, 0.008);
+	cloth.position.y = -len / 2;
+	cape.add(cloth);
+	torso.add(cape);
+	torso.userData.cape = cape;
 }
 
 function addHat(head, hat, mat, dark) {
@@ -974,59 +1156,217 @@ function addHat(head, hat, mat, dark) {
 	}
 }
 
-// Attack choreography per weapon type. Returns joint angles for a phase:
-// arm (shoulder roll), yaw (shoulder turn), wrist (weapon spin), lean (torso),
-// lunge (step toward the foe) and push (hand reach).
-function pose(type, phase, t) {
-	const p = { arm: -0.45, yaw: 0, wrist: 0, lean: 0, lunge: 0, push: 0 };
-	const W = phase === 'windup', S = phase === 'swing', R = phase === 'recover';
-	if (type === 'spear') {
-		p.arm = -1.5;
-		if (W) { p.push = -0.35 * ease(t); p.lean = -0.12 * ease(t); }
-		if (S) { p.push = lerp(-0.35, 0.6, easeIn(t)); p.lunge = 0.3 * easeIn(t); p.lean = lerp(-0.12, 0.2, t); }
-		if (R) { p.push = 0.6 * (1 - ease(t)); p.lunge = 0.3 * (1 - ease(t)); p.lean = 0.2 * (1 - t); }
-		return p;
-	}
-	if (type === 'axe') {
-		// Overhead chop: high behind the head, then straight down.
-		if (W) { p.arm = lerp(-0.45, 2.7, ease(t)); p.lean = -0.18 * ease(t); }
-		if (S) { p.arm = lerp(2.7, -1.4, easeIn(t)); p.lean = lerp(-0.18, 0.3, t); p.lunge = 0.15 * t; }
-		if (R) { p.arm = lerp(-1.4, -0.45, ease(t)); p.lean = 0.3 * (1 - t); p.lunge = 0.15 * (1 - t); }
-		return p;
-	}
-	if (type === 'blunt') {
-		// Wide wind-around smash.
-		if (W) { p.arm = lerp(-0.45, 1.9, ease(t)); p.yaw = 0.9 * ease(t); p.lean = -0.1 * ease(t); }
-		if (S) { p.arm = lerp(1.9, -1.6, easeIn(t)); p.yaw = lerp(0.9, -0.7, easeIn(t)); p.lean = 0.22 * t; }
-		if (R) { p.arm = lerp(-1.6, -0.45, ease(t)); p.yaw = lerp(-0.7, 0, ease(t)); p.lean = 0.22 * (1 - t); }
-		return p;
-	}
-	if (type === 'scythe') {
-		// Reaping hook: blade swept back low, then hooked through.
-		if (W) { p.arm = lerp(-0.45, 1.1, ease(t)); p.yaw = -1 * ease(t); p.wrist = 0.6 * ease(t); }
-		if (S) { p.arm = lerp(1.1, -1.1, easeIn(t)); p.yaw = lerp(-1, 1.1, easeIn(t)); p.wrist = lerp(0.6, -0.5, t); p.lunge = 0.12 * t; }
-		if (R) { p.arm = lerp(-1.1, -0.45, ease(t)); p.yaw = lerp(1.1, 0, ease(t)); p.wrist = -0.5 * (1 - t); p.lunge = 0.12 * (1 - t); }
-		return p;
-	}
-	if (type === 'staff') {
-		// Twirl, then whack.
-		if (W) { p.arm = lerp(-0.45, 0.9, ease(t)); p.wrist = t * Math.PI * 4; }
-		if (S) { p.arm = lerp(0.9, -1.5, easeIn(t)); p.lean = 0.15 * t; }
-		if (R) { p.arm = lerp(-1.5, -0.45, ease(t)); p.lean = 0.15 * (1 - t); }
-		return p;
-	}
-	if (type === 'oddity') {
-		// Something is wrong with this weapon and its owner.
-		if (W) { p.arm = lerp(-0.45, 2.2, ease(t)) + Math.sin(t * 20) * 0.25; p.yaw = Math.sin(t * 9) * 0.5; }
-		if (S) { p.arm = lerp(2.2, -2.2, easeIn(t)); p.wrist = t * Math.PI * 2; p.lean = 0.2 * Math.sin(t * Math.PI); }
-		if (R) { p.arm = lerp(-2.2, -0.45, ease(t)); p.yaw = Math.sin(t * 12) * 0.3 * (1 - t); }
-		return p;
-	}
-	// Sword: a diagonal slash from high behind.
-	if (W) { p.arm = lerp(-0.45, 1.7, ease(t)); p.yaw = 0.35 * ease(t); p.wrist = 0.35 * ease(t); }
-	if (S) { p.arm = lerp(1.7, -1.9, easeIn(t)); p.yaw = lerp(0.35, -0.3, t); p.wrist = lerp(0.35, -0.2, t); p.lean = 0.18 * t; p.lunge = 0.12 * t; }
-	if (R) { p.arm = lerp(-1.9, -0.45, ease(t)); p.yaw = -0.3 * (1 - t); p.lean = 0.18 * (1 - t); p.lunge = 0.12 * (1 - t); }
+// ------------------------------------------------------- choreography -----
+
+// A pose: arm = the weapon's angle from upright (+ is back over the
+// shoulder, − toward the foe), elbow = bend, yaw = shoulder turn, wrist =
+// roll of the weapon about the forearm (π/2 lays a blade flat for a sweep),
+// lean = torso tip toward the foe, twist = torso turn, lunge = step in (m),
+// crouch / hop = hips down / up, spin = whole-body turn.
+const REST = { arm: 0.35, elbow: 1.15, yaw: 0, wrist: 0, lean: 0, twist: 0, lunge: 0, crouch: 0.03, hop: 0, spin: 0 };
+const mix = (a, b, t) => {
+	const o = {};
+	for (const key of Object.keys(REST)) o[key] = lerp(a[key] ?? REST[key], b[key] ?? REST[key], t);
+	return o;
+};
+const P = (o) => ({ ...REST, ...o });
+
+// Each weapon type has three attacks. Each attack is three key poses: the
+// cocked wind-up, the follow-through at the end of the swing, and (optional)
+// a mid-swing pose. Wind-up eases out, the swing snaps in, recovery eases.
+const ATTACKS = {
+	sword: [
+		{ name: 'diagonal slash', up: P({ arm: 2, elbow: 1.5, yaw: 0.5, wrist: 0.35, twist: -0.35, lean: -0.1 }), hit: P({ arm: -1.9, elbow: 0.1, yaw: -0.4, wrist: -0.2, twist: 0.4, lean: 0.2, lunge: 0.15 }) },
+		{ name: 'side sweep', up: P({ arm: -0.1, elbow: 0.5, yaw: 1.3, wrist: 1.45, twist: -0.6, crouch: 0.06 }), hit: P({ arm: -0.25, elbow: 0.1, yaw: -1.3, wrist: 1.45, twist: 0.6, lunge: 0.12 }) },
+		{ name: 'rising cut', up: P({ arm: -2.6, elbow: 0.5, crouch: 0.14, lean: 0.15 }), hit: P({ arm: 1.3, elbow: 0.1, hop: 0.1, lean: -0.2, lunge: 0.1 }) },
+	],
+	axe: [
+		{ name: 'overhead chop', up: P({ arm: 2.7, elbow: 1, lean: -0.2 }), hit: P({ arm: -1.5, elbow: 0.15, lean: 0.35, lunge: 0.15, crouch: 0.1 }) },
+		{ name: 'side cleave', up: P({ arm: 0.2, elbow: 0.6, yaw: 1.4, wrist: 1.5, twist: -0.7 }), hit: P({ arm: -0.1, elbow: 0.1, yaw: -1.1, wrist: 1.5, twist: 0.6, lunge: 0.18 }) },
+		{ name: 'spinning chop', up: P({ arm: 0.1, elbow: 0.4, wrist: 1.5, twist: -0.9, crouch: 0.08 }), hit: P({ arm: -0.2, elbow: 0.1, wrist: 1.5, twist: 0.3, spin: -Math.PI * 2, lunge: 0.25 }) },
+	],
+	blunt: [
+		{ name: 'wind-around smash', up: P({ arm: 1.9, elbow: 0.7, yaw: 0.9, lean: -0.1 }), hit: P({ arm: -1.6, elbow: 0.1, yaw: -0.7, lean: 0.25, crouch: 0.08 }) },
+		{ name: 'jumping slam', up: P({ arm: 2.9, elbow: 0.6, hop: 0.28, lean: -0.25 }), mid: P({ arm: 1.2, elbow: 0.2, hop: 0.3 }), hit: P({ arm: -1.7, elbow: 0.05, crouch: 0.18, lean: 0.4, lunge: 0.2 }) },
+		{ name: 'backhand', up: P({ arm: 0.4, elbow: 0.9, yaw: -1.2, wrist: -1.4, twist: 0.6 }), hit: P({ arm: 0, elbow: 0.1, yaw: 1.2, wrist: -1.4, twist: -0.5, lunge: 0.12 }) },
+	],
+	spear: [
+		{ name: 'thrust', up: P({ arm: -1.45, elbow: 1.7, twist: -0.4, lean: -0.12 }), hit: P({ arm: -1.55, elbow: 0, twist: 0.35, lean: 0.25, lunge: 0.38 }) },
+		{ name: 'double jab', up: P({ arm: -1.45, elbow: 1.5, twist: -0.3 }), mid: P({ arm: -1.5, elbow: 0.2, lunge: 0.2 }), hit: P({ arm: -1.55, elbow: 0, lunge: 0.4, lean: 0.2 }), jab: true },
+		{ name: 'low swipe', up: P({ arm: -0.9, elbow: 0.6, yaw: 1.3, wrist: 1.5, crouch: 0.12 }), hit: P({ arm: -0.9, elbow: 0.1, yaw: -1.3, wrist: 1.5, crouch: 0.12, lunge: 0.1 }) },
+	],
+	scythe: [
+		{ name: 'reap', up: P({ arm: 1.1, elbow: 0.6, yaw: -1, wrist: 0.6 }), hit: P({ arm: -1.1, elbow: 0.1, yaw: 1.1, wrist: -0.5, lunge: 0.12 }) },
+		{ name: 'hook down', up: P({ arm: 2.6, elbow: 0.8, wrist: 0.8, lean: -0.15 }), hit: P({ arm: -1.4, elbow: 0.1, wrist: 0.8, lean: 0.3, lunge: 0.15 }) },
+		{ name: 'whirling reap', up: P({ arm: -0.5, elbow: 0.4, wrist: 1.5, crouch: 0.12, twist: -0.8 }), hit: P({ arm: -0.6, elbow: 0.1, wrist: 1.5, crouch: 0.12, spin: Math.PI * 2, lunge: 0.2 }) },
+	],
+	staff: [
+		{ name: 'twirl and whack', up: P({ arm: 0.9, elbow: 0.8 }), hit: P({ arm: -1.5, elbow: 0.1, lean: 0.15 }), twirl: true },
+		{ name: 'jab', up: P({ arm: -1.4, elbow: 1.6, twist: -0.3 }), hit: P({ arm: -1.55, elbow: 0, lunge: 0.32, lean: 0.2 }) },
+		{ name: 'leg sweep', up: P({ arm: -1.2, elbow: 0.5, yaw: 1.5, wrist: 1.5, crouch: 0.26 }), hit: P({ arm: -1.2, elbow: 0.1, yaw: -1.5, wrist: 1.5, crouch: 0.26, lunge: 0.1 }) },
+	],
+	oddity: [
+		{ name: 'flail', up: P({ arm: 2.2, elbow: 0.3, yaw: 0.5 }), hit: P({ arm: -2.2, elbow: 0.2, wrist: Math.PI * 2, lean: 0.2 }), wobble: true },
+		{ name: 'helicopter', up: P({ arm: 2.6, elbow: 0.2, wrist: 1.5 }), hit: P({ arm: 1.4, elbow: 0.1, wrist: 1.5, yaw: Math.PI * 4, hop: 0.12, lunge: 0.25 }) },
+		{ name: 'wobbly lunge', up: P({ arm: -0.5, elbow: 1.3, crouch: 0.12 }), hit: P({ arm: -1.7, elbow: 0, lunge: 0.45, lean: 0.4 }), wobble: true },
+	],
+};
+export const attackCount = (type) => (ATTACKS[type] || ATTACKS.sword).length;
+
+// The pose for an attack at a phase (windup | swing | recover | idle).
+function pose(type, phase, t, variant = 0) {
+	const set = ATTACKS[type] || ATTACKS.sword;
+	const atk = set[variant % set.length];
+	let p;
+	if (phase === 'windup') p = mix(REST, atk.up, ease(t));
+	else if (phase === 'swing') {
+		const k = easeIn(t);
+		p = atk.mid ? (k < 0.5 ? mix(atk.up, atk.mid, k * 2) : mix(atk.mid, atk.hit, (k - 0.5) * 2)) : mix(atk.up, atk.hit, k);
+		if (atk.jab) p.elbow = Math.abs(Math.cos(t * Math.PI * 2)) * 1.4; // two quick jabs
+	} else if (phase === 'recover') {
+		p = mix(atk.hit, REST, ease(t));
+		p.spin = 0; // a full turn ends where it began
+	} else p = { ...REST };
+	if (atk.twirl && phase === 'windup') p.wrist = t * Math.PI * 4;
+	if (atk.wobble && phase !== 'idle') { p.arm += Math.sin(t * 22) * 0.25; p.yaw += Math.sin(t * 13) * 0.3; }
 	return p;
+}
+
+// Puts a pose on a warrior. react: reaction overlays (flinch, block, dodge).
+const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _q = new THREE.Quaternion(), _X = new THREE.Vector3(1, 0, 0);
+function applyPose(war, p, type, react = null) {
+	const ud = war.userData;
+	const r = react || {};
+	let q = p;
+	if (r.block > 0) q = mix(p, P({ arm: 0.35, elbow: 1.5, wrist: 1.45, yaw: 0.2, lean: -0.15 }), Math.min(1, r.block * 3));
+	ud.front.shoulder.rotation.set(0, q.yaw, q.arm - q.elbow);
+	ud.front.elbow.rotation.z = q.elbow;
+	ud.wrist.rotation.x = q.wrist;
+	ud.torso.rotation.set(0, q.twist, -q.lean + (r.flinch || 0) * 0.45);
+	ud.root.rotation.y = q.spin + (r.flinch || 0) * (r.spinHit || 0);
+	ud.hips.position.y = 0.5 - q.crouch + q.hop + (r.flinch || 0) * 0.04;
+	ud.root.position.z = r.dodge ? Math.sin(r.dodge * Math.PI) * 0.35 * r.dodgeDir : 0;
+	ud.head.rotation.z = (r.flinch || 0) * 0.5 + (r.dizzy ? Math.sin(r.dizzy * 9) * 0.25 : 0);
+	// Face: squint on a hit.
+	for (const e of ud.eyes) e.scale.y = r.flinch > 0.2 ? 0.3 : 1;
+	ud.mouth.scale.y = r.flinch > 0.2 ? 3 : 1;
+	// Bent knees when crouching or bracing.
+	for (const [i, leg] of ud.legs.entries()) leg.userData.knee.rotation.z = -(q.crouch * 4) * (i ? 1 : 0.7);
+	// Back hand: on the haft for two-handed weapons, else balancing.
+	const back = ud.back;
+	if (TWO_HANDED.has(type) && !(r.block > 0)) {
+		ud.wrist.updateWorldMatrix(true, false);
+		ud.hand.getWorldPosition(_v);
+		_w.set(0, 1, 0).applyQuaternion(ud.wrist.getWorldQuaternion(_q));
+		_v.addScaledVector(_w, -0.22); // a hand's width further down the haft
+		ud.torso.worldToLocal(_v);
+		_v.sub(back.shoulder.position);
+		const d = Math.min(_v.length(), SEG * 2 - 0.001);
+		const bend = 2 * Math.acos(d / (SEG * 2));
+		back.shoulder.quaternion.setFromUnitVectors(_X, _v.normalize());
+		back.shoulder.rotateZ(-bend / 2);
+		back.elbow.rotation.z = bend;
+	} else {
+		back.shoulder.quaternion.identity();
+		back.shoulder.rotation.set(0, -q.yaw * 0.5, -0.9 - q.arm * 0.25 + (r.block > 0 && back.shield ? 1.6 * Math.min(1, r.block * 3) : 0));
+		back.elbow.rotation.z = back.shield ? 1.2 : 0.5;
+	}
+	ud.torso.userData.cape?.rotation.set(0, 0, 0.15 + Math.max(0, q.lean) * 0.6 + Math.abs(q.lunge) * 0.8);
+}
+
+// ---------------------------------------------------------- impact fx -----
+
+// Comic hit effects that live in the world: ink starbursts, sparks, dust.
+function burstSprite() {
+	if (sprites.burst) return sprites.burst;
+	const c = document.createElement('canvas');
+	c.width = c.height = 64;
+	const g = c.getContext('2d');
+	g.translate(32, 32);
+	g.beginPath();
+	for (let i = 0; i < 20; i++) {
+		const r = i % 2 ? 12 : 29 - (i % 4) * 2;
+		const a = (i / 20) * Math.PI * 2;
+		g.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+	}
+	g.closePath();
+	g.lineJoin = 'round';
+	g.lineWidth = 4;
+	g.strokeStyle = '#1B140F';
+	g.stroke();
+	g.fillStyle = '#fff';
+	g.fill();
+	sprites.burst = new THREE.CanvasTexture(c);
+	return sprites.burst;
+}
+
+class ImpactFx {
+	constructor(scene) {
+		this.layers = { burst: new Layer('dot', 24), spark: new Layer('spark', 160), dot: new Layer('dot', 220), ring: new Layer('bubble', 20) };
+		this.layers.burst.mat.uniforms.map.value = burstSprite();
+		for (const l of Object.values(this.layers)) scene.add(l.points);
+	}
+	resize(h, ratio, fov) { for (const l of Object.values(this.layers)) l.mat.uniforms.scale.value = (h * ratio) / (2 * Math.tan((fov * Math.PI) / 360)); }
+	hit(at, { crit, blocked, heavy, colour, dir }) {
+		const L = this.layers;
+		const c = rgb(blocked ? '#DCEBFF' : crit ? '#FFD36A' : '#FFFFFF');
+		L.burst.add({ ...at, life: crit ? 0.42 : 0.3, size: crit ? 0.95 : 0.6, grow: 0.8, rot: Math.random() * 6, c, fade: 'pulse' });
+		const n = crit ? 22 : blocked ? 14 : 10;
+		for (let i = 0; i < n; i++) {
+			const a = rand(0, Math.PI * 2), sp = rand(1.5, crit ? 5 : 3.5);
+			L.spark.add({ ...at, vx: Math.cos(a) * sp + dir * 1.5, vy: Math.sin(a) * sp + 1, vz: rand(-1.5, 1.5), life: rand(0.25, 0.5), size: rand(0.08, 0.16), spin: 14, c: rgb(i % 3 ? (blocked ? '#9FC4FF' : '#FFF6B0') : colour || '#C8442A'), g: 1 });
+		}
+		if (blocked) L.ring.add({ ...at, life: 0.3, size: 0.3, grow: 3, c: rgb('#DCEBFF') });
+		if (heavy) for (let i = 0; i < 12; i++) {
+			const a = rand(0, Math.PI * 2);
+			L.dot.add({ x: at.x + Math.cos(a) * 0.2, y: 0.08, z: Math.sin(a) * 0.3, vx: Math.cos(a) * rand(0.6, 1.4), vy: rand(0.2, 0.8), vz: Math.sin(a) * rand(0.6, 1.4), life: rand(0.5, 0.9), size: rand(0.14, 0.24), grow: 1, c: rgb('#C9B99A'), alpha: 0.8 });
+		}
+	}
+	// Coloured motes shed by a quenched weapon as it swings.
+	shed(at, colour) { this.layers.dot.add({ ...at, vy: 0.3, life: 0.5, size: rand(0.05, 0.09), c: rgb(colour), alpha: 0.9 }); }
+	dust(x) { for (let i = 0; i < 3; i++) this.layers.dot.add({ x: x + rand(-0.15, 0.15), y: 0.05, z: rand(-0.2, 0.2), vy: rand(0.2, 0.4), vx: rand(-0.3, 0.3), life: 0.6, size: rand(0.1, 0.16), grow: 1.2, c: rgb('#D8C8A8'), alpha: 0.7 }); }
+	update(dt) {
+		for (const [k, l] of Object.entries(this.layers)) l.step(dt, k === 'spark' ? (p) => { p.vy -= 9 * dt; } : null);
+	}
+	dispose() { for (const l of Object.values(this.layers)) l.dispose(); }
+}
+
+// A swoosh behind the weapon tip while it swings: a ribbon between the tip
+// and a point partway down, fading toward its tail.
+class Trail {
+	constructor(scene, colour = '#ffffff') {
+		this.n = 14;
+		this.samples = [];
+		this.geo = new THREE.BufferGeometry();
+		this.pos = new Float32Array(this.n * 2 * 3);
+		this.col = new Float32Array(this.n * 2 * 4);
+		this.geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3));
+		this.geo.setAttribute('color', new THREE.BufferAttribute(this.col, 4));
+		const idx = [];
+		for (let i = 0; i < this.n - 1; i++) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+		this.geo.setIndex(idx);
+		this.c = new THREE.Color(colour);
+		this.mesh = new THREE.Mesh(this.geo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, side: THREE.DoubleSide, depthWrite: false }));
+		this.mesh.frustumCulled = false;
+		scene.add(this.mesh);
+	}
+	push(tip, mid, on) {
+		if (on) this.samples.unshift([tip.clone(), mid.clone()]);
+		else this.samples.pop();
+		if (this.samples.length > this.n) this.samples.length = this.n;
+		for (let i = 0; i < this.n; i++) {
+			const s = this.samples[Math.min(i, this.samples.length - 1)];
+			const a = this.samples.length ? (1 - i / this.n) * 0.55 : 0;
+			for (let j = 0; j < 2; j++) {
+				const v = s ? s[j] : null;
+				this.pos.set(v ? [v.x, v.y, v.z] : [0, -10, 0], (i * 2 + j) * 3);
+				this.col.set([this.c.r, this.c.g, this.c.b, i < this.samples.length ? a * (j ? 0.35 : 1) : 0], (i * 2 + j) * 4);
+			}
+		}
+		this.geo.attributes.position.needsUpdate = true;
+		this.geo.attributes.color.needsUpdate = true;
+	}
+	dispose() { this.geo.dispose(); this.mesh.material.dispose(); }
 }
 
 export class ArenaView {
@@ -1049,28 +1389,32 @@ export class ArenaView {
 			flag.position.set(0.2, 0.42, 0);
 			post.add(flag);
 			post.rotation.y = -a;
+			post.userData.flag = flag;
 			this.scene.add(post);
+			(this.flags ||= []).push(flag);
 		}
+		this.fx = new ImpactFx(this.scene);
 		this.warriors = [];
 		this.weapons = [];
+		this.trails = [];
 		this.fight = null;
-		this.shake = 0;
-		this.flash = [0, 0];
-		this.ko = [0, 0];
-		this.lastX = [0, 0];
-		this.walk = [0, 0];
-		this.camMid = 0;
 		this.time = 0;
+		this.stop = 0;
 	}
 
 	setFighters(recA, recB, fight) {
 		for (const w of this.warriors) { this.scene.remove(w); disposeTree(w); }
+		for (const t of this.trails) { this.scene.remove(t.mesh); t.dispose(); }
+		const recs = [recA, recB];
 		this.warriors = [makeWarrior(recA.wielder), makeWarrior(recB.wielder)];
 		this.weapons = [buildWeapon(recA), buildWeapon(recB)];
+		// Swooshes in the power's colour; plain ink-brown without one.
+		this.trails = recs.map((r) => new Trail(this.scene, TRAITS[r.trait]?.colour || '#5E5245'));
+		this.colours = recs.map((r) => TRAITS[r.trait]?.colour || null);
+		this.types = recs.map((r) => r.type);
 		this.warriors.forEach((w, i) => {
 			w.rotation.y = i === 0 ? 0 : Math.PI;
-			// Grip in the fist, blade square to the forearm: the shoulder's
-			// roll is then the weapon's angle from vertical.
+			// Grip in the fist, blade square to the forearm.
 			const weapon = this.weapons[i];
 			const len = weapon.userData.length;
 			weapon.scale.setScalar(clamp(1.15 / len, 0.7, 1.25) ** 0.5);
@@ -1078,18 +1422,45 @@ export class ArenaView {
 			this.scene.add(w);
 		});
 		this.fight = fight;
-		this.flash = [0, 0];
-		this.ko = [0, 0];
-		this.lastX = [fight.f[0].x, fight.f[1].x];
+		this.state = [0, 1].map(() => ({ phase: 'idle', variant: 0, flash: 0, flinch: 0, block: 0, dodge: 0, dodgeDir: 1, dizzy: 0, ko: 0, lastX: 0, walk: 0, spinHit: 0 }));
+		this.state.forEach((s, i) => { s.lastX = fight.f[i].x; });
 		this.camMid = 0;
+		this.punch = 0;
+		this.roll = 0;
+		this.shake = 0;
+		this.intro = reducedMotion() ? 1 : 0;
+		this.orbit = 0;
+		this.time = 0;
 	}
 
-	hit(side) {
-		this.flash[side] = 1;
-		if (!reducedMotion()) this.shake = 0.12;
+	// A fight event from the app: drives reactions, effects and the camera.
+	event(e) {
+		if (!this.fight) return;
+		const st = this.state;
+		if (e.kind === 'hit') {
+			const target = 1 - e.by, s = st[target];
+			s.flash = 1;
+			if (e.blocked) s.block = 0.35;
+			else { s.flinch = e.crit ? 1 : 0.6; s.spinHit = e.crit ? 0.6 * (Math.random() < 0.5 ? -1 : 1) : 0; }
+			const at = this.tipOf(e.by);
+			const heavy = ['blunt', 'axe'].includes(this.types[e.by]) || e.crit;
+			this.fx.hit(at, { crit: e.crit, blocked: e.blocked, heavy, colour: this.colours[e.by], dir: e.by === 0 ? 1 : -1 });
+			if (!reducedMotion()) {
+				this.shake = e.crit ? 0.22 : heavy ? 0.14 : 0.08;
+				this.punch = e.crit ? 1 : 0.45;
+				this.roll = e.crit ? (Math.random() - 0.5) * 0.08 : 0;
+				this.stop = e.crit ? 0.14 : 0.055; // hit-stop: the world holds its breath
+			}
+		} else if (e.kind === 'miss' && e.dodged) {
+			const s = st[1 - e.by];
+			s.dodge = 1;
+			s.dodgeDir = Math.random() < 0.5 ? -1 : 1;
+		} else if (e.kind === 'status' && e.status === 'staggered') st[e.on].dizzy = 1.2;
 	}
+	// Kept for older callers.
+	hit(side) { this.event({ kind: 'hit', by: 1 - side, crit: false, blocked: false }); }
+	frozen() { return this.stop > 0; }
 
-	// The weapon cracks: it darkens, bends at the crack and loses its tip.
 	crack(side) {
 		const w = this.weapons[side];
 		if (!w || w.userData.cracked) return;
@@ -1098,6 +1469,13 @@ export class ArenaView {
 		w.rotation.z += side === 0 ? 0.28 : -0.28;
 		w.scale.y *= 0.82;
 		if (!reducedMotion()) this.shake = 0.2;
+		this.fx.hit(this.tipOf(side), { crit: false, blocked: true, heavy: false, colour: '#8f857a', dir: 0 });
+	}
+
+	tipOf(side, frac = 0.92) {
+		const w = this.weapons[side];
+		w.updateWorldMatrix(true, false);
+		return w.localToWorld(new THREE.Vector3(0, w.userData.yMax * frac, 0));
 	}
 
 	// Screen position (container px) above a fighter, for overlay bursts.
@@ -1108,66 +1486,129 @@ export class ArenaView {
 		return { x: ((v.x + 1) / 2) * w, y: ((1 - v.y) / 2) * h };
 	}
 
-	update(dt) {
+	resize(w, h, ratio = 1) { this.fx.resize(h, ratio, this.camera.fov); }
+
+	update(dt, rawDt = dt) {
+		if (this.stop > 0) { this.stop -= rawDt; dt *= 0.04; }
 		this.time += dt;
+		this.fx.update(dt);
+		for (const [i, f] of (this.flags || []).entries()) f.rotation.y = Math.sin(this.time * 3 + i) * 0.35;
 		if (!this.fight) return;
 		const f = this.fight.f;
+		const over = this.fight.over;
 		for (let i = 0; i < 2; i++) {
-			const fi = f[i], war = this.warriors[i], ud = war.userData;
-			const moved = fi.x - this.lastX[i];
-			this.lastX[i] = fi.x;
-			this.walk[i] += Math.abs(moved) * 9;
+			const fi = f[i], war = this.warriors[i], ud = war.userData, s = this.state[i];
+			const moved = fi.x - s.lastX;
+			s.lastX = fi.x;
+			s.walk += Math.abs(moved) * 9;
+			// A new attack picks one of the weapon's moves.
+			if (fi.phase !== s.phase) {
+				if (fi.phase === 'windup') s.variant = Math.floor(Math.random() * attackCount(fi.type));
+				s.phase = fi.phase;
+			}
+			for (const k of ['flinch', 'block', 'dizzy']) s[k] = Math.max(0, s[k] - dt * (k === 'dizzy' ? 0.8 : 3));
+			s.dodge = Math.max(0, s.dodge - dt * 3.5);
 			const frozen = fi.frozen > 0;
-			if (!frozen) {
+			const won = over && this.fight.winner === i;
+			if (!frozen && !(over && !won)) {
 				const t = fi.phase === 'windup' ? fi.t / fi.windup : fi.phase === 'swing' ? fi.t / 0.24 : fi.phase === 'recover' ? fi.t / fi.recover : 0;
-				const p = pose(fi.type, fi.phase, t);
-				if (fi.phase === 'idle') {
+				let p = pose(fi.type, over ? 'idle' : fi.phase, clamp(t, 0, 1), s.variant);
+				if (fi.phase === 'idle' || over) {
 					p.arm += Math.sin(this.time * 3 + i) * 0.06;
 					p.lean = Math.sin(this.time * 2 + i) * 0.03;
 				}
-				ud.shoulder.rotation.set(0, p.yaw, p.arm);
-				ud.wrist.rotation.x = p.wrist;
-				ud.hand.position.x = 0.36 + p.push;
-				ud.torso.rotation.z = -p.lean - this.flash[i] * 0.25;
+				if (won) {
+					// Victory: weapon high, little hops.
+					p = mix(p, P({ arm: 0.1, elbow: -0.3, hop: Math.abs(Math.sin(this.time * 6)) * 0.12, lean: -0.15 }), Math.min(1, s.ko + 0.5));
+					s.ko = Math.min(1, s.ko + dt);
+				}
+				applyPose(war, p, fi.type, s);
 				war.position.x = fi.x + (i === 0 ? 1 : -1) * p.lunge;
 				// Legs walk when the feet move, brace when swinging.
-				const stride = Math.sin(this.walk[i]) * Math.min(0.6, Math.abs(moved) * 60);
+				const stride = Math.sin(s.walk) * Math.min(0.7, Math.abs(moved) * 60);
 				ud.legs[0].rotation.z = stride + (fi.phase === 'swing' ? 0.25 : 0);
 				ud.legs[1].rotation.z = -stride - (fi.phase === 'swing' ? 0.2 : 0);
-				ud.hips.position.y = 0.5 + (fi.phase === 'idle' ? Math.abs(Math.sin(this.time * 5 + i)) * 0.02 : 0);
-			}
+				if (Math.abs(moved) > 0.004 && Math.random() < 0.15) this.fx.dust(fi.x);
+				if (ud.torso.userData.orb) ud.torso.userData.orb.position.y = 0.62 + Math.sin(this.time * 2.5) * 0.06;
+				// The swoosh, and motes from a quenched weapon.
+				const swinging = fi.phase === 'swing' || (fi.phase === 'windup' && t > 0.85);
+				const tip = this.tipOf(i), mid = this.tipOf(i, 0.45);
+				this.trails[i].push(tip, mid, swinging);
+				if (swinging && this.colours[i] && Math.random() < 0.7) this.fx.shed(tip, this.colours[i]);
+			} else this.trails[i].push(null, null, false);
 			// Status tint.
 			const c = ud.base.clone();
 			if (frozen) c.lerp(new THREE.Color(0x9fc4ff), 0.75);
 			else if (fi.frost > 0) c.lerp(new THREE.Color(0x9fc4ff), 0.22 * fi.frost);
 			if (fi.burn > 0) c.lerp(new THREE.Color(0xff8a3c), 0.3 + 0.2 * Math.sin(this.time * 20));
 			if (fi.venom > 0) c.lerp(new THREE.Color(0x6fae3e), 0.18 * fi.venom);
-			this.flash[i] = Math.max(0, this.flash[i] - dt * 5);
-			c.lerp(new THREE.Color(0xffffff), this.flash[i] * 0.8);
+			s.flash = Math.max(0, s.flash - dt * 5);
+			c.lerp(new THREE.Color(0xffffff), s.flash * 0.8);
 			ud.body.color.copy(c);
-			// KO: topple backwards.
-			if (this.fight.over && this.fight.winner !== i) this.ko[i] = Math.min(1, this.ko[i] + dt * 1.8);
-			war.rotation.z = this.ko[i] * (Math.PI / 2.2);
+			// KO: knocked back, a half-spin, down with a bounce.
+			if (over && !won) {
+				s.ko = Math.min(1, s.ko + dt * 1.6);
+				const k = s.ko;
+				war.rotation.z = (i === 0 ? 1 : 1) * easeIn(Math.min(1, k * 1.3)) * (Math.PI / 2.1) - Math.sin(Math.min(1, k) * Math.PI) * 0.05;
+				ud.root.rotation.y = k * 0.6;
+				for (const e of ud.eyes) e.scale.set(1, 0.2, 1.4); // x_x
+			}
 		}
-		// Camera: a 3/4 view framing both fighters.
-		const mid = (f[0].x + f[1].x) / 2;
-		this.camMid += (mid - this.camMid) * Math.min(1, dt * 3);
+		this.camUpdate(dt);
+	}
+
+	camUpdate(dt) {
+		const f = this.fight.f;
+		const st = this.state;
+		this.intro = Math.min(1, this.intro + dt / 1.6);
+		// Lean the frame toward whoever is winding up.
+		let bias = 0;
+		for (let i = 0; i < 2; i++) if (f[i].phase === 'windup' || f[i].phase === 'swing') bias += (i === 0 ? -1 : 1) * 0.35;
+		const mid = (f[0].x + f[1].x) / 2 + bias;
+		this.camMid += (mid - this.camMid) * Math.min(1, dt * 2.5);
 		const gap = Math.abs(f[1].x - f[0].x) + 2.8;
 		const vFov = (this.camera.fov * Math.PI) / 180;
 		const hFov = 2 * Math.atan(Math.tan(vFov / 2) * this.camera.aspect);
-		const d = Math.max(5.2, (gap / 2 / Math.tan(hFov / 2)) * 0.95);
+		let d = Math.max(5.2, (gap / 2 / Math.tan(hFov / 2)) * 0.95);
+		// Punch-in on a hit, eased back out.
+		this.punch = Math.max(0, this.punch - dt * 3);
+		d *= 1 - this.punch * 0.12;
 		this.shake = Math.max(0, this.shake - dt);
 		const sx = this.shake ? (Math.random() - 0.5) * this.shake : 0;
 		const sy = this.shake ? (Math.random() - 0.5) * this.shake : 0;
-		this.camera.position.set(this.camMid + d * 0.25 + sx, 1.3 + d * 0.3 + sy, d);
-		this.camera.lookAt(this.camMid, 0.95, 0);
+		this.roll *= Math.max(0, 1 - dt * 6);
+		// Intro: swoop in from high and wide. KO: orbit the winner.
+		let angle = (1 - ease(this.intro)) * 0.9 + Math.sin(this.time * 0.25) * 0.05;
+		let lift = (1 - ease(this.intro)) * 2.2;
+		let cx = this.camMid;
+		if (this.fight.over) {
+			const w = this.warriors[this.fight.winner];
+			this.orbit += dt * 0.5;
+			cx += (w.position.x - cx) * Math.min(1, this.orbit);
+			angle += this.orbit * 0.6;
+			d *= 1 - Math.min(0.3, this.orbit * 0.3);
+		}
+		const off = d * 0.25;
+		this.camera.position.set(cx + Math.sin(angle) * d + off * Math.cos(angle) + sx, 1.3 + d * 0.3 + lift + sy, Math.cos(angle) * d);
+		this.camera.lookAt(cx, 0.95, 0);
+		this.camera.rotation.z += this.roll;
+		void st;
 	}
 }
 
 // --------------------------------------------------------- carousel -----
 
+// How each wielder stands about while waiting: bounce, sway, crouch, float.
+const IDLE = {
+	knight: { bounce: 0.004, sway: 0.02, crouch: 0.02 },
+	duelist: { bounce: 0.035, sway: 0.04, crouch: 0.05, rate: 4.5 },
+	brute: { bounce: 0.01, sway: 0.09, crouch: 0.06, rate: 1.4 },
+	mystic: { bounce: 0, sway: 0.03, crouch: 0, float: 0.06 },
+	monk: { bounce: 0.005, sway: 0.01, crouch: 0.12 },
+};
+
 // The wielders stand on a turning plinth. The one at the front holds your
-// weapon and shows it off with a practice swing now and then.
+// weapon, greets you with a flourish and shows off its moves.
 export class CarouselView {
 	constructor({ onSwipe } = {}) {
 		this.scene = new THREE.Scene();
@@ -1184,6 +1625,15 @@ export class CarouselView {
 		rim.rotation.x = Math.PI / 2;
 		rim.position.y = 0.005;
 		this.platform.add(rim);
+		// A pool of light at the front spot, fixed while the plinth turns.
+		const spot = new THREE.Mesh(new THREE.CircleGeometry(0.6, 32), new THREE.MeshBasicMaterial({ color: 0xfff6e0, transparent: true, opacity: 0.85 }));
+		spot.rotation.x = -Math.PI / 2;
+		spot.position.set(0, 0.008, R);
+		this.scene.add(spot);
+		const spotRing = new THREE.Mesh(new THREE.RingGeometry(0.6, 0.64, 40), new THREE.MeshBasicMaterial({ color: INK, transparent: true, opacity: 0.5 }));
+		spotRing.rotation.x = -Math.PI / 2;
+		spotRing.position.set(0, 0.009, R);
+		this.scene.add(spotRing);
 		this.warriors = [];
 		this.keys = [];
 		this.index = 0;
@@ -1191,6 +1641,7 @@ export class CarouselView {
 		this.target = 0;
 		this.weapon = null;
 		this.time = 0;
+		this.show = 0;
 		this.onSwipe = onSwipe;
 		this.drag = null;
 		this._handlers = {
@@ -1213,9 +1664,8 @@ export class CarouselView {
 			const w = makeWarrior(k);
 			const a = (i / keys.length) * Math.PI * 2;
 			w.position.set(Math.sin(a) * this.R, 0, Math.cos(a) * this.R);
-			// Face out from the plinth, turned three-quarters to the camera.
 			w.rotation.y = a - Math.PI / 2 + 0.45;
-			w.userData.angle = a;
+			w.userData.key = k;
 			this.platform.add(w);
 			return w;
 		});
@@ -1229,20 +1679,18 @@ export class CarouselView {
 		const n = this.keys.length || 1;
 		const prev = this.index;
 		this.index = ((i % n) + n) % n;
-		// Turn the short way round.
 		let d = -(this.index / n) * Math.PI * 2 - this.target;
 		d = Math.atan2(Math.sin(d), Math.cos(d));
 		if (snap) d = -(this.index / n) * Math.PI * 2 - this.target;
 		this.target += d;
 		if (snap) this.angle = this.target;
 		if (this.weapon) this.warriors[this.index]?.userData.wrist.add(this.weapon);
-		this.showT = 0;
-		if (prev !== this.index) this.time = 0;
+		if (prev !== this.index || snap) { this.time = 0; this.variant = 0; }
 	}
 
 	frame() {
-		// Front wielder fills most of the height; neighbours peek in at the sides.
 		const d = fitDistance(2.6, this.camera);
+		this.base = d;
 		this.camera.position.set(0, 1.55, this.R + d);
 		this.camera.lookAt(0, 0.95, this.R * 0.55);
 	}
@@ -1252,28 +1700,44 @@ export class CarouselView {
 		this.time += dt;
 		this.angle += (this.target - this.angle) * Math.min(1, dt * 6);
 		this.platform.rotation.y = this.angle;
+		// A slow drift of the camera so the scene breathes.
+		if (this.base) {
+			this.camera.position.set(Math.sin(this.time * 0.4) * 0.25, 1.55 + Math.sin(this.time * 0.3) * 0.05, this.R + this.base);
+			this.camera.lookAt(0, 0.95, this.R * 0.55);
+		}
 		this.warriors.forEach((w, i) => {
 			const ud = w.userData;
 			const front = i === this.index;
-			let p = { arm: -0.45, yaw: 0, wrist: 0, lean: 0, push: 0 };
+			const idle = IDLE[ud.key] || IDLE.knight;
+			const rate = idle.rate || 2.4;
+			let p = { ...REST, arm: -0.3, elbow: 0.5 };
+			const type = front ? this.type : 'sword';
 			if (front) {
-				// Hold it up proudly; every few seconds, a practice swing.
-				const c = this.time % 3.6;
-				if (c < 1.3) p = { ...p, arm: lerp(-0.45, 0.5, ease(c / 0.6)) };
-				else if (c < 2) p = pose(this.type, 'windup', (c - 1.3) / 0.7);
-				else if (c < 2.24) p = pose(this.type, 'swing', (c - 2) / 0.24);
-				else if (c < 2.9) p = pose(this.type, 'recover', (c - 2.24) / 0.66);
+				// Arrive: a flourish (weapon spun, a hop), then show the moves.
+				const c = this.time;
+				if (c < 0.9) {
+					const k = c / 0.9;
+					p = mix(REST, P({ arm: 0.4, elbow: 0.2, wrist: k * Math.PI * 2, hop: Math.sin(k * Math.PI) * 0.15, lean: -0.1 }), ease(Math.min(1, k * 2)));
+				} else {
+					const cyc = (c - 0.9) % 3.4;
+					const v = Math.floor((c - 0.9) / 3.4) % attackCount(type);
+					if (cyc < 1.1) p = { ...REST };
+					else if (cyc < 1.8) p = pose(type, 'windup', (cyc - 1.1) / 0.7, v);
+					else if (cyc < 2.06) p = pose(type, 'swing', (cyc - 1.8) / 0.26, v);
+					else if (cyc < 2.8) p = pose(type, 'recover', (cyc - 2.06) / 0.74, v);
+					else p = { ...REST };
+				}
 			}
+			p.crouch += idle.crouch + Math.abs(Math.sin(this.time * rate + i)) * idle.bounce;
+			p.lean += Math.sin(this.time * rate * 0.5 + i) * idle.sway;
 			p.arm += Math.sin(this.time * 2.4 + i) * 0.05;
-			ud.shoulder.rotation.set(0, p.yaw || 0, p.arm);
-			ud.wrist.rotation.x = p.wrist || 0;
-			ud.hand.position.x = 0.36 + (p.push || 0);
-			ud.torso.rotation.z = -(p.lean || 0) * 0.6;
-			ud.hips.position.y = 0.5 + Math.abs(Math.sin(this.time * 2 + i)) * 0.015;
+			applyPose(w, p, type, null);
+			ud.hips.position.y += idle.float ? 0.08 + Math.sin(this.time * 2 + i) * idle.float : 0;
+			if (ud.torso.userData.orb) ud.torso.userData.orb.position.y = 0.62 + Math.sin(this.time * 2.5 + i) * 0.06;
 			// Others step back into the dim.
-			const c = ud.base.clone();
-			if (!front) c.lerp(new THREE.Color(0xd8cbb0), 0.45);
-			ud.body.color.copy(c);
+			const col = ud.base.clone();
+			if (!front) col.lerp(new THREE.Color(0xd8cbb0), 0.45);
+			ud.body.color.copy(col);
 		});
 	}
 
