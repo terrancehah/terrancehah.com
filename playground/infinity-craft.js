@@ -815,8 +815,8 @@ const powerName = (w) => `${w.type === 'oddity' ? '1 of 1' : RARITY[w.rarity].la
 
 function renderQuench(fresh) {
 	const left = 1 + MAX_REQUENCH - draft.quenches;
-	$('charges').innerHTML = `Quench charges ${Array.from({ length: 1 + MAX_REQUENCH }, (_, k) => `<span class="charge${k < left ? '' : ' is-spent'}"></span>`).join('')} <span>${
-		!draft.trait ? 'Pick a liquid. It always grants its power; luck sets the strength.' : left > 0 ? `${left} left. Same liquid re-rolls the strength; another swaps the power.` : 'All used. This power is final.'
+	$('charges').innerHTML = `<span class="charge-row">${Array.from({ length: 1 + MAX_REQUENCH }, (_, k) => `<span class="charge${k < left ? '' : ' is-spent'}"></span>`).join('')}</span> <span>${
+		!draft.trait ? 'Pick a liquid: it always grants its power. Luck sets how strong.' : left > 0 ? `${left} left. Same liquid re-rolls the strength; another swaps the power.` : 'No charges left. This power is final.'
 	}</span>`;
 	const box = $('liquids');
 	box.innerHTML = '';
@@ -836,27 +836,106 @@ function renderQuench(fresh) {
 		b.addEventListener('click', () => quench(key));
 		box.appendChild(b);
 	}
-	$('quench-help').innerHTML = `Strength rolls from <b>×${STRENGTH.min.toFixed(2)}</b> to <b>×${(STRENGTH.min + STRENGTH.span).toFixed(2)}</b>. Rare from ×${RARITY.rare.from.toFixed(2)}, legendary from ×${RARITY.legendary.from.toFixed(2)}. Your materials' magic (×${draft.stats.magic.toFixed(2)}) tips the roll upward; ★ marks powers your materials love.`;
+	$('quench-help').innerHTML = `Each liquid always grants the power written under it. Strength rolls from <b>×${STRENGTH.min.toFixed(2)}</b> to <b>×${(STRENGTH.min + STRENGTH.span).toFixed(2)}</b>. Rare from ×${RARITY.rare.from.toFixed(2)}, legendary from ×${RARITY.legendary.from.toFixed(2)}. Your materials' magic (×${draft.stats.magic.toFixed(2)}) tips the roll upward; ★ marks powers your materials love.`;
 	const card = $('trait-card');
 	card.hidden = !draft.trait;
 	if (!draft.trait) return;
-	const t = TRAITS[draft.trait];
-	const { fx, potency } = traitFx(draft);
-	const st = draft.strength ?? RARITY[draft.rarity].power;
-	const r = draft.type === 'oddity' ? '1 of 1' : RARITY[draft.rarity].label;
-	const at = (x) => `${(100 * (x - STRENGTH.min)) / (STRENGTH.span * 1.2)}%`;
-	card.innerHTML = `
-		<div class="wax-seal" style="--seal:${t.colour}">${t.label}<small>${r}</small></div>
-		<p class="power-kind">${t.kind} power · ${LIQUIDS[draft.liquid]?.label || ''}</p>
-		<p class="power-title">${powerName(draft)}</p>
-		<div class="strength" role="meter" aria-valuemin="${STRENGTH.min}" aria-valuemax="${STRENGTH.min + STRENGTH.span * 1.2}" aria-valuenow="${st}" aria-label="Strength ${strengthText(draft)}">
-			<span class="strength-bar"><i style="width:${at(st)}"></i><b style="left:${at(RARITY.rare.from)}" title="Rare"></b><b style="left:${at(RARITY.legendary.from)}" title="Legendary"></b></span>
-			<span class="strength-num">${strengthText(draft)}</span>
-		</div>
-		${prosCons(describe(fx, potency))}
-		<p class="power-help">${draft.prevTrait ? `Replaced ${esc(draft.prevTrait)}. ` : ''}${potency !== st ? `${esc(WIELDERS[draft.wielder]?.label || 'Your wielder')} makes it ×${potency.toFixed(2)} in the arena. ` : ''}Numbers above are at this strength.</p>`;
+	card.innerHTML = powerCardHtml(draft);
 	card.classList.toggle('is-fresh', fresh && !reducedMotion());
 }
+
+// The power card: seal, name, strength bar (with rare and legendary marks)
+// and what it does at this strength. shown: the strength the bar shows now
+// (the quench modal counts it up).
+const strengthAt = (x) => `${(100 * (x - STRENGTH.min)) / (STRENGTH.span * 1.2)}%`;
+function powerCardHtml(w, shown = null) {
+	const t = TRAITS[w.trait];
+	const { fx, potency } = traitFx(w);
+	const st = w.strength ?? RARITY[w.rarity].power;
+	const r = w.type === 'oddity' ? '1 of 1' : RARITY[w.rarity].label;
+	const bar = shown ?? st;
+	return `
+		<div class="wax-seal" style="--seal:${t.colour}">${t.label}<small>${r}</small></div>
+		<p class="power-kind">${t.kind} power · ${LIQUIDS[w.liquid]?.label || ''}</p>
+		<p class="power-title">${powerName(w)}</p>
+		<div class="strength" role="meter" aria-valuemin="${STRENGTH.min}" aria-valuemax="${STRENGTH.min + STRENGTH.span * 1.2}" aria-valuenow="${st}" aria-label="Strength ${strengthText(w)}">
+			<span class="strength-bar"><i style="width:${strengthAt(bar)}"></i><b style="left:${strengthAt(RARITY.rare.from)}" title="Rare"></b><b style="left:${strengthAt(RARITY.legendary.from)}" title="Legendary"></b></span>
+			<span class="strength-num">×${bar.toFixed(2)}</span>
+		</div>
+		${prosCons(describe(fx, potency))}
+		<p class="power-help">${w.prevTrait ? `Replaced ${esc(w.prevTrait)}. ` : ''}${Math.abs(potency - st) > 0.005 ? `Your grip's magic${WIELDERS[w.wielder] ? ' and wielder make' : ' makes'} it ×${potency.toFixed(2)} in the arena. ` : ''}Numbers above are at that strength.</p>`;
+}
+
+// ---- the quench modal: hot weapon, head first into the liquid, steam ----
+
+const quenchModal = $('quench-modal');
+let quenchTimers = [];
+
+// The outline turned so its head points down, ready to be dipped.
+function headDown(w) {
+	const ax = w.analysis.axis;
+	const a = Math.PI - Math.atan2(ax.x, -ax.y);
+	const c = Math.cos(a), sn = Math.sin(a);
+	return w.outline.map((p) => ({ x: p.x * c - p.y * sn, y: p.x * sn + p.y * c }));
+}
+
+function paintQuenchWeapon(cv, outline, stops) {
+	const c = cv.getContext('2d');
+	c.clearRect(0, 0, cv.width, cv.height);
+	const g = c.createLinearGradient(0, cv.height, 0, 0);
+	stops.forEach((col, i) => g.addColorStop(i / (stops.length - 1), col));
+	drawOutline(c, outline, { x: 10, y: 10, w: cv.width - 20, h: cv.height - 20 }, { line: 7, fill: g, hatch: false });
+}
+
+function openQuenchModal() {
+	const l = LIQUIDS[draft.liquid];
+	const t = TRAITS[draft.trait];
+	$('quench-modal-title').textContent = `Quenching in ${l.label}`;
+	quenchModal.style.setProperty('--liquid', l.tint);
+	quenchModal.style.setProperty('--power', t.colour);
+	const outline = headDown(draft);
+	// Head down means the hot end is the bottom of the canvas.
+	paintQuenchWeapon($('quench-hot'), outline, ['#FFF2B0', '#FFB347', '#E0602F', '#8E2A1A']);
+	paintQuenchWeapon($('quench-cool'), outline, [t.colour, '#C9CED3', '#8E949A']);
+	const st = draft.strength ?? 1;
+	const result = $('quench-result');
+	result.innerHTML = powerCardHtml(draft, STRENGTH.min);
+	for (const id of quenchTimers) clearTimeout(id);
+	quenchTimers = [];
+	quenchModal.classList.remove('is-playing', 'is-done');
+	void quenchModal.offsetWidth; // restart the CSS timeline
+	quenchModal.showModal();
+	const countUp = () => {
+		// The strength bar fills, then the number lands.
+		const bar = result.querySelector('.strength-bar i');
+		const num = result.querySelector('.strength-num');
+		const t0 = performance.now();
+		const step = (now) => {
+			const k = reducedMotion() ? 1 : Math.min(1, (now - t0) / 700);
+			const v = STRENGTH.min + (st - STRENGTH.min) * (1 - (1 - k) ** 3);
+			bar.style.width = strengthAt(v);
+			num.textContent = `×${v.toFixed(2)}`;
+			if (k < 1) requestAnimationFrame(step);
+		};
+		requestAnimationFrame(step);
+	};
+	if (reducedMotion()) {
+		quenchModal.classList.add('is-done');
+		countUp();
+		return;
+	}
+	quenchModal.classList.add('is-playing');
+	quenchTimers.push(setTimeout(() => { quenchModal.classList.add('is-done'); countUp(); }, 2300));
+}
+
+// Tap the scene to skip to the result.
+$('quench-scene').addEventListener('click', () => {
+	if (quenchModal.classList.contains('is-done')) return;
+	for (const id of quenchTimers) clearTimeout(id);
+	quenchModal.classList.add('is-done');
+	const result = $('quench-result');
+	result.innerHTML = powerCardHtml(draft);
+});
 
 function quench(liquid) {
 	if (draft.quenches > MAX_REQUENCH) return;
@@ -869,9 +948,8 @@ function quench(liquid) {
 	draft.used[liquid] = (draft.used[liquid] || 0) + 1;
 	draft.quenches += 1;
 	if (!draft.customName) draft.name = '';
-	renderEmpower(true);
-	if (!reducedMotion()) document.querySelector(`.liquid.is-last`)?.classList.add('is-bubbling');
-	$('trait-card').scrollIntoView({ block: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' });
+	renderEmpower();
+	openQuenchModal();
 }
 
 function renderBlessings() {
@@ -1296,6 +1374,10 @@ const actions = {
 		const i = STEPS.indexOf(draft.step);
 		if (i === STEPS.length - 1) goShowcase();
 		else { draft.step = STEPS[i + 1]; renderEmpower(); }
+	},
+	'quench-close': () => {
+		quenchModal.close();
+		$('trait-card').scrollIntoView({ block: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' });
 	},
 	zoom: (el) => showcaseView?.setZoom(showcaseView.zoom * (el.dataset.zoom === 'in' ? 0.85 : 1.18)),
 	'wielder-prev': () => turnCarousel(-1),
