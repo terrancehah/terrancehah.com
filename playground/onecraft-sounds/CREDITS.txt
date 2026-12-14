@@ -1,0 +1,31 @@
+OneCraft sound effects
+======================
+
+All files were converted to mono AAC (.m4a) and renamed; the sounds
+themselves are unchanged.
+
+swing-1..4  <- "20 Sword Sound Effects (Attacks and Clashes)" by StarNinjas, sword.3/4/6/7
+clash-1..5  <- same pack, sword_clash.2/3/4/5/10
+parry-1..2  <- same pack, sword_clash.1/8
+               https://opengameart.org/content/20-sword-sound-effects-attacks-and-clashes
+               License: CC0 1.0 (public domain)
+
+thud-1..4   <- "10 Impact/Shield Blocks" by StarNinjas, impact.2/6/7/8
+               https://opengameart.org/content/10-impactshield-blocks
+               License: CC0 1.0 (public domain)
+
+anvil-1..4  <- "4 Metal Dings/Rings" by StarNinjas, ding.1-4
+               https://opengameart.org/content/4-metal-dingsrings
+               License: CC0 1.0 (public domain)
+
+slice-1..2, chop
+            <- "RPG Audio" (50 RPG sound effects) by Kenney (www.kenney.nl):
+               knifeSlice, knifeSlice2, chop
+               https://opengameart.org/content/50-rpg-sound-effects
+               License: CC0 1.0 (public domain)
+
+crowd-ambience <- "Free Crowd Cheering Sounds" by Gregor Quendel, "10 - Ambience"
+crowd-roar     <- same pack, "04 - Strong cheering - II - Short"
+               https://opengameart.org/content/free-crowd-cheering-sounds
+               License: CC-BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+               Attribution: "Crowd cheering sounds by Gregor Quendel (CC-BY 4.0)"

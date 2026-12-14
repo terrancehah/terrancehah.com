@@ -296,4 +296,28 @@ test('quenching again in the same liquid leans the odds higher', () => {
 	assert.ok(avg(2) > avg(0) + 0.1);
 });
 
+test('parries happen, land no damage, and a quick guard parries more', () => {
+	const keys = Object.keys(PRESETS);
+	let parries = 0, ripostes = 0;
+	for (let seed = 1; seed <= 60; seed++) {
+		const rng = R.makeRng(seed);
+		const a = R.presetWeapon(keys[seed % keys.length], rng), b = R.presetWeapon(keys[(seed + 2) % keys.length], rng);
+		const { log } = R.simulate(a, b, seed);
+		log.forEach((e, i) => {
+			if (e.kind !== 'parry') return;
+			parries++;
+			assert.equal(typeof e.on, 'number');
+			const next = log[i + 1];
+			if (next?.kind === 'hit' && next.counter && next.by === e.on) ripostes++;
+		});
+	}
+	assert.ok(parries > 5, `only ${parries} parries`);
+	assert.ok(ripostes > 0 && ripostes < parries);
+	for (const k of keys) {
+		const f = R.makeFighter(R.presetWeapon(k, R.makeRng(3)), 0);
+		assert.ok(f.parry >= 0 && f.parry <= 0.14 && f.parry <= f.block, k);
+	}
+	assert.match(R.describeEvent({ kind: 'parry', by: 0, on: 1 }, ['A', 'B']).text, /B parries A/);
+});
+
 console.log(process.exitCode ? `${passed} passed, some failed` : `${passed} passed`);

@@ -366,10 +366,20 @@ export function analyse(outline, grip, opts = {}) {
 	const crook = hook > 0 && hookW < shaftW * 1.5;
 	const tipW = (width[BINS - 1] + width[BINS - 2]) / 2;
 	const pointy = 1 - Math.min(1, tipW / (headW || 1));
+	// Taper: how full the head stays over its top quarter, against its
+	// widest. A spear's blade narrows to its point (low); a mace's lump or
+	// a hammer's block stays full to the top (high), even when the very
+	// end rounds off.
+	let taper = 1;
+	if (headBins.length >= 2) {
+		const n = Math.max(1, Math.round(headBins.length / 4));
+		const top = headBins.slice(-n);
+		taper = top.reduce((t, w) => t + w, 0) / n / (headW || 1);
+	}
 	return {
 		pts, local, grip, tip, axis: ax, far, L, vMin, BINS, width, center, fill, mirror: !!opts.mirror,
 		gripT, shaftW, headStartBin, headStartT: headStartBin >= 0 ? headStartBin / BINS : 1,
-		headW, headLen, headFill, maxW, asym, twoSided, hook, hookW, crook, bend, wiggles, guard, pointy,
+		headW, headLen, headFill, maxW, asym, twoSided, hook, hookW, crook, bend, wiggles, guard, pointy, taper,
 		aspect: L / (maxW || 1), crossings: countSelfCrossings(resample(outline, 90, true)),
 	};
 }
@@ -390,10 +400,16 @@ export function classify(a) {
 	const crook = a.crook ? 1 : 0;
 	const both = (a.twoSided || 0) * Math.min(1, hw * 6) * (1 - hook);
 	s.axe = (hasHead ? Math.min(1.4, a.asym * 4) : 0) + (hasHead && a.headLen < 0.6 ? 0.5 : 0) + hw * 1.2 - thin * 4 - both * 1.4 - hook * 1.5;
-	s.blunt = (hasHead && a.headLen < 0.5 ? 0.7 : 0) + hw * 2.6 + sym * 0.5 - a.pointy * 0.8 - thin * 3 - a.asym * 1.5 + both * 1.1 - hook * 2.5;
-	s.spear = (hasHead && a.headLen < 0.32 ? 0.8 : 0) + Math.min(1, a.aspect / 9) * 0.8 + a.pointy * 0.7 - hw * 2 - thin * 2;
+	const taper = a.taper ?? 1;
+	// Small head for its length, no point: a staff's knob or orb, not a mace.
+	const knob = hasHead && hw < 0.13 && a.pointy < 0.4 && taper > 0.45 ? 1 : 0;
+	s.blunt = (hasHead && a.headLen < 0.5 ? 0.7 : 0) + hw * 2.6 + sym * 0.5 - a.pointy * 0.8 - thin * 3 - a.asym * 1.5 + both * 1.1 - hook * 2.5
+		- (hasHead ? Math.max(0, 0.55 - taper) * 3.2 : 0) - knob * 1.4;
+	// A spear's head is a small blade that narrows to a point.
+	s.spear = (hasHead && a.headLen < 0.32 ? 0.8 : 0) + Math.min(1, a.aspect / 9) * 0.8 + a.pointy * 0.7 - hw * 2 - thin * 2
+		+ (hasHead && a.headLen < 0.4 ? (0.55 - taper) * 2.8 : 0);
 	s.scythe = a.bend * 9 + (a.asym > 0.3 ? 0.4 : 0) + thin * 5 - a.wiggles * 0.35 + hook * 2.2;
-	s.staff = (!hasHead ? 1.4 : 0) + Math.min(1, a.aspect / 10) * 0.6 - a.pointy * 0.8 - a.bend * 10 * (1 - crook) + crook * 2.6;
+	s.staff = (!hasHead ? 1.4 : 0) + Math.min(1, a.aspect / 10) * 0.6 - a.pointy * 0.8 - a.bend * 10 * (1 - crook) + crook * 2.6 + knob * 1.6;
 	s.oddity = Math.max(0, a.wiggles - 1) * 0.55 + a.crossings * 0.6 + (a.bend > 0.25 && a.wiggles >= 2 ? 0.8 : 0);
 	// A mirrored drawing is the same on both sides: never a scythe.
 	if (a.mirror) s.scythe = -9;

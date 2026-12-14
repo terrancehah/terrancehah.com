@@ -1,0 +1,133 @@
+// OneCraft sound: a small Web Audio player for the game's sound effects.
+// Sounds are free packs (see onecraft-sounds/CREDITS.txt), mono AAC, and
+// load only when a scene that uses them opens. Browsers keep audio silent
+// until the player first taps, so the context starts on the first gesture.
+// The mute choice is remembered.
+
+const BASE = new URL('./onecraft-sounds/', import.meta.url);
+const MUTE_KEY = 'oneCraft.muted';
+
+// Groups: a name plays one of its files at random, a little detuned, so
+// repeats don't sound mechanical.
+const GROUPS = {
+	swing: ['swing-1', 'swing-2', 'swing-3', 'swing-4'],
+	clash: ['clash-1', 'clash-2', 'clash-3', 'clash-4', 'clash-5'],
+	parry: ['parry-1', 'parry-2'],
+	thud: ['thud-1', 'thud-2', 'thud-3', 'thud-4'],
+	slice: ['slice-1', 'slice-2'],
+	chop: ['chop'],
+	anvil: ['anvil-1', 'anvil-2', 'anvil-3', 'anvil-4'],
+	'crowd-ambience': ['crowd-ambience'],
+	'crowd-roar': ['crowd-roar'],
+};
+
+let ctx = null, master = null;
+const buffers = new Map(); // file → AudioBuffer, or a Promise while loading
+const loops = new Map(); // name → { src, gain }
+let muted = false;
+try { muted = localStorage.getItem(MUTE_KEY) === '1'; } catch { /* private mode */ }
+const listeners = new Set();
+
+function context() {
+	if (ctx) return ctx;
+	const AC = window.AudioContext || window.webkitAudioContext;
+	if (!AC) return null;
+	ctx = new AC();
+	master = ctx.createGain();
+	master.gain.value = muted ? 0 : 1;
+	master.connect(ctx.destination);
+	return ctx;
+}
+
+// Start (or resume) audio on the first tap or key: browsers require it.
+function unlock() {
+	const c = context();
+	if (c && c.state === 'suspended') c.resume().catch(() => {});
+}
+for (const type of ['pointerdown', 'keydown', 'touchend']) window.addEventListener(type, unlock, { capture: true, passive: true });
+
+function fileBuffer(file) {
+	if (buffers.has(file)) return buffers.get(file);
+	const c = context();
+	if (!c) return Promise.resolve(null);
+	const p = fetch(new URL(`${file}.m4a`, BASE))
+		.then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.status))))
+		.then((data) => new Promise((res, rej) => c.decodeAudioData(data, res, rej)))
+		.then((buf) => { buffers.set(file, buf); return buf; })
+		.catch((err) => { console.warn('OneCraft: sound unavailable', file, err); buffers.set(file, null); return null; });
+	buffers.set(file, p);
+	return p;
+}
+
+// Load groups ahead of time (a scene opening), so the first hit isn't late.
+export function preload(names) {
+	return Promise.all(names.flatMap((n) => (GROUPS[n] || [n]).map(fileBuffer)));
+}
+
+// Play one sound from a group. volume 0..1, rate around 1, pan -1..1.
+export function play(name, { volume = 1, rate = 1, pan = 0, detune = 0.06, delay = 0 } = {}) {
+	const c = context();
+	// Until the first tap the context is suspended: sounds started now would
+	// all burst out at once when it wakes, so skip them.
+	if (!c || muted || c.state !== 'running') return;
+	const files = GROUPS[name] || [name];
+	const file = files[Math.floor(Math.random() * files.length)];
+	const buf = buffers.get(file);
+	if (!buf || buf instanceof Promise) { fileBuffer(file); return; } // not in yet: skip this one
+	const src = c.createBufferSource();
+	src.buffer = buf;
+	src.playbackRate.value = rate * (1 + (Math.random() * 2 - 1) * detune);
+	const gain = c.createGain();
+	gain.gain.value = volume;
+	let node = src.connect(gain);
+	if (pan && c.createStereoPanner) {
+		const p = c.createStereoPanner();
+		p.pan.value = Math.max(-1, Math.min(1, pan));
+		node = node.connect(p);
+	}
+	node.connect(master);
+	src.start(c.currentTime + delay);
+}
+
+// A looping bed (the crowd), faded in; stop() fades it out.
+export async function loop(name, { volume = 0.4, fade = 1.2 } = {}) {
+	if (loops.has(name)) return;
+	const c = context();
+	if (!c) return;
+	loops.set(name, null); // claimed while loading
+	const buf = await fileBuffer((GROUPS[name] || [name])[0]);
+	if (!buf || !loops.has(name) || loops.get(name)) return;
+	const src = c.createBufferSource();
+	src.buffer = buf;
+	src.loop = true;
+	const gain = c.createGain();
+	gain.gain.setValueAtTime(0, c.currentTime);
+	gain.gain.linearRampToValueAtTime(volume, c.currentTime + fade);
+	src.connect(gain).connect(master);
+	src.start(0, Math.random() * buf.duration);
+	loops.set(name, { src, gain });
+}
+
+export function stop(name, { fade = 0.8 } = {}) {
+	const l = loops.get(name);
+	loops.delete(name);
+	if (!l || !ctx) return;
+	l.gain.gain.cancelScheduledValues(ctx.currentTime);
+	l.gain.gain.setValueAtTime(l.gain.gain.value, ctx.currentTime);
+	l.gain.gain.linearRampToValueAtTime(0, ctx.currentTime + fade);
+	l.src.stop(ctx.currentTime + fade + 0.05);
+}
+
+export function isMuted() { return muted; }
+
+export function setMuted(on) {
+	muted = !!on;
+	try { localStorage.setItem(MUTE_KEY, muted ? '1' : '0'); } catch { /* private mode */ }
+	if (master && ctx) {
+		master.gain.cancelScheduledValues(ctx.currentTime);
+		master.gain.setTargetAtTime(muted ? 0 : 1, ctx.currentTime, 0.05);
+	}
+	for (const fn of listeners) fn(muted);
+}
+
+export function onMuteChange(fn) { listeners.add(fn); fn(muted); }
