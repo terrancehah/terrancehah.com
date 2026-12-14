@@ -1156,3 +1156,37 @@ body.craft {
 .discovery-text { font-size: 0.95rem; line-height: 1.35; }
 .material-note .pure-line.is-landing { animation: delta-pop 0.45s ease-out; }
 @keyframes discovery-in { from { transform: translate(-50%, -50%) scale(0.5) rotate(-6deg); opacity: 0; } to { transform: translate(-50%, -50%); opacity: 1; } }
+
+/* ------------------------------------------ phones: let Safari's bars shrink ---
+   Safari only collapses its toolbars when the page itself scrolls, so on
+   phones the page scrolls (not a box inside it). Scenes are sized to the
+   small viewport (svh), so nothing jumps as the bars come and go. */
+@media (max-width: 519px) {
+	html, body { height: auto; }
+	.craft-app { height: auto; min-height: 100svh; overflow: visible; }
+	.screen { flex: none; min-height: calc(100svh - var(--craft-tab-h)); overflow: visible; }
+	.screen-draw, .screen-arena, .screen-result, .screen-read { min-height: 100svh; }
+	.tab-bar { position: sticky; bottom: 0; z-index: 20; }
+	.screen > .screen-actions { bottom: 0; margin-bottom: -18px; }
+	.read-canvas { max-height: 46svh; }
+	.screen-showcase .stage { height: 46svh; }
+	.carousel-stage { height: 54svh; }
+	.quench-stage { height: 34svh; }
+	.bless-stage { height: 30svh; }
+	.card-preview img { max-height: 42svh; }
+	.screen-result .card-preview img { max-height: 56svh; }
+	.hall-stage { min-height: 62svh; }
+}
+
+/* --------------------------------------------- weapon page hierarchy --- */
+.name-line { margin: 0; display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
+.name-line .type-tag { font-size: 1.4rem; }
+.screen-showcase .name-field + .name-line .showcase-name[hidden] + .type-tag { margin-top: -8px; }
+.kit-rows { margin: 0; display: grid; gap: 8px; }
+.kit-rows > div { display: grid; grid-template-columns: 5.2em 1fr; align-items: center; gap: 8px; }
+.kit-rows dt { font-size: 0.72rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--craft-muted); }
+.kit-rows dd { margin: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.kit-chip small { font-size: 0.72rem; opacity: 0.75; font-weight: 500; }
+.kit-chip b { font-weight: 700; }
+.kit-chip.is-mat { display: inline-flex; align-items: center; gap: 4px; padding-left: 4px; }
+.kit-chip.is-mat .mat-icon { width: 26px; height: 18px; }

@@ -3,6 +3,13 @@
 	<head>
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+		<!-- Added to the home screen, it opens full screen with no browser bars. -->
+		<meta name="apple-mobile-web-app-capable" content="yes" />
+		<meta name="mobile-web-app-capable" content="yes" />
+		<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+		<meta name="apple-mobile-web-app-title" content="OneCraft" />
+		<meta name="theme-color" content="#f1e6cf" />
+		<link rel="manifest" href="onecraft.webmanifest" />
 		<meta name="theme-color" content="#F1E6CF" />
 		<title>OneCraft | Terrance Hah</title>
 		<meta name="description" content="Draw a weapon in one stroke. OneCraft reads the shape, forges it in 3D, quenches it for a trait and sends it into the arena." />
@@ -12,6 +19,7 @@
 		<meta property="og:url" content="https://terrancehah.com/playground/onecraft" />
 		<meta property="og:type" content="website" />
 		<link rel="icon" href="/resources/icons/TH-logo.png" type="image/x-icon" />
+		<link rel="apple-touch-icon" href="/resources/icons/TH-logo.png" />
 		<link rel="preconnect" href="https://fonts.googleapis.com" />
 		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 		<link
@@ -151,7 +159,7 @@
 				</div>
 			</section>
 
-			<!-- 5. Empower: quench, blessing, wielder -->
+			<!-- 5. Empower: quench and blessing -->
 			<section class="screen screen-empower" data-screen="empower" aria-labelledby="empower-title" hidden>
 				<div class="forge-top">
 					<h2 class="screen-title" id="empower-title">Empower</h2>
@@ -160,7 +168,6 @@
 				<ol class="stepper" data-bind="stepper">
 					<li data-step="quench"><button data-action="step" data-step="quench">1 · Quench</button></li>
 					<li data-step="blessing"><button data-action="step" data-step="blessing">2 · Blessing</button></li>
-					<li data-step="wielder"><button data-action="step" data-step="wielder">3 · Fighter</button></li>
 				</ol>
 
 				<div class="step" data-panel="quench">
@@ -192,17 +199,6 @@
 					<div class="blessers" data-bind="blessings" role="radiogroup" aria-label="Who blesses it"></div>
 				</div>
 
-				<div class="step" data-panel="wielder" hidden>
-					<p class="screen-sub">Which fighter carries it into the arena? Turn the plinth to meet them.</p>
-					<div class="stage ink-box carousel-stage" data-bind="carousel-stage">
-						<button class="btn carousel-arrow is-prev" data-action="wielder-prev" aria-label="Previous fighter">←</button>
-						<button class="btn carousel-arrow is-next" data-action="wielder-next" aria-label="Next fighter">→</button>
-						<p class="no-webgl" data-bind="carousel-fallback" hidden>3D isn't available here, but you can still pick a fighter.</p>
-					</div>
-					<div class="carousel-dots" data-bind="carousel-dots" aria-hidden="true"></div>
-					<article class="wielder-card ink-box" data-bind="wielder-card" aria-live="polite"></article>
-				</div>
-
 				<div class="screen-actions">
 					<button class="btn" data-action="step-back">← Back</button>
 					<button class="btn btn-primary" data-action="step-next" data-bind="step-next" disabled>Next →</button>
@@ -214,7 +210,6 @@
 				<div class="forge-top">
 					<button class="btn btn-small back-btn" data-action="tab" data-tab="armory" data-bind="showcase-back" aria-label="Back to the armory" hidden>←</button>
 					<h2 class="screen-title" id="showcase-title" data-bind="showcase-title">Behold</h2>
-					<span class="type-tag" data-bind="showcase-type"></span>
 				</div>
 				<div class="stage ink-box showcase-stage" data-bind="showcase-stage">
 					<p class="stage-hints" aria-label="Drag to turn, pinch to zoom"><span title="Drag to turn"><svg class="hint-icon" viewBox="0 0 24 24"><path d="M4 12a8 8 0 0 1 14-5.3"/><path d="M18 3v4h-4"/><path d="M20 12a8 8 0 0 1-14 5.3"/><path d="M6 21v-4h4"/></svg></span><span title="Pinch to zoom"><svg class="hint-icon" viewBox="0 0 24 24"><path d="M4 4l6 6M4 4v4M4 4h4"/><path d="M20 20l-6-6M20 20v-4M20 20h-4"/></svg></span></p>
@@ -231,9 +226,9 @@
 						<button class="btn btn-small dice" data-action="dice" aria-label="Random name">⚄</button>
 					</span>
 				</label>
-				<p class="weapon-name showcase-name" data-bind="showcase-name" hidden></p>
+				<p class="name-line"><span class="weapon-name showcase-name" data-bind="showcase-name" hidden></span><span class="type-tag" data-bind="showcase-type"></span></p>
 				<p class="record-line" data-bind="record-line" hidden></p>
-				<div class="kit-chips" data-bind="kit"></div>
+				<dl class="kit-rows" data-bind="kit"></dl>
 				<dl class="fight-numbers ink-box" data-bind="fight-numbers"></dl>
 				<details class="ink-box kit-details">
 					<summary>Everything this weapon does</summary>
@@ -247,6 +242,25 @@
 					<button class="btn btn-danger" data-action="melt"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c2.5 3.2 5 6 5 9.2A5 5 0 0 1 7 12.2C7 9 9.5 6.2 12 3z"/><path d="M9.5 13.5c0 1.6 1.1 2.7 2.5 2.7"/><path d="M5 20h14"/></svg>Melt</button>
 					<button class="btn" data-action="inspect-share"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3"/><path d="M8 7l4-4 4 4"/><path d="M5 11v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8"/></svg>Share</button>
 					<button class="btn btn-go" data-action="inspect-duel"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4l11 11"/><path d="M20 4L9 15"/><path d="M13 17l4 4M7 21l4-4"/><path d="M15 15l2 2M9 15l-2 2"/></svg>Duel</button>
+				</div>
+			</section>
+
+			<!-- Before every duel: who carries the weapon this time. -->
+			<section class="screen screen-fighter" data-screen="fighter" aria-labelledby="fighter-title" hidden>
+				<div class="forge-top">
+					<h2 class="screen-title" id="fighter-title">Choose a fighter</h2>
+				</div>
+				<p class="screen-sub" data-bind="fighter-sub"></p>
+				<div class="stage ink-box carousel-stage" data-bind="carousel-stage">
+					<button class="btn carousel-arrow is-prev" data-action="wielder-prev" aria-label="Previous fighter">←</button>
+					<button class="btn carousel-arrow is-next" data-action="wielder-next" aria-label="Next fighter">→</button>
+					<p class="no-webgl" data-bind="carousel-fallback" hidden>3D isn't available here, but you can still pick a fighter.</p>
+				</div>
+				<div class="carousel-dots" data-bind="carousel-dots" aria-hidden="true"></div>
+				<article class="wielder-card ink-box" data-bind="wielder-card" aria-live="polite"></article>
+				<div class="screen-actions">
+					<button class="btn" data-action="fighter-back">← Back</button>
+					<button class="btn btn-primary" data-action="fighter-go" data-bind="fighter-go">Fight →</button>
 				</div>
 			</section>
 

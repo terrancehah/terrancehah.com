@@ -105,8 +105,9 @@ function show(name) {
 		if (b.dataset.tab === name) b.setAttribute('aria-current', 'page');
 		else b.removeAttribute('aria-current');
 	}
-	if (stage && !['home', 'forge', 'arena', 'showcase', 'empower'].includes(name)) stage.unmount();
+	if (stage && !['home', 'forge', 'arena', 'showcase', 'empower', 'fighter'].includes(name)) stage.unmount();
 	document.querySelector(`[data-screen="${name}"]`).scrollTop = 0;
+	window.scrollTo(0, 0); // on phones the page itself scrolls
 	({ home: renderHome, armory: renderArmory, duels: renderDuels, smith: renderSmith, draw: enterDraw }[name])?.();
 }
 
@@ -928,6 +929,8 @@ function setPen(seam) {
 	pen.on = on;
 	pen.seam = seam || null;
 	pen.pts = [];
+	// Wipe the drawn stroke whenever the pen comes up or goes down.
+	pen.el.getContext('2d').clearRect(0, 0, pen.el.width, pen.el.height);
 	pen.el.hidden = !on;
 	$('forge-stage').classList.toggle('is-penning', on);
 	if (forgeView) forgeView.faceOn = on;
@@ -1062,7 +1065,7 @@ for (const b of document.querySelectorAll('[data-part]')) b.addEventListener('cl
 
 // ------------------------------------------------------------ empower ---
 
-const STEPS = ['quench', 'blessing', 'wielder'];
+const STEPS = ['quench', 'blessing']; // the fighter is chosen before each duel
 const stepDone = (step) => (step === 'quench' ? !!draft.trait : step === 'blessing' ? !!draft.blessing : !!draft.wielder);
 
 function goEmpower(step = draft.step || 'quench') {
@@ -1093,8 +1096,8 @@ function renderEmpower(fresh = false) {
 	for (const p of document.querySelectorAll('[data-panel]')) p.hidden = p.dataset.panel !== draft.step;
 	const next = $('step-next');
 	next.disabled = !stepDone(draft.step);
-	next.textContent = draft.step === 'wielder' ? `Arm ${WIELDERS[draft.wielder]?.label || 'them'} →` : 'Next →';
-	({ quench: () => renderQuench(fresh), blessing: renderBlessings, wielder: renderWielders })[draft.step]();
+	next.textContent = draft.step === STEPS[STEPS.length - 1] ? 'Finish →' : 'Next →';
+	({ quench: () => renderQuench(fresh), blessing: renderBlessings })[draft.step]?.();
 }
 
 function prosCons({ pros, cons }) {
@@ -1402,26 +1405,35 @@ $('bless-toast').addEventListener('click', (e) => { e.stopPropagation(); $('bles
 // The wielder carousel: one fighter in front at a time, with their card.
 const WIELDER_KEYS = Object.keys(WIELDERS);
 
-function renderWielders() {
-	if (!draft.wielder) draft.wielder = WIELDER_KEYS[0];
-	const i = WIELDER_KEYS.indexOf(draft.wielder);
-	const w = WIELDERS[draft.wielder];
+// ---- choose a fighter: before every duel, whoever you like carries it ----
+
+let pending = null; // { rec, oppKey, back }
+function chooseFighter(rec, oppKey = null, back = 'armory') {
+	pending = { rec, oppKey, back, key: store.data.lastFighter && WIELDERS[store.data.lastFighter] ? store.data.lastFighter : WIELDER_KEYS[0] };
+	show('fighter');
+	$('fighter-sub').textContent = `Who carries ${rec.name} into the arena? Turn the plinth to meet them.`;
+	renderWielders(true);
+}
+
+function renderWielders(fresh = false) {
+	if (!pending) return;
+	const i = WIELDER_KEYS.indexOf(pending.key);
+	const w = WIELDERS[pending.key];
 	$('carousel-dots').innerHTML = WIELDER_KEYS.map((k, j) => `<span class="${j === i ? 'on' : ''}" style="--dot:${WIELDERS[k].look.body}"></span>`).join('');
 	$('wielder-card').innerHTML = `
 		<span class="choice-icon" style="--icon-bg:${w.look.body}">${w.role[0]}</span>
 		<p class="choice-title">${w.label}</p><p class="choice-sub">${w.role} · ${i + 1} of ${WIELDER_KEYS.length}</p>
 		${prosCons(describe(w.fx))}`;
-	$('step-next').disabled = false;
-	$('step-next').textContent = `Arm ${w.label} →`;
-	if (stage?.view === carouselView) carouselView.select(i);
-	else mount3d($('carousel-stage'), carouselView, () => current === 'empower' && draft.step === 'wielder' && carouselView.setWielders(WIELDER_KEYS, draft, i), $('carousel-fallback'));
+	$('fighter-go').textContent = `Fight with ${w.label} →`;
+	if (!fresh && stage?.view === carouselView) carouselView.select(i);
+	else mount3d($('carousel-stage'), carouselView, () => current === 'fighter' && carouselView.setWielders(WIELDER_KEYS, hydrate(pending.rec), i), $('carousel-fallback'));
 }
 
 function turnCarousel(d) {
-	if (!draft || draft.step !== 'wielder') return;
-	const i = WIELDER_KEYS.indexOf(draft.wielder);
-	draft.wielder = WIELDER_KEYS[(i + d + WIELDER_KEYS.length) % WIELDER_KEYS.length];
-	renderEmpower();
+	if (!pending || current !== 'fighter') return;
+	const i = WIELDER_KEYS.indexOf(pending.key);
+	pending.key = WIELDER_KEYS[(i + d + WIELDER_KEYS.length) % WIELDER_KEYS.length];
+	renderWielders();
 }
 
 // ----------------------------------------------------------- showcase ---
@@ -1429,14 +1441,15 @@ function turnCarousel(d) {
 let showcaseMode = 'new';
 let inspectId = null;
 
+// The weapon's make-up as labelled rows: its power, its blessing, what it's
+// made of. (Fighters aren't part of a weapon: they're chosen per duel.)
 function kitChips(w) {
-	const chips = [];
-	if (TRAITS[w.trait]) chips.push(`<span class="kit-chip is-trait" style="--chip:${TRAITS[w.trait].colour}">${powerName(w)} ${strengthText(w)}</span>`);
-	if (BLESSINGS[w.blessing]) chips.push(`<span class="kit-chip">${BLESSINGS[w.blessing].icon} ${BLESSINGS[w.blessing].label}</span>`);
-	if (WIELDERS[w.wielder]) chips.push(`<span class="kit-chip">${WIELDERS[w.wielder].label} · ${WIELDERS[w.wielder].role}</span>`);
-	if (ODDITY_BONUSES[w.bonus]) chips.push(`<span class="kit-chip">✧ ${ODDITY_BONUSES[w.bonus].label}</span>`);
-	for (const p of ['head', 'haft', 'grip']) chips.push(`<span class="kit-chip">${MATERIALS[w.colours[p]]?.label || ''} ${p}</span>`);
-	return chips.join('');
+	const rows = [];
+	if (TRAITS[w.trait]) rows.push(['Power', `<span class="kit-chip is-trait" style="--chip:${TRAITS[w.trait].colour}">${powerName(w)} <b>${strengthText(w)}</b></span>`]);
+	if (BLESSINGS[w.blessing]) rows.push(['Blessing', `<span class="kit-chip">${BLESSINGS[w.blessing].icon} ${BLESSINGS[w.blessing].label}${BLESSERS[w.blesser] ? ` <small>from ${BLESSERS[w.blesser].label.replace(/^The /, 'the ')}</small>` : ''}</span>`]);
+	if (ODDITY_BONUSES[w.bonus]) rows.push(['Oddity', `<span class="kit-chip">✧ ${ODDITY_BONUSES[w.bonus].label}</span>`]);
+	rows.push(['Made of', ['head', 'haft', 'grip'].map((p) => `<span class="kit-chip is-mat">${materialIcon(w.colours[p])}${MATERIALS[w.colours[p]]?.label || ''} <small>${p}</small></span>`).join('')]);
+	return rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
 }
 
 function kitDetails(w) {
@@ -1446,7 +1459,6 @@ function kitDetails(w) {
 		parts.push(`<h3>${powerName(w)} ${strengthText(w)}</h3>${prosCons(describe(fx, potency))}`);
 	}
 	if (BLESSINGS[w.blessing]) parts.push(`<h3>${BLESSINGS[w.blessing].label}</h3>${prosCons(describe(BLESSINGS[w.blessing].fx))}`);
-	if (WIELDERS[w.wielder]) parts.push(`<h3>${WIELDERS[w.wielder].label} the ${WIELDERS[w.wielder].role}</h3>${prosCons(describe(WIELDERS[w.wielder].fx))}`);
 	if (ODDITY_BONUSES[w.bonus]) parts.push(`<h3>${ODDITY_BONUSES[w.bonus].label}</h3>${prosCons(describe(ODDITY_BONUSES[w.bonus].fx))}`);
 	const pure = pureOf(w.colours);
 	parts.push(`<h3>Materials</h3><ul class="pros">${['head', 'haft', 'grip'].map((p) => `<li>${MATERIALS[w.colours[p]].label} ${p}: ${PART_ROLE[p](MATERIALS[w.colours[p]])}</li>`).join('')}</ul>${pure ? `<p>${pureLine(pure)}</p>` : ''}`);
@@ -1454,7 +1466,8 @@ function kitDetails(w) {
 }
 
 function fightNumbers(w) {
-	const s = fightSummary(w);
+	// The weapon's own numbers, before any fighter's knack.
+	const s = fightSummary({ ...w, wielder: null });
 	const rows = [
 		['Damage', s.damage.toFixed(0)],
 		['Swings/s', s.perSecond.toFixed(2)],
@@ -1479,7 +1492,9 @@ function renderShowcase(w) {
 			? `<span class="rec-w">${wins} ${wins === 1 ? 'win' : 'wins'}</span><span class="rec-l">${losses} ${losses === 1 ? 'loss' : 'losses'}</span><span class="rec-rate">${Math.round((100 * wins) / (wins + losses))}% won</span>`
 			: '<span class="rec-none">No duels yet</span>';
 	}
-	$('showcase-title').textContent = isNew ? 'Behold' : 'Armory';
+	// Inspecting: just the back arrow up top; the name says what this is.
+	$('showcase-title').textContent = isNew ? 'Behold' : '';
+	$('showcase-title').hidden = !isNew;
 	$('showcase-type').textContent = TYPES[w.type].label.toLowerCase();
 	$('name-field').hidden = !isNew;
 	$('showcase-name').hidden = isNew;
@@ -1520,7 +1535,7 @@ function saveDraft() {
 		id: draft.id || `w${Date.now().toString(36)}${Math.floor(Math.random() * 1e4).toString(36)}`,
 		name: draft.name, type: draft.type, outline: draft.outline, grip: draft.grip,
 		ring: draft.ring, mirror: draft.mirror, sheet: draft.sheet, colours: draft.colours, bands: draft.bands,
-		trait: draft.trait, strength: draft.strength, rarity: draft.rarity, bonus: draft.bonus, blessing: draft.blessing, blesser: draft.blesser || null, wielder: draft.wielder,
+		trait: draft.trait, strength: draft.strength, rarity: draft.rarity, bonus: draft.bonus, blessing: draft.blessing, blesser: draft.blesser || null, wielder: null,
 		wins: draft.wins || 0, losses: draft.losses || 0, created: draft.created || Date.now(),
 	};
 	draft.id = rec.id;
@@ -1539,11 +1554,11 @@ let fight = null;
 let fightRaf = 0;
 let duel = null; // { playerId, oppKey, player, opp }
 
-async function startDuel(playerRec, oppKey) {
+async function startDuel(playerRec, oppKey, wielder = playerRec.wielder) {
 	oppKey = oppKey || pick(Object.keys(PRESETS));
-	const player = hydrate(playerRec);
+	const player = hydrate({ ...playerRec, wielder });
 	const opp = presetWeapon(oppKey);
-	duel = { playerId: playerRec.id, oppKey, player, opp };
+	duel = { playerId: playerRec.id, oppKey, player, opp, wielder };
 	show('arena');
 	$('hp-name-0').textContent = player.name;
 	$('hp-name-1').textContent = opp.name;
@@ -1796,7 +1811,7 @@ function renderDuels() {
 			<svg class="thumb" viewBox="0 0 100 100" aria-hidden="true"><path d="${outlinePath(p.outline())}" /></svg>
 			<div><p class="weapon-name">${p.name}</p><p class="weapon-meta">${TYPES[p.type].label} · ${TYPES[p.type].style}</p></div>
 			<button class="btn btn-small btn-primary">Fight</button>`;
-		li.querySelector('button').addEventListener('click', () => startDuel(w, key));
+		li.querySelector('button').addEventListener('click', () => chooseFighter(w, key, 'duels'));
 		list.appendChild(li);
 	}
 }
@@ -1859,11 +1874,25 @@ const actions = {
 		saveDraft();
 		show('armory');
 	},
-	'save-fight': () => startDuel(saveDraft()),
+	'save-fight': () => chooseFighter(saveDraft(), null, 'showcase'),
 	'quick-duel': () => {
 		const w = latestWeapon();
-		if (w) startDuel(w);
+		if (w) chooseFighter(w, null, 'home');
 		else show('draw');
+	},
+	'fighter-back': () => {
+		const back = pending?.back || 'home';
+		pending = null;
+		if (back === 'showcase') show('showcase');
+		else if (back === 'inspect' && inspectId) inspect(inspectId);
+		else show(back);
+	},
+	'fighter-go': () => {
+		if (!pending) return;
+		store.data.lastFighter = pending.key;
+		store.save();
+		const { rec, oppKey, key } = pending;
+		startDuel(rec, oppKey, key);
 	},
 	melt: () => {
 		const w = store.data.weapons.find((x) => x.id === inspectId);
@@ -1876,7 +1905,7 @@ const actions = {
 	forfeit: () => show('home'),
 	rematch: () => {
 		const rec = store.data.weapons.find((w) => w.id === duel?.playerId);
-		if (rec) startDuel(rec, duel.oppKey);
+		if (rec) startDuel(rec, duel.oppKey, duel.wielder);
 		else show('home');
 	},
 	'inspect-share': () => {
