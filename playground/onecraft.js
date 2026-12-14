@@ -28,13 +28,28 @@ const STORE_KEY = 'oneCraft.v1';
 const OLD_STORE_KEY = 'infinityCraft.v1';
 const store = {
 	data: { weapons: [], introSeen: false, wins: 0, losses: 0 },
+	// Set when a save exists but couldn't be read: then saving is held back,
+	// so a bad read never overwrites the armory with an empty one.
+	unreadable: false,
 	load() {
+		let text = null;
 		try {
-			const raw = JSON.parse(localStorage.getItem(STORE_KEY) || localStorage.getItem(OLD_STORE_KEY) || 'null');
+			text = localStorage.getItem(STORE_KEY) || localStorage.getItem(OLD_STORE_KEY);
+			const raw = JSON.parse(text || 'null');
 			if (raw && Array.isArray(raw.weapons)) this.data = { ...this.data, ...raw };
-		} catch { /* corrupt or blocked storage: start fresh */ }
+			else if (text) throw new Error('unexpected save');
+		} catch (err) {
+			// Corrupt or blocked storage: keep a copy of whatever was there
+			// before anything new is written.
+			console.warn('OneCraft: save could not be read', err);
+			try { if (text) localStorage.setItem(`${STORE_KEY}.backup-${Date.now()}`, text); } catch { this.unreadable = true; }
+		}
+		// Ask the browser to keep this site's storage rather than clear it
+		// when space is short (Chrome, Firefox and Safari honour it).
+		navigator.storage?.persist?.().catch(() => {});
 	},
 	save() {
+		if (this.unreadable) return;
 		try {
 			localStorage.setItem(STORE_KEY, JSON.stringify(this.data));
 		} catch { /* private mode or full: play on without saving */ }
@@ -554,6 +569,32 @@ function goRead() {
 	refreshDraft();
 	renderRead();
 	show('read');
+	askModel(draft);
+}
+
+// The weapon type from the drawing, by an OpenAI vision model behind
+// /api/onecraft-classify. The shape rules' guess shows until it answers.
+async function askModel(d) {
+	const cv = document.createElement('canvas');
+	cv.width = 256;
+	cv.height = 256;
+	const c = cv.getContext('2d');
+	c.fillStyle = '#ffffff';
+	c.fillRect(0, 0, 256, 256);
+	drawOutline(c, d.outline, { x: 12, y: 12, w: 232, h: 232 }, { line: 5 });
+	try {
+		const res = await fetch('/api/onecraft-classify', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ image: cv.toDataURL('image/png') }),
+		});
+		const { type } = await res.json();
+		if (draft !== d || !TYPES[type] || type === d.type) return;
+		d.type = type;
+		d.bonus = type === 'oddity' ? rollOddityBonus() : null;
+		refreshDraft();
+		if (current === 'read') renderRead();
+	} catch { /* no answer: keep the shape rules' reading */ }
 }
 
 function refreshDraft() {

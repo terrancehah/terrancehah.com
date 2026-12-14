@@ -4692,6 +4692,7 @@ export class HallView {
 			this.bones = Object.fromEntries(['head', 'upperarm.l', 'lowerarm.l', 'hand.l'].map((n) => [n, this.smith.model.getObjectByName(n) || this.smith.model.getObjectByName(n.replace('.', ''))]));
 			this.yaw = this.smith.group.rotation.y;
 			this.yawTo = this.yaw;
+			this.setupHead();
 			if (reducedMotion()) {
 				const a = this.smith.action('1H_Melee_Attack_Chop');
 				if (a) { a.play(); this.chop = a; }
@@ -4784,7 +4785,7 @@ export class HallView {
 
 	static SPOTS = {
 		anvil: { at: [0.75, 0.55], face: Math.PI + 0.3 },
-		tub: { at: [0.62, -0.32], face: Math.atan2(0.28, 0.53) },
+		tub: { at: [0.38, -0.18], face: Math.atan2(0.42, 0.77) },
 		nap: { at: [1.78, 0.12], face: Math.atan2(-1, -0.35) },
 	};
 
@@ -4824,17 +4825,29 @@ export class HallView {
 		const chop = this.smith.clips['1H_Melee_Attack_Chop'];
 		const cd = (chop?.duration || 1) / 0.85;
 		const n = 4 + Math.floor(Math.random() * 3);
-		const strikes = Array.from({ length: n }, (_, k) => [(k + 0.48) / n, () => { this.spark(); this.onStrike?.(); }]);
+		const hits = (m) => Array.from({ length: m }, (_, k) => [(k + 0.48) / m, () => { this.spark(); this.onStrike?.(); }]);
 		const anvil = HallView.SPOTS.anvil;
 		this.rounds = (this.rounds || 0) + 1;
-		const steps = [
-			{ clip: '1H_Melee_Attack_Chop', loop: true, speed: 0.85, dur: n * cd, face: anvil.face, cues: strikes },
-			{ clip: 'Interact', speed: 1.1, cues: [[0.55, () => this.carry(true)]] },
-			{ clip: 'Walking_A', loop: true, move: 'tub', dur: this.walkTime('tub', 0.9) + 0.2 },
-			{ clip: 'PickUp', speed: 0.8, cues: [[0.45, () => this.quench()]] },
-			{ clip: 'Idle', loop: true, dur: 0.9 },
-			{ clip: 'Walking_A', loop: true, move: 'anvil', dur: 1.3 },
+		const a = Math.ceil(n / 2), b = n - a;
+		// Now and then he lifts the work to eye level to look it over.
+		const look = Math.random() < 0.6 ? [
+			{ clip: 'Interact', speed: 1.1, face: anvil.face, cues: [[0.55, () => this.carry(true)]] },
+			{ clip: 'Idle', loop: true, dur: 2.2, inspect: true },
 			{ clip: 'Interact', speed: 1.1, face: anvil.face, cues: [[0.5, () => this.carry(false)]] },
+		] : [];
+		const steps = [
+			{ clip: '1H_Melee_Attack_Chop', loop: true, speed: 0.85, dur: a * cd, face: anvil.face, cues: hits(a) },
+			...look,
+			{ clip: '1H_Melee_Attack_Chop', loop: true, speed: 0.85, dur: b * cd, face: anvil.face, cues: hits(b) },
+			{ clip: 'Interact', speed: 1.1, cues: [[0.55, () => this.carry(true)]] },
+			// At the tub he has his back to the usual view: the camera swings
+			// round beside it while he quenches, then back.
+			{ clip: 'Walking_A', loop: true, move: 'tub', dur: this.walkTime('tub', 0.9) + 0.2, cam: 'tub' },
+			// Standing, he holds it up over the tub and lets it drop in.
+			{ clip: 'Idle', loop: true, dur: 1.4, cam: 'tub', hold: true, cues: [[0.75, () => this.quench()]] },
+			{ clip: 'Idle', loop: true, dur: 1.1, cam: 'tub' },
+			{ clip: 'Walking_A', loop: true, move: 'anvil', dur: 1.3 },
+			{ clip: 'Interact', speed: 1.1, face: anvil.face, cues: [[0.5, () => this.carry(false, true)]] },
 			{ clip: 'Idle', loop: true, dur: 2.6, wipe: true, cues: [[0.62, () => this.sweat()]] },
 		];
 		// Every few rounds, tired: off for a nap by the barrel.
@@ -4869,10 +4882,72 @@ export class HallView {
 		this.routine(steps, () => { this.waking = false; this.work(); });
 	}
 
+	// Points on the smith's head, in its model's own frame (y up, z out of
+	// the face), that follow the head as it moves. Measured from the head
+	// and hood meshes, so the hand, the "!" and the Z's land outside them.
+	setupHead() {
+		const rig = this.smith, head = this.bones?.head;
+		const mesh = rig.meshes.find((m) => /head/i.test(m.name) && !/hat|helm/i.test(m.name));
+		if (!head || !mesh) return;
+		rig.group.updateMatrixWorld(true);
+		const toHead = new THREE.Matrix4().copy(head.matrixWorld).invert().multiply(mesh.matrixWorld);
+		this.headPt = (x, y, z) => new THREE.Vector3(x, y, z).applyMatrix4(toHead).applyMatrix4(head.matrixWorld);
+		// The head with its hood: where its top and its face are.
+		const box = new THREE.Box3();
+		for (const m of rig.meshes) {
+			if (!/head|hat|helm/i.test(m.name)) continue;
+			m.geometry.computeBoundingBox();
+			box.union(m.geometry.boundingBox);
+		}
+		this.headBox = box;
+		this.findEyes(mesh);
+	}
+	// The eyes are the two dark ovals painted on the face. Give the head its
+	// own copy of the mesh so they can be squashed shut while he naps.
+	findEyes(mesh) {
+		const map = mesh.material.map, img = map?.image;
+		if (!img?.width) return;
+		const c = document.createElement('canvas');
+		c.width = img.width;
+		c.height = img.height;
+		const g = c.getContext('2d', { willReadFrequently: true });
+		g.drawImage(img, 0, 0);
+		const px = g.getImageData(0, 0, c.width, c.height).data;
+		const geo = mesh.geometry.clone();
+		const hull = this.smith.hulls.find((h) => h.geometry === mesh.geometry);
+		mesh.geometry = geo;
+		if (hull) hull.geometry = geo;
+		const pos = geo.attributes.position, uv = geo.attributes.uv;
+		const eyes = [[], []];
+		for (let i = 0; i < pos.count; i++) {
+			const x = Math.min(c.width - 1, Math.floor(uv.getX(i) * c.width));
+			const y = Math.min(c.height - 1, Math.floor(uv.getY(i) * c.height));
+			const o = (y * c.width + x) * 4;
+			if ((px[o] + px[o + 1] + px[o + 2]) / 3 < 45) eyes[pos.getX(i) < 0 ? 0 : 1].push(i);
+		}
+		this.eyeAttr = pos;
+		this.eyes = eyes.filter((e) => e.length).map((idx) => {
+			const c0 = new THREE.Vector3();
+			for (const i of idx) c0.add(new THREE.Vector3().fromBufferAttribute(pos, i));
+			c0.divideScalar(idx.length);
+			return { idx, c: c0, y: idx.map((i) => pos.getY(i)) };
+		});
+	}
+	// Shut (true) or open the eyes: each dark oval flattened to a line,
+	// a touch low, like a lid come down.
+	closeEyes(shut) {
+		if (!this.eyes?.length || this.eyesShut === shut) return;
+		this.eyesShut = shut;
+		const attr = this.eyeAttr;
+		for (const e of this.eyes) e.idx.forEach((i, k) => attr.setY(i, shut ? e.c.y - 0.012 + (e.y[k] - e.c.y) * 0.12 : e.y[k]));
+		attr.needsUpdate = true;
+	}
+
 	// Pick the work up off the anvil (true) or lay it back (false).
-	carry(up) {
+	carry(up, fresh = false) {
 		const lay = this.onAnvil;
 		if (!lay || !this.leftWrist) return;
+		if (!up && fresh) lay.visible = true; // the next piece, out of the fire
 		const w = lay.children[0];
 		const r = lay.userData.rest;
 		if (up) {
@@ -4895,26 +4970,46 @@ export class HallView {
 	quench() {
 		this.heat = 0;
 		this.onSound?.('quench');
+		const lay = this.onAnvil;
+		if (lay && this.carrying) {
+			const w = new THREE.Vector3();
+			lay.getWorldPosition(w);
+			this.scene.attach(lay);
+			this.carrying = false;
+			this.drop = { lay, v: 0, x: this.tubTop.x, z: this.tubTop.z };
+		}
 		for (let i = 0; i < 7; i++) this.puff(this.tubTop, 'steam', i * 0.07);
 	}
+	// Where to start a sprite: off the side of the brow, or above the hood.
+	headSpot(where) {
+		const b = this.headBox;
+		if (!this.headPt || !b) return this.bones?.head?.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0.5, 0)) || null;
+		const h = b.max.y - b.min.y, w = b.max.x - b.min.x;
+		if (where === 'brow') return this.headPt(b.max.x + w * 0.15, b.min.y + h * 0.6, b.max.z * 0.6);
+		const top = this.headPt(0, b.max.y, (b.min.z + b.max.z) / 2);
+		return top.add(new THREE.Vector3(0, where === 'alarm' ? 0.32 : 0.12, 0));
+	}
 	sweat() {
-		const head = this.bones?.head;
-		if (!head) return;
-		this.puff(head.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0.12, 0.1, 0.1)), 'drop');
+		const at = this.headSpot('brow');
+		if (at) this.puff(at, 'drop');
 	}
 	alarm() {
-		const head = this.bones?.head;
-		if (head) this.puff(head.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0.45, 0)), 'alarm');
+		const at = this.headSpot('alarm');
+		if (at) this.puff(at, 'alarm');
 	}
 
 	// Little sprites: steam puffs, a sweat drop, the Z's of a nap, a "!".
 	puff(at, kind, delay = 0) {
 		const tex = hallSprite(kind);
-		const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
+		// The "!", the Z's and the drop draw over everything: never lost
+		// inside the smith. Steam sits in the scene.
+		const over = kind !== 'steam';
+		const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: !over }));
 		m.position.copy(at);
-		m.scale.setScalar(kind === 'steam' ? 0.25 : kind === 'alarm' ? 0.32 : kind === 'z' ? 0.16 : 0.09);
+		m.scale.setScalar(kind === 'steam' ? 0.25 : kind === 'alarm' ? 0.42 : kind === 'z' ? 0.2 : 0.12);
+		if (over) m.renderOrder = 20;
 		m.material.opacity = 0;
-		m.renderOrder = 6;
+		if (!over) m.renderOrder = 6;
 		this.scene.add(m);
 		const life = { steam: 1.6, drop: 0.8, z: 2.2, alarm: 1.1 }[kind];
 		const v = kind === 'steam' ? new THREE.Vector3(rand(-0.15, 0.15), rand(0.5, 0.8), rand(-0.1, 0.1))
@@ -4941,6 +5036,7 @@ export class HallView {
 	// Wiping his brow: the left hand reaches to the forehead and sweeps
 	// across it, laid over whatever the clip is doing (a small arm IK).
 	wipeBrow(dt) {
+		if ((this.step?.hold || this.step?.inspect) && this.headPt && this.headBox) return this.reach(dt);
 		if (this.wipe == null || !this.bones?.head || !this.bones['upperarm.l'] || !this.bones['lowerarm.l'] || !this.bones['hand.l']) return;
 		this.wipe += dt;
 		const dur = this.step?.dur || 2.6;
@@ -4950,12 +5046,14 @@ export class HallView {
 		if (w <= 0) return;
 		const g = this.smith.group;
 		g.updateMatrixWorld(true);
-		const head = this.bones.head.getWorldPosition(new THREE.Vector3());
-		// In front of the brow, sweeping side to side.
-		const face = new THREE.Vector3(Math.cos(g.rotation.y), 0, -Math.sin(g.rotation.y));
-		const side = new THREE.Vector3(0, 1, 0).cross(face);
-		const sweep = Math.sin(clamp((k - 0.2) / 0.55, 0, 1) * Math.PI * 2) * 0.09;
-		const target = head.clone().addScaledVector(face, 0.16).add(new THREE.Vector3(0, 0.12, 0)).addScaledVector(side, -0.04 + sweep);
+		if (!this.headPt || !this.headBox) return;
+		// Well in front of the brow (the head is big: a hand aimed at it
+		// would sink in), sweeping side to side across it.
+		const b = this.headBox;
+		const sweep = Math.sin(clamp((k - 0.2) / 0.55, 0, 1) * Math.PI * 2);
+		const brow = (this.eyes?.[0]?.c.y ?? b.min.y + (b.max.y - b.min.y) * 0.45) + (b.max.y - b.min.y) * 0.12;
+		const span = (b.max.x - b.min.x) * 0.22;
+		const target = this.headPt(span * 0.3 + sweep * span, brow, b.max.z + (b.max.z - b.min.z) * 0.35);
 		const chain = [this.bones['lowerarm.l'], this.bones['upperarm.l']];
 		const end = this.bones['hand.l'];
 		const qWorld = new THREE.Quaternion(), qParent = new THREE.Quaternion(), qWant = new THREE.Quaternion();
@@ -4972,6 +5070,39 @@ export class HallView {
 				b.quaternion.slerp(local, w);
 				b.updateMatrixWorld(true);
 			}
+		}
+	}
+
+	// Left arm up: out over the tub to drop the work in (hold), or before
+	// his eyes to look it over (inspect), eased in and out.
+	reach(dt) {
+		const st = this.step;
+		this.reachT = st === this.reachStep ? this.reachT + dt : 0;
+		this.reachStep = st;
+		const k = this.reachT / (st.dur || 1.5);
+		const w = smoothstep(0, 0.25, k) * (1 - smoothstep(0.85, 1, k));
+		if (w <= 0) return;
+		const b = this.headBox, h = b.max.y - b.min.y;
+		const target = st.hold
+			? this.headPt(b.max.x * 0.4, b.min.y + h * 0.2, b.max.z + (b.max.z - b.min.z) * 1.1)
+			: this.headPt(b.max.x * 0.3 + Math.sin(this.reachT * 2) * 0.05, b.min.y + h * 0.45, b.max.z + (b.max.z - b.min.z) * 0.8);
+		this.ik(target, w);
+	}
+	ik(target, w) {
+		const chain = [this.bones['lowerarm.l'], this.bones['upperarm.l']];
+		const end = this.bones['hand.l'];
+		if (!chain[0] || !chain[1] || !end) return;
+		this.smith.group.updateMatrixWorld(true);
+		const qWorld = new THREE.Quaternion(), qParent = new THREE.Quaternion();
+		for (let it = 0; it < 6; it++) for (const b of chain) {
+			const bp = b.getWorldPosition(new THREE.Vector3());
+			const e = end.getWorldPosition(new THREE.Vector3()).sub(bp).normalize();
+			const t = target.clone().sub(bp).normalize();
+			b.getWorldQuaternion(qWorld);
+			b.parent.getWorldQuaternion(qParent);
+			const local = qParent.invert().multiply(new THREE.Quaternion().setFromUnitVectors(e, t).multiply(qWorld));
+			b.quaternion.slerp(local, w);
+			b.updateMatrixWorld(true);
 		}
 	}
 
@@ -5009,12 +5140,14 @@ export class HallView {
 				this.yaw += dy * Math.min(1, dt * 7);
 				g.rotation.y = this.yaw;
 				this.wipeBrow(dt);
-				// Asleep: Z's drift up from his head.
+				// Asleep: eyes shut, Z's drift up from his head.
+				this.closeEyes(!!this.step?.sleep && !this.waking);
 				if (this.step?.sleep && !this.waking) {
 					this.zT = (this.zT || 0) - dt;
 					if (this.zT <= 0 && this.bones?.head) {
 						this.zT = 1.3;
-						this.puff(this.bones.head.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0.1, 0.2, 0.05)), 'z');
+						const at = this.headSpot('z');
+						if (at) this.puff(at.add(new THREE.Vector3(0.12, 0, 0)), 'z');
 					}
 				}
 			}
@@ -5026,6 +5159,15 @@ export class HallView {
 			w?.userData.mat?.emissive.set(0xff6a2a).multiplyScalar(0.35 * this.heat);
 		}
 		this.stepPuffs(dt);
+		if (this.drop) {
+			// Slides over the tub's mouth and falls in, out of sight below the rim.
+			const d = this.drop, p = d.lay.position;
+			p.x += (d.x - p.x) * Math.min(1, dt * 8);
+			p.z += (d.z - p.z) * Math.min(1, dt * 8);
+			d.v += 9 * dt;
+			p.y -= d.v * dt;
+			if (p.y < this.tubTop.y - 0.25) { d.lay.visible = false; this.drop = null; }
+		}
 		for (const s of this.sparks) {
 			if (!s.m.visible) continue;
 			s.life -= dt;
@@ -5039,6 +5181,11 @@ export class HallView {
 		const drift = Math.sin(this.t * 0.2) * 0.12 * calm;
 		// Back the camera off along its line until the shot's width fits.
 		const look = new THREE.Vector3(...sh.look), from = new THREE.Vector3(...sh.pos);
+		// The quench view: off to the side beyond the tub, facing him across
+		// it, so his face and the plunge show. Eased in and out of.
+		const wantTub = this.step?.cam === 'tub' && sh.focus === 'smith' && !reducedMotion() ? 1 : 0;
+		this.camTub = (this.camTub || 0) + (wantTub - (this.camTub || 0)) * Math.min(1, dt * 1.6);
+		const tubK = ease(this.camTub);
 		// Follow the smith about: the look leans toward wherever he is.
 		if (this.smith && sh.focus === 'smith') {
 			const p = this.smith.group.position;
@@ -5047,9 +5194,13 @@ export class HallView {
 			look.x += (this.follow.x - 0.75) * 0.55;
 			look.z += (this.follow.z - 0.55) * 0.4;
 		}
+		if (tubK > 0.001) {
+			look.lerp(new THREE.Vector3(0.85, 0.95, -0.4), tubK);
+			from.lerp(new THREE.Vector3(2.55, 1.45, 1.35), tubK);
+		}
 		const dir = from.clone().sub(look);
 		const hHalf = Math.atan(Math.tan((this.camera.fov * Math.PI) / 360) * (this.camera.aspect || 1));
-		const need = sh.width / 2 / Math.tan(hHalf);
+		const need = lerp(sh.width, 1.9, tubK) / 2 / Math.tan(hHalf);
 		if (dir.length() < need) dir.setLength(need);
 		from.copy(look).add(dir);
 		this.camera.position.set(from.x + drift, from.y + Math.sin(this.t * 0.31) * 0.03 * calm, from.z - drift * 0.5);
