@@ -42,51 +42,92 @@ const normalise = (weights) => {
 
 // ---------------------------------------------------------- materials ---
 
-// density: weight · edge: damage when it's the head · durability: how many
-// blows before the weapon cracks · handling: swing speed (grip and haft) ·
-// crit: added crit chance · magic: stronger quench rolls · affinity: quench
-// powers it strengthens.
-export const MATERIALS = {
-	iron: {
-		label: 'Iron', base: '#8E949A', shade: '#4E555C', note: 'Honest and sturdy. Takes a beating.',
-		density: 1, edge: 1, durability: 1, handling: 1, crit: 0, magic: 1, affinity: { heavy: 1, tempered: 1 },
-	},
-	bronze: {
-		label: 'Bronze', base: '#B9783F', shade: '#6E4220', note: 'Warm metal that loves fire.',
-		density: 1.08, edge: 1, durability: 0.85, handling: 1, crit: 0, magic: 1.25, affinity: { fiery: 1, berserk: 1 },
-	},
-	gold: {
-		label: 'Gold', base: '#E2B33C', shade: '#93691A', note: 'Heavy, soft, and lucky. Spells cling to it.',
-		density: 1.6, edge: 0.9, durability: 0.6, handling: 0.92, crit: 0.02, magic: 2, affinity: { lucky: 1, storm: 1 },
-	},
-	obsidian: {
-		label: 'Obsidian', base: '#3A3440', shade: '#16121A', note: 'A wicked edge that cracks early.',
-		density: 0.85, edge: 1.04, durability: 0.3, handling: 1, crit: 0.05, magic: 1.4, affinity: { venom: 1, glass: 1, keen: 1 },
-	},
-	bone: {
-		label: 'Bone', base: '#E9DDC2', shade: '#A8987A', note: 'Light and grippy, but brittle. Cold things like it.',
-		density: 0.6, edge: 0.98, durability: 0.5, handling: 1.1, crit: 0.04, magic: 1.5, affinity: { frostbite: 1, vampiric: 1 },
-	},
-	oak: {
-		label: 'Oak', base: '#A67C52', shade: '#5C3F24', note: 'Feather-light and quick, but splinters under heavy blows.',
-		density: 0.35, edge: 0.99, durability: 0.6, handling: 1.12, crit: 0, magic: 1.1, affinity: { swift: 1, tempered: 0.5 },
-	},
+// Every part has its own job. A material only matters for the two aspects
+// of the part it is in (plus its weight, which is physics):
+//   head → power and crit      (what hits)
+//   haft → durability and block (what takes the blows)
+//   grip → speed and magic      (the hand: control, and channelling the quench)
+export const ASPECTS = {
+	power: { label: 'Power', part: 'head' },
+	crit: { label: 'Crit', part: 'head' },
+	durability: { label: 'Durability', part: 'haft' },
+	block: { label: 'Block', part: 'haft' },
+	speed: { label: 'Speed', part: 'grip' },
+	magic: { label: 'Magic', part: 'grip' },
 };
 export const PARTS = ['head', 'haft', 'grip'];
+export const PART_ASPECTS = { head: ['power', 'crit'], haft: ['durability', 'block'], grip: ['speed', 'magic'] };
+
+// What each tier of an aspect is worth. Ratings run 1–5; a pure build (all
+// three parts one material) pushes its signature to tier 6 and drops each
+// weak aspect (rated 1–2) one tier lower.
+export const TIERS = {
+	power: [0.8, 0.88, 0.95, 1, 1.05, 1.1, 1.24], // × damage
+	crit: [0, 0, 0.03, 0.06, 0.09, 0.12, 1], // + crit chance (tier 6: every blow)
+	durability: [4, 8, 13, 20, 27, 34, Infinity], // blows before it cracks
+	block: [-0.03, 0, 0.03, 0.06, 0.09, 0.12, 0.34], // + block chance
+	speed: [0.86, 0.91, 0.96, 1, 1.05, 1.1, 1.5], // × swing speed
+	magic: [0.6, 0.8, 1, 1.25, 1.6, 2, 3], // quench luck
+	potency: [0.85, 0.92, 1, 1.05, 1.12, 1.2, 1.6], // × quench power strength
+};
+
+// density: weight. rating: 1–5 per aspect. signature: its best aspect, which
+// a pure build takes to the extreme. affinity: quench powers it strengthens
+// (only from the grip, which channels the quench).
+export const MATERIALS = {
+	iron: {
+		label: 'Iron', base: '#8E949A', shade: '#4E555C', note: 'Takes any beating.', density: 1, signature: 'durability',
+		rating: { power: 3, crit: 2, durability: 5, block: 4, speed: 2, magic: 1 }, affinity: { heavy: 1, tempered: 1 },
+	},
+	bronze: {
+		label: 'Bronze', base: '#B9783F', shade: '#6E4220', note: 'Hits hardest of all.', density: 1.08, signature: 'power',
+		rating: { power: 5, crit: 2, durability: 2, block: 2, speed: 2, magic: 2 }, affinity: { fiery: 1, berserk: 1 },
+	},
+	gold: {
+		label: 'Gold', base: '#E2B33C', shade: '#93691A', note: 'Heavy and soft, but spells cling to it.', density: 1.6, signature: 'magic',
+		rating: { power: 2, crit: 3, durability: 2, block: 1, speed: 1, magic: 5 }, affinity: { lucky: 1, storm: 1 },
+	},
+	obsidian: {
+		label: 'Obsidian', base: '#3A3440', shade: '#16121A', note: 'A wicked edge that cracks early.', density: 0.85, signature: 'crit',
+		rating: { power: 3, crit: 5, durability: 1, block: 1, speed: 3, magic: 3 }, affinity: { venom: 1, glass: 1, keen: 1 },
+	},
+	bone: {
+		label: 'Bone', base: '#E9DDC2', shade: '#A8987A', note: 'Light and grippy. Cold things like it.', density: 0.6, signature: 'speed',
+		rating: { power: 2, crit: 3, durability: 2, block: 2, speed: 5, magic: 4 }, affinity: { frostbite: 1, vampiric: 1 },
+	},
+	oak: {
+		label: 'Oak', base: '#A67C52', shade: '#5C3F24', note: 'Feather-light. Parries like a quarterstaff.', density: 0.35, signature: 'block',
+		rating: { power: 2, crit: 1, durability: 3, block: 5, speed: 4, magic: 2 }, affinity: { swift: 1, tempered: 0.5 },
+	},
+};
 export const DEFAULT_COLOURS = { head: 'iron', haft: 'oak', grip: 'bone' };
 
-// How much each part decides each property.
-const ROLE = {
-	durability: { head: 0.5, haft: 0.35, grip: 0.15 },
-	handling: { head: 0, haft: 0.4, grip: 0.6 },
-	crit: { head: 0.6, haft: 0, grip: 0.4 },
-	magic: { head: 0.5, haft: 0.25, grip: 0.25 },
-};
-const byRole = (role, colours, key) => {
-	let s = 0;
-	for (const part of PARTS) s += ROLE[role][part] * (MATERIALS[colours[part]] || MATERIALS.iron)[key];
-	return s;
-};
+const matOf = (key) => MATERIALS[key] || MATERIALS.iron;
+export const pureOf = (colours) => (colours.head === colours.haft && colours.haft === colours.grip ? colours.head : null);
+
+// The tier of every aspect for these materials.
+export function tiersFor(colours) {
+	const pure = pureOf(colours);
+	const out = {};
+	for (const [aspect, { part }] of Object.entries(ASPECTS)) {
+		const m = matOf(colours[part]);
+		let t = m.rating[aspect];
+		if (pure) t = m.signature === aspect ? 6 : t <= 2 ? t - 1 : t;
+		out[aspect] = t;
+	}
+	return { tiers: out, pure };
+}
+
+// What a pure build does, in words: its peak and what it gives up.
+export function pureText(key) {
+	const m = matOf(key);
+	const peak = {
+		power: 'hits a quarter harder', crit: 'every blow crits (until it cracks)', durability: 'never cracks',
+		block: 'blocks over a third of blows', speed: 'swings half again as fast', magic: 'triples quench luck, powers ×1.6',
+	}[m.signature];
+	const lost = Object.keys(ASPECTS).filter((k) => k !== m.signature && m.rating[k] <= 2).map((k) => ASPECTS[k].label.toLowerCase());
+	return { peak, lost };
+}
 
 // Thickness of the forged piece, metres. Blades are thin, blunt heads puffy.
 const THICKNESS = { sword: 0.012, axe: 0.02, blunt: 0.026, spear: 0.012, scythe: 0.01, staff: 0.022, oddity: 0.015 };
@@ -94,10 +135,9 @@ const THICKNESS = { sword: 0.012, axe: 0.02, blunt: 0.026, spear: 0.012, scythe:
 // Heads that are thicker than their handle (the 3D model swells them too).
 export const HEAD_BULK = { blunt: 1.35, axe: 1.15 };
 
-// Wear: an all-iron weapon lasts about 34 blows, an obsidian one about 8.
-// A landed blow costs 1, a crit 1.5, a blow that hits a block 1.5, and
-// blocking one costs the blocker 1. At 0 the weapon cracks.
-export const integrityFor = (toughness) => Math.round(4 + 30 * toughness * toughness);
+// Wear: the haft's durability is how many blows it takes. A landed blow
+// costs 1, a crit 1.5, a blow that hits a block 1.5, and blocking one costs
+// the blocker 1. At 0 the weapon cracks.
 export const CRACK = { dmgMul: 0.6, critMul: 0.5 };
 
 // Weapon stats from the outline and the material of every part. bands are
@@ -124,20 +164,16 @@ export function weaponStats(a, type, colours = DEFAULT_COLOURS, pxPerM = 360, ma
 	for (const p of PARTS) partMass[p] *= squash;
 	const balance = Math.abs(mv / (mass / squash || 1));
 	const reach = a.far / pxPerM;
-	const handling = byRole('handling', colours, 'handling');
-	const speed = clamp((2.4 / Math.sqrt(inertia + 0.15)) * handling, 0.6, 4);
-	const head = MATERIALS[colours.head] || MATERIALS.iron;
-	const power = (7.5 + mass * 1.25) * (0.85 + reach * 0.25) * (TYPES[type]?.mult ?? 1) * head.edge;
-	const durability = byRole('durability', colours, 'durability');
-	const integrity = integrityFor(durability);
-	const crit = 0.05 + byRole('crit', colours, 'crit');
-	const magic = byRole('magic', colours, 'magic');
-	const affinity = {};
-	for (const part of PARTS) {
-		const w = ROLE.magic[part];
-		for (const [t, v] of Object.entries((MATERIALS[colours[part]] || MATERIALS.iron).affinity)) affinity[t] = (affinity[t] || 0) + w * v;
-	}
-	return { mass, balance, reach, speed, inertia, power, durability, integrity, crit, magic, affinity, partMass };
+	const { tiers, pure } = tiersFor(colours);
+	const speed = clamp((2.4 / Math.sqrt(inertia + 0.15)) * TIERS.speed[tiers.speed], 0.6, 4.5);
+	const power = (7.5 + mass * 1.25) * (0.85 + reach * 0.25) * (TYPES[type]?.mult ?? 1) * TIERS.power[tiers.power];
+	const integrity = TIERS.durability[tiers.durability];
+	const crit = 0.05 + TIERS.crit[tiers.crit];
+	const block = TIERS.block[tiers.block];
+	const magic = TIERS.magic[tiers.magic];
+	const potency = TIERS.potency[tiers.magic];
+	const affinity = { ...matOf(colours.grip).affinity };
+	return { mass, balance, reach, speed, handling: TIERS.speed[tiers.speed], inertia, power, integrity, crit, block, magic, potency, affinity, partMass, tiers, pure };
 }
 
 // ------------------------------------------------------------ effects ---
@@ -288,7 +324,7 @@ export const rollOddityBonus = (rng = Math.random) => pick(Object.keys(ODDITY_BO
 export function traitFx(w) {
 	if (!w.trait || !TRAITS[w.trait]) return { fx: {}, potency: 1 };
 	const strength = w.strength ?? RARITY[w.rarity]?.power ?? 1;
-	const potency = strength * (WIELDERS[w.wielder]?.fx.potencyMul ?? 1);
+	const potency = strength * (WIELDERS[w.wielder]?.fx.potencyMul ?? 1) * (w.stats?.potency ?? 1);
 	return { fx: TRAITS[w.trait].fx(potency), potency };
 }
 
@@ -397,9 +433,10 @@ export function makeFighter(w, side) {
 	const f = {
 		side, name: w.name, type: w.type, trait: w.trait, wielder: w.wielder,
 		reach: st.reach + ARM, mass: st.mass,
-		dmg: st.power, windup: Math.max(0.35, 1.5 / st.speed), recover: 0.35 + st.mass * 0.05,
-		hp: FIGHT.hp, crit: st.crit, block: BLOCK[w.type] ?? 0.06, dodge: 0, miss: FIGHT.miss,
-		integrity: st.integrity ?? integrityFor(st.durability ?? 1), cracked: false,
+		// A quick grip shortens the recovery as well as the wind-up.
+		dmg: st.power, windup: Math.max(0.3, 1.5 / st.speed), recover: (0.35 + st.mass * 0.05) / (st.handling || 1),
+		hp: FIGHT.hp, crit: st.crit, block: (BLOCK[w.type] ?? 0.06) + (st.block || 0), dodge: 0, miss: FIGHT.miss,
+		integrity: st.integrity ?? 20, cracked: false,
 		stagger: 0, lifesteal: 0, thorns: 0, counter: 0, secondWind: false, berserk: 0, storm: 0,
 		element: null, potency: traitFx(w).potency,
 	};
@@ -422,10 +459,10 @@ export function makeFighter(w, side) {
 		if (fx.element) f.element = fx.element;
 		if (fx.toughMul) f.integrity *= fx.toughMul;
 	}
-	f.integrity = Math.max(3, Math.round(f.integrity));
+	f.integrity = Math.max(3, Math.round(f.integrity)); // Infinity stays Infinity
 	f.windup /= rate;
 	f.recover /= rate;
-	f.crit = clamp(f.crit, 0, 0.6);
+	f.crit = clamp(f.crit, 0, 1);
 	f.block = clamp(f.block, 0, 0.4);
 	f.dodge = clamp(f.dodge, 0, 0.3);
 	f.miss = clamp(f.miss, 0.02, 0.4);

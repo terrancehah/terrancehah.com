@@ -134,25 +134,40 @@ import { PRESET_GRIP } from '../playground/infinity-craft-presets.js';
 const swordWith = (colours, extra = {}) =>
 	R.weaponFromOutline(PRESETS.sword.outline(), PRESET_GRIP, { type: 'sword', colours, ...extra });
 
-test('every part\'s material changes the numbers, not just the head', () => {
-	const base = swordWith({ head: 'iron', haft: 'iron', grip: 'iron' }).stats;
-	const haft = swordWith({ head: 'iron', haft: 'gold', grip: 'iron' }).stats;
-	const grip = swordWith({ head: 'iron', haft: 'iron', grip: 'oak' }).stats;
-	assert.ok(haft.mass > base.mass && haft.speed < base.speed, 'a gold haft is heavier and slower');
-	assert.ok(haft.magic > base.magic && haft.integrity < base.integrity, 'a gold haft is magical but soft');
-	assert.ok(grip.speed > base.speed, 'an oak grip handles faster');
+test('each part only decides its own aspects (and its weight)', () => {
+	const base = { head: 'iron', haft: 'iron', grip: 'iron' };
+	const t = (c) => swordWith(c).stats.tiers;
+	const same = (a, b, keys) => keys.forEach((k) => assert.equal(a[k], b[k], k));
+	const head = t({ ...base, head: 'obsidian' }), haft = t({ ...base, haft: 'oak' }), grip = t({ ...base, grip: 'gold' });
+	const plain = t({ ...base, head: 'bronze' }); // not pure, so no extremes
+	same(head, plain, ['durability', 'block', 'speed', 'magic']);
+	assert.ok(head.crit > plain.crit, 'an obsidian head crits more');
+	same(haft, plain, ['speed', 'magic']);
+	assert.ok(haft.block > plain.block, 'an oak haft blocks more');
+	same(grip, plain, ['durability', 'block']);
+	assert.ok(grip.magic > plain.magic, 'a gold grip is more magical');
+	const gold = swordWith({ ...base, haft: 'gold' }).stats, iron = swordWith({ ...base, head: 'bronze' }).stats;
+	assert.ok(gold.mass > iron.mass, 'weight is still physics: a gold haft is heavier');
 });
 
-test('materials are distinct: each leads on something', () => {
-	const st = Object.fromEntries(Object.keys(R.MATERIALS).map((m) => [m, swordWith({ head: m, haft: m, grip: m }).stats]));
-	const best = (key, lo = false) => Object.entries(st).sort((a, b) => (lo ? a[1][key] - b[1][key] : b[1][key] - a[1][key]))[0][0];
-	assert.equal(best('mass'), 'gold');
-	assert.equal(best('speed'), 'oak');
-	assert.equal(best('crit'), 'obsidian');
-	assert.equal(best('magic'), 'gold');
-	assert.equal(best('integrity'), 'iron');
-	assert.equal(best('integrity', true), 'obsidian');
-	assert.ok(st.bone.integrity < st.bronze.integrity && st.oak.integrity < st.bronze.integrity, 'bone and oak are brittle next to metal');
+test('each material is the best at its signature aspect', () => {
+	for (const [key, m] of Object.entries(R.MATERIALS)) {
+		const best = Math.max(...Object.values(R.MATERIALS).map((x) => x.rating[m.signature]));
+		assert.equal(m.rating[m.signature], best, key);
+		assert.equal(m.rating[m.signature], 5, key);
+	}
+	assert.equal(new Set(Object.values(R.MATERIALS).map((m) => m.signature)).size, 6, 'six different signatures');
+});
+
+test('pure builds go to extremes: one aspect maxed, weak ones lower', () => {
+	for (const [key, m] of Object.entries(R.MATERIALS)) {
+		const { tiers, pure } = swordWith({ head: key, haft: key, grip: key }).stats;
+		assert.equal(pure, key);
+		assert.equal(tiers[m.signature], 6, `${key} peaks`);
+		for (const [aspect, r] of Object.entries(m.rating)) if (aspect !== m.signature && r <= 2) assert.equal(tiers[aspect], r - 1, `${key} ${aspect} sinks`);
+	}
+	assert.equal(swordWith({ head: 'iron', haft: 'iron', grip: 'iron' }).stats.integrity, Infinity, 'pure iron never cracks');
+	assert.ok(R.makeFighter(swordWith({ head: 'obsidian', haft: 'obsidian', grip: 'obsidian' }), 0).crit >= 1, 'pure obsidian always crits');
 });
 
 test('magic raises the odds of rare and legendary quenches', () => {
@@ -169,7 +184,7 @@ test('material affinity makes a matching power stronger', () => {
 });
 
 test('weapons wear down and crack; cracked weapons hit softer', () => {
-	const glassy = swordWith({ head: 'obsidian', haft: 'obsidian', grip: 'obsidian' });
+	const glassy = swordWith({ head: 'bronze', haft: 'obsidian', grip: 'iron' });
 	const iron = swordWith({ head: 'iron', haft: 'iron', grip: 'iron' });
 	assert.ok(R.makeFighter(glassy, 0).integrity < R.makeFighter(iron, 0).integrity / 3);
 	const r = R.simulate(glassy, iron, 3);
@@ -179,7 +194,8 @@ test('weapons wear down and crack; cracked weapons hit softer', () => {
 	const avg = (l) => l.reduce((a, e) => a + e.dmg, 0) / (l.length || 1);
 	const before = avg(hits.filter((e) => e.time < crack.time)), after = avg(hits.filter((e) => e.time > crack.time));
 	assert.ok(after < before * 0.8, `before ${before.toFixed(1)}, after ${after.toFixed(1)}`);
-	assert.ok(R.makeFighter({ ...iron, trait: 'tempered' }, 0).integrity > R.makeFighter(iron, 0).integrity);
+	const sturdy = swordWith({ head: 'iron', haft: 'iron', grip: 'bone' });
+	assert.ok(R.makeFighter({ ...sturdy, trait: 'tempered' }, 0).integrity > R.makeFighter(sturdy, 0).integrity);
 });
 
 test('custom part seams move material between parts', () => {
