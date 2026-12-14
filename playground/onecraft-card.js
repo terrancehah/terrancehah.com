@@ -113,9 +113,12 @@ function seal(ctx, cx, cy, r, colour, top, bottom) {
 	let size = Math.round(r * 0.36);
 	ctx.font = `${size}px "IM Fell English SC", serif`;
 	while (ctx.measureText(top).width > r * 1.45 && size > 12) ctx.font = `${--size}px "IM Fell English SC", serif`;
-	ctx.fillText(top, 0, -r * 0.12);
-	ctx.font = `600 ${Math.round(r * 0.2)}px "Shantell Sans", sans-serif`;
-	ctx.fillText(bottom.toUpperCase(), 0, r * 0.3);
+	// With no second line, the name sits in the middle.
+	ctx.fillText(top, 0, bottom ? -r * 0.12 : 0);
+	if (bottom) {
+		ctx.font = `600 ${Math.round(r * 0.2)}px "Shantell Sans", sans-serif`;
+		ctx.fillText(bottom.toUpperCase(), 0, r * 0.3);
+	}
 	ctx.restore();
 }
 
@@ -262,7 +265,7 @@ export async function drawCard(weapon, snapshot, { result = null } = {}) {
 	ctx.textAlign = 'right';
 	ctx.font = '38px Caveat, cursive';
 	ctx.fillStyle = C.red;
-	ctx.fillText('drawn in one stroke', W - 100, 120);
+	ctx.fillText('craft a weapon in one stroke', W - 100, 120);
 	ctx.strokeStyle = C.ink;
 	ctx.lineWidth = 4;
 	ctx.beginPath();
@@ -285,8 +288,15 @@ export async function drawCard(weapon, snapshot, { result = null } = {}) {
 	ctx.fillRect(-50, -190, 100, 40);
 	ctx.restore();
 
-	// Trait seal.
-	if (trait) seal(ctx, W - 210, 770, 110, trait.colour, trait.label, `${weapon.type === 'oddity' ? '1 of 1' : RARITY[weapon.rarity]?.label || 'Common'}${weapon.strength ? ` ×${weapon.strength.toFixed(2)}` : ''}`);
+	// The power's seal: its name only. The rarity is a rubber stamp in the
+	// top-left corner, as on the armory cards, in the same colours.
+	if (trait) {
+		seal(ctx, W - 210, 770, 110, trait.colour, trait.label, '');
+		const grade = weapon.type === 'oddity' ? 'unique' : RARITY[weapon.rarity] ? weapon.rarity : 'common';
+		const label = grade === 'unique' ? '1 of 1' : RARITY[grade].label;
+		const ink = { common: '#6f6356', rare: '#2f4ba0', legendary: '#b07a12', unique: '#6b3fa0' }[grade];
+		stamp(ctx, 220, 230, label.toUpperCase(), ink, 0.55);
+	}
 
 	// Name, type and who wields it.
 	ctx.textAlign = 'left';
@@ -317,7 +327,7 @@ export async function drawCard(weapon, snapshot, { result = null } = {}) {
 	// Kit and record.
 	ctx.textAlign = 'left';
 	const kit = [];
-	if (BLESSINGS[weapon.blessing]) kit.push(`${BLESSINGS[weapon.blessing].icon} ${BLESSINGS[weapon.blessing].label}`);
+	if (BLESSINGS[weapon.blessing]) kit.push(BLESSINGS[weapon.blessing].label);
 	if (ODDITY_BONUSES[weapon.bonus]) kit.push(`✧ ${ODDITY_BONUSES[weapon.bonus].label}`);
 	ctx.font = '40px Caveat, cursive';
 	ctx.fillStyle = C.red;
@@ -339,7 +349,7 @@ export async function shareCanvas(cv, filename) {
 	const file = new File([blob], filename, { type: 'image/png' });
 	if (navigator.canShare?.({ files: [file] })) {
 		try {
-			await navigator.share({ files: [file], title: 'OneCraft', text: 'I drew this weapon in one stroke.' });
+			await navigator.share({ files: [file], title: 'OneCraft', text: 'I crafted this weapon in one stroke.' });
 			return 'shared';
 		} catch (err) {
 			if (err.name === 'AbortError') return 'cancelled';

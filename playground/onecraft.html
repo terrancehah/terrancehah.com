@@ -331,24 +331,39 @@
 			<!-- Smith -->
 			<section class="screen screen-smith" data-screen="smith" aria-labelledby="smith-title" hidden>
 				<h2 class="screen-title" id="smith-title">The Smith</h2>
-				<dl class="smith-stats ink-box" data-bind="smith-stats"></dl>
-				<div class="ink-box smith-help">
-					<p class="eyebrow">How the smith reads a shape</p>
-					<ul>
-						<li>A head out to one side → <b>axe</b>. A head out on both sides → <b>mace</b>.</li>
-						<li>A long blade with a guard → <b>sword</b>. A small point on a long shaft → <b>spear</b>.</li>
-						<li>A thin hooked blade or a curve → <b>scythe</b>. No head at all → <b>staff</b>.</li>
-						<li>Wiggles and knots → an <b>Oddity</b>, one of a kind.</li>
+				<!-- Your record, in the same stat tiles as the weapon page. -->
+				<section class="smith-section" aria-labelledby="smith-record-title">
+					<h3 class="smith-h" id="smith-record-title">Your record</h3>
+					<dl class="fight-numbers ink-box smith-record" data-bind="smith-stats"></dl>
+				</section>
+				<section class="smith-section" aria-labelledby="smith-read-title">
+					<h3 class="smith-h" id="smith-read-title">How the smith reads a drawing</h3>
+					<ul class="ink-box smith-types">
+						<li><b>Sword</b> a long blade, often with a guard</li>
+						<li><b>Axe</b> a broad blade out to one side</li>
+						<li><b>Mace</b> a big, heavy head on a handle</li>
+						<li><b>Spear</b> a small point on a long shaft</li>
+						<li><b>Scythe</b> a long curved blade hanging to one side</li>
+						<li><b>Wand</b> a rod with a small top, or a crook's curl</li>
+						<li><b>Bow</b> a curved bow, string or not</li>
+						<li><b>Oddity</b> anything else: one of a kind</li>
 					</ul>
-				</div>
+				</section>
 				<div class="btn-row">
 					<button class="btn" data-action="replay-intro">Replay drawing tips</button>
 					<a class="btn" href="/playground">Back to Playground</a>
 				</div>
-				<p class="smith-foot">Saved on this device only.</p>
-				<p class="smith-foot">Fighters and their moves: <a href="https://kaylousberg.com" rel="noopener" target="_blank">KayKit Adventurers by Kay Lousberg</a> (CC0).</p>
-				<p class="smith-foot">Sounds: blades, blocks and anvil by StarNinjas (CC0); slashes by <a href="https://kenney.nl" rel="noopener" target="_blank">Kenney</a> (CC0); <a href="https://opengameart.org/content/free-crowd-cheering-sounds" rel="noopener" target="_blank">crowd cheering by Gregor Quendel</a> (<a href="https://creativecommons.org/licenses/by/4.0/" rel="noopener" target="_blank">CC-BY 4.0</a>).</p>
-				<p class="smith-foot">Fight effects: Kenney (CC0).</p>
+				<details class="smith-credits">
+					<summary>Saved on this device · Credits</summary>
+					<p>Your weapons and record are saved in this browser only.</p>
+					<ul>
+						<li>Fighters, smithy and moves: <a href="https://kaylousberg.com" rel="noopener" target="_blank">KayKit by Kay Lousberg</a> (CC0)</li>
+						<li>Fight effects and slashes: <a href="https://kenney.nl" rel="noopener" target="_blank">Kenney</a> (CC0)</li>
+						<li>Blades, blocks and anvil: StarNinjas (CC0); steam: bart (CC0)</li>
+						<li><a href="https://opengameart.org/content/free-crowd-cheering-sounds" rel="noopener" target="_blank">Crowd cheering by Gregor Quendel</a> (<a href="https://creativecommons.org/licenses/by/4.0/" rel="noopener" target="_blank">CC-BY 4.0</a>)</li>
+						<li>Paper texture: <a href="https://ambientcg.com/a/Paper003" rel="noopener" target="_blank">ambientCG</a> (CC0)</li>
+					</ul>
+				</details>
 			</section>
 
 			<nav class="tab-bar" aria-label="Game sections" data-bind="tabs">

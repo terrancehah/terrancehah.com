@@ -16,6 +16,10 @@
 	--craft-font-note: 'Caveat', 'Comic Sans MS', cursive;
 	--craft-font-ui: 'Shantell Sans', 'Comic Sans MS', system-ui, sans-serif;
 	--craft-tab-h: 64px;
+	/* The one "selected" look, reused by tabs, chips and steppers: an ink
+	   fill with light text. */
+	--craft-sel-bg: var(--craft-ink);
+	--craft-sel-fg: var(--craft-sheet);
 }
 
 * { box-sizing: border-box; }
@@ -166,7 +170,7 @@ body.craft {
 	min-height: 40px;
 	cursor: pointer;
 }
-.chip[aria-pressed='true'] { background: var(--craft-ink); color: var(--craft-sheet); }
+.chip[aria-pressed='true'] { background: var(--craft-sel-bg); color: var(--craft-sel-fg); }
 
 /* ------------------------------------------------------------- home --- */
 
@@ -420,7 +424,7 @@ body.craft {
 }
 .stepper button:disabled { cursor: not-allowed; opacity: 0.5; }
 .stepper li.is-done button { color: var(--craft-ink); border-style: solid; border-color: var(--craft-ink); }
-.stepper li.is-current button { color: var(--craft-sheet); background: var(--craft-ink); border: 2px solid var(--craft-ink); }
+.stepper li.is-current button { color: var(--craft-sel-fg); background: var(--craft-sel-bg); border: 2px solid var(--craft-sel-bg); }
 .step { display: flex; flex-direction: column; gap: 12px; }
 .step[hidden] { display: none; }
 
@@ -621,7 +625,7 @@ body.craft {
 	cursor: pointer;
 }
 .tab-bar button + button { border-left: 2px solid rgb(27 20 15 / 0.25); }
-.tab-bar button[aria-current='page'] { color: var(--craft-ink); text-decoration: underline wavy var(--craft-red); text-underline-offset: 6px; }
+.tab-bar button[aria-current='page'] { color: var(--craft-ink); font-weight: 700; }
 
 /* ----------------------------------------------------------- dialog --- */
 
@@ -1065,7 +1069,9 @@ body.craft {
 /* Tabs: an icon over each label. */
 .tab-bar button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 0.95rem; padding: 4px 0; }
 .tab-icon { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
-.tab-bar button[aria-current='page'] .tab-icon { stroke: var(--craft-red); }
+/* Selected tab: the shared selected look as a pill behind the icon. */
+.tab-icon { box-sizing: content-box; padding: 3px 14px; border-radius: 999px; transition: background 200ms, color 200ms; }
+.tab-bar button[aria-current='page'] .tab-icon { background: var(--craft-sel-bg); color: var(--craft-sel-fg); stroke: currentColor; }
 
 /* Quenches left: little flasks in the smithy's corner. */
 .quench-counter { position: absolute; top: 10px; right: 10px; z-index: 4; margin: 0; display: flex; gap: 4px; padding: 5px 7px; background: rgb(27 20 15 / 0.45); border-radius: 999px; }
@@ -1338,3 +1344,22 @@ body.craft {
 	transform: skewX(-25deg) rotate(45deg);
 }
 .read-bubble.is-on { animation: stamp-down 0.42s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
+
+/* Smith page: sections with a small title, the shared ink cards, credits
+   folded away at the bottom. */
+.smith-section { display: grid; gap: 6px; }
+.smith-h { margin: 0; font-family: var(--craft-font-title); font-weight: 400; font-size: 1.2rem; color: var(--craft-red); }
+.smith-record { grid-template-columns: repeat(2, 1fr); }
+.smith-types { list-style: none; margin: 0; padding: 4px 14px; }
+.smith-types li { display: grid; grid-template-columns: 4.6em 1fr; gap: 8px; padding: 7px 0; font-size: 0.9rem; color: var(--craft-muted); }
+.smith-types li + li { border-top: 2px dashed rgb(27 20 15 / 0.15); }
+.smith-types b { font-family: var(--craft-font-title); font-weight: 400; font-size: 1.05rem; color: var(--craft-ink); }
+.smith-credits { font-size: 0.82rem; color: var(--craft-muted); }
+.smith-credits summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
+.smith-credits ul { margin: 4px 0 0; padding-left: 18px; line-height: 1.6; }
+.smith-credits p { margin: 4px 0; }
+
+/* Blessing icons sit inline like the material icons. */
+.bless-icon { width: 1.35em; height: 1.35em; vertical-align: -0.3em; flex: none; }
+.armory-bless { display: inline-flex; align-items: center; gap: 3px; }
+.blesser-glyph .bless-icon, .toast-icon .bless-icon { width: 100%; height: 100%; }
