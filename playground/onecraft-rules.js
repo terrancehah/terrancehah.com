@@ -99,6 +99,31 @@ export const MATERIALS = {
 		label: 'Oak', base: '#A67C52', shade: '#5C3F24', note: 'Feather-light. Parries like a quarterstaff.', density: 0.35, signature: 'block',
 		rating: { power: 2, crit: 1, durability: 3, block: 5, speed: 4, magic: 2 }, affinity: { swift: 1, tempered: 0.5 },
 	},
+	// The rare six: each as strong overall as the first six, with its own bent.
+	diamond: {
+		label: 'Diamond', base: '#CFEFF5', shade: '#7FB6C2', note: 'Hardest edge there is; it rarely dulls.', density: 0.9, signature: 'crit',
+		rating: { power: 3, crit: 5, durability: 4, block: 2, speed: 2, magic: 1 }, affinity: { keen: 1, frostbite: 0.5 },
+	},
+	ruby: {
+		label: 'Ruby', base: '#C2203A', shade: '#6E0F1F', note: 'Burns hot in the hand; hits like a hammer.', density: 1, signature: 'power',
+		rating: { power: 5, crit: 3, durability: 2, block: 2, speed: 2, magic: 3 }, affinity: { fiery: 1, berserk: 1, vampiric: 0.5 },
+	},
+	sapphire: {
+		label: 'Sapphire', base: '#2F5FC8', shade: '#182F6E', note: 'Cold and clear; spells pour through it.', density: 1, signature: 'magic',
+		rating: { power: 2, crit: 3, durability: 3, block: 2, speed: 2, magic: 5 }, affinity: { frostbite: 1, storm: 1 },
+	},
+	darksteel: {
+		label: 'Darksteel', base: '#3A3D45', shade: '#121418', note: 'Near unbreakable, and heavy with it.', density: 1.3, signature: 'block',
+		rating: { power: 4, crit: 2, durability: 5, block: 5, speed: 1, magic: 1 }, affinity: { heavy: 1, tempered: 1 },
+	},
+	worldtree: {
+		label: 'World-tree wood', base: '#7A8F4E', shade: '#3E4A24', note: 'Alive in the hand: quick, and full of magic.', density: 0.4, signature: 'speed',
+		rating: { power: 1, crit: 1, durability: 3, block: 3, speed: 5, magic: 5 }, affinity: { swift: 1, venom: 1, lucky: 0.5 },
+	},
+	meteorgold: {
+		label: 'Meteoric white gold', base: '#EFE8D8', shade: '#A89E86', note: 'Fell from the sky; lucky, sharp and soft.', density: 1.4, signature: 'magic',
+		rating: { power: 3, crit: 4, durability: 2, block: 2, speed: 1, magic: 5 }, affinity: { lucky: 1, storm: 1, glass: 0.5 },
+	},
 };
 export const DEFAULT_COLOURS = { head: 'iron', haft: 'oak', grip: 'bone' };
 
@@ -166,7 +191,7 @@ export function pureText(key) {
 }
 
 // Thickness of the forged piece, metres. Blades are thin, blunt heads puffy.
-const THICKNESS = { sword: 0.012, axe: 0.02, blunt: 0.026, spear: 0.012, scythe: 0.01, staff: 0.022, oddity: 0.015 };
+const THICKNESS = { sword: 0.012, axe: 0.02, blunt: 0.026, spear: 0.012, scythe: 0.01, staff: 0.022, bow: 0.012, gun: 0.03, oddity: 0.015 };
 
 // Heads that are thicker than their handle (the 3D model swells them too).
 export const HEAD_BULK = { blunt: 1.35, axe: 1.15 };
@@ -452,7 +477,9 @@ const NAME_NOUN = {
 	blunt: ['Knuckle', 'Lump', 'Thud', 'Moon', 'Turnip', 'Gong'],
 	spear: ['Reach', 'Goodbye', 'Thorn', 'Pike', 'Pointer', 'Heron'],
 	scythe: ['Harvest', 'Crescent', 'Reaper', 'Hook', 'Sickle', 'Reckoning'],
-	staff: ['Walker', 'Branch', 'Rod', 'Pole', 'Stick', 'Pilgrim'],
+	staff: ['Wand', 'Rod', 'Twig', 'Focus', 'Sceptre', 'Spark'],
+	bow: ['Bow', 'Longbow', 'Recurve', 'Arc', 'String', 'Fletch'],
+	gun: ['Gun', 'Blaster', 'Boomstick', 'Musket', 'Pistol', 'Thunder'],
 	oddity: ['Thing', 'Wobble', 'Whatsit', 'Doodle', 'Riddle', 'Noodle'],
 };
 const NAME_TRAIT = {
@@ -530,8 +557,16 @@ export function presetWeapon(key, rng = Math.random) {
 
 const ARM = 0.55; // shoulder to hand, metres
 export const FIGHT = { hp: 175, start: 4.2, walk: 1.25, swing: 0.24, miss: 0.12, critMul: 1.8, blockCut: 0.5, parryOpen: 0.45, riposte: 0.65 };
+// Ranged weapons (bow, wand, gun): they hang back at about `keep` metres,
+// shoot from up to `reach`, and their shots take time to fly (m/s), so a
+// quick foe can step out of the way. Shots can't be parried.
+export const RANGED = {
+	arrow: { reach: 6.5, keep: 4.6, speed: 15, dodge: 0.08 },
+	bolt: { reach: 6, keep: 4.2, speed: 9, dodge: 0.1 },
+	bullet: { reach: 6.8, keep: 5, speed: 32, dodge: 0.03 },
+};
 // Base block chance by shape: a staff parries best, a mace barely at all.
-export const BLOCK = { sword: 0.08, axe: 0.05, blunt: 0.04, spear: 0.06, scythe: 0.04, staff: 0.13, oddity: 0.05 };
+export const BLOCK = { sword: 0.08, axe: 0.05, blunt: 0.04, spear: 0.06, scythe: 0.04, staff: 0.13, bow: 0.04, gun: 0.03, oddity: 0.05 };
 
 // All effect bags that apply to a weapon, in order.
 export function effectsOf(w) {
@@ -547,7 +582,8 @@ export function makeFighter(w, side) {
 	const st = w.stats;
 	const f = {
 		side, name: w.name, type: w.type, trait: w.trait, wielder: w.wielder,
-		reach: st.reach + ARM, mass: st.mass,
+		reach: RANGED[TYPES[w.type]?.ranged]?.reach ?? st.reach + ARM, mass: st.mass,
+		ranged: TYPES[w.type]?.ranged || null,
 		// A quick grip shortens the recovery as well as the wind-up.
 		dmg: st.power, windup: Math.max(0.3, 1.5 / st.speed), recover: (0.35 + st.mass * 0.05) / (st.handling || 1),
 		hp: FIGHT.hp, crit: st.crit, block: (BLOCK[w.type] ?? 0.06) + (st.block || 0), dodge: 0, miss: FIGHT.miss,
@@ -588,7 +624,7 @@ export function makeFighter(w, side) {
 	f.hp = Math.max(60, f.hp);
 	return {
 		...f, maxHp: f.hp, maxIntegrity: f.integrity,
-		x: side === 0 ? -FIGHT.start / 2 : FIGHT.start / 2,
+		x: side === 0 ? -FIGHT.start / 2 : FIGHT.start / 2, z: 0,
 		phase: 'idle', t: 0, cool: 0.4 + side * 0.3,
 		frost: 0, frozen: 0, burn: 0, venom: 0, venomT: 0, slowT: 0, stunned: 0,
 	};
@@ -605,7 +641,7 @@ export function fightSummary(w) {
 }
 
 export function createFight(a, b, seed = Date.now()) {
-	return { f: [makeFighter(a, 0), makeFighter(b, 1)], time: 0, over: false, winner: -1, rng: makeRng(seed), events: [] };
+	return { f: [makeFighter(a, 0), makeFighter(b, 1)], time: 0, over: false, winner: -1, rng: makeRng(seed), events: [], shots: [] };
 }
 
 function emit(s, e) { s.events.push({ ...e, time: s.time }); }
@@ -638,19 +674,20 @@ function hurt(s, target, amount, by) {
 
 function strike(s, me, foe, scale = 1, counter = false) {
 	const rng = s.rng;
-	const gap = Math.abs(foe.x - me.x);
-	if (gap > me.reach + 0.1 || rng() < me.miss + foe.dodge) {
+	const gap = apart(me, foe);
+	const shot = me.ranged ? RANGED[me.ranged] : null;
+	if (gap > me.reach + 0.1 || rng() < me.miss + foe.dodge + (shot ? shot.dodge : 0)) {
 		emit(s, { kind: 'miss', by: me.side, dodged: gap <= me.reach + 0.1 && foe.dodge > 0 });
 		return;
 	}
 	const crit = rng() < me.crit;
 	// Parried: the blades meet, the blow goes wide and nothing lands. The
 	// attacker is thrown off balance; the defender may cut back at once.
-	if (!crit && !counter && foe.phase !== 'swing' && foe.frozen <= 0 && rng() < foe.parry) {
+	if (!crit && !counter && !shot && foe.phase !== 'swing' && foe.frozen <= 0 && rng() < foe.parry) {
 		emit(s, { kind: 'parry', by: me.side, on: foe.side });
 		me.phase = 'recover';
 		me.t = -FIGHT.parryOpen;
-		me.x += me.side === 0 ? -0.15 : 0.15;
+		stepToward(me, foe, -0.15);
 		wear(s, me, 1);
 		if (rng() < FIGHT.riposte) strike(s, foe, me, 0.7, true);
 		return 'parried';
@@ -662,7 +699,7 @@ function strike(s, me, foe, scale = 1, counter = false) {
 	if (blocked) dmg *= FIGHT.blockCut;
 	dmg = Math.max(1, Math.round(dmg));
 	const push = 0.12 + me.mass * 0.03;
-	foe.x += foe.side === 0 ? -push : push;
+	stepToward(foe, me, -push);
 	emit(s, { kind: 'hit', by: me.side, dmg, crit, blocked, counter, verb: TYPES[me.type]?.verb || 'HIT!' });
 	hurt(s, foe, dmg, me.side);
 	if (s.over) return;
@@ -706,7 +743,7 @@ function strike(s, me, foe, scale = 1, counter = false) {
 	if (me.stagger && (foe.phase === 'windup' ? rng() < me.stagger * 1.6 : rng() < me.stagger)) {
 		foe.phase = 'recover';
 		foe.t = 0;
-		foe.x += foe.side === 0 ? -0.2 : 0.2;
+		stepToward(foe, me, -0.2);
 		emit(s, { kind: 'status', on: foe.side, status: 'staggered' });
 	}
 	if (!counter && foe.counter && foe.phase !== 'swing' && rng() < foe.counter) strike(s, foe, me, 0.6, true);
@@ -728,6 +765,29 @@ function tickStatus(s, me, foe, dt) {
 	}
 }
 
+// The ring is a circle (radius ARENA_R): fighters move on the floor in x
+// and z. Distance between two fighters, and a step of `d` metres for f
+// along the line from f to the other (negative: away).
+export const ARENA_R = 3.4;
+const apart = (a, b) => Math.hypot(b.x - a.x, b.z - a.z);
+function stepToward(f, other, d) {
+	const gx = other.x - f.x, gz = other.z - f.z, g = Math.hypot(gx, gz) || 1;
+	f.x += (gx / g) * d;
+	f.z += (gz / g) * d;
+}
+// A shooter backed against the ring slides along it, the way that takes
+// them further from the foe, instead of sticking at the edge.
+function slideAlongEdge(f, foe, d) {
+	const r = Math.hypot(f.x, f.z);
+	if (r < ARENA_R * 0.92) return false;
+	const tx = -f.z / (r || 1), tz = f.x / (r || 1);
+	const away = (f.x - foe.x) * tx + (f.z - foe.z) * tz;
+	const sgn = away >= 0 ? 1 : -1;
+	f.x += tx * sgn * d;
+	f.z += tz * sgn * d;
+	return true;
+}
+
 // Advances the duel by dt seconds. Returns events since the last step.
 export function stepFight(s, dt) {
 	s.events = [];
@@ -740,19 +800,30 @@ export function stepFight(s, dt) {
 		if (s.over) break;
 		if (me.frozen > 0) { me.frozen -= dt; continue; }
 		const t = dt * (1 - 0.12 * me.frost);
-		const gap = Math.abs(foe.x - me.x);
-		const dir = foe.x > me.x ? 1 : -1;
+		const gap = apart(me, foe);
 		me.t += t;
 		if (me.phase === 'idle') {
 			me.cool -= t;
-			const want = me.reach * 0.85;
-			if (gap > want) me.x += dir * Math.min(FIGHT.walk * t, gap - want);
-			else if (gap < 0.7) me.x -= dir * FIGHT.walk * 0.6 * t;
+			const keep = me.ranged ? RANGED[me.ranged].keep : null;
+			const want = me.ranged ? Math.min(me.reach * 0.85, keep + 0.4) : me.reach * 0.85;
+			if (gap > want) stepToward(me, foe, Math.min(FIGHT.walk * t, gap - want));
+			// A shooter backs away from a foe that closes in, and once at the
+			// ring's edge circles along it rather than standing pinned.
+			else if (keep && gap < keep) {
+				if (!slideAlongEdge(me, foe, FIGHT.walk * 0.8 * t)) stepToward(me, foe, -FIGHT.walk * 0.7 * t);
+			} else if (gap < 0.7) stepToward(me, foe, -FIGHT.walk * 0.6 * t);
 			if (me.cool <= 0 && gap <= me.reach) { me.phase = 'windup'; me.t = 0; }
 		} else if (me.phase === 'windup') {
 			if (me.t >= me.windup) { me.phase = 'swing'; me.t = 0; }
 		} else if (me.phase === 'swing') {
-			if (me.t >= FIGHT.swing) {
+			if (me.t >= FIGHT.swing && me.ranged) {
+				// Loose the shot: it lands (or misses) when it arrives.
+				const flight = Math.max(0.06, gap / RANGED[me.ranged].speed);
+				s.shots.push({ by: me.side, t: flight });
+				emit(s, { kind: 'shot', by: me.side, shot: me.ranged, flight });
+				me.phase = 'recover';
+				me.t = 0;
+			} else if (me.t >= FIGHT.swing) {
 				const out = strike(s, me, foe);
 				me.phase = 'recover';
 				// A parried swing leaves its wielder open for longer.
@@ -762,9 +833,20 @@ export function stepFight(s, dt) {
 			if (me.t >= me.recover) { me.phase = 'idle'; me.t = 0; me.cool = 0.25 + s.rng() * 0.5; }
 		}
 	}
+	// Shots in flight land when their time is up.
+	for (const sh of [...s.shots]) {
+		sh.t -= dt;
+		if (sh.t > 0 || s.over) continue;
+		s.shots.splice(s.shots.indexOf(sh), 1);
+		strike(s, s.f[sh.by], s.f[1 - sh.by]);
+	}
 	// Keep them inside the arena (radius 3.4 m) and from passing through.
-	for (const f of s.f) f.x = clamp(f.x, -3.4, 3.4);
-	if (b.x - a.x < 0.5) { const m = (a.x + b.x) / 2; a.x = m - 0.25; b.x = m + 0.25; }
+	for (const f of s.f) {
+		const r = Math.hypot(f.x, f.z);
+		if (r > ARENA_R) { f.x *= ARENA_R / r; f.z *= ARENA_R / r; }
+	}
+	const near = apart(a, b);
+	if (near < 0.5) { stepToward(a, b, -(0.5 - near) / 2); stepToward(b, a, -(0.5 - near) / 2); }
 	if (s.time > 120 && !s.over) {
 		s.over = true;
 		s.winner = a.hp / a.maxHp >= b.hp / b.maxHp ? 0 : 1;
@@ -790,6 +872,7 @@ export function describeEvent(e, names) {
 		}
 		case 'miss': return { icon: '·', text: e.dodged ? `${names[1 - e.by]} dodges` : `${names[e.by]} whiffs` };
 		case 'parry': return { icon: '⚔', text: `${names[e.on]} parries ${names[e.by]}!` };
+		case 'shot': return { icon: '➶', text: `${names[e.by]} ${{ arrow: 'looses an arrow', bolt: 'casts a bolt', bullet: 'fires' }[e.shot] || 'shoots'}` };
 		case 'status': {
 			const n = names[e.on];
 			const map = {

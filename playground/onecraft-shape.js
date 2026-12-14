@@ -8,12 +8,15 @@ export const TYPES = {
 	blunt: { label: 'Mace', verb: 'SMASH!', style: 'Smashes', blade: false, mult: 1.1 },
 	spear: { label: 'Spear', verb: 'THRUST!', style: 'Thrusts', blade: true, mult: 1.2 },
 	scythe: { label: 'Scythe', verb: 'HOOK!', style: 'Hooks', blade: true, mult: 1.05 },
-	staff: { label: 'Staff', verb: 'WHACK!', style: 'Whacks', blade: false, mult: 0.85 },
+	// Ranged: these keep their distance and shoot (see FIGHT.ranged).
+	staff: { label: 'Magic wand', verb: 'ZAP!', style: 'Casts bolts', blade: false, mult: 0.85, ranged: 'bolt' },
+	bow: { label: 'Bow', verb: 'TWANG!', style: 'Shoots arrows', blade: false, mult: 0.95, ranged: 'arrow' },
+	gun: { label: 'Gun', verb: 'BANG!', style: 'Fires shots', blade: false, mult: 1.0, ranged: 'bullet' },
 	oddity: { label: 'Oddity', verb: 'WHAT?!', style: 'Wild swings', blade: false, mult: 0.9 },
 };
 
 // Thickness of the forged piece, metres. Blades are thin, blunt heads puffy.
-const THICKNESS = { sword: 0.012, axe: 0.02, blunt: 0.026, spear: 0.012, scythe: 0.01, staff: 0.022, oddity: 0.015 };
+const THICKNESS = { sword: 0.012, axe: 0.02, blunt: 0.026, spear: 0.012, scythe: 0.01, staff: 0.022, bow: 0.012, gun: 0.03, oddity: 0.015 };
 
 export const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
@@ -413,6 +416,9 @@ export function classify(a) {
 	s.oddity = Math.max(0, a.wiggles - 1) * 0.55 + a.crossings * 0.6 + (a.bend > 0.25 && a.wiggles >= 2 ? 0.8 : 0);
 	// A mirrored drawing is the same on both sides: never a scythe.
 	if (a.mirror) s.scythe = -9;
+	// Bows and guns are told apart by the vision model, not by these rules.
+	s.bow = -9;
+	s.gun = -9;
 	return Object.entries(s).map(([type, score]) => ({ type, score })).sort((x, y) => y.score - x.score);
 }
 

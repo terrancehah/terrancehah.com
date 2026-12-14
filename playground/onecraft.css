@@ -1284,3 +1284,39 @@ body.craft {
 .reveal-card small { font-family: var(--craft-font-ui); font-size: 0.8rem; color: var(--craft-muted); letter-spacing: 0.06em; text-transform: uppercase; }
 .reveal-card b { font-family: var(--craft-font-title); font-weight: 400; font-size: 1.7rem; line-height: 1.1; color: var(--craft-ink); }
 .reveal-card em { font-family: var(--craft-font-note); font-style: normal; font-size: 1.25rem; color: var(--craft-red); }
+
+/* Forge spec sheet: the stat and its bar only. The part column and the
+   exact numbers stay hidden until the weapon is finished. */
+#forge-stats .spec-row, [data-bind="forge-stats"] .spec-row { grid-template-columns: 5.6em 1fr 1em; }
+[data-bind="forge-stats"] .spec-by, [data-bind="forge-stats"] .stat-num { display: none; }
+
+/* Forge: twelve materials in two rows of six. */
+.swatches { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+.swatches .swatch { min-width: 0; }
+.swatches .swatch span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.62rem; }
+.swatch .mat-icon { width: 30px; height: 30px; }
+
+/* Forge guide: a full-screen sheet, the standard pattern for help on phones. */
+.forge-top { position: relative; }
+.guide-btn { position: absolute; right: 0; top: 50%; transform: translateY(-50%); width: 40px; padding: 0; font-family: var(--craft-font-title); font-size: 1.2rem; }
+.guide-modal { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: var(--craft-paper); }
+.guide-modal::backdrop { background: rgb(27 20 15 / 0.55); }
+.guide-inner { position: relative; max-width: 430px; margin: 0 auto; padding: max(18px, env(safe-area-inset-top)) 20px 32px; }
+.guide-inner .modal-close { position: absolute; top: max(14px, env(safe-area-inset-top)); right: 16px; width: 40px; height: 40px; padding: 0; }
+.guide-inner section { margin-top: 18px; padding-top: 14px; border-top: 2px dashed rgb(27 20 15 / 0.2); }
+.guide-inner h3 { margin: 0 0 6px; font-family: var(--craft-font-title); font-weight: 400; font-size: 1.25rem; color: var(--craft-red); }
+.guide-inner p, .guide-inner li { margin: 0 0 8px; line-height: 1.45; }
+.guide-inner ul { padding-left: 18px; margin: 0 0 8px; }
+.guide-inner .up { color: #2f6b2a; }
+.guide-inner .down { color: var(--craft-red); }
+
+/* Spec sheet: one ink for every bar (no red for the selected part); the
+   arrows stay put. */
+.spec-row.is-lit .stat-bar i { background: repeating-linear-gradient(135deg, var(--craft-ink) 0 3px, transparent 3px 6px); }
+.spec-delta.is-on { animation: none; }
+
+/* Read screen: the smith's blueprint scene fills the sheet when 3D is on. */
+.read-stage { display: none; }
+.read-sheet.has-3d { padding: 0; overflow: hidden; }
+.read-sheet.has-3d .read-stage { display: block; width: 100%; height: min(46svh, 420px); border: 0; box-shadow: none; }
+.read-sheet.has-3d .read-canvas { display: none; }

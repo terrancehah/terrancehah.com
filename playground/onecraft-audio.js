@@ -17,6 +17,7 @@ const GROUPS = {
 	slice: ['slice-1', 'slice-2'],
 	chop: ['chop'],
 	anvil: ['anvil-1', 'anvil-2', 'anvil-3', 'anvil-4'],
+	sizzle: ['sizzle-1', 'sizzle-2', 'sizzle-3'],
 	'crowd-ambience': ['crowd-ambience'],
 	'crowd-roar': ['crowd-roar'],
 };

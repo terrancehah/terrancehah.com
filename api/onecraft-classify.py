@@ -16,17 +16,19 @@ import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler
 
-TYPES = ["sword", "axe", "mace", "spear", "staff", "scythe", "oddity"]
-# The game's own name for a mace.
-GAME_TYPE = {"mace": "blunt"}
+TYPES = ["sword", "axe", "mace", "spear", "wand", "scythe", "bow", "gun", "oddity"]
+# The game's own names: a mace is "blunt", a magic wand is "staff".
+GAME_TYPE = {"mace": "blunt", "wand": "staff"}
 MAX_BODY = 300_000  # a small drawing is a few tens of KB
 
 PROMPT = (
     "This is a one-stroke hand drawing of a weapon, tip up. "
     "Answer with exactly one word, the weapon type: "
     "sword, axe, mace (also hammers and clubs), spear (a long shaft with a small pointed head), "
-    "staff (a long pole with no blade or point, maybe a knob or orb on top), "
+    "wand (a magic wand or staff: a rod or pole with no blade, maybe a knob, orb or star on top), "
     "scythe (a long handle with a curved blade hanging to one side), "
+    "bow (a curved bow, with or without its string or an arrow), "
+    "gun (a pistol, rifle or any firearm), "
     "or oddity (anything that is none of these)."
 )
 
