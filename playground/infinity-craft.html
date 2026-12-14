@@ -15,7 +15,7 @@
 		<link rel="preconnect" href="https://fonts.googleapis.com" />
 		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 		<link
-			href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=IM+Fell+English+SC&family=Inter:wght@400;500;600;700&display=swap"
+			href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=IM+Fell+English+SC&family=Shantell+Sans:wght@400;500;600;700&display=swap"
 			rel="stylesheet" />
 		<link rel="stylesheet" href="infinity-craft.css" />
 		<!-- Three.js from a pinned CDN build; no npm dependency. -->
@@ -274,17 +274,14 @@
 
 			<!-- 8. Result -->
 			<section class="screen screen-result" data-screen="result" aria-labelledby="result-title" hidden>
-				<svg class="brush-slash" viewBox="0 0 400 120" aria-hidden="true">
-					<path d="M10 95 C 90 70, 180 40, 390 18" />
-				</svg>
-				<h2 class="result-title" id="result-title" data-bind="result-title"></h2>
-				<p class="margin-note" data-bind="result-note"></p>
+				<div class="result-stamp" data-bind="result-stamp">
+					<h2 class="result-title" id="result-title" data-bind="result-title"></h2>
+				</div>
+				<p class="margin-note result-note" data-bind="result-note"></p>
 				<div class="card-preview ink-box"><img data-bind="card-img" alt="Shareable weapon card" /></div>
-				<div class="screen-actions">
+				<div class="screen-actions result-actions">
 					<button class="btn" data-action="rematch">Rematch</button>
 					<button class="btn btn-primary" data-action="share">Share card</button>
-				</div>
-				<div class="btn-row">
 					<button class="btn btn-small" data-action="tab" data-tab="armory">Armory</button>
 					<button class="btn btn-small" data-action="home">Home</button>
 				</div>

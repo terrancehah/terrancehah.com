@@ -308,6 +308,16 @@ export class Stage {
 		scene.add(pivot);
 		const cam = new THREE.PerspectiveCamera(30, w / h, 0.05, 50);
 		cam.position.set(0, 0, fitDistance(weapon.userData.length * 0.82, cam));
+		// The power's particles, run for a couple of seconds so the card
+		// catches them mid-swirl, and the weapon's glow.
+		let ambient = null;
+		if (record.trait && TRAITS[record.trait]) {
+			ambient = new Ambient(record.trait, weapon);
+			pivot.add(ambient.group);
+			ambient.resize(h, 1, cam.fov);
+			for (let i = 0; i < 75; i++) ambient.update(1 / 30);
+			weapon.userData.mat.emissive.set(TRAITS[record.trait].colour).multiplyScalar(0.14);
+		}
 		const prev = new THREE.Vector2();
 		this.renderer.getSize(prev);
 		const prevRatio = this.renderer.getPixelRatio();
@@ -319,6 +329,7 @@ export class Stage {
 		out.height = h;
 		out.getContext('2d').drawImage(this.canvas, 0, 0, w, h);
 		weapon.userData.dispose();
+		ambient?.dispose();
 		this.renderer.setPixelRatio(prevRatio);
 		this.renderer.setSize(prev.x, prev.y, false);
 		return out;
@@ -521,8 +532,12 @@ class Ambient {
 			keen: ['spark', 'streak'], lucky: ['coin', 'spark'], swift: ['streak'], heavy: ['rock', 'dot'],
 			vampiric: ['drop'], berserk: ['flame', 'spark'], tempered: ['spark'], glass: ['shard', 'spark'],
 		}[trait] || ['dot'];
+		// Every power also keeps a steady swirl of motes around the weapon.
+		want.push('halo');
+		this.colour = rgb(TRAITS[trait]?.colour || '#C8442A');
+		this.light = rgb(new THREE.Color(TRAITS[trait]?.colour || '#C8442A').lerp(new THREE.Color('#ffffff'), 0.55).getStyle());
 		for (const k of want) {
-			this.layers[k] = new Layer(k, 120);
+			this.layers[k] = new Layer(k === 'halo' ? 'spark' : k, k === 'halo' ? 80 : 120);
 			this.group.add(this.layers[k].points);
 		}
 	}
@@ -539,6 +554,19 @@ class Ambient {
 		this.t += dt;
 		const S = this.S, L = this.layers;
 		const z = () => rand(-0.04, 0.04) * S;
+		// The steady swirl: small stars that orbit the head, rising slowly,
+		// twinkling in and out so there's always something sparkling.
+		this.every('halo', 14, () => {
+			const p = this.pickEdge(this.head);
+			L.halo.add({ ang: rand(0, Math.PI * 2), r: rand(0.12, 0.3) * S, cy: p.y + rand(-0.1, 0.1) * S, x: 0, y: p.y, z: 0, life: rand(1.2, 2.2), size: rand(0.03, 0.055) * S, fade: 'pulse', spin: rand(-3, 3), c: Math.random() < 0.5 ? this.colour : this.light, w: rand(0.8, 1.6) * (Math.random() < 0.5 ? -1 : 1) });
+		});
+		L.halo.step(dt, (p) => {
+			p.ang += p.w * dt;
+			p.cy += 0.04 * S * dt;
+			p.x = Math.cos(p.ang) * p.r;
+			p.z = Math.sin(p.ang) * p.r;
+			p.y = p.cy;
+		});
 		switch (this.trait) {
 			case 'frostbite':
 				this.every('f', 9, () => L.flake.add({ x: rand(-0.4, 0.4) * S, y: this.top + 0.08 * S, z: rand(-0.3, 0.3) * S, vy: -rand(0.06, 0.12) * S, life: rand(4, 7), size: rand(0.05, 0.08) * S, spin: rand(-1, 1), c: rgb(Math.random() < 0.5 ? '#FFFFFF' : '#BFD8FF'), sway: rand(0, 6) }));
@@ -562,21 +590,22 @@ class Ambient {
 				L.drop.step(dt, (p) => { if (p.age > p.hang) p.vy -= 1.6 * S * dt; });
 				break;
 			case 'storm': {
-				// Bolts: a jagged chain of sparks from an edge point outward, gone in a flash.
-				this.every('bolt', 3.4, () => {
+				// Crackle: short sparks hopping along the edge all the time, and
+				// now and then a thin bolt arcing off the head.
+				this.every('s', 26, () => { const p = this.pickEdge(this.head.length ? this.head : this.edge); L.spark.add({ x: p.x + rand(-0.02, 0.02) * S, y: p.y + rand(-0.02, 0.02) * S, z: z(), life: rand(0.12, 0.22), size: rand(0.03, 0.05) * S, fade: 'pulse', spin: 6, c: rgb(Math.random() < 0.6 ? '#FFF6B0' : '#B9AEFF') }); });
+				this.every('bolt', 1.1, () => {
 					const p = this.pickEdge(this.head.length ? this.head : this.edge);
-					const ang = rand(0, Math.PI * 2), len = rand(0.25, 0.45) * S;
+					const ang = rand(0, Math.PI * 2), len = rand(0.22, 0.38) * S;
 					let x = p.x, y = p.y, zz = 0;
-					const life = rand(0.18, 0.3);
-					for (let i = 0; i < 16; i++) {
-						x += (Math.cos(ang) * len) / 16 + rand(-0.025, 0.025) * S;
-						y += (Math.sin(ang) * len) / 16 + rand(-0.025, 0.025) * S;
-						zz += rand(-0.02, 0.02) * S;
-						L.dot.add({ x, y, z: zz, life, size: (0.045 - i * 0.0018) * S, c: rgb(i % 3 ? '#FFF6B0' : '#B9AEFF') });
+					const life = rand(0.22, 0.32);
+					for (let i = 0; i < 20; i++) {
+						x += (Math.cos(ang) * len) / 20 + rand(-0.015, 0.015) * S;
+						y += (Math.sin(ang) * len) / 20 + rand(-0.015, 0.015) * S;
+						zz += rand(-0.01, 0.01) * S;
+						L.dot.add({ x, y, z: zz, life, size: (0.028 - i * 0.0009) * S, c: rgb(i % 4 ? '#FFF6B0' : '#B9AEFF') });
 					}
-					this.flash = 0.12;
+					this.flash = 0.08;
 				});
-				this.every('s', 16, () => { const p = this.pickEdge(this.head); L.spark.add({ x: p.x, y: p.y, z: z(), vx: rand(-0.2, 0.2) * S, vy: rand(-0.2, 0.2) * S, life: rand(0.15, 0.3), size: rand(0.03, 0.05) * S, c: rgb('#D8D0FF'), spin: 8 }); });
 				L.dot.step(dt);
 				L.spark.step(dt);
 				break;
@@ -914,6 +943,8 @@ const ball = (r, mat, ink = 0.015) => inked(new THREE.SphereGeometry(r, 14, 10),
 
 // Two-handed weapons get the back hand on the haft too.
 const TWO_HANDED = new Set(['axe', 'spear', 'staff', 'scythe']);
+// Weapons are drawn a bit larger than life in a fighter's hands: it's the star.
+const WEAPON_BOOST = 1.45;
 const SEG = 0.2; // upper arm and forearm length
 
 // An arm: shoulder → upper arm → elbow → forearm → hand. Points along +X.
@@ -1614,7 +1645,7 @@ export class ArenaView {
 			// Grip in the fist, blade square to the forearm.
 			const weapon = this.weapons[i];
 			const len = weapon.userData.length;
-			weapon.scale.setScalar(clamp(1.15 / len, 0.7, 1.25) ** 0.5);
+			weapon.scale.setScalar(clamp(1.15 / len, 0.7, 1.25) ** 0.5 * WEAPON_BOOST);
 			w.userData.wrist.add(weapon);
 			this.scene.add(w);
 		});
@@ -1905,7 +1936,7 @@ export class CarouselView {
 		this.warriors = keys.map((k, i) => this.place(makeWarrior(k), k, i));
 		this.weapon = record ? buildWeapon(record) : null;
 		if (this.weapon) {
-			this.weapon.scale.setScalar(clamp(1.15 / this.weapon.userData.length, 0.7, 1.25) ** 0.5);
+			this.weapon.scale.setScalar(clamp(1.15 / this.weapon.userData.length, 0.7, 1.25) ** 0.5 * WEAPON_BOOST);
 			// The weapon's power swirls around it in the fighter's hand too.
 			if (record.trait) {
 				this.ambient = new Ambient(record.trait, this.weapon);

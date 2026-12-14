@@ -114,39 +114,80 @@ function seal(ctx, cx, cy, r, colour, top, bottom) {
 	ctx.font = `${size}px "IM Fell English SC", serif`;
 	while (ctx.measureText(top).width > r * 1.45 && size > 12) ctx.font = `${--size}px "IM Fell English SC", serif`;
 	ctx.fillText(top, 0, -r * 0.12);
-	ctx.font = `600 ${Math.round(r * 0.2)}px Inter, sans-serif`;
+	ctx.font = `600 ${Math.round(r * 0.2)}px "Shantell Sans", sans-serif`;
 	ctx.fillText(bottom.toUpperCase(), 0, r * 0.3);
 	ctx.restore();
 }
 
-// Ink rays behind the hero, in the trait's colour.
-function burst(ctx, cx, cy, r, colour) {
+// The aura behind the hero: soft rings in the power's colour, a rune circle
+// drawn in it, and a few ink-outlined sparkles.
+function aura(ctx, cx, cy, r, colour) {
 	ctx.save();
 	ctx.translate(cx, cy);
-	ctx.fillStyle = colour;
-	ctx.globalAlpha = 0.16;
-	for (let i = 0; i < 18; i++) {
-		const a = (i / 18) * Math.PI * 2;
-		const w = 0.09 + 0.04 * Math.sin(i * 3.1);
+	for (const [k, a] of [[1, 0.1], [0.78, 0.12], [0.55, 0.16]]) {
+		ctx.globalAlpha = a;
+		ctx.fillStyle = colour;
 		ctx.beginPath();
-		ctx.moveTo(0, 0);
-		ctx.lineTo(Math.cos(a - w) * r, Math.sin(a - w) * r);
-		ctx.lineTo(Math.cos(a + w) * r * 0.92, Math.sin(a + w) * r * 0.92);
-		ctx.closePath();
+		ctx.arc(0, 0, r * k, 0, Math.PI * 2);
 		ctx.fill();
 	}
-	ctx.globalAlpha = 1;
-	ctx.strokeStyle = C.ink;
+	ctx.globalAlpha = 0.85;
+	ctx.strokeStyle = colour;
+	ctx.lineCap = ctx.lineJoin = 'round';
+	ctx.lineWidth = 5;
+	for (const k of [0.66, 0.56]) { ctx.beginPath(); ctx.arc(0, 0, r * k, 0, Math.PI * 2); ctx.stroke(); }
+	// Glyphs between the two circles.
 	ctx.lineWidth = 4;
-	ctx.setLineDash([18, 14]);
-	ctx.beginPath();
-	ctx.arc(0, 0, r * 0.62, 0, Math.PI * 2);
-	ctx.stroke();
+	for (let i = 0; i < 16; i++) {
+		ctx.save();
+		ctx.rotate((i / 16) * Math.PI * 2);
+		ctx.translate(0, -r * 0.61);
+		ctx.beginPath();
+		const g = i % 4;
+		if (g === 0) { ctx.moveTo(-9, 10); ctx.lineTo(0, -10); ctx.lineTo(9, 10); ctx.moveTo(-6, 3); ctx.lineTo(6, 3); }
+		else if (g === 1) { ctx.moveTo(0, -11); ctx.lineTo(0, 11); ctx.moveTo(0, -3); ctx.lineTo(9, -10); }
+		else if (g === 2) ctx.arc(0, 0, 8, 0.3, Math.PI * 1.8);
+		else { ctx.moveTo(-8, -8); ctx.lineTo(8, 8); ctx.moveTo(8, -8); ctx.lineTo(-8, 8); }
+		ctx.stroke();
+		ctx.restore();
+	}
+	// A six-pointed star inside.
+	ctx.globalAlpha = 0.4;
+	ctx.lineWidth = 3;
+	for (const off of [0, Math.PI / 3]) {
+		ctx.beginPath();
+		for (let i = 0; i < 3; i++) {
+			const a = (i / 3) * Math.PI * 2 - Math.PI / 2 + off;
+			(i ? ctx.lineTo : ctx.moveTo).call(ctx, Math.cos(a) * r * 0.54, Math.sin(a) * r * 0.54);
+		}
+		ctx.closePath();
+		ctx.stroke();
+	}
+	// Sparkles round the edge.
+	ctx.globalAlpha = 1;
+	for (let i = 0; i < 7; i++) {
+		const a = i * 2.39 + 0.4, d = r * (0.74 + (i % 3) * 0.09), s = 10 + (i % 3) * 5;
+		ctx.save();
+		ctx.translate(Math.cos(a) * d, Math.sin(a) * d);
+		ctx.beginPath();
+		for (let k = 0; k < 8; k++) {
+			const rr = k % 2 ? s * 0.32 : s;
+			const aa = (k / 8) * Math.PI * 2;
+			ctx.lineTo(Math.cos(aa) * rr, Math.sin(aa) * rr);
+		}
+		ctx.closePath();
+		ctx.fillStyle = C.sheet;
+		ctx.fill();
+		ctx.lineWidth = 3;
+		ctx.strokeStyle = C.ink;
+		ctx.stroke();
+		ctx.restore();
+	}
 	ctx.restore();
 }
 
 function meter(ctx, x, y, label, value, w = 380) {
-	ctx.font = '600 30px Inter, sans-serif';
+	ctx.font = '600 30px "Shantell Sans", sans-serif';
 	ctx.fillStyle = C.ink;
 	ctx.textAlign = 'left';
 	ctx.fillText(label, x, y);
@@ -185,7 +226,7 @@ export async function drawCard(weapon, snapshot, { result = null } = {}) {
 		await Promise.all([
 			document.fonts.load('80px "IM Fell English SC"'),
 			document.fonts.load('48px Caveat'),
-			document.fonts.load('600 32px Inter'),
+			document.fonts.load('600 32px "Shantell Sans"'),
 		]);
 	} catch { /* fonts are a nicety */ }
 	const W = 1080, H = 1350;
@@ -230,7 +271,7 @@ export async function drawCard(weapon, snapshot, { result = null } = {}) {
 	ctx.stroke();
 
 	// Hero: the forged weapon on an ink burst.
-	burst(ctx, W / 2 + 40, 470, 360, accent);
+	aura(ctx, W / 2 + 40, 500, 360, accent);
 	if (snapshot) ctx.drawImage(snapshot, W / 2 - 290, 150, 640, 760);
 
 	// The original stroke, taped on.
@@ -256,9 +297,12 @@ export async function drawCard(weapon, snapshot, { result = null } = {}) {
 	ctx.fillText(name, 92, 940);
 	const wielder = WIELDERS[weapon.wielder];
 	const mats = [...new Set([weapon.colours?.head, weapon.colours?.haft, weapon.colours?.grip])].map((m) => MATERIALS[m]?.label).filter(Boolean).join(' & ');
-	ctx.font = '32px Inter, sans-serif';
 	ctx.fillStyle = C.muted;
-	ctx.fillText(`${TYPES[weapon.type]?.label || 'Oddity'} of ${mats}${wielder ? ` · wielded by ${wielder.label} the ${wielder.role}` : ''}`, 92, 992);
+	const sub = `${TYPES[weapon.type]?.label || 'Oddity'} of ${mats}${wielder ? ` · wielded by ${wielder.label} the ${wielder.role}` : ''}`;
+	let subSize = 32;
+	ctx.font = `${subSize}px "Shantell Sans", sans-serif`;
+	while (ctx.measureText(sub).width > W - 190 && subSize > 20) ctx.font = `${(subSize -= 1)}px "Shantell Sans", sans-serif`;
+	ctx.fillText(sub, 92, 992);
 
 	// Stats.
 	const st = weapon.stats;
@@ -277,12 +321,12 @@ export async function drawCard(weapon, snapshot, { result = null } = {}) {
 	ctx.font = '40px Caveat, cursive';
 	ctx.fillStyle = C.red;
 	kit.forEach((k, i) => ctx.fillText(k, 600, 1062 + i * 44));
-	ctx.font = '600 40px Inter, sans-serif';
+	ctx.font = '600 40px "Shantell Sans", sans-serif';
 	ctx.fillStyle = C.ink;
 	ctx.fillText(`Record ${weapon.wins || 0}W – ${weapon.losses || 0}L`, 600, 1062 + kit.length * 44 + 10);
 	if (result) stamp(ctx, W - 232, 1206, result === 'win' ? 'Victory' : 'Defeated', result === 'win' ? C.red : C.blue, 0.82);
 
-	ctx.font = '24px Inter, sans-serif';
+	ctx.font = '24px "Shantell Sans", sans-serif';
 	ctx.fillStyle = C.muted;
 	ctx.textAlign = 'center';
 	ctx.fillText('terrancehah.com/playground/infinity-craft', W / 2, H - 70);
