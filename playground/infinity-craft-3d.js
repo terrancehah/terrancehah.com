@@ -13,6 +13,12 @@ const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 const ease = (t) => 1 - Math.pow(1 - clamp(t, 0, 1), 2);
 const easeIn = (t) => clamp(t, 0, 1) ** 2;
 const lerp = (a, b, t) => a + (b - a) * t;
+const smoothstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const rand = (lo, hi) => lo + Math.random() * (hi - lo);
+
+// Heads that swell out of the drawing's plane: a mace head is a fat lump,
+// an axe a wedge. Blades stay flat.
+const HEAD_SWELL = { blunt: 2.8, axe: 1.6 };
 
 // -------------------------------------------------------- materials -----
 
@@ -141,13 +147,25 @@ export function buildWeapon(record) {
 	const a = record.analysis || analyse(record.outline, record.grip);
 	const type = TYPES[record.type] || TYPES.oddity;
 	const P = record.pxPerM || pxPerMFor(record.sheet);
-	const bands = partBands(a, P);
+	let bands = partBands(a, P, record.bands);
 	const localPx = smooth(a.local.map((q) => ({ x: q.u, y: q.v })), 1);
 	const local = localPx.map((q) => new THREE.Vector2(q.x / P, q.y / P));
 	const shape = new THREE.Shape(local);
 	const ex = type.blade ? EXTRUDE.blade : EXTRUDE.blunt;
 	let geo = new THREE.ExtrudeGeometry(shape, { ...ex, steps: 1, curveSegments: 1 });
 	geo.translate(0, 0, -ex.depth / 2);
+	const yMin0 = a.vMin / P, yMax0 = a.far / P;
+	const swell = HEAD_SWELL[record.type] ?? 1;
+	// The swell follows the drawn head, not the material seams.
+	const shapeHead = partBands(a, P).headStart;
+	if (swell !== 1) {
+		// Thicken everything above the head seam, easing in over a few cm.
+		const pos = geo.attributes.position;
+		for (let i = 0; i < pos.count; i++) {
+			const t = (pos.getY(i) - yMin0) / (yMax0 - yMin0 || 1);
+			pos.setZ(i, pos.getZ(i) * (1 + (swell - 1) * smoothstep(shapeHead - 0.05, shapeHead + 0.03, t)));
+		}
+	}
 
 	let haftGeo = null;
 	const seg = haftSegment(a, localPx, P);
@@ -195,10 +213,12 @@ export function buildWeapon(record) {
 	group.add(inked(geo, mat, ink));
 	if (haftGeo) group.add(inked(haftGeo, mat, ink));
 	group.userData = {
-		analysis: a, bands, length: yMax - yMin, yMin, yMax,
+		analysis: a, bands, length: yMax - yMin, yMin, yMax, mat, P, swell,
 		// Local +Y is the axis; on the sheet the axis was (ax.x, ax.y) with y down.
 		sheetAngle: Math.atan2(-a.axis.x, -a.axis.y),
-		setColours(colours) {
+		setColours(colours, newBands = bands) {
+			bands = newBands;
+			group.userData.bands = bands;
 			paintParts(canvas, colours, bands);
 			tex.needsUpdate = true;
 		},
@@ -268,7 +288,7 @@ export class Stage {
 		if (this.view) {
 			this.view.camera.aspect = w / h;
 			this.view.camera.updateProjectionMatrix();
-			this.view.resize?.(w, h);
+			this.view.resize?.(w, h, this.renderer.getPixelRatio());
 		}
 	}
 
@@ -318,58 +338,337 @@ const easeOutBack = (t) => 1 + 2.70158 * Math.pow(t - 1, 3) + 1.70158 * Math.pow
 
 // ------------------------------------------------- ambient particles -----
 
-let dotTexture = null;
-function dot() {
-	if (dotTexture) return dotTexture;
+// Ink-outlined sprites, white inside so a per-particle colour tints them.
+const sprites = {};
+function sprite(kind) {
+	if (sprites[kind]) return sprites[kind];
 	const c = document.createElement('canvas');
 	c.width = c.height = 64;
 	const g = c.getContext('2d');
-	g.fillStyle = '#fff';
-	g.beginPath();
-	g.arc(32, 32, 26, 0, Math.PI * 2);
-	g.fill();
-	g.lineWidth = 6;
-	g.strokeStyle = '#1B140F';
-	g.stroke();
-	dotTexture = new THREE.CanvasTexture(c);
-	return dotTexture;
+	g.translate(32, 32);
+	g.lineJoin = g.lineCap = 'round';
+	const inkThen = (path, w = 5) => {
+		g.strokeStyle = '#1B140F';
+		g.lineWidth = w;
+		path();
+		g.stroke();
+		g.fillStyle = '#fff';
+		g.fill();
+	};
+	const poly = (pts) => () => { g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); };
+	if (kind === 'flake') {
+		// Six arms with little branches: ink first, white on top.
+		const arms = (w, colour) => {
+			g.strokeStyle = colour;
+			g.lineWidth = w;
+			for (let i = 0; i < 6; i++) {
+				g.save();
+				g.rotate((i * Math.PI) / 3);
+				g.beginPath();
+				g.moveTo(0, 0); g.lineTo(0, -24);
+				g.moveTo(0, -13); g.lineTo(-7, -19);
+				g.moveTo(0, -13); g.lineTo(7, -19);
+				g.stroke();
+				g.restore();
+			}
+		};
+		arms(9, '#1B140F');
+		arms(4, '#fff');
+	} else if (kind === 'flame') {
+		// A licking tongue of fire: a hooked tip and a round belly.
+		inkThen(() => {
+			g.beginPath();
+			g.moveTo(4, -28);
+			g.bezierCurveTo(-4, -18, 14, -12, 17, 2);
+			g.bezierCurveTo(21, 18, 10, 26, 0, 26);
+			g.bezierCurveTo(-12, 26, -20, 16, -17, 4);
+			g.bezierCurveTo(-15, -6, -6, -8, -6, -16);
+			g.bezierCurveTo(-2, -12, 0, -20, 4, -28);
+		});
+		g.beginPath();
+		g.moveTo(0, 22); g.bezierCurveTo(-9, 20, -9, 8, 0, 0); g.bezierCurveTo(7, 10, 9, 20, 0, 22);
+		g.lineWidth = 3; g.strokeStyle = '#1B140F'; g.stroke();
+	} else if (kind === 'bubble') {
+		g.beginPath(); g.arc(0, 0, 22, 0, Math.PI * 2);
+		g.fillStyle = 'rgba(255,255,255,0.35)'; g.fill();
+		g.lineWidth = 6; g.strokeStyle = '#1B140F'; g.stroke();
+		g.lineWidth = 3; g.strokeStyle = '#fff'; g.stroke();
+		g.beginPath(); g.arc(-7, -8, 5, 0, Math.PI * 2); g.fillStyle = '#fff'; g.fill();
+	} else if (kind === 'drop') {
+		inkThen(() => { g.beginPath(); g.moveTo(0, -26); g.bezierCurveTo(10, -10, 18, 2, 16, 10); g.arc(0, 10, 16, 0, Math.PI); g.bezierCurveTo(-18, 2, -10, -10, 0, -26); });
+	} else if (kind === 'spark') {
+		inkThen(poly([[0, -28], [6, -6], [28, 0], [6, 6], [0, 28], [-6, 6], [-28, 0], [-6, -6]]), 4);
+	} else if (kind === 'coin') {
+		inkThen(() => { g.beginPath(); g.arc(0, 0, 22, 0, Math.PI * 2); });
+		g.beginPath(); g.arc(0, 0, 13, 0, Math.PI * 2); g.lineWidth = 3; g.strokeStyle = '#1B140F'; g.stroke();
+	} else if (kind === 'shard') {
+		inkThen(poly([[0, -28], [12, -4], [4, 26], [-10, 6]]), 4);
+		g.beginPath(); g.moveTo(0, -28); g.lineTo(4, 26); g.lineWidth = 2; g.strokeStyle = '#1B140F'; g.stroke();
+	} else if (kind === 'streak') {
+		inkThen(() => { g.beginPath(); g.moveTo(-28, 0); g.quadraticCurveTo(0, -8, 28, 0); g.quadraticCurveTo(0, 8, -28, 0); }, 4);
+	} else if (kind === 'rock') {
+		inkThen(poly([[-18, -10], [-4, -20], [16, -14], [20, 6], [6, 18], [-14, 14]]), 5);
+	} else {
+		inkThen(() => { g.beginPath(); g.arc(0, 0, 20, 0, Math.PI * 2); });
+	}
+	const t = new THREE.CanvasTexture(c);
+	sprites[kind] = t;
+	return t;
 }
 
-// Motes that drift around the weapon in the trait's colour and manner:
-// frost falls, fire and venom rise, storm sparks jitter, the rest orbit.
-class Ambient {
-	constructor(trait, size) {
-		this.mode = { frostbite: 'fall', fiery: 'rise', venom: 'bubble', storm: 'spark' }[trait] || 'orbit';
-		const n = reducedMotion() ? 18 : 46;
-		this.size = size;
-		this.seeds = Array.from({ length: n }, () => [Math.random(), Math.random(), Math.random()]);
+const AURA_VERT = `
+attribute float size; attribute float alpha; attribute float rot; attribute vec3 tint;
+uniform float scale;
+varying float vAlpha; varying float vRot; varying vec3 vTint;
+void main() {
+	vAlpha = alpha; vRot = rot; vTint = tint;
+	vec4 mv = modelViewMatrix * vec4(position, 1.0);
+	gl_PointSize = size * scale / max(0.05, -mv.z);
+	gl_Position = projectionMatrix * mv;
+}`;
+const AURA_FRAG = `
+uniform sampler2D map;
+varying float vAlpha; varying float vRot; varying vec3 vTint;
+void main() {
+	vec2 c = gl_PointCoord - 0.5;
+	float s = sin(vRot), k = cos(vRot);
+	vec2 uv = vec2(k * c.x - s * c.y, s * c.x + k * c.y) + 0.5;
+	if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) discard;
+	vec4 t = texture2D(map, vec2(uv.x, 1.0 - uv.y));
+	if (t.a < 0.08) discard;
+	gl_FragColor = vec4(t.rgb * vTint, t.a * vAlpha);
+}`;
+
+// One layer of particles that share a sprite.
+class Layer {
+	constructor(kind, max) {
+		this.max = max;
+		this.list = [];
 		this.geo = new THREE.BufferGeometry();
-		this.geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
-		const colour = new THREE.Color(TRAITS[trait]?.colour || '#C8442A');
-		this.mat = new THREE.PointsMaterial({ color: colour, map: dot(), size: size * 0.045, transparent: true, depthWrite: false, alphaTest: 0.2 });
-		this.points = new THREE.Points(this.geo, this.mat);
-		this.t = 0;
-		this.update(0);
-	}
-	update(dt) {
-		this.t += dt * (reducedMotion() ? 0.2 : 1);
-		const pos = this.geo.attributes.position;
-		const S = this.size;
-		this.seeds.forEach(([a, b, c], i) => {
-			const ang = a * Math.PI * 2 + this.t * (0.3 + c * 0.4);
-			const rad = S * (0.18 + 0.22 * b);
-			let y;
-			if (this.mode === 'fall') y = S * (0.55 - ((c + this.t * 0.12) % 1.1));
-			else if (this.mode === 'rise' || this.mode === 'bubble') y = S * (-0.55 + ((c + this.t * (this.mode === 'rise' ? 0.22 : 0.1)) % 1.1));
-			else y = S * (b - 0.5) * 0.9 + Math.sin(this.t + a * 9) * S * 0.04;
-			let x = Math.cos(ang) * rad, z = Math.sin(ang) * rad;
-			if (this.mode === 'spark') { x += (Math.random() - 0.5) * S * 0.02; y += (Math.random() - 0.5) * S * 0.02; }
-			pos.setXYZ(i, x, y, z);
+		for (const [name, n] of [['position', 3], ['tint', 3], ['size', 1], ['alpha', 1], ['rot', 1]])
+			this.geo.setAttribute(name, new THREE.BufferAttribute(new Float32Array(max * n), n));
+		this.mat = new THREE.ShaderMaterial({
+			uniforms: { map: { value: sprite(kind) }, scale: { value: 400 } },
+			vertexShader: AURA_VERT, fragmentShader: AURA_FRAG, transparent: true, depthWrite: false,
 		});
-		pos.needsUpdate = true;
-		if (this.mode === 'spark') this.mat.opacity = 0.6 + Math.random() * 0.4;
+		this.points = new THREE.Points(this.geo, this.mat);
+		this.points.frustumCulled = false;
+	}
+	add(p) {
+		if (this.list.length >= this.max) return;
+		this.list.push({ vx: 0, vy: 0, vz: 0, age: 0, life: 1, size: 0.05, rot: 0, spin: 0, alpha: 1, grow: 0, fade: 'out', ...p });
+	}
+	step(dt, fn) {
+		const a = this.geo.attributes;
+		let n = 0;
+		this.list = this.list.filter((p) => (p.age += dt) < p.life);
+		for (const p of this.list) {
+			fn?.(p, dt);
+			p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+			p.rot += p.spin * dt;
+			const k = p.age / p.life;
+			// Fade in fast, out slow; 'pulse' twinkles in the middle.
+			const alpha = p.fade === 'pulse' ? Math.sin(k * Math.PI) : Math.min(1, k * 6) * (1 - smoothstep(0.6, 1, k));
+			a.position.setXYZ(n, p.x, p.y, p.z);
+			a.tint.setXYZ(n, p.c.r, p.c.g, p.c.b);
+			a.size.setX(n, p.size * (1 + p.grow * k) * (p.fade === 'pulse' ? 0.4 + Math.sin(k * Math.PI) : 1));
+			a.alpha.setX(n, alpha * p.alpha);
+			a.rot.setX(n, p.rot);
+			n++;
+		}
+		this.geo.setDrawRange(0, n);
+		for (const k of Object.keys(a)) a[k].needsUpdate = true;
 	}
 	dispose() { this.geo.dispose(); this.mat.dispose(); }
+}
+
+const rgb = (hex) => {
+	const c = new THREE.Color(hex);
+	const out = {};
+	c.getRGB(out, THREE.SRGBColorSpace);
+	return out;
+};
+
+// Each power has its own weather around the weapon. Points come from the
+// weapon's own outline (in metres, in the viewer's pivot space), so flames
+// lick the head and glints run along the edge.
+class Ambient {
+	constructor(trait, weapon) {
+		const ud = weapon.userData;
+		this.trait = trait;
+		this.S = ud.length;
+		const a = ud.analysis, P = ud.P;
+		const off = weapon.position.y;
+		this.edge = a.local.map((q) => ({ x: q.u / P, y: q.v / P + off, t: (q.v - a.vMin) / a.L }));
+		// Effects pour from the drawn head, wherever the material seams sit.
+		const shapeHead = partBands(a, P).headStart;
+		this.head = this.edge.filter((p) => p.t >= shapeHead);
+		if (this.head.length < 4) this.head = this.edge.filter((p) => p.t > 0.6);
+		this.top = Math.max(...this.edge.map((p) => p.y));
+		this.bottom = Math.min(...this.edge.map((p) => p.y));
+		this.group = new THREE.Group();
+		this.layers = {};
+		this.t = 0;
+		this.acc = {};
+		this.thump = 0;
+		this.calm = reducedMotion() ? 0.3 : 1;
+		const want = {
+			frostbite: ['flake', 'spark'], fiery: ['flame'], venom: ['bubble', 'drop'], storm: ['dot', 'spark'],
+			keen: ['spark', 'streak'], lucky: ['coin', 'spark'], swift: ['streak'], heavy: ['rock', 'dot'],
+			vampiric: ['drop'], berserk: ['flame', 'spark'], tempered: ['spark'], glass: ['shard', 'spark'],
+		}[trait] || ['dot'];
+		for (const k of want) {
+			this.layers[k] = new Layer(k, 120);
+			this.group.add(this.layers[k].points);
+		}
+	}
+	// Sprites read a touch bigger than their world size: they're drawings.
+	resize(h, ratio, fov) { for (const l of Object.values(this.layers)) l.mat.uniforms.scale.value = (1.5 * h * ratio) / (2 * Math.tan((fov * Math.PI) / 360)); }
+	pickEdge(list = this.edge) { return list[Math.floor(Math.random() * list.length)]; }
+	// Calls fn about `rate` times a second.
+	every(key, rate, fn) {
+		this.acc[key] = (this.acc[key] || 0) + rate * this.dt * this.calm;
+		while (this.acc[key] >= 1) { this.acc[key] -= 1; fn(); }
+	}
+	update(dt) {
+		this.dt = dt;
+		this.t += dt;
+		const S = this.S, L = this.layers;
+		const z = () => rand(-0.04, 0.04) * S;
+		switch (this.trait) {
+			case 'frostbite':
+				this.every('f', 9, () => L.flake.add({ x: rand(-0.4, 0.4) * S, y: this.top + 0.08 * S, z: rand(-0.3, 0.3) * S, vy: -rand(0.06, 0.12) * S, life: rand(4, 7), size: rand(0.05, 0.08) * S, spin: rand(-1, 1), c: rgb(Math.random() < 0.5 ? '#FFFFFF' : '#BFD8FF'), sway: rand(0, 6) }));
+				this.every('g', 4, () => { const p = this.pickEdge(this.head); L.spark.add({ x: p.x, y: p.y, z: z(), life: 0.7, size: 0.05 * S, fade: 'pulse', c: rgb('#E6F1FF') }); });
+				L.flake.step(dt, (p) => { p.vx = Math.sin(this.t * 1.3 + p.sway) * 0.05 * S; });
+				L.spark.step(dt);
+				break;
+			case 'fiery':
+				this.every('f', 46, () => { const p = this.pickEdge(this.head); L.flame.add({ x: p.x, y: p.y, z: z(), vx: rand(-0.05, 0.05) * S, vy: rand(0.25, 0.5) * S, life: rand(0.5, 0.95), size: rand(0.07, 0.12) * S, grow: -0.7, c: rgb('#FFE08A'), heat: 0 }); });
+				L.flame.step(dt, (p) => {
+					// White-hot → orange → red → soot as it rises.
+					const k = p.age / p.life;
+					p.c = rgb(k < 0.25 ? '#FFE08A' : k < 0.55 ? '#F08A3C' : k < 0.8 ? '#C8442A' : '#4A3A34');
+					p.vx += Math.sin(this.t * 9 + p.y * 30) * 0.4 * S * dt;
+				});
+				break;
+			case 'venom':
+				this.every('b', 7, () => { const p = this.pickEdge(this.head); L.bubble.add({ x: p.x, y: p.y, z: z(), vy: rand(0.05, 0.12) * S, life: rand(1.4, 2.4), size: rand(0.03, 0.06) * S, grow: 1.2, c: rgb(Math.random() < 0.5 ? '#9BD46A' : '#6FAE3E'), wob: rand(0, 6) }); });
+				this.every('d', 2.2, () => { const lows = this.head.filter((p) => p.y < this.top - 0.02 * S); const p = this.pickEdge(lows.length ? lows : this.head); L.drop.add({ x: p.x, y: p.y, z: z(), life: 1.6, size: 0.06 * S, c: rgb('#5E9A3A'), hang: rand(0.3, 0.7) }); });
+				L.bubble.step(dt, (p) => { p.vx = Math.sin(this.t * 3 + p.wob) * 0.03 * S; });
+				L.drop.step(dt, (p) => { if (p.age > p.hang) p.vy -= 1.6 * S * dt; });
+				break;
+			case 'storm': {
+				// Bolts: a jagged chain of sparks from an edge point outward, gone in a flash.
+				this.every('bolt', 3.4, () => {
+					const p = this.pickEdge(this.head.length ? this.head : this.edge);
+					const ang = rand(0, Math.PI * 2), len = rand(0.25, 0.45) * S;
+					let x = p.x, y = p.y, zz = 0;
+					const life = rand(0.18, 0.3);
+					for (let i = 0; i < 16; i++) {
+						x += (Math.cos(ang) * len) / 16 + rand(-0.025, 0.025) * S;
+						y += (Math.sin(ang) * len) / 16 + rand(-0.025, 0.025) * S;
+						zz += rand(-0.02, 0.02) * S;
+						L.dot.add({ x, y, z: zz, life, size: (0.045 - i * 0.0018) * S, c: rgb(i % 3 ? '#FFF6B0' : '#B9AEFF') });
+					}
+					this.flash = 0.12;
+				});
+				this.every('s', 16, () => { const p = this.pickEdge(this.head); L.spark.add({ x: p.x, y: p.y, z: z(), vx: rand(-0.2, 0.2) * S, vy: rand(-0.2, 0.2) * S, life: rand(0.15, 0.3), size: rand(0.03, 0.05) * S, c: rgb('#D8D0FF'), spin: 8 }); });
+				L.dot.step(dt);
+				L.spark.step(dt);
+				break;
+			}
+			case 'keen':
+				// Glints run up the edge like light catching steel.
+				this.every('g', 6, () => { const p = this.pickEdge(this.head); L.spark.add({ x: p.x, y: p.y, z: 0.02 * S, life: 0.55, size: 0.09 * S, fade: 'pulse', spin: 2, c: rgb('#FFFFFF') }); });
+				this.every('w', 2, () => { const p = this.pickEdge(this.head); L.streak.add({ x: p.x, y: p.y, z: 0.03 * S, vy: 0.5 * S, life: 0.35, size: 0.12 * S, rot: Math.PI / 2, c: rgb('#FFFFFF'), alpha: 0.8 }); });
+				L.spark.step(dt);
+				L.streak.step(dt);
+				break;
+			case 'lucky':
+				this.every('c', 4, () => L.coin.add({ ang: rand(0, Math.PI * 2), r: rand(0.25, 0.4) * S, x: 0, y: this.bottom, z: 0, vy: rand(0.1, 0.18) * S, life: rand(3, 5), size: rand(0.06, 0.09) * S, c: rgb('#E2B33C'), flip: rand(3, 6) }));
+				this.every('s', 6, () => L.spark.add({ x: rand(-0.35, 0.35) * S, y: rand(this.bottom, this.top), z: rand(-0.3, 0.3) * S, life: 0.6, size: 0.06 * S, fade: 'pulse', c: rgb('#FFE9A0') }));
+				L.coin.step(dt, (p) => {
+					p.ang += dt * 0.9;
+					p.x = Math.cos(p.ang) * p.r;
+					p.z = Math.sin(p.ang) * p.r;
+					p.rot = 0;
+					p.size = Math.abs(Math.cos(this.t * p.flip)) * 0.08 * S + 0.01 * S; // a coin spinning edge-on
+				});
+				L.spark.step(dt);
+				break;
+			case 'swift':
+				// Gusts whip round the weapon in rings.
+				this.every('w', 16, () => L.streak.add({ ang: rand(0, Math.PI * 2), r: rand(0.22, 0.38) * S, x: 0, y: rand(this.bottom, this.top), z: 0, life: rand(0.5, 0.9), size: rand(0.1, 0.16) * S, c: rgb(Math.random() < 0.5 ? '#7FD0C8' : '#E8F8F6'), w: rand(4, 7) }));
+				L.streak.step(dt, (p) => {
+					p.ang += p.w * dt;
+					p.x = Math.cos(p.ang) * p.r;
+					p.z = Math.sin(p.ang) * p.r;
+					p.rot = Math.sin(p.ang) > 0 ? 0 : Math.PI; // along the circle as seen from the front
+				});
+				break;
+			case 'heavy': {
+				// Every so often the weapon thumps the plinth; grit jumps up and falls.
+				const was = this.beat || 0;
+				this.beat = (this.t % 1.8) / 1.8;
+				if (this.beat < was) {
+					this.thump = 1;
+					for (let i = 0; i < 14; i++) {
+						const ang = rand(0, Math.PI * 2);
+						L.rock.add({ x: Math.cos(ang) * 0.12 * S, y: -0.5 * S, z: Math.sin(ang) * 0.12 * S, vx: Math.cos(ang) * rand(0.2, 0.4) * S, vz: Math.sin(ang) * rand(0.2, 0.4) * S, vy: rand(0.5, 0.9) * S, life: 1.2, size: rand(0.04, 0.07) * S, spin: rand(-4, 4), c: rgb('#8A8178') });
+					}
+				}
+				this.every('d', 5, () => { const p = this.pickEdge(this.head); L.dot.add({ x: p.x, y: p.y, z: z(), vy: -0.15 * S, life: 1.2, size: 0.03 * S, c: rgb('#B5AEA6'), alpha: 0.7 }); });
+				L.rock.step(dt, (p) => { p.vy -= 2.2 * S * dt; });
+				L.dot.step(dt);
+				this.thump = Math.max(0, this.thump - dt * 3);
+				break;
+			}
+			case 'vampiric':
+				// Blood is drawn in from the air toward the head.
+				this.every('d', 9, () => {
+					const ang = rand(0, Math.PI * 2), r = rand(0.4, 0.55) * S;
+					const p = this.pickEdge(this.head);
+					L.drop.add({ x: Math.cos(ang) * r, y: p.y + rand(-0.15, 0.15) * S, z: Math.sin(ang) * r, tx: p.x, ty: p.y, life: rand(1.2, 1.8), size: rand(0.05, 0.08) * S, c: rgb(Math.random() < 0.6 ? '#9E2238' : '#5A1020') });
+				});
+				L.drop.step(dt, (p) => {
+					const k = 2.2 * dt;
+					p.x += (p.tx - p.x) * k; p.y += (p.ty - p.y) * k; p.z += (0 - p.z) * k;
+					p.rot = Math.atan2(p.tx - p.x, p.ty - p.y);
+				});
+				break;
+			case 'berserk': {
+				// A red heat that pulses like a heartbeat.
+				const beat = Math.pow(Math.max(0, Math.sin(this.t * 5)), 8);
+				this.every('f', 30 + beat * 70, () => { const p = this.pickEdge(); L.flame.add({ x: p.x, y: p.y, z: z(), vx: rand(-0.1, 0.1) * S, vy: rand(0.3, 0.6) * S, life: rand(0.4, 0.7), size: rand(0.05, 0.09) * S, grow: -0.6, c: rgb(Math.random() < 0.7 ? '#C8442A' : '#1B140F') }); });
+				this.every('s', 8, () => { const p = this.pickEdge(this.head); L.spark.add({ x: p.x, y: p.y, z: z(), vx: rand(-0.4, 0.4) * S, vy: rand(0.2, 0.6) * S, life: 0.5, size: 0.04 * S, spin: 10, c: rgb('#FF7A4D') }); });
+				L.flame.step(dt);
+				L.spark.step(dt);
+				break;
+			}
+			case 'tempered':
+				// Forge sparks: bursts off the head that arc and fall.
+				this.every('burst', 1.4, () => {
+					const p = this.pickEdge(this.head);
+					for (let i = 0; i < 12; i++) L.spark.add({ x: p.x, y: p.y, z: z(), vx: rand(-0.6, 0.6) * S, vy: rand(0.1, 0.7) * S, vz: rand(-0.4, 0.4) * S, life: rand(0.5, 0.9), size: rand(0.03, 0.05) * S, spin: 12, c: rgb(Math.random() < 0.5 ? '#FFD36A' : '#F08A3C') });
+				});
+				L.spark.step(dt, (p) => { p.vy -= 1.8 * S * dt; });
+				break;
+			case 'glass':
+				this.every('s', 3, () => L.shard.add({ ang: rand(0, Math.PI * 2), r: rand(0.22, 0.36) * S, x: 0, y: rand(this.bottom * 0.5, this.top), z: 0, vy: 0, life: rand(4, 6), size: rand(0.06, 0.1) * S, spin: rand(-1.5, 1.5), c: rgb(Math.random() < 0.5 ? '#A9E3F2' : '#E8F8FF'), w: rand(0.4, 0.8) }));
+				this.every('g', 3, () => { const p = this.pickEdge(this.head); L.spark.add({ x: p.x, y: p.y, z: 0.02 * S, life: 0.5, size: 0.07 * S, fade: 'pulse', c: rgb('#E8F8FF') }); });
+				L.shard.step(dt, (p) => {
+					p.ang += p.w * dt;
+					p.x = Math.cos(p.ang) * p.r;
+					p.z = Math.sin(p.ang) * p.r;
+				});
+				L.spark.step(dt);
+				break;
+			default:
+				this.every('d', 6, () => L.dot.add({ x: rand(-0.3, 0.3) * S, y: rand(this.bottom, this.top), z: rand(-0.3, 0.3) * S, vy: 0.05 * S, life: 2, size: 0.04 * S, c: rgb('#C8442A') }));
+				L.dot.step(dt);
+		}
+	}
+	dispose() { for (const l of Object.values(this.layers)) l.dispose(); }
 }
 
 // ----------------------------------------------------------- viewer -----
@@ -410,7 +709,9 @@ export class WeaponView {
 		};
 	}
 
-	setWeapon(record, { fold = false } = {}) {
+	setWeapon(record, { fold = false, keepView = false } = {}) {
+		const view = keepView ? { yaw: this.yaw, pitch: this.pitch, zoom: this.zoom } : null;
+		this.record = record;
 		this.clear();
 		this.weapon = buildWeapon(record);
 		const ud = this.weapon.userData;
@@ -423,17 +724,30 @@ export class WeaponView {
 		this.drawnAngle = ud.sheetAngle;
 		this.yaw = 0;
 		this.pitch = fold ? 0 : 0.08;
-		this.zoom = 1;
+		// Leave room for the aura around a showcased weapon.
+		this.zoom = this.useAmbient ? 1.22 : 1;
 		this.idle = 0;
 		this.fold = fold && !reducedMotion() ? 0 : 1;
 		if (!fold) this.holder.rotation.z = 0;
+		if (view) Object.assign(this, view, { fold: 1, idle: 0 });
 		if (this.useAmbient && record.trait) {
-			this.ambient = new Ambient(record.trait, ud.length);
-			this.scene.add(this.ambient.points);
+			this.ambient = new Ambient(record.trait, this.weapon);
+			this.pivot.add(this.ambient.group);
+			if (this.size) this.ambient.resize(this.size.h, this.size.ratio, this.camera.fov);
 		}
-		if (this.pedestal) this.pedestal.scale.setScalar(ud.length * 0.9);
-		if (this.pedestal) this.pedestal.position.y = -ud.length * 0.52;
+		if (this.pedestal) {
+			this.pedestal.scale.setScalar(ud.length * 0.9);
+			this.pedestal.position.y = -ud.length * 0.52;
+			this.pedestal.userData.body.material.color.set(TRAITS[record.trait]?.colour || '#C8442A');
+		}
 		this.frame();
+	}
+
+	// New part seams (and materials): just a repaint.
+	setParts(record) {
+		if (!this.weapon) return;
+		const ud = this.weapon.userData;
+		ud.setColours(record.colours, partBands(ud.analysis, ud.P, record.bands));
 	}
 
 	clear() {
@@ -443,7 +757,7 @@ export class WeaponView {
 			this.weapon = null;
 		}
 		if (this.ambient) {
-			this.scene.remove(this.ambient.points);
+			this.pivot.remove(this.ambient.group);
 			this.ambient.dispose();
 			this.ambient = null;
 		}
@@ -458,7 +772,11 @@ export class WeaponView {
 		this.camera.lookAt(0, 0, 0);
 	}
 
-	resize() { this.frame(); }
+	resize(w, h, ratio = 1) {
+		this.size = { w, h, ratio };
+		this.ambient?.resize(h, ratio, this.camera.fov);
+		this.frame();
+	}
 
 	update(dt) {
 		if (!this.weapon) return;
@@ -476,7 +794,11 @@ export class WeaponView {
 		if (this.pointers.size === 0 && this.idle > 1.6 && this.fold >= 1) this.yaw += dt * (reducedMotion() ? 0.12 : 0.5);
 		this.pivot.rotation.set(this.pitch, this.yaw, 0);
 		this.ambient?.update(dt);
-		if (this.pedestal) this.pedestal.rotation.z += dt * 0.3;
+		if (this.pedestal) {
+			this.pedestal.rotation.z += dt * 0.3;
+			const k = this.weapon.userData.length * 0.9 * (1 + (this.ambient?.thump || 0) * 0.25);
+			this.pedestal.scale.setScalar(k);
+		}
 	}
 
 	bind(canvas) {
@@ -632,6 +954,18 @@ function addHat(head, hat, mat, dark) {
 			horn.rotation.x = z * 0.9;
 			head.add(horn);
 		}
+	} else if (hat === 'band') {
+		// A monk's headband, tails flying behind.
+		const band = inked(new THREE.TorusGeometry(0.2, 0.03, 8, 24), toon({ color: 0xc8442a }), 0.01);
+		band.rotation.x = Math.PI / 2;
+		band.position.y = 0.06;
+		head.add(band);
+		for (const [z, r] of [[0.04, 0.5], [-0.04, 0.8]]) {
+			const tail = inked(new THREE.CapsuleGeometry(0.025, 0.16, 3, 6), toon({ color: 0xc8442a }), 0.008);
+			tail.position.set(-0.24, 0.0, z);
+			tail.rotation.z = r;
+			head.add(tail);
+		}
 	} else if (hat === 'hood') {
 		const hood = inked(new THREE.ConeGeometry(0.27, 0.6, 20, 1, true), toon({ color: 0x6b4c8a, side: THREE.DoubleSide }), 0.016);
 		hood.position.set(-0.04, 0.12, 0);
@@ -755,6 +1089,17 @@ export class ArenaView {
 		if (!reducedMotion()) this.shake = 0.12;
 	}
 
+	// The weapon cracks: it darkens, bends at the crack and loses its tip.
+	crack(side) {
+		const w = this.weapons[side];
+		if (!w || w.userData.cracked) return;
+		w.userData.cracked = true;
+		w.userData.mat.color.setHex(0x8f857a);
+		w.rotation.z += side === 0 ? 0.28 : -0.28;
+		w.scale.y *= 0.82;
+		if (!reducedMotion()) this.shake = 0.2;
+	}
+
 	// Screen position (container px) above a fighter, for overlay bursts.
 	project(side, w, h) {
 		const p = this.warriors[side];
@@ -817,4 +1162,121 @@ export class ArenaView {
 		this.camera.position.set(this.camMid + d * 0.25 + sx, 1.3 + d * 0.3 + sy, d);
 		this.camera.lookAt(this.camMid, 0.95, 0);
 	}
+}
+
+// --------------------------------------------------------- carousel -----
+
+// The wielders stand on a turning plinth. The one at the front holds your
+// weapon and shows it off with a practice swing now and then.
+export class CarouselView {
+	constructor({ onSwipe } = {}) {
+		this.scene = new THREE.Scene();
+		lights(this.scene);
+		this.camera = new THREE.PerspectiveCamera(30, 1, 0.1, 60);
+		this.platform = new THREE.Group();
+		this.scene.add(this.platform);
+		const R = 1.45;
+		this.R = R;
+		const disc = inked(new THREE.CylinderGeometry(R + 0.55, R + 0.65, 0.22, 48), toon({ color: 0xe6d6b4 }), 0.03);
+		disc.position.y = -0.11;
+		this.platform.add(disc);
+		const rim = new THREE.Mesh(new THREE.TorusGeometry(R + 0.42, 0.025, 6, 64), new THREE.MeshBasicMaterial({ color: 0xc8442a }));
+		rim.rotation.x = Math.PI / 2;
+		rim.position.y = 0.005;
+		this.platform.add(rim);
+		this.warriors = [];
+		this.keys = [];
+		this.index = 0;
+		this.angle = 0;
+		this.target = 0;
+		this.weapon = null;
+		this.time = 0;
+		this.onSwipe = onSwipe;
+		this.drag = null;
+		this._handlers = {
+			pointerdown: (e) => { e.currentTarget.setPointerCapture?.(e.pointerId); this.drag = { x: e.clientX, id: e.pointerId }; },
+			pointerup: (e) => {
+				if (!this.drag) return;
+				const dx = e.clientX - this.drag.x;
+				this.drag = null;
+				if (Math.abs(dx) > 36) this.onSwipe?.(dx < 0 ? 1 : -1);
+			},
+			pointercancel: () => { this.drag = null; },
+		};
+	}
+
+	setWielders(keys, record, index = 0) {
+		for (const w of this.warriors) { this.platform.remove(w); disposeTree(w); }
+		if (this.weapon) { this.weapon.parent?.remove(this.weapon); this.weapon.userData.dispose(); }
+		this.keys = keys;
+		this.warriors = keys.map((k, i) => {
+			const w = makeWarrior(k);
+			const a = (i / keys.length) * Math.PI * 2;
+			w.position.set(Math.sin(a) * this.R, 0, Math.cos(a) * this.R);
+			// Face out from the plinth, turned three-quarters to the camera.
+			w.rotation.y = a - Math.PI / 2 + 0.45;
+			w.userData.angle = a;
+			this.platform.add(w);
+			return w;
+		});
+		this.weapon = record ? buildWeapon(record) : null;
+		if (this.weapon) this.weapon.scale.setScalar(clamp(1.15 / this.weapon.userData.length, 0.7, 1.25) ** 0.5);
+		this.type = record?.type || 'sword';
+		this.select(index, true);
+	}
+
+	select(i, snap = false) {
+		const n = this.keys.length || 1;
+		const prev = this.index;
+		this.index = ((i % n) + n) % n;
+		// Turn the short way round.
+		let d = -(this.index / n) * Math.PI * 2 - this.target;
+		d = Math.atan2(Math.sin(d), Math.cos(d));
+		if (snap) d = -(this.index / n) * Math.PI * 2 - this.target;
+		this.target += d;
+		if (snap) this.angle = this.target;
+		if (this.weapon) this.warriors[this.index]?.userData.wrist.add(this.weapon);
+		this.showT = 0;
+		if (prev !== this.index) this.time = 0;
+	}
+
+	frame() {
+		// Front wielder fills most of the height; neighbours peek in at the sides.
+		const d = fitDistance(2.6, this.camera);
+		this.camera.position.set(0, 1.55, this.R + d);
+		this.camera.lookAt(0, 0.95, this.R * 0.55);
+	}
+	resize() { this.frame(); }
+
+	update(dt) {
+		this.time += dt;
+		this.angle += (this.target - this.angle) * Math.min(1, dt * 6);
+		this.platform.rotation.y = this.angle;
+		this.warriors.forEach((w, i) => {
+			const ud = w.userData;
+			const front = i === this.index;
+			let p = { arm: -0.45, yaw: 0, wrist: 0, lean: 0, push: 0 };
+			if (front) {
+				// Hold it up proudly; every few seconds, a practice swing.
+				const c = this.time % 3.6;
+				if (c < 1.3) p = { ...p, arm: lerp(-0.45, 0.5, ease(c / 0.6)) };
+				else if (c < 2) p = pose(this.type, 'windup', (c - 1.3) / 0.7);
+				else if (c < 2.24) p = pose(this.type, 'swing', (c - 2) / 0.24);
+				else if (c < 2.9) p = pose(this.type, 'recover', (c - 2.24) / 0.66);
+			}
+			p.arm += Math.sin(this.time * 2.4 + i) * 0.05;
+			ud.shoulder.rotation.set(0, p.yaw || 0, p.arm);
+			ud.wrist.rotation.x = p.wrist || 0;
+			ud.hand.position.x = 0.36 + (p.push || 0);
+			ud.torso.rotation.z = -(p.lean || 0) * 0.6;
+			ud.hips.position.y = 0.5 + Math.abs(Math.sin(this.time * 2 + i)) * 0.015;
+			// Others step back into the dim.
+			const c = ud.base.clone();
+			if (!front) c.lerp(new THREE.Color(0xd8cbb0), 0.45);
+			ud.body.color.copy(c);
+		});
+	}
+
+	bind(canvas) { for (const [k, fn] of Object.entries(this._handlers)) canvas.addEventListener(k, fn); }
+	unbind(canvas) { for (const [k, fn] of Object.entries(this._handlers)) canvas.removeEventListener(k, fn); this.drag = null; }
 }

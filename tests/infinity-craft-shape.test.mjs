@@ -196,4 +196,30 @@ test('part profile splits the weapon into grip, haft and head', () => {
 	for (const part of ['grip', 'haft', 'head']) assert.ok(bins.some((b) => b.part === part && b.area > 0), part);
 });
 
+// Two-sided heads: a hammer, a lopsided hammer and a double-bit axe all
+// stick out on both sides of the handle, so they read as maces.
+const hammer = (l, r) => P.profile(195, [
+	{ y: 578, l: 9 }, { y: 250, l: 9 }, { y: 248, l, r }, { y: 160, l, r }, { y: 158, l: 9 }, { y: 150, l: 0 },
+]);
+const doubleBit = () => P.profile(195, [
+	{ y: 578, l: 9 }, { y: 240, l: 9 }, { y: 225, l: 30 }, { y: 195, l: 70 }, { y: 160, l: 82 }, { y: 125, l: 66 }, { y: 112, l: 9 }, { y: 100, l: 0 },
+]);
+test('a hammer head (both sides) reads as a mace', () => assert.equal(typeOf(hammer(70, 70)), 'blunt'));
+test('a lopsided hammer still reads as a mace', () => assert.equal(typeOf(hammer(40, 75)), 'blunt'));
+test('a hand-shaky, tilted hammer reads as a mace', () => assert.equal(typeOf(wobble(rotate(hammer(55, 70), -12), 2)), 'blunt'));
+test('a double-bit axe reads as a mace', () => assert.equal(typeOf(doubleBit()), 'blunt'));
+test('two-sidedness: mace and hammer high, axe low', () => {
+	const t = (o) => S.analyse(o, P.PRESET_GRIP).twoSided;
+	assert.ok(t(P.maceOutline()) > 0.8 && t(hammer(70, 70)) > 0.8);
+	assert.ok(t(P.axeOutline()) < 0.2);
+});
+
+test('custom part seams are kept, but the grip always holds the hand', () => {
+	const a = S.analyse(P.swordOutline(), P.PRESET_GRIP);
+	const own = S.partBands(a, S.PX_PER_M, { gripEnd: 0.3, headStart: 0.5 });
+	assert.deepEqual(own, { gripEnd: 0.3, headStart: 0.5 });
+	const bad = S.partBands(a, S.PX_PER_M, { gripEnd: 0, headStart: 0.01 });
+	assert.ok(bad.gripEnd > -a.vMin / a.L && bad.headStart > bad.gripEnd);
+});
+
 console.log(process.exitCode ? `${passed} passed, some failed` : `${passed} passed`);

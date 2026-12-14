@@ -5,11 +5,11 @@
 export const TYPES = {
 	sword: { label: 'Sword', verb: 'SLASH!', style: 'Slashes', blade: true, mult: 1.1 },
 	axe: { label: 'Axe', verb: 'CHOP!', style: 'Chops', blade: true, mult: 1.15 },
-	blunt: { label: 'Mace', verb: 'SMASH!', style: 'Smashes', blade: false, mult: 1.15 },
+	blunt: { label: 'Mace', verb: 'SMASH!', style: 'Smashes', blade: false, mult: 1.1 },
 	spear: { label: 'Spear', verb: 'THRUST!', style: 'Thrusts', blade: true, mult: 1.2 },
 	scythe: { label: 'Scythe', verb: 'HOOK!', style: 'Hooks', blade: true, mult: 1.05 },
 	staff: { label: 'Staff', verb: 'WHACK!', style: 'Whacks', blade: false, mult: 0.85 },
-	oddity: { label: 'Oddity', verb: 'WHAT?!', style: 'Wild swings', blade: false, mult: 0.86 },
+	oddity: { label: 'Oddity', verb: 'WHAT?!', style: 'Wild swings', blade: false, mult: 0.9 },
 };
 
 // Thickness of the forged piece, metres. Blades are thin, blunt heads puffy.
@@ -256,6 +256,19 @@ export function analyse(outline, grip) {
 		for (let b = headStartBin; b < BINS; b++) { s += center[b] * width[b]; w += width[b]; }
 		asym = Math.abs(s / (w || 1)) / (headW || 1);
 	}
+	// Two-sidedness: does the head stick out on both sides of the handle's
+	// line (mace, hammer) or mostly one side (axe)? 1 = both, 0 = one.
+	let twoSided = 0;
+	if (headBins.length) {
+		const c0 = center[Math.max(0, headStartBin - 1)];
+		let left = 0, right = 0;
+		for (let b = headStartBin; b < BINS; b++) {
+			left = Math.max(left, c0 - lo[b] - shaftW / 2);
+			right = Math.max(right, hi[b] - c0 - shaftW / 2);
+		}
+		const big = Math.max(left, right);
+		if (big > shaftW * 0.8) twoSided = Math.max(0, Math.min(1, (Math.min(left, right) / big - 0.15) / 0.45));
+	}
 	let pk = -1;
 	// Guard: a short wide bump right where the head starts, then narrower.
 	let guard = false;
@@ -287,7 +300,7 @@ export function analyse(outline, grip) {
 	return {
 		pts, local, grip, tip, axis: ax, far, L, vMin, BINS, width, center, fill,
 		gripT, shaftW, headStartBin, headStartT: headStartBin >= 0 ? headStartBin / BINS : 1,
-		headW, headLen, headFill, maxW, asym, bend, wiggles, guard, pointy,
+		headW, headLen, headFill, maxW, asym, twoSided, bend, wiggles, guard, pointy,
 		aspect: L / (maxW || 1), crossings: countSelfCrossings(resample(outline, 90, true)),
 	};
 }
@@ -300,8 +313,10 @@ export function classify(a) {
 	const thin = Math.max(0, 0.72 - a.headFill); // crescent-ness of the head
 	const sym = 1 - Math.min(1, a.asym * 2.5);
 	s.sword = a.headLen * 1.6 + sym * 0.6 + (a.guard ? 0.8 : 0) + a.pointy * 0.3 - hw * 1.2 - thin * 2 - a.wiggles * 0.4 - a.bend * 4;
-	s.axe = (hasHead ? Math.min(1.4, a.asym * 4) : 0) + (hasHead && a.headLen < 0.6 ? 0.5 : 0) + hw * 1.2 - thin * 4;
-	s.blunt = (hasHead && a.headLen < 0.5 ? 0.7 : 0) + hw * 2.6 + sym * 0.5 - a.pointy * 0.8 - thin * 3 - a.asym * 1.5;
+	// A head that sticks out on both sides is a mace or hammer, not an axe.
+	const both = (a.twoSided || 0) * Math.min(1, hw * 6);
+	s.axe = (hasHead ? Math.min(1.4, a.asym * 4) : 0) + (hasHead && a.headLen < 0.6 ? 0.5 : 0) + hw * 1.2 - thin * 4 - both * 1.4;
+	s.blunt = (hasHead && a.headLen < 0.5 ? 0.7 : 0) + hw * 2.6 + sym * 0.5 - a.pointy * 0.8 - thin * 3 - a.asym * 1.5 + both * 1.1;
 	s.spear = (hasHead && a.headLen < 0.32 ? 0.8 : 0) + Math.min(1, a.aspect / 9) * 0.8 + a.pointy * 0.7 - hw * 2 - thin * 2;
 	s.scythe = a.bend * 9 + (a.asym > 0.3 ? 0.4 : 0) + thin * 5 - a.wiggles * 0.35;
 	s.staff = (!hasHead ? 1.4 : 0) + Math.min(1, a.aspect / 10) * 0.6 - a.pointy * 0.8 - a.bend * 10;
@@ -328,12 +343,23 @@ export const pxPerMFor = (sheet) => Math.max(240, Math.min(560, (sheet?.h || 620
 // Where each part sits along the weapon, 0 (pommel) → 1 (tip): the grip is a
 // hand's width either side of the hand ring, the head starts where the
 // outline widens (or the top 14% of a headless staff), the haft is between.
-export function partBands(a, pxPerM = PX_PER_M) {
+// A player's own seams (from dragging them in the forge) win, kept sane:
+// the grip always holds the hand, and every part keeps a sliver.
+export function partBands(a, pxPerM = PX_PER_M, custom = null) {
+	if (custom && isFinite(custom.gripEnd) && isFinite(custom.headStart)) return clampBands(a, custom);
 	const hand = 0.11 * pxPerM;
 	const gripEnd = Math.min(1, (hand - a.vMin) / a.L);
 	let headStart = a.headStartBin >= 0 ? a.headStartT : 0.86;
 	headStart = Math.max(headStart, Math.min(gripEnd + 0.02, 0.95));
 	return { gripEnd: Math.min(gripEnd, headStart), headStart };
+}
+
+export const MIN_PART = 0.03;
+export function clampBands(a, b) {
+	const handT = Math.max(0, Math.min(1, -a.vMin / a.L));
+	const gripEnd = Math.max(Math.min(handT + 0.03, 0.9), Math.min(b.gripEnd, 1 - 2 * MIN_PART));
+	const headStart = Math.max(gripEnd + MIN_PART, Math.min(b.headStart, 1 - MIN_PART));
+	return { gripEnd, headStart };
 }
 
 export function partAt(t, bands) {
@@ -343,8 +369,8 @@ export function partAt(t, bands) {
 }
 
 // Solid area per bin, tagged by part, with its distance from the hand (m).
-export function partProfile(a, pxPerM = PX_PER_M) {
-	const bands = partBands(a, pxPerM);
+export function partProfile(a, pxPerM = PX_PER_M, custom = null) {
+	const bands = partBands(a, pxPerM, custom);
 	const binLen = a.L / a.BINS;
 	const bins = a.fill.map((f, b) => {
 		const t = (b + 0.5) / a.BINS;

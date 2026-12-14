@@ -93,8 +93,8 @@
 						<p class="eyebrow">How the smith reads a shape</p>
 						<ul class="info-shapes">
 							<li><b>Sword</b>: a long blade, ideally with a guard bump.</li>
-							<li><b>Axe</b>: a wide head lopsided to one side.</li>
-							<li><b>Mace</b>: a round, heavy head on a handle.</li>
+							<li><b>Axe</b>: a wide head sticking out to one side only.</li>
+							<li><b>Mace</b>: a heavy head sticking out on both sides (hammers too).</li>
 							<li><b>Spear</b>: a small point on a long shaft.</li>
 							<li><b>Scythe</b>: a thin hooked blade, or a curve.</li>
 							<li><b>Staff</b>: no head at all.</li>
@@ -124,10 +124,7 @@
 					<div class="wax-seal seal-oddity" data-bind="read-seal" hidden>1 of 1</div>
 				</div>
 				<p class="margin-note read-note" data-bind="read-note"></p>
-				<div class="chip-row">
-					<span class="chip-label">Not quite?</span>
-					<div class="chips" data-bind="read-chips"></div>
-				</div>
+				<p class="read-final">The smith's word is final. Not what you meant? Redraw it.</p>
 				<div class="screen-actions">
 					<button class="btn" data-action="draw">Redraw</button>
 					<button class="btn btn-primary" data-action="forge">Forge it →</button>
@@ -141,7 +138,12 @@
 					<span class="type-tag" data-bind="forge-type"></span>
 				</div>
 				<div class="stage ink-box" data-bind="forge-stage">
-					<canvas class="stroke-thumb" data-bind="forge-thumb" width="120" height="160" aria-hidden="true"></canvas>
+					<div class="part-ruler" data-bind="ruler">
+						<canvas data-bind="ruler-canvas" aria-hidden="true"></canvas>
+						<button class="seam" data-seam="headStart" role="slider" aria-label="Where the head starts" aria-valuemin="0" aria-valuemax="100"><span>head</span></button>
+						<button class="seam" data-seam="gripEnd" role="slider" aria-label="Where the grip ends" aria-valuemin="0" aria-valuemax="100"><span>grip</span></button>
+					</div>
+					<p class="margin-note ruler-note">drag the seams</p>
 					<p class="margin-note stage-note">drag to turn · tap a part</p>
 					<p class="no-webgl" data-bind="forge-fallback" hidden>3D isn't available on this device, but your weapon still works.</p>
 				</div>
@@ -172,10 +174,11 @@
 				</ol>
 
 				<div class="step" data-panel="quench">
-					<p class="screen-sub">Plunge it while it's hot. Each liquid leans toward some powers; your materials nudge the odds too.</p>
+					<p class="screen-sub">Plunge it while it's hot. Each liquid grants one power for certain; how strong it comes out is luck.</p>
 					<p class="charges" data-bind="charges"></p>
+					<article class="power-card ink-box" data-bind="trait-card" aria-live="polite" hidden></article>
 					<div class="liquids" data-bind="liquids"></div>
-					<article class="power-card ink-box" data-bind="trait-card" hidden></article>
+					<p class="quench-help" data-bind="quench-help"></p>
 				</div>
 
 				<div class="step" data-panel="blessing" hidden>
@@ -184,8 +187,14 @@
 				</div>
 
 				<div class="step" data-panel="wielder" hidden>
-					<p class="screen-sub">Who will carry it into the arena?</p>
-					<div class="choice-list" data-bind="wielders"></div>
+					<p class="screen-sub">Who will carry it into the arena? Turn the plinth to meet them.</p>
+					<div class="stage ink-box carousel-stage" data-bind="carousel-stage">
+						<button class="btn carousel-arrow is-prev" data-action="wielder-prev" aria-label="Previous fighter">←</button>
+						<button class="btn carousel-arrow is-next" data-action="wielder-next" aria-label="Next fighter">→</button>
+						<p class="no-webgl" data-bind="carousel-fallback" hidden>3D isn't available here, but you can still pick a fighter.</p>
+					</div>
+					<div class="carousel-dots" data-bind="carousel-dots" aria-hidden="true"></div>
+					<article class="wielder-card ink-box" data-bind="wielder-card" aria-live="polite"></article>
 				</div>
 
 				<div class="screen-actions">
@@ -239,12 +248,14 @@
 					<div class="hp ink-box" data-side="0">
 						<span class="hp-name" data-bind="hp-name-0"></span>
 						<span class="hp-bar"><i data-bind="hp-0"></i></span>
+						<span class="wear-bar" title="Weapon wear"><i data-bind="wear-0"></i></span>
 						<span class="hp-status" data-bind="status-0"></span>
 					</div>
 					<span class="vs">vs</span>
 					<div class="hp ink-box" data-side="1">
 						<span class="hp-name" data-bind="hp-name-1"></span>
 						<span class="hp-bar"><i data-bind="hp-1"></i></span>
+						<span class="wear-bar" title="Weapon wear"><i data-bind="wear-1"></i></span>
 						<span class="hp-status" data-bind="status-1"></span>
 					</div>
 				</div>
@@ -299,7 +310,7 @@
 				<div class="ink-box smith-help">
 					<p class="eyebrow">How the smith reads a shape</p>
 					<ul>
-						<li>A wide, lopsided head → <b>axe</b>. A round, heavy head → <b>mace</b>.</li>
+						<li>A head out to one side → <b>axe</b>. A head out on both sides → <b>mace</b>.</li>
 						<li>A long blade with a guard → <b>sword</b>. A small point on a long shaft → <b>spear</b>.</li>
 						<li>A thin hooked blade or a curve → <b>scythe</b>. No head at all → <b>staff</b>.</li>
 						<li>Wiggles and knots → an <b>Oddity</b>, one of a kind.</li>

@@ -28,26 +28,28 @@ test('seeded RNG is deterministic and in [0, 1)', () => {
 	}
 });
 
-test('each liquid biases its own trait', () => {
-	const want = { snowmelt: 'frostbite', dragonOil: 'fiery', nightshade: 'venom', stormwater: 'storm' };
-	for (const [liquid, trait] of Object.entries(want)) {
-		const rng = R.makeRng(7);
-		const n = {};
-		for (let i = 0; i < 3000; i++) {
-			const t = R.rollQuench(liquid, null, rng).trait;
-			n[t] = (n[t] || 0) + 1;
-		}
-		const top = Object.entries(n).sort((a, b) => b[1] - a[1])[0][0];
-		assert.equal(top, trait, `${liquid} most often gave ${top}`);
-		assert.ok(n[trait] / 3000 > 0.25);
+test('each liquid always grants its own power', () => {
+	const rng = R.makeRng(7);
+	const seen = new Set();
+	for (const [liquid, l] of Object.entries(R.LIQUIDS)) {
+		for (let i = 0; i < 50; i++) assert.equal(R.rollQuench(liquid, null, rng).trait, l.grants);
+		seen.add(l.grants);
 	}
+	assert.equal(seen.size, Object.keys(R.TRAITS).length, 'every power has a liquid');
 });
 
-test('rarity is mostly common, sometimes legendary', () => {
+test('strength is random, mostly common, sometimes legendary, and in range', () => {
 	const rng = R.makeRng(3);
 	const n = { common: 0, rare: 0, legendary: 0 };
-	for (let i = 0; i < 4000; i++) n[R.rollQuench('snowmelt', null, rng).rarity]++;
-	assert.ok(n.common > n.rare && n.rare > n.legendary && n.legendary > 0);
+	for (let i = 0; i < 4000; i++) {
+		const q = R.rollQuench('snowmelt', null, rng);
+		assert.ok(q.strength >= 0.7 && q.strength <= 2, `strength ${q.strength}`);
+		assert.equal(q.rarity, R.rarityOf(q.strength));
+		n[q.rarity]++;
+	}
+	assert.ok(n.common > n.rare && n.rare > n.legendary && n.legendary > 0, JSON.stringify(n));
+	const odds = R.quenchOdds('snowmelt', null);
+	assert.ok(Math.abs(odds.legendary - n.legendary / 4000) < 0.03, 'shown odds match the rolls');
 });
 
 test('random names are non-empty for every type and trait', () => {
@@ -102,13 +104,13 @@ test('frostbite freezes after three stacks; venom caps at three', () => {
 });
 
 test('heavy staggers, fiery burns, lucky crits more', () => {
-	const base = R.presetWeapon('blunt', R.makeRng(2));
+	const base = { ...R.presetWeapon('blunt', R.makeRng(2)), strength: 1 };
 	const foe = { ...base, trait: 'keen' };
-	assert.ok(R.simulate({ ...base, trait: 'heavy' }, foe, 4).log.some((e) => e.status === 'staggered'));
+	assert.ok([1, 2, 3].some((seed) => R.simulate({ ...base, trait: 'heavy' }, foe, seed).log.some((e) => e.status === 'staggered')));
 	assert.ok(R.simulate({ ...base, trait: 'fiery' }, foe, 4).log.some((e) => e.status === 'burning'));
 	let lucky = 0, plain = 0;
 	for (let s = 1; s <= 30; s++) {
-		lucky += R.simulate({ ...base, trait: 'lucky', rarity: 'legendary' }, foe, s).log.filter((e) => e.kind === 'hit' && e.by === 0 && e.crit).length;
+		lucky += R.simulate({ ...base, trait: 'lucky', strength: 2 }, foe, s).log.filter((e) => e.kind === 'hit' && e.by === 0 && e.crit).length;
 		plain += R.simulate({ ...base, trait: 'keen' }, foe, s).log.filter((e) => e.kind === 'hit' && e.by === 0 && e.crit).length;
 	}
 	assert.ok(lucky > plain * 1.5, `lucky ${lucky} vs ${plain}`);
@@ -137,7 +139,7 @@ test('every part\'s material changes the numbers, not just the head', () => {
 	const haft = swordWith({ head: 'iron', haft: 'gold', grip: 'iron' }).stats;
 	const grip = swordWith({ head: 'iron', haft: 'iron', grip: 'oak' }).stats;
 	assert.ok(haft.mass > base.mass && haft.speed < base.speed, 'a gold haft is heavier and slower');
-	assert.ok(haft.magic > base.magic && haft.durability < base.durability, 'a gold haft is magical but soft');
+	assert.ok(haft.magic > base.magic && haft.integrity < base.integrity, 'a gold haft is magical but soft');
 	assert.ok(grip.speed > base.speed, 'an oak grip handles faster');
 });
 
@@ -148,22 +150,46 @@ test('materials are distinct: each leads on something', () => {
 	assert.equal(best('speed'), 'oak');
 	assert.equal(best('crit'), 'obsidian');
 	assert.equal(best('magic'), 'gold');
-	assert.equal(best('durability'), 'oak');
-	assert.equal(best('durability', true), 'obsidian');
+	assert.equal(best('integrity'), 'iron');
+	assert.equal(best('integrity', true), 'obsidian');
+	assert.ok(st.bone.integrity < st.bronze.integrity && st.oak.integrity < st.bronze.integrity, 'bone and oak are brittle next to metal');
 });
 
 test('magic raises the odds of rare and legendary quenches', () => {
 	const plain = R.quenchOdds('snowmelt', swordWith({ head: 'iron', haft: 'iron', grip: 'iron' }).stats);
-	const gilded = R.quenchOdds('snowmelt', swordWith({ head: 'gold', haft: 'gold', grip: 'gold' }).stats);
-	assert.ok(gilded.rarity.legendary > plain.rarity.legendary * 2);
-	const sum = Object.values(plain.traits).reduce((a, b) => a + b, 0);
-	assert.ok(Math.abs(sum - 1) < 1e-9);
+	const gilded = R.quenchOdds('cloverDew', swordWith({ head: 'gold', haft: 'gold', grip: 'gold' }).stats);
+	assert.ok(gilded.legendary > plain.legendary * 2, `${gilded.legendary} vs ${plain.legendary}`);
+	assert.ok(plain.rare > plain.legendary);
 });
 
-test('material affinity nudges the trait odds', () => {
-	const bone = R.quenchOdds('dragonOil', swordWith({ head: 'bone', haft: 'bone', grip: 'bone' }).stats);
-	const iron = R.quenchOdds('dragonOil', swordWith({ head: 'iron', haft: 'iron', grip: 'iron' }).stats);
-	assert.ok(bone.traits.frostbite > iron.traits.frostbite);
+test('material affinity makes a matching power stronger', () => {
+	const bone = R.quenchOdds('snowmelt', swordWith({ head: 'bone', haft: 'bone', grip: 'bone' }).stats);
+	const iron = R.quenchOdds('snowmelt', swordWith({ head: 'iron', haft: 'iron', grip: 'iron' }).stats);
+	assert.ok(bone.bonus > iron.bonus && bone.max > iron.max);
+});
+
+test('weapons wear down and crack; cracked weapons hit softer', () => {
+	const glassy = swordWith({ head: 'obsidian', haft: 'obsidian', grip: 'obsidian' });
+	const iron = swordWith({ head: 'iron', haft: 'iron', grip: 'iron' });
+	assert.ok(R.makeFighter(glassy, 0).integrity < R.makeFighter(iron, 0).integrity / 3);
+	const r = R.simulate(glassy, iron, 3);
+	const crack = r.log.find((e) => e.status === 'cracked' && e.on === 0);
+	assert.ok(crack, 'the obsidian sword cracks');
+	const hits = r.log.filter((e) => e.kind === 'hit' && e.by === 0 && !e.crit && !e.blocked);
+	const avg = (l) => l.reduce((a, e) => a + e.dmg, 0) / (l.length || 1);
+	const before = avg(hits.filter((e) => e.time < crack.time)), after = avg(hits.filter((e) => e.time > crack.time));
+	assert.ok(after < before * 0.8, `before ${before.toFixed(1)}, after ${after.toFixed(1)}`);
+	assert.ok(R.makeFighter({ ...iron, trait: 'tempered' }, 0).integrity > R.makeFighter(iron, 0).integrity);
+});
+
+test('custom part seams move material between parts', () => {
+	const colours = { head: 'gold', haft: 'oak', grip: 'oak' };
+	const auto = swordWith(colours).stats;
+	const smallHead = swordWith(colours, { bands: { gripEnd: 0.15, headStart: 0.7 } }).stats;
+	assert.ok(smallHead.partMass.head < auto.partMass.head && smallHead.mass < auto.mass, 'less gold, lighter weapon');
+	const silly = swordWith(colours, { bands: { gripEnd: 0, headStart: 2 } });
+	const b = silly.stats && R.weaponFromOutline(silly.outline, silly.grip, silly);
+	assert.ok(b.stats.partMass.grip > 0 && b.stats.partMass.head > 0, 'out-of-range seams are clamped');
 });
 
 test('every trait, blessing and wielder explains itself with numbers', () => {
@@ -202,7 +228,7 @@ test('no material, wielder or trait wins far too often', () => {
 		const colours = { head: R.pick(mats, rng), haft: R.pick(mats, rng), grip: R.pick(mats, rng) };
 		const q = R.rollQuench(R.pick(Object.keys(R.LIQUIDS), rng), null, rng);
 		return R.weaponFromOutline(p.outline(), PRESET_GRIP, {
-			type: p.type, colours, trait: q.trait, rarity: q.rarity,
+			type: p.type, colours, trait: q.trait, strength: q.strength,
 			blessing: R.pick(Object.keys(R.BLESSINGS), rng), wielder: R.pick(Object.keys(R.WIELDERS), rng),
 		});
 	};
