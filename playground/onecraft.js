@@ -740,6 +740,22 @@ const MATERIAL_ICON = {
 	worldtree: '<path d="M5 27 C14 22 25 15 40 6 L43 9 C28 18 17 25 7 30 Z" fill="#6E4A2E"/><path d="M24 17 C22 10 27 5 32 6 C32 12 28 16 24 17 Z" fill="#7A8F4E"/><path d="M30 12 C34 14 38 20 34 24 C30 21 29 16 30 12 Z" fill="#9DB36A"/>',
 	meteorgold: '<path d="M4 8 L20 16 M8 4 L22 13 M2 14 L18 19" stroke="#E2B33C" stroke-width="2.5"/><path d="M18 22 C16 15 22 11 28 12 C34 10 40 15 38 22 C36 28 22 29 18 22 Z" fill="#EFE8D8"/><path d="M24 17 L26 15 M31 20 L33 19" stroke="#A89E86" stroke-width="2"/>',
 };
+// Blessing icons, drawn to match the material icons: heavy ink, flat
+// colour, one highlight.
+const BLESSING_ICON = {
+	whetstone: '<path d="M6 21 L20 7 C22 5 26 6 26 9 C27 11 25 13 24 14 L10 27 C8 29 4 27 5 24 Z" fill="#8E949A"/><path d="M9 21 L19 11" stroke="#B9BEC3" stroke-width="2"/><path d="M24 22 L26 20 M27 25 L29 24 M22 26 L23 28" stroke="#E2B33C" stroke-width="2"/>',
+	featherweight: '<path d="M26 4 C14 6 7 15 6 26 C15 24 24 16 26 4 Z" fill="#E9DDC2"/><path d="M6 26 L22 9 M12 18 L17 18 M10 21 L14 22" stroke="#1B140F" stroke-width="1.6" fill="none"/>',
+	ironWill: '<path d="M16 3 L27 7 V15 C27 22 22 27 16 29 C10 27 5 22 5 15 V7 Z" fill="#8E949A"/><path d="M16 9 V23 M10 15 H22" stroke="#C8442A" stroke-width="3.5"/>',
+	hawkEye: '<path d="M3 16 C8 8 24 8 29 16 C24 24 8 24 3 16 Z" fill="#fffaf0"/><circle cx="16" cy="16" r="5.5" fill="#B8892A"/><circle cx="16" cy="16" r="2.2" fill="#1B140F" stroke="none"/><path d="M13.5 13.5 L14.5 12.5" stroke="#fff" stroke-width="1.6"/>',
+	riposte: '<path d="M8 22 C4 14 9 6 17 6 C23 6 27 10 27 15 L30 15 L25 21 L20 15 L23 15 C23 12 20 10 17 10 C12 10 10 15 12 20 Z" fill="#2F4BA0"/>',
+	secondWind: '<path d="M16 28 C8 22 3 17 3 11 C3 6 8 3 12 5 C14 6 15 7 16 9 C17 7 18 6 20 5 C24 3 29 6 29 11 C29 17 24 22 16 28 Z" fill="#C8442A"/><path d="M16 11 V21 M11 16 H21" stroke="#fffaf0" stroke-width="3"/>',
+	thorns: '<path d="M9 29 C11 20 13 12 20 3" stroke="#1B140F" stroke-width="6" fill="none"/><path d="M9 29 C11 20 13 12 20 3" stroke="#4F7A2E" stroke-width="2.8" fill="none"/><path d="M11 21 L6 19 L10 17 Z M14 13 L19 12 L16 9 Z M12 17 L16 18 L13 20 Z" fill="#4F7A2E"/>',
+	reckless: '<path d="M16 29 C8 29 5 23 7 17 C8 13 11 11 11 6 C15 8 17 11 17 14 C19 12 19 9 19 7 C24 11 27 16 26 21 C25 26 21 29 16 29 Z" fill="#E9A23B"/><path d="M16 29 C12 29 11 26 12 23 C13 21 15 20 15 17 C18 19 20 22 20 24 C20 27 18 29 16 29 Z" fill="#C8442A"/>',
+};
+const blessingIcon = (key) => BLESSING_ICON[key]
+	? `<svg class="bless-icon" viewBox="0 0 32 32" aria-hidden="true"><g stroke="#1B140F" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round">${BLESSING_ICON[key]}</g></svg>`
+	: (BLESSINGS[key]?.icon || '');
+
 // Each material's icon: drawn in heavy ink, the material's own colours.
 const materialIcon = (key) => `<svg class="mat-icon" viewBox="0 0 48 32" aria-hidden="true"><g stroke="#1B140F" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">${MATERIAL_ICON[key] || `<rect x="9" y="5" width="30" height="22" rx="5" fill="${MATERIALS[key]?.base || '#ccc'}"/><rect x="9" y="17" width="30" height="10" rx="5" fill="${MATERIALS[key]?.shade || '#999'}" stroke="none"/>`}</g></svg>`;
 
@@ -1465,10 +1481,10 @@ function renderBlessings() {
 		el.setAttribute('aria-checked', String(chosen));
 		el.style.setProperty('--glow', who.glow);
 		el.innerHTML = `
-			<span class="blesser-face">${pic ? `<img src="${pic}" alt="">` : `<span class="blesser-glyph">${b.icon}</span>`}</span>
+			<span class="blesser-face">${pic ? `<img src="${pic}" alt="">` : `<span class="blesser-glyph">${blessingIcon(o.blessing)}</span>`}</span>
 			<span class="blesser-text">
 				<span class="blesser-name">${who.label}</span>
-				<span class="blesser-gift">${b.icon} ${b.label}</span>
+				<span class="blesser-gift">${blessingIcon(o.blessing)} ${b.label}</span>
 				${prosCons(describe(b.fx))}
 			</span>`;
 		el.setAttribute('aria-label', `${who.label}: ${b.label}`);
@@ -1523,7 +1539,7 @@ function blessToast(o) {
 	const { pros, cons } = describe(b.fx);
 	const t = $('bless-toast');
 	t.style.setProperty('--glow', who.glow);
-	t.innerHTML = `<span class="toast-icon" aria-hidden="true">${b.icon}</span><span class="toast-text"><b>${esc(b.label)}</b><small>${esc(who.label)} blessed it. ${esc([...pros, ...cons].join('. '))}.</small></span>`;
+	t.innerHTML = `<span class="toast-icon" aria-hidden="true">${blessingIcon(o.blessing)}</span><span class="toast-text"><b>${esc(b.label)}</b><small>${esc(who.label)} blessed it. ${esc([...pros, ...cons].join('. '))}.</small></span>`;
 	t.hidden = false;
 	t.classList.remove('is-on');
 	void t.offsetWidth;
@@ -1579,7 +1595,7 @@ function kitChips(w) {
 	const rows = [];
 	// The power by name only; its rarity is the badge on the stage.
 	if (TRAITS[w.trait]) rows.push(['Power', `<span class="kit-chip is-trait" style="--chip:${TRAITS[w.trait].colour}">${TRAITS[w.trait].label}</span>`]);
-	if (BLESSINGS[w.blessing]) rows.push(['Blessing', `<span class="kit-chip">${BLESSINGS[w.blessing].icon} ${BLESSINGS[w.blessing].label}${BLESSERS[w.blesser] ? ` <small>from ${BLESSERS[w.blesser].label.replace(/^The /, 'the ')}</small>` : ''}</span>`]);
+	if (BLESSINGS[w.blessing]) rows.push(['Blessing', `<span class="kit-chip is-mat">${blessingIcon(w.blessing)}${BLESSINGS[w.blessing].label}${BLESSERS[w.blesser] ? ` <small>from ${BLESSERS[w.blesser].label.replace(/^The /, 'the ')}</small>` : ''}</span>`]);
 	if (ODDITY_BONUSES[w.bonus]) rows.push(['Oddity', `<span class="kit-chip">✧ ${ODDITY_BONUSES[w.bonus].label}</span>`]);
 	rows.push(['Made of', ['head', 'haft', 'grip'].map((p) => `<span class="kit-chip is-mat">${materialIcon(w.colours[p])}${MATERIALS[w.colours[p]]?.label || ''} <small>${p}</small></span>`).join('')]);
 	return rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
@@ -1968,7 +1984,7 @@ function renderArmory() {
 			<svg class="thumb" viewBox="0 0 100 100" aria-hidden="true"><path d="${outlinePath(w.outline)}" /></svg>
 			<p class="weapon-name"></p>
 			<p class="armory-type">${esc(TYPES[w.type].label.toLowerCase())}</p>
-			<p class="armory-kit">${t ? `<span class="armory-power" style="--chip:${t.colour}">${esc(t.label)}</span>` : '<span class="armory-none">No power</span>'}${bl ? `<span class="armory-bless">${bl.icon} ${esc(bl.label)}</span>` : ''}</p>
+			<p class="armory-kit">${t ? `<span class="armory-power" style="--chip:${t.colour}">${esc(t.label)}</span>` : '<span class="armory-none">No power</span>'}${bl ? `<span class="armory-bless">${blessingIcon(w.blessing)}${esc(bl.label)}</span>` : ''}</p>
 			<p class="armory-record"><span class="rec-w">${w.wins || 0}W</span> <span class="rec-l">${w.losses || 0}L</span></p>`;
 		li.querySelector('.weapon-name').textContent = w.name;
 		setRarityBadge(li.querySelector('.armory-rarity'), w);
@@ -2053,12 +2069,13 @@ function renderSmith() {
 	for (const w of d.weapons) counts[w.type] = (counts[w.type] || 0) + 1;
 	const fav = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
 	const rows = [
-		['Weapons forged', d.weapons.length],
+		['Forged', d.weapons.length],
+		['Favourite', fav ? TYPES[fav[0]].label : '—'],
 		['Duels won', d.wins || 0],
 		['Duels lost', d.losses || 0],
-		['Favourite shape', fav ? TYPES[fav[0]].label : '—'],
 	];
-	$('smith-stats').innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
+	// The same stat tiles as the weapon page.
+	$('smith-stats').innerHTML = rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(String(v))}</dd></div>`).join('');
 }
 
 // ------------------------------------------------------------ actions ---
