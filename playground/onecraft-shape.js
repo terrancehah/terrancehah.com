@@ -1,4 +1,4 @@
-// Infinity Craft — shape analysis for one-stroke weapon outlines.
+// OneCraft — shape analysis for one-stroke weapon outlines.
 // Pure functions only (no DOM, no three.js) so they can be tested in Node.
 // Coordinates are sheet pixels unless noted: x right, y down.
 

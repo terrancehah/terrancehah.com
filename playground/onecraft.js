@@ -1,16 +1,16 @@
-// Infinity Craft — app shell: screens, the drawing sheet, forge, empower,
-// showcase, arena and armory. Shape maths lives in infinity-craft-shape.js,
-// rules in infinity-craft-rules.js, and three.js only in infinity-craft-3d.js
+// OneCraft — app shell: screens, the drawing sheet, forge, empower,
+// showcase, arena and armory. Shape maths lives in onecraft-shape.js,
+// rules in onecraft-rules.js, and three.js only in onecraft-3d.js
 // (loaded lazily so the 2D game still works if WebGL or the CDN is missing).
 
-import { TYPES, readWeapon, mirrorOutline, closeStroke, rate, dist, physicalStats, pxPerMFor, partBands, clampBands, partAt, partOf, seamLine } from './infinity-craft-shape.js';
+import { TYPES, readWeapon, mirrorOutline, closeStroke, rate, dist, physicalStats, pxPerMFor, partBands, clampBands, partAt, partOf, seamLine } from './onecraft-shape.js';
 import {
 	MATERIALS, ASPECTS, PART_ASPECTS, pureOf, pureText, weaponStats, BLOCK, DEFAULT_COLOURS, TRAITS, TRAIT_BLURB, LIQUIDS, RARITY, MAX_REQUENCH, ODDITY_BONUSES, BLESSINGS, WIELDERS, STRENGTH,
 	rollQuench, quenchOdds, offerBlessings, offerBlessers, BLESSERS, rollOddityBonus, randomName, dailyPrompt, weaponFromOutline, presetWeapon,
 	createFight, stepFight, describeEvent, describe, traitFx, fightSummary, pick, liquidFor, CROSS, crossFor,
-} from './infinity-craft-rules.js';
-import { PRESETS, PRESET_GRIP, SHEET, swordOutline } from './infinity-craft-presets.js';
-import { drawOutline, outlinePath, drawCard, shareCanvas } from './infinity-craft-card.js';
+} from './onecraft-rules.js';
+import { PRESETS, PRESET_GRIP, SHEET, swordOutline } from './onecraft-presets.js';
+import { drawOutline, outlinePath, drawCard, shareCanvas } from './onecraft-card.js';
 
 const $ = (name) => document.querySelector(`[data-bind="${name}"]`);
 const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -22,12 +22,14 @@ const C = { ink: '#1B140F', red: '#C8442A', blue: '#2F4BA0', muted: '#5E5245', s
 
 // ------------------------------------------------------------ storage ---
 
-const STORE_KEY = 'infinityCraft.v1';
+const STORE_KEY = 'oneCraft.v1';
+// The game's earlier name: saves from then carry over the first time.
+const OLD_STORE_KEY = 'infinityCraft.v1';
 const store = {
 	data: { weapons: [], introSeen: false, wins: 0, losses: 0 },
 	load() {
 		try {
-			const raw = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
+			const raw = JSON.parse(localStorage.getItem(STORE_KEY) || localStorage.getItem(OLD_STORE_KEY) || 'null');
 			if (raw && Array.isArray(raw.weapons)) this.data = { ...this.data, ...raw };
 		} catch { /* corrupt or blocked storage: start fresh */ }
 	},
@@ -57,7 +59,7 @@ let quenchView = null; // the smithy, made when the quench step first opens
 let blessView = null; // the plinth where blessers perform
 let mod3d = null;
 let preloadRigs = null; // fetches the rigged fighters (about 1.8 MB) when they'll be needed
-const threeReady = import('./infinity-craft-3d.js')
+const threeReady = import('./onecraft-3d.js')
 	.then((mod) => {
 		stage = new mod.Stage();
 		forgeView = new mod.WeaponView({ onPartTap: (part, at) => { selectPart(part); showPartTip(part, at); } });
@@ -69,7 +71,7 @@ const threeReady = import('./infinity-craft-3d.js')
 		return true;
 	})
 	.catch((err) => {
-		console.warn('Infinity Craft: 3D unavailable', err);
+		console.warn('OneCraft: 3D unavailable', err);
 		return false;
 	});
 
@@ -103,7 +105,7 @@ function show(name) {
 		if (b.dataset.tab === name) b.setAttribute('aria-current', 'page');
 		else b.removeAttribute('aria-current');
 	}
-	if (stage && !['forge', 'arena', 'showcase', 'empower'].includes(name)) stage.unmount();
+	if (stage && !['home', 'forge', 'arena', 'showcase', 'empower'].includes(name)) stage.unmount();
 	document.querySelector(`[data-screen="${name}"]`).scrollTop = 0;
 	({ home: renderHome, armory: renderArmory, duels: renderDuels, smith: renderSmith, draw: enterDraw }[name])?.();
 }
@@ -118,14 +120,20 @@ function latestWeapon() {
 const metaLine = (w) => `${TYPES[w.type].label}${w.trait ? ' · ' + TRAITS[w.trait].label : ''}${WIELDERS[w.wielder] ? ' · ' + WIELDERS[w.wielder].role : ''}`;
 
 function renderHome() {
-	$('prompt').textContent = dailyPrompt();
-	const w = latestWeapon();
-	$('latest').hidden = !w;
-	if (w) {
-		$('latest-path').setAttribute('d', outlinePath(w.outline));
-		$('latest-name').textContent = w.name;
-		$('latest-meta').textContent = `${metaLine(w)} · ${w.wins || 0}W–${w.losses || 0}L`;
-	}
+	const weapons = [...store.data.weapons].reverse();
+	$('hall-note').textContent = weapons.length ? 'tap a weapon to look at it' : 'your weapons will hang here';
+	// The hall is made once the 3D module is in.
+	threeReady.then((ok) => {
+		if (current !== 'home') return;
+		if (!ok) { $('hall-fallback').hidden = false; return; }
+		mount3d($('hall-stage'), ensureHallView(), () => current === 'home' && hallView.setWeapons(weapons.map(hydrate)), $('hall-fallback'));
+	});
+}
+
+let hallView = null;
+function ensureHallView() {
+	if (!hallView && mod3d) hallView = new mod3d.HallView({ onPick: (id) => inspect(id) });
+	return hallView;
 }
 
 // --------------------------------------------------------------- draw ---
@@ -267,7 +275,7 @@ const HAND = {
 // fallback while the image loads.
 const FIST = { img: new Image(), w: 535, h: 362, at: { x: 337, y: 185 }, ready: false };
 FIST.img.onload = () => { FIST.ready = true; if (current === 'draw') renderSheet(); };
-FIST.img.src = 'infinity-craft-hand.svg';
+FIST.img.src = 'onecraft-hand.svg';
 
 function drawHand() {
 	const ax = draw.result?.analysis?.axis || draw.liveAxis;
@@ -1025,10 +1033,11 @@ const quenchesLeft = () => 1 + MAX_REQUENCH - draft.quenches;
 function renderQuench(fresh) {
 	const left = quenchesLeft();
 	benchLiquid ||= draft.liquid || Object.keys(LIQUIDS).find((k) => draft.stats.affinity?.[LIQUIDS[k].grants]) || 'snowmelt';
-	$('charges').innerHTML = `<span class="charge-row" aria-hidden="true">${Array.from({ length: 1 + MAX_REQUENCH }, (_, k) => `<span class="charge${k < left ? '' : ' is-spent'}"></span>`).join('')}</span> <span>${
-		!draft.trait ? `${left} quenches. The first gives the weapon a power; each one after can swap it or re-roll its strength.`
-			: left > 0 ? `${left} quench${left > 1 ? 'es' : ''} left to change it, or move on.` : 'No quenches left. This power is final.'
-	}</span>`;
+	// Flasks in the smithy's top-right corner: full ones are quenches left.
+	const total = 1 + MAX_REQUENCH;
+	const flask = (full) => `<svg class="flask-icon${full ? ' is-full' : ''}" viewBox="0 0 20 28" aria-hidden="true"><path class="glass" d="M7 2h6v7l5 11a4 4 0 0 1-3.6 6H5.6A4 4 0 0 1 2 20l5-11z"/><path class="fill" d="M4.2 17h11.6l1.7 3.6a2.2 2.2 0 0 1-2 3.4H4.5a2.2 2.2 0 0 1-2-3.4z"/></svg>`;
+	$('quench-counter').innerHTML = Array.from({ length: total }, (_, k) => flask(k < left)).join('');
+	$('quench-counter').setAttribute('aria-label', left > 0 ? `${left} of ${total} quenches left` : 'No quenches left');
 	const box = $('liquids');
 	box.innerHTML = '';
 	for (const [key, l] of Object.entries(LIQUIDS)) {
@@ -1054,7 +1063,6 @@ function renderQuench(fresh) {
 	// The power lives on the smithy as a seal, top left; tap to see it.
 	$('trait-card').hidden = true;
 	renderPowerBadge();
-	$('quench-note').textContent = quenchView?.busy ? 'tap to skip' : draft.trait ? 'quenched' : 'red-hot and waiting';
 	// The smithy: mount it once; keep the weapon while it's the same draft.
 	mount3d($('quench-stage'), ensureQuenchView(), () => {
 		if (current !== 'empower' || draft.step !== 'quench') return;
@@ -1119,7 +1127,7 @@ function powerCardHtml(w, shown = null) {
 			<span class="strength-num">×${bar.toFixed(2)}</span>
 		</div>
 		${prosCons(describe(fx, potency))}
-		<p class="power-help">${w.prevTrait ? `Replaced ${esc(w.prevTrait)}. ` : ''}${Math.abs(potency - st) > 0.005 ? `Your grip's magic${WIELDERS[w.wielder] ? ' and wielder make' : ' makes'} it ×${potency.toFixed(2)} in the arena. ` : ''}Numbers above are at that strength.</p>`;
+		<p class="power-help">${w.prevTrait ? `Replaced ${esc(w.prevTrait)}. ` : ''}${Math.abs(potency - st) > 0.005 ? `Your grip's magic${WIELDERS[w.wielder] ? ' and fighter make' : ' makes'} it ×${potency.toFixed(2)} in the arena. ` : ''}Numbers above are at that strength.</p>`;
 }
 
 // ---- the quench result: a card that says what the liquid gave ----
@@ -1255,7 +1263,7 @@ function renderBlessings() {
 	}
 	// Portraits need the fighter models; draw them once they arrive.
 	if (missing) threeReady.then((ok) => ok && preloadRigs?.().then(() => current === 'empower' && draft.step === 'blessing' && renderBlessings()).catch(() => {}));
-	$('bless-note').textContent = blessView?.rig?.script ? 'blessing…' : draft.blessing ? `${BLESSERS[draft.blesser]?.label || 'Someone'} blessed it` : 'three visitors want to bless it';
+	$('bless-note').textContent = blessView?.rig?.script ? 'blessing…' : draft.blessing ? '' : 'three visitors want to bless it';
 	mount3d($('bless-stage'), ensureBlessView(), () => {
 		if (current !== 'empower' || draft.step !== 'blessing') return;
 		if (blessView.record !== draft) {
@@ -1278,18 +1286,35 @@ function chooseBlesser(o) {
 	draft.blesser = o.blesser;
 	refreshDraft(); // featherweight changes the weight
 	const who = BLESSERS[o.blesser];
-	const done = () => renderEmpower();
+	const done = () => { renderEmpower(); blessToast(o); };
 	if (blessView && stage?.view === blessView) {
 		const there = blessView.setBlesser(o.blesser, who.look);
 		if (there) {
-			blessView.bless(who.glow, done);
+			blessView.bless(who.glow, done, o.blessing);
 			renderEmpower();
 			return;
 		}
-		blessView.bless(who.glow);
+		blessView.bless(who.glow, null, o.blessing);
 	}
 	done();
 }
+
+// What the blessing gave, popped up over the plinth for a few seconds.
+let toastTimer = 0;
+function blessToast(o) {
+	const who = BLESSERS[o.blesser], b = BLESSINGS[o.blessing];
+	const { pros, cons } = describe(b.fx);
+	const t = $('bless-toast');
+	t.style.setProperty('--glow', who.glow);
+	t.innerHTML = `<span class="toast-icon" aria-hidden="true">${b.icon}</span><span class="toast-text"><b>${esc(b.label)}</b><small>${esc(who.label)} blessed it. ${esc([...pros, ...cons].join('. '))}.</small></span>`;
+	t.hidden = false;
+	t.classList.remove('is-on');
+	void t.offsetWidth;
+	t.classList.add('is-on');
+	clearTimeout(toastTimer);
+	toastTimer = setTimeout(() => (t.hidden = true), 4200);
+}
+$('bless-toast').addEventListener('click', (e) => { e.stopPropagation(); $('bless-toast').hidden = true; });
 
 // The wielder carousel: one fighter in front at a time, with their card.
 const WIELDER_KEYS = Object.keys(WIELDERS);
@@ -1362,6 +1387,15 @@ function fightNumbers(w) {
 
 function renderShowcase(w) {
 	const isNew = showcaseMode === 'new';
+	$('showcase-back').hidden = isNew;
+	const rec = $('record-line');
+	rec.hidden = isNew;
+	if (!isNew) {
+		const wins = w.wins || 0, losses = w.losses || 0;
+		rec.innerHTML = wins + losses
+			? `<span class="rec-w">${wins} ${wins === 1 ? 'win' : 'wins'}</span><span class="rec-l">${losses} ${losses === 1 ? 'loss' : 'losses'}</span><span class="rec-rate">${Math.round((100 * wins) / (wins + losses))}% won</span>`
+			: '<span class="rec-none">No duels yet</span>';
+	}
 	$('showcase-title').textContent = isNew ? 'Behold' : 'Armory';
 	$('showcase-type').textContent = TYPES[w.type].label.toLowerCase();
 	$('name-field').hidden = !isNew;
@@ -1607,13 +1641,34 @@ function renderArmory() {
 		li.innerHTML = `
 			<svg class="thumb" viewBox="0 0 100 100" aria-hidden="true"><path d="${outlinePath(w.outline)}" /></svg>
 			<p class="weapon-name"></p>
-			<p class="weapon-meta">${esc(metaLine(w))}<br />${w.wins || 0}W – ${w.losses || 0}L</p>`;
+			<p class="weapon-meta">${esc(metaLine(w))}<br />${w.wins || 0}W – ${w.losses || 0}L</p>
+			<button class="btn btn-small armory-share" aria-label="Share ${esc(w.name)}"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3"/><path d="M8 7l4-4 4 4"/><path d="M5 11v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8"/></svg></button>`;
 		li.querySelector('.weapon-name').textContent = w.name;
+		li.querySelector('.armory-share').addEventListener('click', (e) => { e.stopPropagation(); openShare(w); });
 		li.addEventListener('click', () => inspect(w.id));
 		li.addEventListener('keydown', (e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), inspect(w.id)));
 		list.appendChild(li);
 	}
 }
+
+// ---- share: any saved weapon's card, from the armory or its inspector ----
+
+let shareCard = null, shareName = 'weapon';
+async function openShare(rec) {
+	const dlg = $('share-modal');
+	const w = hydrate(rec);
+	shareName = w.name || 'weapon';
+	$('share-img').removeAttribute('src');
+	dlg.showModal();
+	let snap = null;
+	if (await threeReady) {
+		try { snap = stage.snapshot(w); } catch (err) { console.warn(err); }
+	}
+	shareCard = await drawCard(w, snap);
+	$('share-img').src = shareCard.toDataURL('image/png');
+	$('share-img').alt = `The card for ${shareName}`;
+}
+$('share-modal').addEventListener('click', (e) => { if (e.target === $('share-modal')) $('share-modal').close(); });
 
 function confirmDelete(w, after) {
 	const dlg = $('confirm');
@@ -1737,10 +1792,20 @@ const actions = {
 		if (rec) startDuel(rec, duel.oppKey);
 		else show('home');
 	},
+	'inspect-share': () => {
+		const rec = store.data.weapons.find((w) => w.id === inspectId);
+		if (rec) openShare(rec);
+	},
+	'share-close': () => $('share-modal').close(),
+	'share-card': async () => {
+		if (!shareCard) return;
+		const slug = shareName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+		await shareCanvas(shareCard, `onecraft-${slug || 'weapon'}.png`);
+	},
 	share: async () => {
 		if (!lastCard) return;
 		const slug = (duel?.player.name || 'weapon').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-		await shareCanvas(lastCard, `infinity-craft-${slug || 'weapon'}.png`);
+		await shareCanvas(lastCard, `onecraft-${slug || 'weapon'}.png`);
 	},
 	'intro-done': () => stopIntro(),
 	'replay-intro': () => {

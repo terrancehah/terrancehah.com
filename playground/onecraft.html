@@ -4,12 +4,12 @@
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 		<meta name="theme-color" content="#F1E6CF" />
-		<title>Infinity Craft | Terrance Hah</title>
-		<meta name="description" content="Draw a weapon in one stroke. Infinity Craft reads the shape, forges it in 3D, quenches it for a trait and sends it into the arena." />
-		<link rel="canonical" href="https://terrancehah.com/playground/infinity-craft" />
-		<meta property="og:title" content="Infinity Craft | Terrance Hah" />
+		<title>OneCraft | Terrance Hah</title>
+		<meta name="description" content="Draw a weapon in one stroke. OneCraft reads the shape, forges it in 3D, quenches it for a trait and sends it into the arena." />
+		<link rel="canonical" href="https://terrancehah.com/playground/onecraft" />
+		<meta property="og:title" content="OneCraft | Terrance Hah" />
 		<meta property="og:description" content="Draw a weapon in one stroke, forge it in 3D, then fight with it." />
-		<meta property="og:url" content="https://terrancehah.com/playground/infinity-craft" />
+		<meta property="og:url" content="https://terrancehah.com/playground/onecraft" />
 		<meta property="og:type" content="website" />
 		<link rel="icon" href="/resources/icons/TH-logo.png" type="image/x-icon" />
 		<link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -17,7 +17,7 @@
 		<link
 			href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=IM+Fell+English+SC&family=Shantell+Sans:wght@400;500;600;700&display=swap"
 			rel="stylesheet" />
-		<link rel="stylesheet" href="infinity-craft.css" />
+		<link rel="stylesheet" href="onecraft.css" />
 		<!-- Three.js from a pinned CDN build; no npm dependency. -->
 		<script type="importmap">
 			{
@@ -27,7 +27,7 @@
 				}
 			}
 		</script>
-		<script type="module" src="infinity-craft.js"></script>
+		<script type="module" src="onecraft.js"></script>
 	</head>
 	<body class="craft">
 		<div class="craft-app" id="app">
@@ -35,27 +35,15 @@
 			<section class="screen screen-home" data-screen="home" aria-labelledby="home-title">
 				<header class="home-header">
 					<a class="back-link" href="/playground">← Playground</a>
-					<h1 class="game-title" id="home-title">Infinity<br />Craft</h1>
-					<p class="margin-note home-tagline">draw it in one stroke. then hit things with it.</p>
+					<h1 class="game-title" id="home-title">OneCraft</h1>
 				</header>
-				<article class="ink-box prompt-card">
-					<p class="eyebrow">Today's prompt</p>
-					<p class="prompt-text" data-bind="prompt"></p>
-				</article>
-				<article class="ink-box latest-card" data-bind="latest" hidden>
-					<svg class="thumb" viewBox="0 0 100 100" aria-hidden="true"><path data-bind="latest-path" /></svg>
-					<div>
-						<p class="eyebrow">Latest weapon</p>
-						<p class="weapon-name" data-bind="latest-name"></p>
-						<p class="weapon-meta" data-bind="latest-meta"></p>
-					</div>
-				</article>
+				<!-- The forge hall: the smith at work, your weapons on the wall. -->
+				<div class="stage ink-box hall-stage" data-bind="hall-stage">
+					<p class="margin-note stage-note" data-bind="hall-note">your weapons hang here</p>
+					<p class="no-webgl" data-bind="hall-fallback" hidden>3D isn't available here, but you can still forge.</p>
+				</div>
 				<div class="home-actions">
 					<button class="btn btn-primary btn-big" data-action="draw">Draw a weapon</button>
-					<div class="btn-row">
-						<button class="btn" data-action="quick-duel">Quick duel</button>
-						<button class="btn" data-action="tab" data-tab="armory">Armory</button>
-					</div>
 				</div>
 			</section>
 
@@ -174,19 +162,19 @@
 				<ol class="stepper" data-bind="stepper">
 					<li data-step="quench"><button data-action="step" data-step="quench">1 · Quench</button></li>
 					<li data-step="blessing"><button data-action="step" data-step="blessing">2 · Blessing</button></li>
-					<li data-step="wielder"><button data-action="step" data-step="wielder">3 · Wielder</button></li>
+					<li data-step="wielder"><button data-action="step" data-step="wielder">3 · Fighter</button></li>
 				</ol>
 
 				<div class="step" data-panel="quench">
 					<!-- The smithy: your red-hot weapon over the slack tub. -->
 					<div class="stage ink-box quench-stage" data-bind="quench-stage" title="Tap to skip">
-						<p class="margin-note stage-note" data-bind="quench-note">pick a liquid below</p>
+						<!-- Quenches left: one flask per quench, emptied as you use them. -->
+						<p class="quench-counter" data-bind="quench-counter" role="img"></p>
 						<p class="quench-hiss" data-bind="quench-hiss" aria-hidden="true">Hssss!</p>
 						<!-- After a quench, the power sits here as a seal: tap it to look again. -->
 						<button class="power-badge" data-action="power-badge" data-bind="power-badge" hidden></button>
 						<p class="no-webgl" data-bind="quench-fallback" hidden>3D isn't available here, but you can still quench.</p>
 					</div>
-					<p class="charges" data-bind="charges"></p>
 					<article class="liquid-card ink-box" data-bind="liquid-card" aria-live="polite"></article>
 					<div class="liquids" data-bind="liquids" role="radiogroup" aria-label="Quench liquid"></div>
 					<article class="power-card ink-box" data-bind="trait-card" aria-live="polite" hidden></article>
@@ -200,13 +188,14 @@
 					<!-- The plinth: whoever you choose steps up and blesses the weapon. -->
 					<div class="stage ink-box bless-stage" data-bind="bless-stage">
 						<p class="margin-note stage-note" data-bind="bless-note">three visitors want to bless it</p>
+						<button class="bless-toast" data-bind="bless-toast" aria-live="polite" hidden></button>
 						<p class="no-webgl" data-bind="bless-fallback" hidden>3D isn't available here, but the blessing still counts.</p>
 					</div>
 					<div class="blessers" data-bind="blessings" role="radiogroup" aria-label="Who blesses it"></div>
 				</div>
 
 				<div class="step" data-panel="wielder" hidden>
-					<p class="screen-sub">Who will carry it into the arena? Turn the plinth to meet them.</p>
+					<p class="screen-sub">Which fighter carries it into the arena? Turn the plinth to meet them.</p>
 					<div class="stage ink-box carousel-stage" data-bind="carousel-stage">
 						<button class="btn carousel-arrow is-prev" data-action="wielder-prev" aria-label="Previous fighter">←</button>
 						<button class="btn carousel-arrow is-next" data-action="wielder-next" aria-label="Next fighter">→</button>
@@ -225,6 +214,7 @@
 			<!-- 6. Showcase: the finished weapon (also the armory's inspector) -->
 			<section class="screen screen-showcase" data-screen="showcase" aria-labelledby="showcase-title" hidden>
 				<div class="forge-top">
+					<button class="btn btn-small back-btn" data-action="tab" data-tab="armory" data-bind="showcase-back" aria-label="Back to the armory" hidden>←</button>
 					<h2 class="screen-title" id="showcase-title" data-bind="showcase-title">Behold</h2>
 					<span class="type-tag" data-bind="showcase-type"></span>
 				</div>
@@ -244,6 +234,7 @@
 					</span>
 				</label>
 				<p class="weapon-name showcase-name" data-bind="showcase-name" hidden></p>
+				<p class="record-line" data-bind="record-line" hidden></p>
 				<div class="kit-chips" data-bind="kit"></div>
 				<dl class="fight-numbers ink-box" data-bind="fight-numbers"></dl>
 				<details class="ink-box kit-details">
@@ -254,10 +245,10 @@
 					<button class="btn" data-action="save">Save</button>
 					<button class="btn btn-primary" data-action="save-fight">To the arena →</button>
 				</div>
-				<div class="screen-actions" data-bind="showcase-inspect" hidden>
-					<button class="btn" data-action="tab" data-tab="armory">← Armory</button>
-					<button class="btn" data-action="melt">Melt</button>
-					<button class="btn btn-primary" data-action="inspect-duel">Duel →</button>
+				<div class="screen-actions inspect-actions" data-bind="showcase-inspect" hidden>
+					<button class="btn btn-danger" data-action="melt"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c2.5 3.2 5 6 5 9.2A5 5 0 0 1 7 12.2C7 9 9.5 6.2 12 3z"/><path d="M9.5 13.5c0 1.6 1.1 2.7 2.5 2.7"/><path d="M5 20h14"/></svg>Melt</button>
+					<button class="btn" data-action="inspect-share"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3"/><path d="M8 7l4-4 4 4"/><path d="M5 11v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8"/></svg>Share</button>
+					<button class="btn btn-go" data-action="inspect-duel"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4l11 11"/><path d="M20 4L9 15"/><path d="M13 17l4 4M7 21l4-4"/><path d="M15 15l2 2M9 15l-2 2"/></svg>Duel</button>
 				</div>
 			</section>
 
@@ -341,10 +332,10 @@
 			</section>
 
 			<nav class="tab-bar" aria-label="Game sections" data-bind="tabs">
-				<button data-action="tab" data-tab="home" aria-current="page">Forge</button>
-				<button data-action="tab" data-tab="armory">Armory</button>
-				<button data-action="tab" data-tab="duels">Duels</button>
-				<button data-action="tab" data-tab="smith">Smith</button>
+				<button data-action="tab" data-tab="home" aria-current="page"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15h11l3-4H8z"/><path d="M9 15l-1 5h7l-1-5"/><path d="M15 4l5 5M14 9l4-4"/></svg>Forge</button>
+				<button data-action="tab" data-tab="armory"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 5-3.5 8-7 10-3.5-2-7-5-7-10V6z"/><path d="M12 7v10"/></svg>Armory</button>
+				<button data-action="tab" data-tab="duels"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4l11 11"/><path d="M20 4L9 15"/><path d="M13 17l4 4M7 21l4-4"/><path d="M15 15l2 2M9 15l-2 2"/></svg>Duels</button>
+				<button data-action="tab" data-tab="smith"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="3.5"/><path d="M5 21c0-4 3-7 7-7s7 3 7 7"/><path d="M9 14v4h6v-4"/></svg>Smith</button>
 			</nav>
 		</div>
 
@@ -356,16 +347,25 @@
 			<p class="quench-left" data-bind="quench-left"></p>
 		</dialog>
 
+		<!-- A weapon's card, ready to share. -->
+		<dialog class="ink-box share-modal" data-bind="share-modal" aria-label="Share this weapon">
+			<button class="btn btn-small modal-close" data-action="share-close" aria-label="Close">✕</button>
+			<img class="share-card-img" data-bind="share-img" alt="" />
+			<div class="btn-row">
+				<button class="btn btn-primary" data-action="share-card"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3"/><path d="M8 7l4-4 4 4"/><path d="M5 11v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8"/></svg>Share card</button>
+			</div>
+		</dialog>
+
 		<dialog class="ink-box confirm" data-bind="confirm">
 			<form method="dialog">
 				<p class="confirm-text" data-bind="confirm-text"></p>
 				<div class="btn-row">
 					<button class="btn" value="cancel">Keep it</button>
-					<button class="btn btn-primary" value="ok" data-bind="confirm-ok">Melt it down</button>
+					<button class="btn btn-danger" value="ok" data-bind="confirm-ok">Melt it down</button>
 				</div>
 			</form>
 		</dialog>
 
-		<noscript><p class="noscript">Infinity Craft needs JavaScript to draw and forge.</p></noscript>
+		<noscript><p class="noscript">OneCraft needs JavaScript to draw and forge.</p></noscript>
 	</body>
 </html>

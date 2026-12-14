@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 600" width="1200" height="600">
-<title>Infinity Craft: a sword and an axe drawn in bold ink</title>
+<title>OneCraft: a sword and an axe drawn in bold ink</title>
 <defs><pattern id="h" width="14" height="14" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="14" stroke="#5E5245" stroke-width="2" opacity=".35"/></pattern></defs>
 <rect width="1200" height="600" fill="#F1E6CF"/>
 <rect x="40" y="36" width="1120" height="528" rx="18" fill="#1B140F"/>

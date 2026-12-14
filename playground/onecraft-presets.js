@@ -1,4 +1,4 @@
-// Infinity Craft — preset outlines (opponents, the intro ghost sword, tests).
+// OneCraft — preset outlines (opponents, the intro ghost sword, tests).
 // Pure data builders, no DOM. Sheet pixels: x right, y down, weapon tip up.
 // Every preset is drawn on a 390 × 620 sheet with the hand at (195, 520).
 

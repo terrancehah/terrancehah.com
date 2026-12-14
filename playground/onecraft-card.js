@@ -1,8 +1,8 @@
-// Infinity Craft — 2D drawing helpers: outline thumbnails and the
+// OneCraft — 2D drawing helpers: outline thumbnails and the
 // 1080 × 1350 shareable weapon card.
 
-import { TYPES, bounds, rate } from './infinity-craft-shape.js';
-import { TRAITS, RARITY, ODDITY_BONUSES, BLESSINGS, WIELDERS, MATERIALS } from './infinity-craft-rules.js';
+import { TYPES, bounds, rate } from './onecraft-shape.js';
+import { TRAITS, RARITY, ODDITY_BONUSES, BLESSINGS, WIELDERS, MATERIALS } from './onecraft-rules.js';
 
 const C = { paper: '#F1E6CF', sheet: '#F8F0DE', ink: '#1B140F', red: '#C8442A', blue: '#2F4BA0', muted: '#5E5245' };
 
@@ -258,7 +258,7 @@ export async function drawCard(weapon, snapshot, { result = null } = {}) {
 	ctx.textBaseline = 'alphabetic';
 	ctx.textAlign = 'left';
 	ctx.font = '44px "IM Fell English SC", serif';
-	ctx.fillText('Infinity Craft', 92, 122);
+	ctx.fillText('OneCraft', 92, 122);
 	ctx.textAlign = 'right';
 	ctx.font = '38px Caveat, cursive';
 	ctx.fillStyle = C.red;
@@ -325,12 +325,12 @@ export async function drawCard(weapon, snapshot, { result = null } = {}) {
 	ctx.font = '600 40px "Shantell Sans", sans-serif';
 	ctx.fillStyle = C.ink;
 	ctx.fillText(`Record ${weapon.wins || 0}W – ${weapon.losses || 0}L`, 600, 1062 + kit.length * 44 + 10);
-	if (result) stamp(ctx, W - 232, 1206, result === 'win' ? 'Victory' : 'Defeated', result === 'win' ? C.red : C.blue, 0.82);
+	// No Victory/Defeated stamp: the card is the weapon's, and its record says the rest.
 
 	ctx.font = '24px "Shantell Sans", sans-serif';
 	ctx.fillStyle = C.muted;
 	ctx.textAlign = 'center';
-	ctx.fillText('terrancehah.com/playground/infinity-craft', W / 2, H - 70);
+	ctx.fillText('terrancehah.com/playground/onecraft', W / 2, H - 70);
 	return cv;
 }
 
@@ -339,7 +339,7 @@ export async function shareCanvas(cv, filename) {
 	const file = new File([blob], filename, { type: 'image/png' });
 	if (navigator.canShare?.({ files: [file] })) {
 		try {
-			await navigator.share({ files: [file], title: 'Infinity Craft', text: 'I drew this weapon in one stroke.' });
+			await navigator.share({ files: [file], title: 'OneCraft', text: 'I drew this weapon in one stroke.' });
 			return 'shared';
 		} catch (err) {
 			if (err.name === 'AbortError') return 'cancelled';

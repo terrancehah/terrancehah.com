@@ -1,4 +1,4 @@
-/* Infinity Craft — bold ink. Self-contained playground experiment: it keeps
+/* OneCraft — bold ink. Self-contained playground experiment: it keeps
    its own look and does not use the site's shared header or footer. */
 
 :root {
@@ -1028,3 +1028,77 @@ body.craft {
 .power-card .wax-seal.is-hero { width: 104px; height: 104px; font-size: 1.05rem; grid-row: span 3; }
 .power-card .wax-seal.is-hero small { font-size: 0.66rem; margin-top: 2px; }
 .power-card .power-kind { align-self: end; }
+
+/* ------------------------------------------- armory: inspect + share --- */
+
+.btn-icon { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; margin-right: 6px; vertical-align: -3px; }
+.btn-danger { background: #b3261e; color: #fff6e6; }
+.btn-go { background: #3c7a3a; color: #fff6e6; }
+.inspect-actions .btn { display: inline-flex; align-items: center; justify-content: center; }
+.inspect-actions .btn { flex: 1; min-width: 0; padding-inline: 8px; }
+.inspect-actions .btn-go { flex: 1.25; }
+.back-btn { width: 38px; height: 38px; padding: 0; font-size: 1.1rem; flex: none; margin-right: 4px; }
+.screen-showcase .forge-top { align-items: center; }
+.record-line { display: flex; gap: 8px; flex-wrap: wrap; margin: -4px 0 0; font-weight: 600; font-size: 0.9rem; }
+.record-line span { padding: 2px 10px; border: 2px solid var(--craft-ink); border-radius: 999px; background: var(--craft-sheet); }
+.record-line .rec-w { background: #dcebd3; color: #24501f; }
+.record-line .rec-l { background: #f6d6cf; color: #7a1f14; }
+.record-line .rec-rate, .record-line .rec-none { color: var(--craft-muted); font-weight: 500; }
+.armory-item { position: relative; }
+.armory-share { position: absolute; top: 6px; right: 6px; width: 32px; height: 32px; padding: 0; display: grid; place-items: center; }
+.armory-share .btn-icon { margin: 0; width: 16px; height: 16px; }
+.share-modal { position: relative; width: min(380px, 92vw); max-height: 92dvh; overflow: auto; padding: 14px; }
+.share-modal::backdrop { background: rgb(27 20 15 / 0.55); }
+.share-modal .modal-close { position: absolute; top: 10px; right: 10px; width: 36px; height: 36px; padding: 0; z-index: 1; }
+.share-card-img { display: block; width: 100%; min-height: 200px; margin: 0 0 12px; border-radius: 6px; background: var(--craft-sheet); }
+.share-modal .btn-row .btn { flex: 1; display: inline-flex; align-items: center; justify-content: center; }
+
+/* ------------------------------------------------- home: the forge hall --- */
+
+.screen-home .home-header { padding-top: 6px; display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap-reverse; }
+.screen-home .game-title { font-size: clamp(2rem, 9vw, 2.6rem); }
+.hall-stage { flex: 1; min-height: 300px; }
+.hall-stage .stage-canvas { cursor: pointer; }
+.screen-home .home-actions { margin-top: 0; }
+
+/* Tabs: an icon over each label. */
+.tab-bar button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 0.95rem; padding: 4px 0; }
+.tab-icon { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.tab-bar button[aria-current='page'] .tab-icon { stroke: var(--craft-red); }
+
+/* Quenches left: little flasks in the smithy's corner. */
+.quench-counter { position: absolute; top: 10px; right: 10px; z-index: 4; margin: 0; display: flex; gap: 4px; padding: 5px 7px; background: rgb(27 20 15 / 0.45); border-radius: 999px; }
+.flask-icon { width: 18px; height: 25px; }
+.flask-icon .glass { fill: rgb(255 246 230 / 0.25); stroke: #fff6e6; stroke-width: 1.8; stroke-linejoin: round; }
+.flask-icon .fill { fill: none; }
+.flask-icon.is-full .fill { fill: #e0602f; }
+.flask-icon:not(.is-full) { opacity: 0.55; }
+.share-modal { padding-top: 54px; }
+
+/* The blessing, announced over the plinth. Tap to dismiss. */
+.bless-toast {
+	position: absolute;
+	left: 10px;
+	right: 10px;
+	bottom: 10px;
+	z-index: 5;
+	display: flex;
+	gap: 10px;
+	align-items: center;
+	padding: 8px 12px;
+	text-align: left;
+	font: inherit;
+	color: var(--craft-ink);
+	background: #fffaf0;
+	border: var(--craft-line) solid var(--craft-ink);
+	border-radius: 12px 14px 10px 13px;
+	box-shadow: 4px 4px 0 var(--craft-ink);
+	cursor: pointer;
+}
+.bless-toast[hidden] { display: none; }
+.bless-toast.is-on { animation: toast-in 0.45s cubic-bezier(0.3, 1.4, 0.5, 1); }
+.toast-icon { flex: none; width: 40px; height: 40px; display: grid; place-items: center; font-size: 1.3rem; border-radius: 50%; border: 2px solid var(--craft-ink); background: radial-gradient(circle at 50% 40%, #fff, var(--glow) 80%); }
+.toast-text { display: grid; gap: 1px; line-height: 1.25; }
+.toast-text b { font-family: var(--craft-font-title); font-weight: 400; font-size: 1.15rem; }
+.toast-text small { font-size: 0.78rem; color: var(--craft-muted); }
+@keyframes toast-in { from { transform: translateY(30px) scale(0.9); opacity: 0; } to { transform: none; opacity: 1; } }

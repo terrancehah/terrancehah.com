@@ -1,9 +1,9 @@
-// Infinity Craft — game rules: materials, per-part stats, quench traits,
+// OneCraft — game rules: materials, per-part stats, quench traits,
 // smith's blessings, wielders, names, daily prompts and the scripted duel.
 // Pure (no DOM, no three.js) so everything here runs in Node tests.
 
-import { TYPES, analyse, guessType, partProfile, partBands, pxPerMFor } from './infinity-craft-shape.js';
-import { PRESETS, PRESET_GRIP, SHEET } from './infinity-craft-presets.js';
+import { TYPES, analyse, guessType, partProfile, partBands, pxPerMFor } from './onecraft-shape.js';
+import { PRESETS, PRESET_GRIP, SHEET } from './onecraft-presets.js';
 
 // ------------------------------------------------------------ helpers ---
 
