@@ -437,7 +437,133 @@ export function clampBands(a, b) {
 	const gripEnd = Math.max(Math.min(handT + 0.03, 0.9), Math.min(b.gripEnd, 1 - 2 * MIN_PART));
 	const headStart = Math.max(gripEnd + MIN_PART, Math.min(b.headStart, 1 - MIN_PART));
 	const tilt = (x) => Math.max(-MAX_TILT, Math.min(MAX_TILT, Number(x) || 0));
-	return { gripEnd, headStart, gripTilt: tilt(b.gripTilt), headTilt: tilt(b.headTilt) };
+	const path = (p) => (Array.isArray(p) && p.length >= 2 ? p.slice(0, 200).map(([u, v]) => [Math.round(u * 10) / 10, Math.round(v * 10) / 10]) : null);
+	const out = { gripEnd, headStart, gripTilt: tilt(b.gripTilt), headTilt: tilt(b.headTilt) };
+	// A seam the player drew freehand (u, v points in the weapon's frame).
+	const hp = path(b.headPath), gp = path(b.gripPath);
+	if (hp) out.headPath = hp;
+	if (gp) out.gripPath = gp;
+	return out;
+}
+
+// The drawn seams, carried on along their ends until they leave the
+// weapon (but never across empty air): the lines that split the parts.
+// A seam that wasn't drawn is its straight line, from edge to edge.
+export function seamPaths(a, bands) {
+	const out = {};
+	let uMin = Infinity, uMax = -Infinity;
+	for (const q of a.local) { uMin = Math.min(uMin, q.u); uMax = Math.max(uMax, q.u); }
+	for (const which of ['head', 'grip']) {
+		const drawn = bands[which === 'head' ? 'headPath' : 'gripPath'];
+		if (!drawn) {
+			const l = seamLine(a, bands, which);
+			out[which] = [[uMin - 10, l.v0 + l.k * (uMin - 10 - l.u0)], [uMax + 10, l.v0 + l.k * (uMax + 10 - l.u0)]];
+			continue;
+		}
+		const pts = drawn.map(([u, v]) => [u, v]);
+		const poly = a.local.map((q) => ({ x: q.u, y: q.v }));
+		const inPoly = (u, v) => pointInPolygon({ x: u, y: v }, poly);
+		const grow = (from, prev) => {
+			let dx = from[0] - prev[0], dy = from[1] - prev[1];
+			const n = Math.hypot(dx, dy) || 1;
+			dx /= n; dy /= n;
+			const added = [];
+			let [u, v] = from;
+			for (let i = 0; i < 400 && inPoly(u, v); i++) { u += dx * 2; v += dy * 2; added.push([u, v]); }
+			return added;
+		};
+		const back = pts.length > 2 ? pts[Math.min(3, pts.length - 1)] : pts[1];
+		const fwd = pts.length > 2 ? pts[Math.max(0, pts.length - 4)] : pts[pts.length - 2];
+		out[which] = [...grow(pts[0], back).reverse(), ...pts, ...grow(pts[pts.length - 1], fwd)];
+	}
+	return out;
+}
+
+// Parts painted onto a grid over the weapon: fill from the tip until the
+// head seam stops it, from the pommel until the grip seam does; what's
+// left is haft. A drawn seam that doesn't cut the weapon in two falls back
+// to its straight line. Cells: 0 outside, 1 grip, 2 haft, 3 head.
+const maskCache = new WeakMap();
+export function partMask(a, bands) {
+	const key = JSON.stringify([bands.gripEnd, bands.headStart, bands.gripTilt, bands.headTilt, bands.headPath, bands.gripPath]);
+	let per = maskCache.get(a);
+	if (!per) maskCache.set(a, (per = new Map()));
+	if (per.has(key)) return per.get(key);
+	let uMin = Infinity, uMax = -Infinity;
+	for (const q of a.local) { uMin = Math.min(uMin, q.u); uMax = Math.max(uMax, q.u); }
+	const cell = Math.max(1.5, a.L / 260);
+	const W = Math.ceil((uMax - uMin) / cell) + 3, H = Math.ceil(a.L / cell) + 2;
+	const u0 = uMin - cell, v0 = a.vMin - cell * 0.5;
+	const cells = new Uint8Array(W * H);
+	for (let j = 0; j < H; j++) {
+		const v = v0 + (j + 0.5) * cell;
+		for (const [r0, r1] of scanRuns(a.local, v)) {
+			// Cells whose centre is inside the run.
+			for (let i = Math.max(0, Math.ceil((r0 - u0) / cell - 0.5)); i <= Math.min(W - 1, Math.floor((r1 - u0) / cell - 0.5)); i++) cells[j * W + i] = 2;
+		}
+	}
+	const build = (b) => {
+		const paths = seamPaths(a, b);
+		const wall = new Uint8Array(W * H);
+		for (const which of ['head', 'grip']) {
+			const p = paths[which];
+			for (let k = 1; k < p.length; k++) {
+				const [ua, va] = p[k - 1], [ub, vb] = p[k];
+				const n = Math.ceil(Math.hypot(ub - ua, vb - va) / (cell * 0.5)) + 1;
+				for (let s2 = 0; s2 <= n; s2++) {
+					const i = Math.round((ua + ((ub - ua) * s2) / n - u0) / cell - 0.5), j = Math.round((va + ((vb - va) * s2) / n - v0) / cell - 0.5);
+					for (const [di, dj] of [[0, 0], [1, 0], [0, 1], [-1, 0], [0, -1]]) {
+						const x = i + di, y = j + dj;
+						if (x >= 0 && y >= 0 && x < W && y < H) wall[y * W + x] = which === 'head' ? 1 : 2;
+					}
+				}
+			}
+		}
+		const out = new Uint8Array(cells);
+		const fill = (start, part, stopAt) => {
+			if (start < 0) return 0;
+			const stack = [start];
+			let n = 0;
+			while (stack.length) {
+				const c = stack.pop();
+				if (out[c] !== 2 || wall[c] === stopAt) continue;
+				out[c] = part;
+				n++;
+				const x = c % W, y = (c / W) | 0;
+				if (x > 0) stack.push(c - 1);
+				if (x < W - 1) stack.push(c + 1);
+				if (y > 0) stack.push(c - W);
+				if (y < H - 1) stack.push(c + W);
+			}
+			return n;
+		};
+		// The tip is the top row's middle inside cell; the pommel the bottom's.
+		const edgeCell = (fromTop) => {
+			for (let k = 0; k < H; k++) {
+				const j = fromTop ? H - 1 - k : k;
+				let best = -1, bd = Infinity;
+				for (let i = 0; i < W; i++) if (cells[j * W + i]) { const d = Math.abs(i - W / 2); if (d < bd) { bd = d; best = j * W + i; } }
+				if (best >= 0) return best;
+			}
+			return -1;
+		};
+		const total = cells.reduce((t, c) => t + (c ? 1 : 0), 0);
+		const tip = edgeCell(true), pommel = edgeCell(false);
+		const headN = fill(tip, 3, 1);
+		const gripN = fill(pommel, 1, 2);
+		return { out, ok: { head: out[pommel] !== 3 && headN < total * 0.97, grip: out[tip] !== 1 && gripN < total * 0.97 } };
+	};
+	let res = build(bands);
+	// A drawn seam that leaked: use its straight line instead.
+	if (!res.ok.head || !res.ok.grip) {
+		const b = { ...bands };
+		if (!res.ok.head) delete b.headPath;
+		if (!res.ok.grip) delete b.gripPath;
+		res = build(b);
+	}
+	const mask = { W, H, u0, v0, cell, cells: res.out };
+	per.set(key, mask);
+	return mask;
 }
 
 // A seam as a line in the weapon's own frame (u across, v along, sheet
@@ -452,6 +578,19 @@ export function seamLine(a, bands, which) {
 
 // Which part a point of the weapon (u, v) belongs to, seams and all.
 export function partOf(a, bands, u, v) {
+	if (bands.headPath || bands.gripPath) {
+		const m = partMask(a, bands);
+		const i = Math.floor((u - m.u0) / m.cell), j = Math.floor((v - m.v0) / m.cell);
+		// Outside the grid's solid cells (an edge pixel): the nearest solid one.
+		for (let r = 0; r <= 3; r++) {
+			for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) {
+				const x = i + di, y = j + dj;
+				if (x < 0 || y < 0 || x >= m.W || y >= m.H) continue;
+				const c = m.cells[y * m.W + x];
+				if (c) return c === 3 ? 'head' : c === 1 ? 'grip' : 'haft';
+			}
+		}
+	}
 	const h = seamLine(a, bands, 'head');
 	if (v >= h.v0 + h.k * (u - h.u0)) return 'head';
 	const g = seamLine(a, bands, 'grip');
@@ -470,6 +609,20 @@ export function partProfile(a, pxPerM = PX_PER_M, custom = null) {
 	const bands = partBands(a, pxPerM, custom);
 	const binLen = a.L / a.BINS;
 	const k = pxPerM * pxPerM;
+	if (bands.headPath || bands.gripPath) {
+		// Drawn seams: read the parts straight off the grid, row by row.
+		const m = partMask(a, bands);
+		const bins = [];
+		const cellArea = (m.cell * m.cell) / k;
+		for (let j = 0; j < m.H; j++) {
+			const v = m.v0 + (j + 0.5) * m.cell;
+			const n = [0, 0, 0, 0];
+			for (let i = 0; i < m.W; i++) n[m.cells[j * m.W + i]]++;
+			const t = Math.max(0, Math.min(1, (v - a.vMin) / a.L));
+			for (const [c, part] of [[1, 'grip'], [2, 'haft'], [3, 'head']]) if (n[c]) bins.push({ t, part, v: v / pxPerM, area: n[c] * cellArea });
+		}
+		return { bands, bins };
+	}
 	if (!bands.headTilt && !bands.gripTilt) {
 		const bins = a.fill.map((f, b) => {
 			const t = (b + 0.5) / a.BINS;

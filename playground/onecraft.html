@@ -39,7 +39,6 @@
 				</header>
 				<!-- The forge hall: the smith at work, your weapons on the wall. -->
 				<div class="stage ink-box hall-stage" data-bind="hall-stage">
-					<p class="margin-note stage-note" data-bind="hall-note">your weapons hang here</p>
 					<p class="no-webgl" data-bind="hall-fallback" hidden>3D isn't available here, but you can still forge.</p>
 				</div>
 				<div class="home-actions">
@@ -131,8 +130,7 @@
 						<button class="seam" data-seam="headStart" aria-label="Draw where the head starts"><span>✎ head</span></button>
 						<button class="seam" data-seam="gripEnd" aria-label="Draw where the grip ends"><span>✎ grip</span></button>
 					</div>
-					<p class="margin-note ruler-note">tap ✎, draw</p>
-					<p class="margin-note stage-note" data-bind="forge-note">drag to turn · tap a part</p>
+					<p class="stage-hints" data-bind="forge-note" aria-label="Drag to turn, tap a part"><span data-hint="turn" title="Drag to turn"><svg class="hint-icon" viewBox="0 0 24 24"><path d="M4 12a8 8 0 0 1 14-5.3"/><path d="M18 3v4h-4"/><path d="M20 12a8 8 0 0 1-14 5.3"/><path d="M6 21v-4h4"/></svg></span><span data-hint="tap" title="Tap a part"><svg class="hint-icon" viewBox="0 0 24 24"><path d="M9 11V5a1.5 1.5 0 0 1 3 0v6"/><path d="M12 10.5V9a1.5 1.5 0 0 1 3 0v2"/><path d="M15 10.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-.5a6 6 0 0 1-5-2.7L4 14.5a1.5 1.5 0 0 1 2.5-1.6L9 15"/><path d="M6 3.5L7.5 5M3.5 7H5.5M12 1v1.5"/></svg></span><span data-hint="pen" title="Draw the seam across the weapon" hidden><svg class="hint-icon" viewBox="0 0 24 24"><path d="M4 20l1-4L16 5l3 3L8 19z"/><path d="M14 7l3 3"/><path d="M3 21h7" stroke-dasharray="2 2"/></svg></span></p>
 					<canvas class="seam-pen" data-bind="seam-pen" aria-hidden="true" hidden></canvas>
 					<p class="part-tip" data-bind="part-tip" role="status" hidden></p>
 					<p class="no-webgl" data-bind="forge-fallback" hidden>3D isn't available on this device, but your weapon still works.</p>
@@ -187,7 +185,7 @@
 				<div class="step" data-panel="blessing" hidden>
 					<!-- The plinth: whoever you choose steps up and blesses the weapon. -->
 					<div class="stage ink-box bless-stage" data-bind="bless-stage">
-						<p class="margin-note stage-note" data-bind="bless-note">three visitors want to bless it</p>
+						<p class="bless-title" data-bind="bless-note" aria-live="polite" hidden></p>
 						<button class="bless-toast" data-bind="bless-toast" aria-live="polite" hidden></button>
 						<p class="no-webgl" data-bind="bless-fallback" hidden>3D isn't available here, but the blessing still counts.</p>
 					</div>
@@ -219,7 +217,7 @@
 					<span class="type-tag" data-bind="showcase-type"></span>
 				</div>
 				<div class="stage ink-box showcase-stage" data-bind="showcase-stage">
-					<p class="margin-note stage-note">drag to turn · pinch to zoom</p>
+					<p class="stage-hints" aria-label="Drag to turn, pinch to zoom"><span title="Drag to turn"><svg class="hint-icon" viewBox="0 0 24 24"><path d="M4 12a8 8 0 0 1 14-5.3"/><path d="M18 3v4h-4"/><path d="M20 12a8 8 0 0 1-14 5.3"/><path d="M6 21v-4h4"/></svg></span><span title="Pinch to zoom"><svg class="hint-icon" viewBox="0 0 24 24"><path d="M4 4l6 6M4 4v4M4 4h4"/><path d="M20 20l-6-6M20 20v-4M20 20h-4"/></svg></span></p>
 					<div class="zoom-controls">
 						<button class="btn btn-small" data-action="zoom" data-zoom="in" aria-label="Zoom in">+</button>
 						<button class="btn btn-small" data-action="zoom" data-zoom="out" aria-label="Zoom out">−</button>
@@ -346,6 +344,9 @@
 			<article class="power-card quench-result" data-bind="quench-result" aria-live="polite"></article>
 			<p class="quench-left" data-bind="quench-left"></p>
 		</dialog>
+
+		<!-- A pure build, discovered: shown for a moment, then it shrinks into the material note. -->
+		<button class="discovery ink-box" data-bind="discovery" aria-live="assertive" hidden></button>
 
 		<!-- A weapon's card, ready to share. -->
 		<dialog class="ink-box share-modal" data-bind="share-modal" aria-label="Share this weapon">

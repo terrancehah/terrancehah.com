@@ -287,4 +287,13 @@ test('blessers: three different, each giving a blessing from their own pool', ()
 	}
 });
 
+test('quenching again in the same liquid leans the odds higher', () => {
+	const fresh = R.quenchOdds('snowmelt', null, 0), again = R.quenchOdds('snowmelt', null, 1), thrice = R.quenchOdds('snowmelt', null, 2);
+	assert.ok(again.rare > fresh.rare && thrice.rare > again.rare);
+	assert.ok(again.legendary > fresh.legendary);
+	// And the rolls agree with the odds on average.
+	const rng = R.makeRng(9), avg = (n) => { let t = 0; for (let i = 0; i < 2000; i++) t += R.rollQuench('snowmelt', null, rng, n).strength; return t / 2000; };
+	assert.ok(avg(2) > avg(0) + 0.1);
+});
+
 console.log(process.exitCode ? `${passed} passed, some failed` : `${passed} passed`);

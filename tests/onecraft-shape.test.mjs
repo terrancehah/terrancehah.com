@@ -278,4 +278,33 @@ test('tilted seams split the weapon along the drawn line', () => {
 	assert.ok(Math.abs(sum(tilted) - sum(flat)) / sum(flat) < 0.05);
 });
 
+// Seams drawn freehand: a short line across the scythe's stick, just under
+// the head, cuts only the stick. The blade hanging beside it stays head,
+// where a straight seam carried edge to edge would have cut the blade too.
+test('a short drawn seam cuts only what it crosses', () => {
+	const a = S.analyse(warScythe(), WAR_RING);
+	const flat = S.partBands(a, S.PX_PER_M);
+	// Find the stick's middle a little below the head's crossbar.
+	const v = a.vMin + 0.72 * a.L;
+	const runs = [];
+	for (let u = -200; u < 200; u += 1) if (S.pointInPolygon({ x: u, y: v }, a.local.map((q) => ({ x: q.u, y: q.v })))) runs.push(u);
+	const stick = runs.filter((u) => Math.abs(u - a.center[Math.floor(0.3 * a.BINS)]) < 30);
+	const c = stick.reduce((t, u) => t + u, 0) / stick.length;
+	const drawn = S.partBands(a, S.PX_PER_M, { ...flat, headStart: 0.72, headPath: [[c - 14, v], [c + 14, v]] });
+	const straight = S.partBands(a, S.PX_PER_M, { ...flat, headStart: 0.72, headTilt: 0 });
+	// The blade's tip (far from the stick, low down) is head with the drawn
+	// seam; the straight one wrongly puts it below the seam.
+	const blade = a.local.reduce((m, q) => (Math.abs(q.u - c) > 60 && q.v < v - 4 && q.v > v - 80 && (!m || q.v < m.v) ? q : m), null);
+	assert.ok(blade, 'found the hanging blade');
+	const bu = blade.u + Math.sign(c - blade.u) * 3, bv = blade.v + 3;
+	assert.equal(S.partOf(a, drawn, bu, bv), 'head');
+	assert.notEqual(S.partOf(a, straight, bu, bv), 'head');
+	// The stick just below the drawn seam is haft, above it head.
+	assert.equal(S.partOf(a, drawn, c, v - 6), 'haft');
+	assert.equal(S.partOf(a, drawn, c, v + 10), 'head');
+	// Mass is conserved.
+	const sum = (b) => S.partProfile(a, S.PX_PER_M, b).bins.reduce((t, x) => t + x.area, 0);
+	assert.ok(Math.abs(sum(drawn) - sum(flat)) / sum(flat) < 0.06);
+});
+
 console.log(process.exitCode ? `${passed} passed, some failed` : `${passed} passed`);

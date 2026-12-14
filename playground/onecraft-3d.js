@@ -366,7 +366,8 @@ export class Stage {
 			this.last = now;
 			if (this.view && this.container && !document.hidden) {
 				this.view.update(dt * this.timeScale, dt);
-				this.renderer.render(this.view.scene, this.view.camera);
+				if (this.view.render) this.view.render(this.renderer);
+				else this.renderer.render(this.view.scene, this.view.camera);
 			}
 			requestAnimationFrame(loop);
 		};
@@ -759,7 +760,9 @@ const col3 = (hex) => new THREE.Color().setStyle(hex, THREE.LinearSRGBColorSpace
 // How each power looks. tones run light → dark.
 const INK_FX = {
 	fiery: { aura: { tones: ['#FFE08A', '#F08A3C', '#C8442A'], band: 0.06, rise: 0.34, speed: 1.6, scale: 11 }, bits: { kind: 'ember', count: 7, tones: ['#FFD36A', '#F08A3C'] } },
-	berserk: { aura: { tones: ['#FF7A4D', '#C8442A', '#3A0E0A'], band: 0.06, rise: 0.12, speed: 2.6, scale: 12, pulse: true, whole: true }, strokes: { count: 2, tones: ['#FF7A4D', '#C8442A', '#4A1410'], mode: 'jag', speed: 3.2 } },
+	// Berserk isn't fire: a black-red throb that bristles out on every
+	// beat (no rising flames), with crackling dark slashes round it.
+	berserk: { aura: { tones: ['#FF2E3A', '#7A0A12', '#140306'], band: 0.045, rise: 0.0, speed: 4.2, scale: 24, pulse: true, whole: true }, strokes: { count: 4, tones: ['#FF3B3B', '#6E0A10', '#140306'], mode: 'jag', speed: 4 } },
 	frostbite: { aura: { tones: ['#FFFFFF', '#CFE2FF', '#7FA3E0'], band: 0.05, rise: -0.07, speed: 0.15, scale: 20 }, bits: { kind: 'crystal', count: 9, tones: ['#EAF3FF', '#9FC4FF'] }, strokes: { count: 2, tones: ['#FFFFFF', '#CFE2FF', '#9FC4FF'], mode: 'drift', speed: 0.7 } },
 	venom: { aura: { tones: ['#C4E88E', '#6FAE3E', '#2F5A1E'], band: 0.05, rise: -0.2, speed: 0.5, scale: 10 }, bits: { kind: 'drop', count: 5, tones: ['#9BD46A', '#4F7A2E'] } },
 	storm: { aura: { tones: ['#FFFFFF', '#CFC6FF', '#6A5BB8'], band: 0.03, rise: 0.03, speed: 5, scale: 26, flicker: true }, bolts: { tones: ['#FFFFFF', '#FFF6B0', '#8F7FE0'], rate: 3 } },
@@ -1401,6 +1404,76 @@ export const BACKDROPS = {
 	bless_angel: { sky: ['#CFE0F7', '#FDF8EE'], far: '#E8E4F2', near: '#C3BCD8', fx: '#FFFFFF', kind: 6, ridge: 0, sun: '#FFFFFF', land: 16, fly: 3 },
 };
 
+// Scenery behind a showcased weapon or the blessing plinth: KayKit's CC0
+// medieval models (a castle, a windmill, mountains, clouds...), toon-shaded
+// like everything else and set on the far hills of the painted backdrop.
+// Each entry: [model, x, z, height (m), turn, tint, lift].
+export const SCENERY = {
+	vampiric: [['castle', 0, 0, 2.4, 0.5, '#9A86A6'], ['mountain-B', -2.4, -1.6, 2.6, 0, '#7A6680']],
+	venom: [['tree-single-A', -0.6, 0, 1.8, 0, '#5E5A40'], ['waterplant-C', 0.6, 0.3, 0.8, 0], ['waterlily-A', 1.2, 0.7, 0.5, 0], ['waterplant-A', -1.5, 0.5, 0.7, 0]],
+	lucky: [['trees-A-large', 0, 0, 1.9, 0.3], ['tree-single-A', 1.7, 0.5, 1.4, 0]],
+	fiery: [['mountain-C', 0, 0, 2.7, 0, '#A2584A']],
+	frostbite: [['mountain-A', 0, 0, 2.7, 0, '#EEF4FF'], ['mountain-B', 1.9, -0.9, 2.0, 0.4, '#DCE8FA']],
+	storm: [['tower-A', 0, 0, 2.5, 0.3, '#A49EC4'], ['rock-single-A', 1.1, 0.4, 0.5, 0]],
+	keen: [['target', 0, 0, 1.2, 0.4], ['weaponrack', 1.2, 0.3, 1.0, -0.3]],
+	swift: [['windmill', 0, 0, 2.5, 0.6]],
+	heavy: [['mine', 0, 0, 1.9, 0.4], ['rock-single-C', 1.4, 0.3, 0.7, 0], ['rock-single-A', -1.3, 0.5, 0.5, 0]],
+	glass: [['mountain-C', 0, 0, 2.5, 0.8, '#C6F1FF'], ['rock-single-C', 1.3, 0.4, 0.8, 0, '#C6F1FF']],
+	berserk: [['destroyed', 0, 0, 1.7, 0.5], ['tent', 1.5, 0.4, 1.0, -0.4], ['flag', -1.2, 0.3, 1.5, 0]],
+	tempered: [['blacksmith', 0, 0, 2.1, 0.5]],
+	bless_priest: [['church', 0, 0, 2.7, 0.5]],
+	bless_nun: [['home-A', 0, 0, 1.8, 0.4], ['well', 1.4, 0.4, 1.0, 0]],
+	bless_devil: [['mountain-C', 0, 0, 2.7, 0, '#8A2E22'], ['destroyed', 1.5, 0.5, 1.3, 0.3, '#6A4040']],
+	bless_divine: [['cloud-big', 0, 0, 1.3, 0, null, 0.9], ['cloud-small', 1.6, 0.5, 0.8, 0, null, 1.4], ['cloud-big', -1.5, -0.4, 1.0, 0.5, null, 1.6]],
+	bless_hercules: [['stage-A', 0, 0, 1.5, 0.5], ['mountain-A-grass-trees', -2.0, -1.0, 2.5, 0]],
+	bless_angel: [['cloud-big', 0, 0, 1.2, 0, null, 1.0], ['cloud-small', -1.4, 0.4, 0.8, 0, null, 1.5]],
+};
+const sceneryLoads = {};
+const loadScenery = (name) => (sceneryLoads[name] ||= loadGlb(`scenery/${name}`).then((g) => g.scene));
+
+class Scenery {
+	constructor() {
+		this.group = new THREE.Group();
+		this.key = null;
+		this.ready = false;
+	}
+	// Show the scenery for key (a power or bless_<blesser>); resolves true
+	// once it's in place.
+	set(key) {
+		if (key === this.key) return this.pending || Promise.resolve(this.ready);
+		this.key = key;
+		this.ready = false;
+		for (const c of [...this.group.children]) { this.group.remove(c); c.traverse((o) => { if (o.isMesh && !o.userData.shared) { o.geometry.dispose(); o.material.dispose(); } else if (o.isMesh) o.material.dispose?.(); }); }
+		const list = SCENERY[key];
+		if (!list) return (this.pending = Promise.resolve(false));
+		return (this.pending = Promise.all(list.map(([m]) => loadScenery(m))).then((scenes) => {
+			if (this.key !== key) return false;
+			list.forEach(([, x, z, h, turn, tint, lift], i) => {
+				const prop = smithyProp(scenes[i], h, { colour: tint || null, ink: 0.03 });
+				prop.position.set(x, lift || 0, z);
+				prop.rotation.y = turn || 0;
+				this.group.add(prop);
+			});
+			this.ready = true;
+			return true;
+		}).catch((err) => { console.warn('OneCraft: scenery unavailable', err); return false; }));
+	}
+	// Stand it on the far hills: a point on screen (ndc x, y), a distance
+	// from the camera, and how much of the view's height its tallest piece
+	// takes.
+	place(camera, nx = 0.45, ny = -0.12, dist = 9, frac = 0.3) {
+		const dir = new THREE.Vector3(nx, ny, 0.5).unproject(camera).sub(camera.position).normalize();
+		this.group.position.copy(camera.position).addScaledVector(dir, dist);
+		const viewH = 2 * dist * Math.tan((camera.fov * Math.PI) / 360);
+		const tallest = Math.max(1, ...(SCENERY[this.key] || []).map((e) => e[3] + (e[6] || 0)));
+		this.group.scale.setScalar((frac * viewH) / tallest);
+		this.group.quaternion.copy(camera.quaternion);
+		// Upright, but facing the camera's way round.
+		const e = new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ');
+		this.group.rotation.set(0, e.y, 0);
+	}
+}
+
 class Backdrop {
 	constructor() {
 		const c = (hex) => new THREE.Color().setStyle(hex, THREE.LinearSRGBColorSpace);
@@ -1526,9 +1599,12 @@ export class WeaponView {
 			this.pedestal = ring;
 			// It rides the pivot, so it turns and tilts with the weapon.
 			this.pivot.add(ring);
-			// The showcase gets a landscape behind it, in the power's colours.
+			// The showcase gets a landscape behind it, in the power's colours,
+			// with real scenery standing on its far hills.
 			this.backdrop = new Backdrop();
 			this.scene.add(this.backdrop.mesh);
+			this.scenery = new Scenery();
+			this.scene.add(this.scenery.group);
 		}
 		this._handlers = {
 			pointerdown: (e) => this.down(e),
@@ -1573,6 +1649,10 @@ export class WeaponView {
 			this.runes.material.color.set(TRAITS[record.trait]?.colour || '#C8442A');
 			this.glow = new THREE.Color(TRAITS[record.trait]?.colour || '#000000');
 			this.backdrop?.set(record.trait);
+			if (this.scenery) {
+				const want = record.trait;
+				this.scenery.set(want).then((ok) => { if (ok && this.record?.trait === want) this.backdrop.uniforms.uLand.value = 0; });
+			}
 		}
 		this.frame();
 	}
@@ -1658,6 +1738,8 @@ export class WeaponView {
 		if (!this.weapon) return;
 		this.camera.position.set(0, 0, fitDistance(this.weapon.userData.length, this.camera) * this.zoom);
 		this.camera.lookAt(0, 0, 0);
+		this.camera.updateMatrixWorld();
+		this.scenery?.place(this.camera, 0.26, -0.1, this.weapon.userData.length * 6, 0.27);
 	}
 
 	resize(w, h, ratio = 1) {
@@ -2654,7 +2736,17 @@ export class ArenaView {
 		for (const t of this.trails) { this.scene.remove(t.mesh); t.dispose(); }
 		const recs = [recA, recB];
 		this.warriors = [makeWarrior(recA.wielder), makeWarrior(recB.wielder)];
+		for (const a of this.ambients || []) { a?.group.removeFromParent(); a?.dispose(); }
 		this.weapons = [buildWeapon(recA), buildWeapon(recB)];
+		// Each weapon's quench power swirls around it in the fight too.
+		this.ambients = recs.map((r, i) => {
+			if (!r.trait || !TRAITS[r.trait]) return null;
+			const a = new Ambient(r.trait, this.weapons[i]);
+			a.camera = this.camera;
+			this.weapons[i].add(a.group);
+			if (this.size) a.resize(this.size.h, this.size.ratio, this.camera.fov);
+			return a;
+		});
 		// Swooshes in the power's colour; plain ink-brown without one.
 		this.trails = recs.map((r) => new Trail(this.scene, TRAITS[r.trait]?.colour || '#5E5245'));
 		this.colours = recs.map((r) => TRAITS[r.trait]?.colour || null);
@@ -2755,13 +2847,18 @@ export class ArenaView {
 		return { x: ((v.x + 1) / 2) * w, y: ((1 - v.y) / 2) * h };
 	}
 
-	resize(w, h, ratio = 1) { this.fx.resize(h, ratio, this.camera.fov); }
+	resize(w, h, ratio = 1) {
+		this.size = { w, h, ratio };
+		this.fx.resize(h, ratio, this.camera.fov);
+		for (const a of this.ambients || []) a?.resize(h, ratio, this.camera.fov);
+	}
 
 	update(dt, rawDt = dt) {
 		if (this.stop > 0) { this.stop -= rawDt; dt *= 0.04; }
 		this.time += dt;
 		this.fx.update(dt);
 		this.env?.update(rawDt);
+		for (const a of this.ambients || []) a?.update(dt);
 		for (const [i, f] of (this.flags || []).entries()) f.rotation.y = Math.sin(this.time * 3 + i) * 0.35;
 		if (!this.fight) return;
 		const f = this.fight.f;
@@ -3277,6 +3374,8 @@ export class BlessView {
 		this.backdrop = new Backdrop();
 		this.backdrop.set('blessing');
 		this.scene.add(this.backdrop.mesh);
+		this.scenery = new Scenery();
+		this.scene.add(this.scenery.group);
 		const disc = inked(new THREE.CylinderGeometry(1.5, 1.6, 0.16, 48), toon({ color: 0xe6d6b4 }), 0.025);
 		disc.position.y = -0.08;
 		const plinth = inked(new THREE.CylinderGeometry(0.16, 0.2, 0.5, 20), toon({ color: 0xa79c8c }), 0.012);
@@ -3339,7 +3438,9 @@ export class BlessView {
 		this.rig = new Rig(look.rig);
 		this.rig.dress(look);
 		const s = look.scale || 1;
-		this.backdrop.set(BACKDROPS[`bless_${key}`] ? `bless_${key}` : 'blessing');
+		const scene = BACKDROPS[`bless_${key}`] ? `bless_${key}` : 'blessing';
+		this.backdrop.set(scene);
+		this.scenery.set(scene).then((ok) => { if (ok && this.key === key) this.backdrop.uniforms.uLand.value = 0; });
 		this.rig.group.position.set(-0.7 - 0.35 * (s - 1), 0, -0.3 - 0.4 * (s - 1));
 		this.rig.group.rotation.y = -0.35;
 		this.group.add(this.rig.group);
@@ -3387,6 +3488,8 @@ export class BlessView {
 		const d = Math.max(h / 2 / Math.tan(vFov / 2), w / 2 / (Math.tan(vFov / 2) * asp));
 		this.camera.position.set(-0.05, 1.2, d + 0.3);
 		this.camera.lookAt(-0.05, 0.95, 0);
+		this.camera.updateMatrixWorld();
+		this.scenery?.place(this.camera, 0.42, -0.02, 13, 0.19);
 	}
 	resize(w, h, ratio = 1) { this.backdrop.resize(w, h); this.ambient?.resize(h, ratio, this.camera.fov); this.frame(); }
 
@@ -3621,7 +3724,8 @@ export class QuenchView {
 		});
 		this.torchLights = torches;
 		// The liquid fills the tub to the brim: a disc with an inked rim.
-		const r = tub.userData.size.x * 0.41;
+		// The liquid sits inside the rim, narrower than the barrel's belly.
+		const r = tub.userData.size.x * 0.33;
 		this.surfaceMat = new THREE.MeshToonMaterial({ gradientMap: toonGradient(), color: this.liquid, emissive: this.liquid, emissiveIntensity: 0.18 });
 		const surface = new THREE.Mesh(new THREE.CircleGeometry(r, 40), this.surfaceMat);
 		surface.rotation.x = -Math.PI / 2;
@@ -3839,23 +3943,32 @@ export class QuenchView {
 // A smith's hammer, forged the same way as the player's weapons.
 const HAMMER_OUTLINE = [[189, 578], [201, 578], [201, 300], [222, 300], [222, 250], [168, 250], [168, 300], [189, 300]].map(([x, y]) => ({ x, y }));
 
+// Camera shots for the hall, close and cinematic: where the camera sits,
+// what it looks at, and what's in focus ('smith' or 'racks').
+export const HALL_SHOTS = {
+	// width: how much of the scene (m) must fit across, even on a tall phone.
+	anvil: { label: 'At the anvil', pos: [-1.5, 1.3, 2.6], look: [0.45, 1.0, 0.4], focus: 'smith', width: 2.4 },
+	racks: { label: 'Past the smith to the racks', pos: [1.9, 1.5, 2.0], look: [-0.9, 1.1, -1.9], focus: 'racks', width: 3.2 },
+	low: { label: 'Low and wide', pos: [0.3, 0.5, 4.4], look: [0.0, 1.35, -0.8], focus: 'smith', width: 4.2 },
+};
+
 export class HallView {
-	constructor({ onPick } = {}) {
+	constructor({ shot = 'anvil' } = {}) {
 		this.scene = new THREE.Scene();
-		this.scene.add(new THREE.HemisphereLight(0xfff1dc, 0x5a4434, 1.0));
-		const key = new THREE.DirectionalLight(0xfff0dc, 1.2);
+		this.scene.background = new THREE.Color(0x2b211b);
+		this.scene.add(new THREE.HemisphereLight(0xfff1dc, 0x4a3628, 0.9));
+		const key = new THREE.DirectionalLight(0xfff0dc, 1.0);
 		key.position.set(-3, 5, 5);
 		this.scene.add(key);
-		this.forge = new THREE.PointLight(0xff8a3c, 10, 9, 1.4);
-		this.forge.position.set(-1.2, 1.1, 1.0);
+		this.forge = new THREE.PointLight(0xff8a3c, 12, 8, 1.4);
+		this.forge.position.set(-0.9, 1.0, 1.2);
 		this.scene.add(this.forge);
-		this.camera = new THREE.PerspectiveCamera(36, 1, 0.05, 60);
+		this.camera = new THREE.PerspectiveCamera(34, 1, 0.05, 60);
 		this.room = new THREE.Group();
-		this.rack = new THREE.Group();
-		this.scene.add(this.room, this.rack);
-		this.onPick = onPick;
+		this.racks = new THREE.Group();
+		this.scene.add(this.room, this.racks);
+		this.shot = HALL_SHOTS[shot] ? shot : 'anvil';
 		this.t = 0;
-		this.raycaster = new THREE.Raycaster();
 		this.sparks = [];
 		this.sparkMat = toon({ color: 0xffb347, emissive: new THREE.Color(0xff7a1a), emissiveIntensity: 0.9 });
 		const sparkGeo = new THREE.OctahedronGeometry(0.02, 0);
@@ -3866,46 +3979,60 @@ export class HallView {
 			this.sparks.push({ m, life: 0, v: new THREE.Vector3() });
 		}
 		this.records = [];
-		this._handlers = {
-			pointerdown: (e) => { this.down = { x: e.clientX, y: e.clientY }; },
-			pointerup: (e) => this.pick(e),
-		};
-		Promise.all([preloadSmithy(), preloadRigs(['brute'])]).then(([p]) => this.build(p)).catch((err) => console.warn('hall', err));
+		Promise.all([preloadSmithy(), preloadRigs(['brute']), loadScenery('weaponrack'), loadScenery('barrel'), loadScenery('crate-A-big')])
+			.then(([p, , rack, barrel, crate]) => this.build(p, { rack, barrel, crate }))
+			.catch((err) => console.warn('hall', err));
 	}
 
-	build(p) {
+	build(p, extra) {
 		if (this.ready) return;
 		for (let i = -1; i <= 1; i++) {
-			// Two storeys of wall: room for a lot of weapons.
 			for (let up = 0; up < 2; up++) {
 				const wall = smithyProp(p.wall, 3.6, { axis: 'x' });
 				wall.position.set(i * 3.58, up * 3.55, -2.4);
 				this.room.add(wall);
 			}
-			for (let j = 0; j < 2; j++) {
+			for (let j = 0; j < 3; j++) {
 				const floor = smithyProp(p.floor, 3.6, { axis: 'x' });
 				floor.position.set(i * 3.58, -0.06, -0.6 + j * 3.58);
 				this.room.add(floor);
 			}
 		}
-		for (const x of [-3.4, -1.1, 1.1, 3.4]) {
-			const t = smithyProp(p.torch, 0.95);
+		for (const x of [-3.2, 3.2]) {
+			const t = smithyProp(p.torch, 1.1);
 			t.position.set(x, 0, -1.75);
 			this.room.add(t);
 		}
-		const anvil = smithyProp(p.anvil, 0.75, { axis: 'x', colour: 0x5c6168, ink: 0.012 });
-		anvil.position.set(-0.2, 0, 0.6);
-		anvil.rotation.y = 0.2;
-		const tub = smithyProp(p.barrel, 0.8);
-		tub.position.set(-1.6, 0, 0.2);
-		this.room.add(anvil, tub);
-		this.anvilTop = new THREE.Vector3(-0.2, 0.47 * (0.75 / 1), 0.6);
+		// The anvil, big as life, with the slack tub and some crates beside.
+		const anvil = smithyProp(p.anvil, 1.0, { axis: 'x', colour: 0x5c6168, ink: 0.014 });
+		anvil.position.set(-0.15, 0, 0.55);
+		anvil.rotation.y = 0.25;
+		this.anvilTop = new THREE.Vector3(-0.15, 0.47, 0.55);
+		const tub = smithyProp(p.barrel, 0.95);
+		tub.position.set(-1.5, 0, 0.1);
+		const crate = smithyProp(extra.crate, 0.7);
+		crate.position.set(1.9, 0, -0.9);
+		crate.rotation.y = 0.4;
+		const barrel = smithyProp(extra.barrel, 0.8);
+		barrel.position.set(2.4, 0, -0.2);
+		this.room.add(anvil, tub, crate, barrel);
+		// Weapon racks along the back wall.
+		this.rackSpots = [];
+		for (let r = 0; r < 4; r++) {
+			const rack = smithyProp(extra.rack, 1.25);
+			const x = -2.55 + r * 1.7;
+			rack.position.set(x, 0, -1.85);
+			this.room.add(rack);
+			for (let k = 0; k < 3; k++) this.rackSpots.push(new THREE.Vector3(x - 0.42 + k * 0.42, 0.06, -1.32));
+		}
+		// Fill the middle racks first: that's where the camera looks.
+		this.rackSpots.sort((p, q) => Math.abs(p.x + 0.3) - Math.abs(q.x + 0.3));
 		// The smith, hammer in hand.
 		if (rigReady('brute')) {
 			this.smith = new Rig('brute');
 			this.smith.dress({ parts: { Barbarian_Cape: ['#5C3F24', 0.8] } });
-			this.smith.group.position.set(0.65, 0, 0.55);
-			this.smith.group.rotation.y = Math.PI + 0.35;
+			this.smith.group.position.set(0.75, 0, 0.55);
+			this.smith.group.rotation.y = Math.PI + 0.3;
 			this.scene.add(this.smith.group);
 			const hammer = buildWeapon({ outline: HAMMER_OUTLINE, grip: { x: 195, y: 540 }, type: 'blunt', colours: { head: 'iron', haft: 'oak', grip: 'oak' }, sheet: { w: 390, h: 620 } });
 			hammer.scale.setScalar(0.9);
@@ -3914,74 +4041,64 @@ export class HallView {
 			if (a) { a.setLoop(THREE.LoopRepeat, Infinity); a.play(); this.chop = a; }
 		}
 		this.ready = true;
-		this.hang(this.records);
+		this.stand(this.records);
 	}
 
-	// Hang the saved weapons on the back wall, newest first: up to ten,
-	// in two rows, each tilted a little differently.
+	// Stand the saved weapons in the racks, newest first, three to a rack.
 	setWeapons(records) {
-		this.records = records.slice(0, 10);
-		if (this.ready) this.hang(this.records);
+		this.records = records.slice(0, 12);
+		if (this.ready) this.stand(this.records);
 	}
-	hang(records) {
-		for (const h of [...this.rack.children]) {
-			this.rack.remove(h);
-			h.children[0]?.userData.dispose?.();
-			h.children[1]?.geometry.dispose();
-		}
-		const n = records.length;
-		// Three across on a tall screen, five on a wide one; rows stack up.
-		const cols = this.cols = (this.camera.aspect || 1) < 0.9 ? 3 : 5;
-		this.rows = Math.max(1, Math.ceil(n / cols));
+	stand(records) {
+		for (const h of [...this.racks.children]) { this.racks.remove(h); h.children[0]?.userData.dispose?.(); }
 		records.forEach((rec, i) => {
+			const spot = this.rackSpots[i];
+			if (!spot) return;
 			let w;
 			try { w = buildWeapon(rec); } catch { return; }
-			const row = Math.floor(i / cols);
-			const inRow = Math.min(cols, n - row * cols);
-			const col = i - row * cols;
-			const k = clamp(0.88 / w.userData.length, 0.35, 0.95);
+			const k = clamp(1.25 / w.userData.length, 0.45, 1.1);
 			w.scale.setScalar(k);
 			const holder = new THREE.Group();
 			holder.add(w);
-			w.position.y = -((w.userData.yMin + w.userData.yMax) / 2);
-			holder.position.set((col - (inRow - 1) / 2) * 1.05, 2.0 + (this.rows - 1 - row) * 1.0, -1.9);
-			holder.rotation.z = (((i * 37) % 7) - 3) * 0.05;
-			holder.userData.id = rec.id;
-			w.traverse((o) => { o.userData.pick = rec.id; });
-			// Blades are thin: a generous invisible card to tap instead.
-			const hit = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.95), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
-			hit.position.z = 0.05;
-			hit.userData.pick = rec.id;
-			holder.add(hit);
-			this.rack.add(holder);
+			w.position.y = -w.userData.yMin * k; // pommel on the floor
+			holder.position.copy(spot);
+			holder.rotation.set(-0.12, ((i * 41) % 9) * 0.08 - 0.3, ((i * 37) % 7 - 3) * 0.02);
+			this.racks.add(holder);
 		});
-		this.frame();
 	}
 
-	frame() {
-		const asp = this.camera.aspect || 1;
-		const vFov = (this.camera.fov * Math.PI) / 180;
-		// From the floor to above the top row of weapons, and wide enough
-		// for a row: the smith at the bottom, the wall filling the rest.
-		const cols = asp < 0.9 ? 3 : 5;
-		const rows = Math.max(1, this.rows || 1);
-		const h = Math.max(3.2, 2.6 + rows * 1.0), w = cols * 1.05 + 0.6;
-		this.lookY = h / 2 - 0.1;
-		this.dist = Math.max(h / 2 / Math.tan(vFov / 2), w / 2 / (Math.tan(vFov / 2) * asp));
-	}
-	resize() {
-		const cols = (this.camera.aspect || 1) < 0.9 ? 3 : 5;
-		if (this.ready && cols !== this.cols) this.hang(this.records);
-		this.frame();
+	setShot(name) { if (HALL_SHOTS[name]) this.shot = name; }
+
+	resize(w, h, ratio = 1) {
+		this.size = { w, h, ratio };
+		this.composer?.setPixelRatio(ratio);
+		this.composer?.setSize(w, h);
 	}
 
-	pick(e) {
-		if (!this.down || Math.hypot(e.clientX - this.down.x, e.clientY - this.down.y) > 8) return;
-		const r = e.currentTarget.getBoundingClientRect();
-		const ndc = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
-		this.raycaster.setFromCamera(ndc, this.camera);
-		const hit = this.raycaster.intersectObject(this.rack, true).find((h) => h.object.userData.pick);
-		if (hit) this.onPick?.(hit.object.userData.pick);
+	// A little depth of field: the subject sharp, the rest soft.
+	async ensureComposer(renderer) {
+		if (this.composerLoading) return;
+		this.composerLoading = true;
+		try {
+			const [{ EffectComposer }, { RenderPass }, { BokehPass }, { OutputPass }] = await Promise.all([
+				import('three/addons/postprocessing/EffectComposer.js'),
+				import('three/addons/postprocessing/RenderPass.js'),
+				import('three/addons/postprocessing/BokehPass.js'),
+				import('three/addons/postprocessing/OutputPass.js'),
+			]);
+			const c = new EffectComposer(renderer);
+			c.addPass(new RenderPass(this.scene, this.camera));
+			this.bokeh = new BokehPass(this.scene, this.camera, { focus: 3, aperture: 0.004, maxblur: 0.008 });
+			c.addPass(this.bokeh);
+			c.addPass(new OutputPass());
+			if (this.size) { c.setPixelRatio(this.size.ratio); c.setSize(this.size.w, this.size.h); }
+			this.composer = c;
+		} catch (err) { console.warn('hall: no depth of field', err); }
+	}
+	render(renderer) {
+		if (!this.composer) { this.ensureComposer(renderer); renderer.render(this.scene, this.camera); return; }
+		if (reducedMotion()) { renderer.render(this.scene, this.camera); return; }
+		this.composer.render();
 	}
 
 	spark() {
@@ -3999,14 +4116,13 @@ export class HallView {
 		this.t += dt;
 		const calm = reducedMotion() ? 0.2 : 1;
 		this.flash = Math.max(0, (this.flash || 0) - dt * 4);
-		this.forge.intensity = 9 + Math.sin(this.t * 3) * 1.2 * calm + this.flash * 8;
+		this.forge.intensity = 11 + Math.sin(this.t * 3) * 1.5 * calm + this.flash * 9;
 		if (this.smith) {
 			if (reducedMotion()) this.smith.mixer.update(0);
 			else {
 				const before = this.chop ? this.chop.time / this.chop.getClip().duration : 0;
 				this.smith.mixer.update(dt * 0.85);
 				const after = this.chop ? this.chop.time / this.chop.getClip().duration : 0;
-				// The blow lands about halfway through the chop.
 				if (before < 0.48 && (after >= 0.48 || after < before)) this.spark();
 			}
 		}
@@ -4018,14 +4134,26 @@ export class HallView {
 			s.m.rotation.x += dt * 9;
 			if (s.life <= 0 || s.m.position.y < 0) s.m.visible = false;
 		}
-		// A slow drift across the hall.
-		const d = this.dist || 6, ly = this.lookY || 1.6;
-		this.camera.position.set(Math.sin(this.t * 0.15) * 0.3, ly + 0.2, d - 0.4);
-		this.camera.lookAt(0, ly, -1.2);
+		// The shot, with a slow handheld drift.
+		const sh = HALL_SHOTS[this.shot];
+		const drift = Math.sin(this.t * 0.2) * 0.12 * calm;
+		// Back the camera off along its line until the shot's width fits.
+		const look = new THREE.Vector3(...sh.look), from = new THREE.Vector3(...sh.pos);
+		const dir = from.clone().sub(look);
+		const hHalf = Math.atan(Math.tan((this.camera.fov * Math.PI) / 360) * (this.camera.aspect || 1));
+		const need = sh.width / 2 / Math.tan(hHalf);
+		if (dir.length() < need) dir.setLength(need);
+		from.copy(look).add(dir);
+		this.camera.position.set(from.x + drift, from.y + Math.sin(this.t * 0.31) * 0.03 * calm, from.z - drift * 0.5);
+		this.camera.lookAt(look);
+		if (this.bokeh) {
+			const target = sh.focus === 'racks' ? new THREE.Vector3(-0.9, 1.1, -1.7) : new THREE.Vector3(0.6, 1.1, 0.55);
+			this.bokeh.uniforms.focus.value = this.camera.position.distanceTo(target);
+		}
 	}
 
-	bind(canvas) { for (const [k, fn] of Object.entries(this._handlers)) canvas.addEventListener(k, fn); }
-	unbind(canvas) { for (const [k, fn] of Object.entries(this._handlers)) canvas.removeEventListener(k, fn); }
+	bind() {}
+	unbind() {}
 }
 
 // ------------------------------------------------------------ arenas -----

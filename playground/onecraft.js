@@ -3,7 +3,7 @@
 // rules in onecraft-rules.js, and three.js only in onecraft-3d.js
 // (loaded lazily so the 2D game still works if WebGL or the CDN is missing).
 
-import { TYPES, readWeapon, mirrorOutline, closeStroke, rate, dist, physicalStats, pxPerMFor, partBands, clampBands, partAt, partOf, seamLine } from './onecraft-shape.js';
+import { TYPES, readWeapon, mirrorOutline, closeStroke, rate, dist, physicalStats, pxPerMFor, partBands, clampBands, partAt, partOf, seamLine, seamPaths, partMask } from './onecraft-shape.js';
 import {
 	MATERIALS, ASPECTS, PART_ASPECTS, pureOf, pureText, weaponStats, BLOCK, DEFAULT_COLOURS, TRAITS, TRAIT_BLURB, LIQUIDS, RARITY, MAX_REQUENCH, ODDITY_BONUSES, BLESSINGS, WIELDERS, STRENGTH,
 	rollQuench, quenchOdds, offerBlessings, offerBlessers, BLESSERS, rollOddityBonus, randomName, dailyPrompt, weaponFromOutline, presetWeapon,
@@ -121,7 +121,6 @@ const metaLine = (w) => `${TYPES[w.type].label}${w.trait ? ' · ' + TRAITS[w.tra
 
 function renderHome() {
 	const weapons = [...store.data.weapons].reverse();
-	$('hall-note').textContent = weapons.length ? 'tap a weapon to look at it' : 'your weapons will hang here';
 	// The hall is made once the 3D module is in.
 	threeReady.then((ok) => {
 		if (current !== 'home') return;
@@ -132,7 +131,7 @@ function renderHome() {
 
 let hallView = null;
 function ensureHallView() {
-	if (!hallView && mod3d) hallView = new mod3d.HallView({ onPick: (id) => inspect(id) });
+	if (!hallView && mod3d) hallView = new mod3d.HallView();
 	return hallView;
 }
 
@@ -574,6 +573,34 @@ const PART_ROLE = Object.fromEntries(Object.entries(PART_ASPECTS).map(([part, as
 	(m) => `${aspects.map((k) => `${ASPECTS[k].label.toLowerCase()} ${dotsFor(m.rating[k])}`).join(', ')}, weight ×${m.density.toFixed(2)}`,
 ]));
 
+// A pure build found: a big card over the screen for a moment, which then
+// shrinks into the line it leaves in the material note.
+let discoveryTimer = 0;
+function showDiscovery(key) {
+	const pop = $('discovery');
+	const m = MATERIALS[key];
+	pop.style.setProperty('--mat', m.base);
+	pop.innerHTML = `<span class="discovery-icon">${materialIcon(key)}</span><span class="pure-found">Discovered!</span><span class="discovery-text">${pureLine(key)}</span>`;
+	pop.hidden = false;
+	pop.getAnimations().forEach((a) => a.cancel());
+	clearTimeout(discoveryTimer);
+	const done = () => {
+		const line = document.querySelector('.material-note .pure-line');
+		const to = line?.getBoundingClientRect();
+		const from = pop.getBoundingClientRect();
+		if (!to || !to.width || reducedMotion()) { pop.hidden = true; return; }
+		const dx = to.left + to.width / 2 - (from.left + from.width / 2), dy = to.top + to.height / 2 - (from.top + from.height / 2);
+		pop.animate([{ transform: 'translate(-50%, -50%)', opacity: 1 }, { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(${Math.max(0.15, to.width / from.width)})`, opacity: 0.2 }], { duration: 420, easing: 'cubic-bezier(0.5, 0, 0.3, 1)' }).finished.then(() => {
+			pop.hidden = true;
+			line.classList.remove('is-landing');
+			void line.offsetWidth;
+			line.classList.add('is-landing');
+		}).catch(() => (pop.hidden = true));
+	};
+	discoveryTimer = setTimeout(done, reducedMotion() ? 1200 : 1700);
+	pop.onclick = () => { clearTimeout(discoveryTimer); done(); };
+}
+
 function pureLine(key) {
 	const m = MATERIALS[key];
 	const { peak, lost } = pureText(key);
@@ -675,6 +702,7 @@ function renderSwatches() {
 		b.innerHTML = `${materialIcon(key)}<span>${m.label}</span>`;
 		b.addEventListener('click', () => {
 			if (draft.colours[activePart] === key) return;
+			const wasPure = pureOf(draft.colours);
 			draft.colours[activePart] = key;
 			forgeView?.setColours(draft.colours);
 			forgeView?.highlight(activePart, m.base);
@@ -682,6 +710,8 @@ function renderSwatches() {
 			renderSwatches();
 			renderStats(true);
 			renderRuler();
+			const pure = pureOf(draft.colours);
+			if (pure && !wasPure) showDiscovery(pure);
 		});
 		box.appendChild(b);
 	}
@@ -818,7 +848,35 @@ function renderRuler() {
 		else if (part === 'head') { side(lines.head, true); c.clip(); }
 		else { side(lines.grip, true); c.clip(); side(lines.head, false); c.clip(); }
 	};
-	for (const part of ['grip', 'haft', 'head']) {
+	if (bands.headPath || bands.gripPath) {
+		// Drawn seams: paint the parts straight from the part grid.
+		const m = partMask(a, bands);
+		const img = document.createElement('canvas');
+		img.width = m.W;
+		img.height = m.H;
+		const ig = img.getContext('2d');
+		const data = ig.createImageData(m.W, m.H);
+		const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+		const cols = { 1: rgb(MATERIALS[draft.colours.grip].base), 2: rgb(MATERIALS[draft.colours.haft].base), 3: rgb(MATERIALS[draft.colours.head].base) };
+		const activeCode = { grip: 1, haft: 2, head: 3 }[activePart];
+		for (let j = 0; j < m.H; j++) for (let i = 0; i < m.W; i++) {
+			const code = m.cells[j * m.W + i];
+			if (!code) continue;
+			const o = ((m.H - 1 - j) * m.W + i) * 4;
+			const hatch = code === activeCode && (i + j) % 5 < 1 ? 0.55 : 1;
+			const [r, gg, bb] = cols[code];
+			data.data[o] = r * hatch; data.data[o + 1] = gg * hatch; data.data[o + 2] = bb * hatch; data.data[o + 3] = 255;
+		}
+		ig.putImageData(data, 0, 0);
+		c.save();
+		trace();
+		c.clip();
+		c.imageSmoothingEnabled = false;
+		const vTop = m.v0 + m.H * m.cell;
+		c.drawImage(img, g.x(m.u0), g.y(vTop), m.W * m.cell * g.s, m.H * m.cell * g.s);
+		c.restore();
+	}
+	for (const part of (bands.headPath || bands.gripPath) ? [] : ['grip', 'haft', 'head']) {
 		c.save();
 		trace();
 		c.clip();
@@ -840,11 +898,18 @@ function renderRuler() {
 	// The seams, at the angle they were drawn.
 	c.setLineDash([4, 3]);
 	c.lineWidth = 2;
-	for (const l of [lines.grip, lines.head]) {
-		const span = (g.u1 - g.u0) / 2 + 14;
+	const paths = seamPaths(a, bands);
+	for (const which of ['grip', 'head']) {
+		const l = lines[which];
 		c.beginPath();
-		c.moveTo(g.x(l.u0 - span), g.y(l.v0 - l.k * span));
-		c.lineTo(g.x(l.u0 + span), g.y(l.v0 + l.k * span));
+		if (bands[`${which}Path`]) {
+			// A drawn seam: the line as drawn, carried to the edges it reaches.
+			paths[which].forEach(([u, v], i) => (i ? c.lineTo(g.x(u), g.y(v)) : c.moveTo(g.x(u), g.y(v))));
+		} else {
+			const span = (g.u1 - g.u0) / 2 + 14;
+			c.moveTo(g.x(l.u0 - span), g.y(l.v0 - l.k * span));
+			c.lineTo(g.x(l.u0 + span), g.y(l.v0 + l.k * span));
+		}
 		c.stroke();
 	}
 	c.setLineDash([]);
@@ -866,7 +931,10 @@ function setPen(seam) {
 	pen.el.hidden = !on;
 	$('forge-stage').classList.toggle('is-penning', on);
 	if (forgeView) forgeView.faceOn = on;
-	$('forge-note').textContent = on ? `draw where the ${seam === 'headStart' ? 'head starts' : 'grip ends'}, across the weapon` : 'drag to turn · tap a part';
+	// The hints are icons: turn and tap, or the pen while drawing a seam.
+	const hints = $('forge-note');
+	for (const el of hints.querySelectorAll('[data-hint]')) el.hidden = on ? el.dataset.hint !== 'pen' : el.dataset.hint === 'pen';
+	hints.setAttribute('aria-label', on ? `Draw where the ${seam === 'headStart' ? 'head starts' : 'grip ends'}, across the weapon` : 'Drag to turn, tap a part');
 	for (const el of rulerEl.querySelectorAll('[data-seam]')) el.classList.toggle('is-armed', on && pen.seam === el.dataset.seam);
 	if (on) {
 		const r = $('forge-stage').getBoundingClientRect();
@@ -931,15 +999,26 @@ pen.el.addEventListener('pointerup', () => {
 	// Where it crosses the weapon's middle line there.
 	const bin = Math.max(0, Math.min(a.BINS - 1, Math.floor(((mv - a.vMin) / a.L) * a.BINS)));
 	const vMid = mv + k * (a.center[bin] - mu);
-	moveSeam(seam, (vMid - a.vMin) / a.L, Math.atan(k));
+	// Keep the line as drawn (thinned to every few pixels): curved or
+	// short, it only splits what it actually crosses.
+	const path = [];
+	for (const h of hits) {
+		const last = path[path.length - 1];
+		if (!last || Math.hypot(h.u - last[0], h.v - last[1]) >= 3) path.push([h.u, h.v]);
+	}
+	moveSeam(seam, (vMid - a.vMin) / a.L, Math.atan(k), path.length >= 2 ? path : null);
 	showPartTip(null, mid, seam === 'headStart' ? 'The <b>head</b> starts here.' : 'The <b>grip</b> ends here.');
 	setTimeout(() => setPen(false), 500);
 });
 
-function moveSeam(seam, t, tilt) {
+function moveSeam(seam, t, tilt, path = undefined) {
 	const tiltKey = seam === 'headStart' ? 'headTilt' : 'gripTilt';
+	const pathKey = seam === 'headStart' ? 'headPath' : 'gripPath';
 	const b = { ...currentBands(), [seam]: t };
 	if (tilt != null) b[tiltKey] = tilt;
+	// A new drawing replaces the old one; nudging by keys makes it straight.
+	if (path) b[pathKey] = path;
+	else delete b[pathKey];
 	draft.bands = clampBands(draft.analysis, b);
 	refreshDraft();
 	renderRuler();
@@ -1088,12 +1167,13 @@ function renderLiquidCard(left) {
 	const key = benchLiquid;
 	const l = LIQUIDS[key];
 	const t = TRAITS[l.grants];
-	const odds = quenchOdds(key, draft.stats);
+	const odds = quenchOdds(key, draft.stats, draft.used[key] || 0);
 	const common = 1 - odds.rare, rare = odds.rare - odds.legendary, legendary = odds.legendary;
 	const seg = (k, v, label) => `<span class="odds-seg is-${k}" style="flex-grow:${Math.max(0.001, v)}" title="${label} ${pct(v)}"></span>`;
 	const gripMat = MATERIALS[draft.colours.grip]?.label.toLowerCase() || 'grip';
 	const same = draft.trait && draft.liquid === key;
-	const what = !draft.trait ? '' : same ? `Same liquid: keeps ${t.label}, rolls its strength again (now ${strengthText(draft)}).` : `Replaces your ${powerName(draft)} ${strengthText(draft)}.`;
+	const steeped = draft.used[key] || 0;
+	const what = !draft.trait ? '' : same ? `Same liquid: keeps ${t.label} and rolls its strength again (now ${strengthText(draft)}). It has soaked in ${steeped === 1 ? 'once' : `${steeped} times`}, so the odds lean higher.` : `Replaces your ${powerName(draft)} ${strengthText(draft)}.${steeped ? ' This tub knows it already: better odds.' : ''}`;
 	$('liquid-card').style.setProperty('--power', t.colour);
 	$('liquid-card').style.setProperty('--liquid', l.tint);
 	$('liquid-card').innerHTML = `
@@ -1217,7 +1297,7 @@ $('quench-stage').addEventListener('click', (e) => {
 function quench(liquid) {
 	if (quenchesLeft() <= 0 || quenchView?.busy) return;
 	if (draft.trait) draft.prevTrait = `${powerName(draft)} ${strengthText(draft)}`;
-	const q = rollQuench(liquid, draft.stats);
+	const q = rollQuench(liquid, draft.stats, Math.random, draft.used[liquid] || 0);
 	draft.trait = q.trait;
 	draft.strength = q.strength;
 	draft.rarity = q.rarity;
@@ -1263,7 +1343,10 @@ function renderBlessings() {
 	}
 	// Portraits need the fighter models; draw them once they arrive.
 	if (missing) threeReady.then((ok) => ok && preloadRigs?.().then(() => current === 'empower' && draft.step === 'blessing' && renderBlessings()).catch(() => {}));
-	$('bless-note').textContent = blessView?.rig?.script ? 'blessing…' : draft.blessing ? '' : 'three visitors want to bless it';
+	// While the rite plays, its name sits in the middle of the scene.
+	const rite = blessView?.rig?.script;
+	$('bless-note').hidden = !rite;
+	if (rite) $('bless-note').textContent = `${BLESSERS[draft.blesser]?.label || 'Someone'} blesses it…`;
 	mount3d($('bless-stage'), ensureBlessView(), () => {
 		if (current !== 'empower' || draft.step !== 'blessing') return;
 		if (blessView.record !== draft) {
