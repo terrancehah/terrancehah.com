@@ -1294,7 +1294,7 @@ body.craft {
 .swatches { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
 .swatches .swatch { min-width: 0; }
 .swatches .swatch span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.62rem; }
-.swatch .mat-icon { width: 30px; height: 30px; }
+.swatch .mat-icon { width: 100%; height: 26px; }
 
 /* Forge guide: a full-screen sheet, the standard pattern for help on phones. */
 .forge-top { position: relative; }
@@ -1320,3 +1320,21 @@ body.craft {
 .read-sheet.has-3d { padding: 0; overflow: hidden; }
 .read-sheet.has-3d .read-stage { display: block; width: 100%; height: min(46svh, 420px); border: 0; box-shadow: none; }
 .read-sheet.has-3d .read-canvas { display: none; }
+/* A lowercase "i": the title face is small caps, so use the UI face here. */
+.guide-btn { font-family: var(--craft-font-ui); font-weight: 700; font-style: italic; text-transform: none; font-size: 1.15rem; }
+
+/* The smith's verdict: a speech bubble over the scene, the crowd's style. */
+.read-sheet.has-3d .read-stage { height: min(52svh, 460px); }
+.read-bubble {
+	position: absolute; z-index: 3; left: 12px; top: 12px; max-width: 70%;
+	margin: 0; padding: 10px 16px;
+	background: #fffaf0; border: 3px solid var(--craft-ink); border-radius: 50% / 46%;
+	box-shadow: 3px 3px 0 var(--craft-ink);
+	font: 700 1.15rem var(--craft-font-ui); color: var(--craft-ink); text-align: center;
+}
+.read-bubble::after {
+	content: ''; position: absolute; right: 22%; bottom: -14px; width: 16px; height: 16px;
+	background: #fffaf0; border-right: 3px solid var(--craft-ink); border-bottom: 3px solid var(--craft-ink);
+	transform: skewX(-25deg) rotate(45deg);
+}
+.read-bubble.is-on { animation: stamp-down 0.42s cubic-bezier(0.2, 1.6, 0.4, 1) both; }

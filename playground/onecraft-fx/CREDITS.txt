@@ -8,3 +8,6 @@ License: CC0 1.0 (public domain)
 
 Downscaled to 128 px and turned into white-on-transparent so the game can
 tint them; otherwise unchanged.
+
+paper.jpg  <-  "Paper 003" from ambientCG (https://ambientcg.com/a/Paper003)
+License: CC0 1.0 (public domain). Resized to 512 x 640 and tinted to parchment.

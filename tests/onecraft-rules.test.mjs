@@ -164,7 +164,7 @@ test('pure builds go to extremes: one aspect maxed, weak ones lower', () => {
 		const { tiers, pure } = swordWith({ head: key, haft: key, grip: key }).stats;
 		assert.equal(pure, key);
 		assert.equal(tiers[m.signature], 6, `${key} peaks`);
-		for (const [aspect, r] of Object.entries(m.rating)) if (aspect !== m.signature && r <= 2) assert.equal(tiers[aspect], r - 1, `${key} ${aspect} sinks`);
+		for (const [aspect, r] of Object.entries(m.rating)) if (aspect !== m.signature && r <= 2) assert.equal(tiers[aspect], 1 + (r - 1) * 0.75 - 1, `${key} ${aspect} sinks`);
 	}
 	assert.equal(swordWith({ head: 'iron', haft: 'iron', grip: 'iron' }).stats.integrity, Infinity, 'pure iron never cracks');
 	assert.ok(R.makeFighter(swordWith({ head: 'obsidian', haft: 'obsidian', grip: 'obsidian' }), 0).crit >= 1, 'pure obsidian always crits');
@@ -341,6 +341,17 @@ test('ranged weapons keep their distance and shoot shots that take time to land'
 		assert.ok(minGap > 1.2, `${type}: shot from too close (${minGap.toFixed(2)} m)`);
 		assert.match(R.describeEvent({ kind: 'shot', by: 0, shot: 'arrow' }, ['A', 'B']).text, /A looses an arrow/);
 	}
+});
+
+test('no mixed build reaches the top: only pure builds go past level 4.5', () => {
+	const keys = Object.keys(R.MATERIALS);
+	let best = 0;
+	for (const h of keys) for (const a of keys) for (const g of keys) {
+		if (h === a && a === g) continue;
+		const { levels } = R.tiersFor({ head: h, haft: a, grip: g });
+		for (const v of Object.values(levels)) best = Math.max(best, v);
+	}
+	assert.ok(best <= R.ORDINARY_MAX, `a mixed build reached ${best}`);
 });
 
 console.log(process.exitCode ? `${passed} passed, some failed` : `${passed} passed`);
