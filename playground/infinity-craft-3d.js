@@ -1116,6 +1116,8 @@ export const BACKDROPS = {
 	heavy: { sky: ['#CBC2B5', '#ECE5DA'], far: '#9A8E80', near: '#4E453C', fx: '#6E655B', kind: 7, ridge: 0.9, sun: null },
 	vampiric: { sky: ['#7A3342', '#CFA3A8'], far: '#7A3A48', near: '#2E0E16', fx: '#E9C6CC', kind: 8, ridge: 0.7, sun: '#F2D3D3' },
 	glass: { sky: ['#C8ECF5', '#F0FAFC'], far: '#9FD3E2', near: '#4E9CB8', fx: '#FFFFFF', kind: 6, ridge: 1, sun: null },
+	// Not a power: the blessing plinth's dawn.
+	blessing: { sky: ['#F1D7B0', '#FBF1DE'], far: '#D8C2A0', near: '#A98C66', fx: '#FFFFFF', kind: 6, ridge: 0.3, sun: '#FFF3D2' },
 };
 
 class Backdrop {
@@ -1256,6 +1258,7 @@ export class WeaponView {
 		this.record = record;
 		this.clear();
 		this.weapon = buildWeapon(record);
+		this.lit = null;
 		const ud = this.weapon.userData;
 		this.weapon.position.y = -(ud.yMin + ud.yMax) / 2;
 		// Turn the weapon back to the angle it was drawn at.
@@ -1293,6 +1296,46 @@ export class WeaponView {
 		if (!this.weapon) return;
 		const ud = this.weapon.userData;
 		ud.setColours(record.colours, partBands(ud.analysis, ud.P, record.bands));
+		if (this.lit) this.highlight(this.lit.part);
+	}
+
+	// Light up one part (head, haft or grip) so it's clear what a material
+	// choice will change. null clears it.
+	highlight(part) {
+		if (!this.weapon) return;
+		const mat = this.weapon.userData.mat;
+		if (!part) {
+			this.lit = null;
+			mat.emissiveMap = null;
+			mat.emissive.set(0x000000);
+			mat.needsUpdate = true;
+			return;
+		}
+		const b = this.weapon.userData.bands;
+		const [lo, hi] = part === 'head' ? [b.headStart, 1] : part === 'grip' ? [0, b.gripEnd] : [b.gripEnd, b.headStart];
+		this.litCanvas ||= Object.assign(document.createElement('canvas'), { width: 4, height: 256 });
+		const g = this.litCanvas.getContext('2d');
+		g.fillStyle = '#000';
+		g.fillRect(0, 0, 4, 256);
+		g.fillStyle = '#fff';
+		g.fillRect(0, (1 - hi) * 256, 4, (hi - lo) * 256);
+		if (!this.litTex) {
+			this.litTex = new THREE.CanvasTexture(this.litCanvas);
+			this.litTex.colorSpace = THREE.SRGBColorSpace;
+		}
+		this.litTex.needsUpdate = true;
+		if (mat.emissiveMap !== this.litTex) { mat.emissiveMap = this.litTex; mat.needsUpdate = true; }
+		this.lit = { part, t: this.lit?.part === part ? this.lit.t : 0 };
+	}
+
+	// Where along the weapon (0 pommel → 1 tip) a screen point lands, or
+	// null if it misses. Used to draw seams across the weapon.
+	tAt(clientX, clientY, rect) {
+		if (!this.weapon) return null;
+		const ndc = new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+		this.raycaster.setFromCamera(ndc, this.camera);
+		const hit = this.raycaster.intersectObject(this.weapon, true).find((h) => h.object.material.isMeshToonMaterial);
+		return hit?.uv ? hit.uv.y : null;
 	}
 
 	clear() {
@@ -1337,7 +1380,19 @@ export class WeaponView {
 			this.holder.rotation.z = 0;
 		}
 		this.idle += dt;
-		if (this.pointers.size === 0 && this.idle > 1.6 && this.fold >= 1) this.yaw += dt * (reducedMotion() ? 0.12 : 0.5);
+		if (this.faceOn) {
+			// Drawing a seam: turn to face the page and hold still.
+			const tau = Math.PI * 2;
+			const target = Math.round(this.yaw / tau) * tau;
+			this.yaw += (target - this.yaw) * Math.min(1, dt * 8);
+			this.pitch += (0 - this.pitch) * Math.min(1, dt * 8);
+		} else if (this.pointers.size === 0 && this.idle > 1.6 && this.fold >= 1) this.yaw += dt * (reducedMotion() ? 0.12 : 0.5);
+		if (this.lit) {
+			// The chosen part breathes a warm glow.
+			this.lit.t += dt;
+			const k = 0.38 + 0.16 * Math.sin(this.lit.t * 4);
+			this.weapon.userData.mat.emissive.set(0xffc25a).multiplyScalar(k * Math.min(1, this.lit.t * 4));
+		}
 		this.pivot.rotation.set(this.pitch, this.yaw, 0);
 		this.ambient?.update(dt);
 		// The weapon glows faintly in its power's colour, flaring with bolts.
@@ -1400,7 +1455,7 @@ export class WeaponView {
 		const ndc = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
 		this.raycaster.setFromCamera(ndc, this.camera);
 		const hit = this.raycaster.intersectObject(this.weapon, true).find((h) => h.object.material.isMeshToonMaterial);
-		if (hit?.uv) this.onPartTap(partAt(hit.uv.y, this.weapon.userData.bands));
+		if (hit?.uv) this.onPartTap(partAt(hit.uv.y, this.weapon.userData.bands), { x: e.clientX - r.left, y: e.clientY - r.top });
 	}
 }
 
@@ -1964,6 +2019,76 @@ class Rig {
 	tint(colour, amount) {
 		this.mats.forEach((m, i) => m.color.copy(this.base[i]).lerp(colour, amount));
 	}
+	// Dress the model as someone else: a colour wash, a size, or a statue
+	// (one flat colour, no texture). Used for the blessers.
+	dress(look = {}) {
+		const c = new THREE.Color(look.tint || '#ffffff');
+		const amount = look.amount ?? 0.5;
+		for (const m of this.mats) {
+			if (look.statue) { m.map = null; m.color.copy(c); m.needsUpdate = true; continue; }
+			// Recolour the texture: keep its light and dark, swap its hue for
+			// the tint (a colour multiply can't turn green robes black).
+			// The colour is baked into the shader: one program per look.
+			const v = `vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)})`;
+			const key = `dress:${v}:${amount}`;
+			m.onBeforeCompile = (sh) => {
+				sh.fragmentShader = sh.fragmentShader.replace(
+					'#include <map_fragment>',
+					`#include <map_fragment>\n{ float lum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)); diffuseColor.rgb = mix(diffuseColor.rgb, ${v} * (0.3 + lum * 1.4), ${amount.toFixed(3)}); }`,
+				);
+			};
+			m.customProgramCacheKey = () => key;
+			m.needsUpdate = true;
+		}
+		this.base = this.mats.map((m) => m.color.clone());
+		if (look.scale) this.group.scale.setScalar(look.scale);
+	}
+	// A scripted run of clips, crossfaded one into the next, instead of
+	// drive(). steps: [{ clip, dur?, loop?, speed?, cues?: [[fraction, fn]] }].
+	// onEnd runs after the last; drive() then eases back to its own moves.
+	perform(steps, onEnd = null) {
+		this.mixer.stopAllAction();
+		this.w = {};
+		this.reaction = null;
+		this.script = { steps: steps.filter((st) => this.clips[st.clip]), i: -1, t: 0, onEnd, cur: null };
+		this.nextStep();
+	}
+	nextStep() {
+		const s = this.script;
+		s.i++;
+		const step = s.steps[s.i];
+		if (!step) {
+			this.script = null;
+			// Hand the last clip to drive(), which fades it out.
+			if (s.cur) this.w[s.cur.getClip().name] = 1;
+			s.onEnd?.();
+			return;
+		}
+		const a = this.action(step.clip);
+		a.reset();
+		a.setLoop(step.loop ? THREE.LoopRepeat : THREE.LoopOnce, Infinity);
+		a.clampWhenFinished = true;
+		a.setEffectiveTimeScale(step.speed || 1);
+		a.setEffectiveWeight(1);
+		a.play();
+		if (s.cur && s.cur !== a) s.cur.crossFadeTo(a, 0.25, false);
+		s.cur = a;
+		s.t = 0;
+		s.dur = step.dur ?? a.getClip().duration / (step.speed || 1);
+		s.fired = new Set();
+	}
+	animate(dt) {
+		const s = this.script;
+		if (s) {
+			s.t += dt;
+			const step = s.steps[s.i];
+			(step?.cues || []).forEach(([at, fn], k) => {
+				if (!s.fired.has(k) && s.t >= at * s.dur) { s.fired.add(k); fn(); }
+			});
+			if (s.t >= s.dur) this.nextStep();
+		}
+		this.mixer.update(dt);
+	}
 	dispose() {
 		this.mixer.stopAllAction();
 		for (const m of this.mats) m.dispose();
@@ -2349,10 +2474,23 @@ const IDLE = {
 
 // The wielders stand on a turning plinth. The one at the front holds your
 // weapon, greets you with a flourish and shows off its moves.
+// What each wielder does with the weapon set down: a vow to the sky, a
+// roll and a back-step, a few punches and a roar, a long spell, a sit and a
+// kick.
+const SIGNATURE = {
+	knight: ['Spellcast_Raise'],
+	duelist: ['Dodge_Forward', 'Dodge_Backward'],
+	brute: ['Unarmed_Melee_Attack_Punch_A', 'Unarmed_Melee_Attack_Punch_B', { clip: 'Cheer', dur: 1.5 }],
+	mystic: ['Spellcast_Long'],
+	monk: ['Sit_Floor_Down', { clip: 'Sit_Floor_Idle', dur: 1.4, loop: true }, 'Sit_Floor_StandUp', 'Unarmed_Melee_Attack_Kick'],
+};
+
 export class CarouselView {
 	constructor({ onSwipe } = {}) {
 		this.scene = new THREE.Scene();
 		lights(this.scene);
+		// A dimmer room, and a spotlight on whoever stands in front.
+		this.scene.traverse((o) => { if (o.isLight) o.intensity *= 0.55; });
 		this.camera = new THREE.PerspectiveCamera(30, 1, 0.1, 60);
 		this.platform = new THREE.Group();
 		this.scene.add(this.platform);
@@ -2374,6 +2512,17 @@ export class CarouselView {
 		spotRing.rotation.x = -Math.PI / 2;
 		spotRing.position.set(0, 0.009, R);
 		this.scene.add(spotRing);
+		this.spot = new THREE.SpotLight(0xfff0d0, 12, 9, 0.36, 0.45, 1.1);
+		this.spot.position.set(0, 4.4, R + 0.25);
+		this.spot.target.position.set(0, 0.8, R);
+		this.scene.add(this.spot, this.spot.target);
+		// The light you can see: a soft cone from above, brightest at the floor.
+		this.cone = new THREE.Mesh(
+			new THREE.ConeGeometry(0.78, 4.4, 40, 1, true),
+			new THREE.MeshBasicMaterial({ map: beamTexture(), color: 0xfff0c8, transparent: true, opacity: 0.2, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }),
+		);
+		this.cone.position.set(0, 2.2, R);
+		this.scene.add(this.cone);
 		this.warriors = [];
 		this.keys = [];
 		this.index = 0;
@@ -2397,6 +2546,9 @@ export class CarouselView {
 	}
 
 	setWielders(keys, record, index = 0) {
+		this.held = null;
+		this.lay = null;
+		this.signing = false;
 		if (this.weapon) { this.weapon.parent?.remove(this.weapon); this.weapon.userData.dispose(); }
 		if (this.ambient) { this.ambient.dispose(); this.ambient = null; }
 		for (const w of this.warriors) { this.platform.remove(w); disposeTree(w); }
@@ -2427,6 +2579,9 @@ export class CarouselView {
 				this.warriors[i] = this.place(rig.group, k, i);
 			});
 			if (this.weapon) this.warriors[this.index].userData.wrist.add(this.weapon);
+			this.restoreWeapon();
+			this.time = 0;
+			this.signature();
 		};
 		if (keys.every(rigReady)) swap();
 		else preloadRigs(keys).then(swap).catch((err) => console.warn('Infinity Craft: rigged fighters unavailable', err));
@@ -2451,18 +2606,76 @@ export class CarouselView {
 		if (snap) d = -(this.index / n) * Math.PI * 2 - this.target;
 		this.target += d;
 		if (snap) this.angle = this.target;
+		// Whoever was mid-routine stops, and the weapon goes back in hand.
+		const was = this.warriors[prev]?.userData.rig;
+		if (was?.script && prev !== this.index) { was.script = null; was.mixer.stopAllAction(); was.w = {}; }
 		if (this.weapon) this.warriors[this.index]?.userData.wrist.add(this.weapon);
+		this.restoreWeapon();
 		if (prev !== this.index || snap) {
 			this.time = 0;
-			this.warriors[this.index]?.userData.rig?.react('Jump_Full_Short');
+			this.signature();
 		}
 	}
 
+	// Each wielder's routine: set the weapon down, do their thing, pick it
+	// back up. Then the weapon's own attacks.
+	signature() {
+		const w = this.warriors[this.index];
+		const rig = w?.userData.rig;
+		if (!rig) return;
+		if (!this.weapon || reducedMotion()) { rig.react('Jump_Full_Short'); return; }
+		const moves = (SIGNATURE[w.userData.key] || SIGNATURE.knight).map((m) => (typeof m === 'string' ? { clip: m } : m));
+		this.signing = true;
+		rig.perform([
+			{ clip: 'PickUp', cues: [[0.42, () => this.dropWeapon()]] },
+			...moves,
+			{ clip: 'PickUp', cues: [[0.42, () => this.grabWeapon()]] },
+		], () => { this.signing = false; this.time = 0.6; });
+	}
+
+	dropWeapon() {
+		const wpn = this.weapon;
+		const f = this.warriors[this.index];
+		if (!wpn || !f) return;
+		this.held ||= { p: wpn.position.clone(), q: wpn.quaternion.clone(), s: wpn.scale.clone() };
+		this.platform.attach(wpn);
+		// Laid flat on the floor in front of them, across their path.
+		const fwd = new THREE.Vector3(1, 0, 0).applyQuaternion(f.quaternion);
+		const flat = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0));
+		const yaw = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), f.rotation.y);
+		const toQ = yaw.multiply(flat);
+		const along = new THREE.Vector3(0, 1, 0).applyQuaternion(toQ);
+		const len = wpn.userData.length * wpn.getWorldScale(new THREE.Vector3()).y;
+		const spot = f.position.clone().addScaledVector(fwd, 0.5);
+		const toP = spot.addScaledVector(along, -len * 0.45);
+		toP.y = 0.04;
+		this.lay = { t: 0, dur: 0.3, fromP: wpn.position.clone(), fromQ: wpn.quaternion.clone(), fromS: wpn.scale.clone(), toP, toQ, toS: wpn.scale.clone() };
+	}
+
+	grabWeapon() {
+		const wpn = this.weapon;
+		const wrist = this.warriors[this.index]?.userData.wrist;
+		if (!wpn || !wrist || !this.held) return;
+		wrist.attach(wpn);
+		const h = this.held;
+		this.held = null;
+		this.lay = { t: 0, dur: 0.25, fromP: wpn.position.clone(), fromQ: wpn.quaternion.clone(), fromS: wpn.scale.clone(), toP: h.p, toQ: h.q, toS: h.s };
+	}
+
+	restoreWeapon() {
+		if (!this.weapon) return;
+		const h = this.held || (this.lay && this.lay.toP && this.weapon.parent !== this.platform ? { p: this.lay.toP, q: this.lay.toQ, s: this.lay.toS } : null);
+		if (h) { this.weapon.position.copy(h.p); this.weapon.quaternion.copy(h.q); this.weapon.scale.copy(h.s); }
+		this.held = null;
+		this.lay = null;
+		this.signing = false;
+	}
+
 	frame() {
-		const d = fitDistance(2.6, this.camera);
+		const d = fitDistance(3.3, this.camera);
 		this.base = d;
-		this.camera.position.set(0, 1.55, this.R + d);
-		this.camera.lookAt(0, 0.95, this.R * 0.55);
+		this.camera.position.set(0, 1.75, this.R + d);
+		this.camera.lookAt(0, 0.9, this.R * 0.5);
 	}
 	resize(w, h, ratio = 1) {
 		this.size = { w, h, ratio };
@@ -2478,16 +2691,32 @@ export class CarouselView {
 		this.platform.rotation.y = this.angle;
 		// A slow drift of the camera so the scene breathes.
 		if (this.base) {
-			this.camera.position.set(Math.sin(this.time * 0.4) * 0.25, 1.55 + Math.sin(this.time * 0.3) * 0.05, this.R + this.base);
-			this.camera.lookAt(0, 0.95, this.R * 0.55);
+			this.camera.position.set(Math.sin(this.time * 0.4) * 0.25, 1.75 + Math.sin(this.time * 0.3) * 0.05, this.R + this.base);
+			this.camera.lookAt(0, 0.9, this.R * 0.5);
 		}
+		// The weapon gliding to the floor or back into a hand.
+		if (this.lay && this.weapon) {
+			const L = this.lay;
+			L.t += dt;
+			const k = ease(L.t / L.dur);
+			this.weapon.position.lerpVectors(L.fromP, L.toP, k);
+			this.weapon.quaternion.slerpQuaternions(L.fromQ, L.toQ, k);
+			this.weapon.scale.lerpVectors(L.fromS, L.toS, k);
+			if (L.t >= L.dur) this.lay = null;
+		}
+		this.cone.material.opacity = 0.17 + Math.sin(this.time * 1.3) * 0.03;
 		this.warriors.forEach((w, i) => {
 			const ud = w.userData;
 			const front = i === this.index;
 			if (ud.rig) {
 				// Rigged: the front fighter shows the weapon's moves in turn.
 				let o = { type: front ? this.type : 'sword', phase: 'idle', t: 0, variant: 0, moving: 0 };
-				if (front && this.time > 1.1) {
+				if (ud.rig.script) {
+					ud.rig.animate(dt);
+					ud.rig.tint(new THREE.Color(0x5b5048), front ? 0 : 0.6);
+					return;
+				}
+				if (front && !this.signing && this.time > 1.1) {
 					const c = (this.time - 1.1) % 3.2;
 					const v = Math.floor((this.time - 1.1) / 3.2);
 					if (c > 0.9 && c < 1.6) o = { ...o, phase: 'windup', t: (c - 0.9) / 0.7, variant: v };
@@ -2495,7 +2724,8 @@ export class CarouselView {
 					else if (c >= 1.86 && c < 2.7) o = { ...o, phase: 'recover', t: (c - 1.86) / 0.84, variant: v };
 				}
 				ud.rig.drive(o, dt);
-				ud.rig.tint(new THREE.Color(0xd8cbb0), front ? 0 : 0.4);
+				// Out of the spotlight, the others stand in shadow.
+				ud.rig.tint(new THREE.Color(0x5b5048), front ? 0 : 0.6);
 				return;
 			}
 			const idle = IDLE[ud.key] || IDLE.knight;
@@ -2533,6 +2763,212 @@ export class CarouselView {
 
 	bind(canvas) { for (const [k, fn] of Object.entries(this._handlers)) canvas.addEventListener(k, fn); }
 	unbind(canvas) { for (const [k, fn] of Object.entries(this._handlers)) canvas.removeEventListener(k, fn); this.drag = null; }
+}
+
+// ---------------------------------------------------------- blessing -----
+// The weapon stands on a little plinth; whoever blesses it steps up and
+// performs their rite: a prayer, a bargain, a cheer. At the height of it a
+// beam of light falls on the weapon, a ring rolls out across the floor and
+// motes rise. The blessers are the same fighter models, dressed.
+
+let beamTex = null;
+function beamTexture() {
+	if (beamTex) return beamTex;
+	const c = document.createElement('canvas');
+	c.width = 4;
+	c.height = 128;
+	const g = c.getContext('2d');
+	const grad = g.createLinearGradient(0, 0, 0, 128);
+	grad.addColorStop(0, 'rgba(255,255,255,0)');
+	grad.addColorStop(0.35, 'rgba(255,255,255,0.9)');
+	grad.addColorStop(0.85, 'rgba(255,255,255,1)');
+	grad.addColorStop(1, 'rgba(255,255,255,0.2)');
+	g.fillStyle = grad;
+	g.fillRect(0, 0, 4, 128);
+	beamTex = new THREE.CanvasTexture(c);
+	return beamTex;
+}
+
+export class BlessView {
+	constructor() {
+		this.scene = new THREE.Scene();
+		lights(this.scene);
+		this.camera = new THREE.PerspectiveCamera(32, 1, 0.05, 40);
+		this.group = new THREE.Group();
+		this.scene.add(this.group);
+		// A soft dawn behind: pale hills and glints.
+		this.backdrop = new Backdrop();
+		this.backdrop.set('blessing');
+		this.scene.add(this.backdrop.mesh);
+		const disc = inked(new THREE.CylinderGeometry(1.5, 1.6, 0.16, 48), toon({ color: 0xe6d6b4 }), 0.025);
+		disc.position.y = -0.08;
+		const plinth = inked(new THREE.CylinderGeometry(0.16, 0.2, 0.5, 20), toon({ color: 0xa79c8c }), 0.012);
+		plinth.position.set(0.35, 0.25, 0);
+		this.group.add(disc, plinth);
+		this.holder = new THREE.Group();
+		this.holder.position.set(0.35, 0.55, 0);
+		this.group.add(this.holder);
+		// Rite effects, hidden until the moment.
+		const beamMat = (o) => new THREE.MeshBasicMaterial({ map: beamTexture(), color: 0xffffff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, ...o });
+		this.beams = [new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.5, 4.2, 32, 1, true), beamMat()), new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 4.2, 24, 1, true), beamMat())];
+		for (const b of this.beams) { b.position.set(0.35, 2.1, 0); this.group.add(b); }
+		this.ring = new THREE.Mesh(new THREE.TorusGeometry(1, 0.025, 6, 64), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0 }));
+		this.ring.rotation.x = Math.PI / 2;
+		this.ring.position.set(0.35, 0.02, 0);
+		this.group.add(this.ring);
+		this.moteMat = toon({ color: 0xffffff });
+		this.motes = [];
+		const moteGeo = new THREE.OctahedronGeometry(0.035, 0);
+		for (let i = 0; i < 16; i++) {
+			const m = inked(moteGeo, this.moteMat, 0.01);
+			m.visible = false;
+			this.group.add(m);
+			this.motes.push({ m, life: 0, a: (i / 16) * Math.PI * 2, r: 0.25 + (i % 4) * 0.08, v: 0.5 + (i % 5) * 0.12 });
+		}
+		this.weapon = null;
+		this.rig = null;
+		this.glow = new THREE.Color(0xffffff);
+		this.flash = 0;
+		this.fx = -1;
+		this.t = 0;
+	}
+
+	setWeapon(record) {
+		if (this.weapon) { this.weapon.removeFromParent(); this.weapon.userData.dispose(); }
+		this.record = record;
+		this.weapon = buildWeapon(record);
+		const ud = this.weapon.userData;
+		const k = clamp(1.2 / ud.length, 0.5, 1.15);
+		this.weapon.scale.setScalar(k);
+		this.weapon.position.y = -ud.yMin * k + 0.06; // pommel just above the plinth
+		this.holder.add(this.weapon);
+		this.blessedGlow = null;
+		this.frame();
+	}
+
+	// Who stands by the plinth (null: nobody yet).
+	setBlesser(key, look) {
+		if (this.rig) { this.rig.group.removeFromParent(); this.rig.dispose(); this.rig = null; }
+		this.key = key;
+		this.look = look;
+		if (!key || !look || !rigReady(look.rig)) return false;
+		this.rig = new Rig(look.rig);
+		this.rig.dress(look);
+		const s = look.scale || 1;
+		this.rig.group.position.set(-0.7 - 0.35 * (s - 1), 0, -0.3 - 0.4 * (s - 1));
+		this.rig.group.rotation.y = -0.35;
+		this.group.add(this.rig.group);
+		this.rig.drive({ type: 'sword', phase: 'idle', t: 0, variant: 0, moving: 0 }, 0.016);
+		this.frame();
+		return true;
+	}
+
+	// The rite. glow: the blessing's colour. onDone when it's over.
+	bless(glow, onDone) {
+		this.glow.set(glow);
+		this.moteMat.color.set(glow);
+		for (const b of this.beams) b.material.color.set(glow);
+		this.ring.material.color.set(glow);
+		if (!this.rig) { this.flare(); onDone?.(); return; }
+		const look = this.look;
+		const steps = [{ clip: look.clip, speed: look.statue ? 0.6 : 1, cues: [[0.5, () => this.flare()]] }];
+		if (look.clip === 'Cheer') steps.push({ clip: 'Jump_Full_Short' });
+		this.rig.perform(steps, () => onDone?.());
+		if (reducedMotion()) { this.rig.script = null; this.flare(); onDone?.(); }
+	}
+
+	flare() {
+		this.fx = 0;
+		this.blessedGlow = this.glow.clone();
+		for (const m of this.motes) { m.life = 0.001 + Math.random() * 0.3; m.m.visible = true; }
+	}
+
+	frame() {
+		const asp = this.camera.aspect || 1;
+		const vFov = (this.camera.fov * Math.PI) / 180;
+		const h = 2.1, w = 2.5;
+		const d = Math.max(h / 2 / Math.tan(vFov / 2), w / 2 / (Math.tan(vFov / 2) * asp));
+		this.camera.position.set(-0.05, 1.2, d + 0.3);
+		this.camera.lookAt(-0.05, 0.95, 0);
+	}
+	resize(w, h) { this.backdrop.resize(w, h); this.frame(); }
+
+	update(dt) {
+		this.t += dt;
+		this.backdrop.update(dt);
+		this.holder.rotation.y += dt * 0.6;
+		this.holder.position.y = 0.55 + Math.sin(this.t * 1.6) * 0.02;
+		if (this.rig) {
+			if (this.rig.script) this.rig.animate(dt);
+			else if (this.look?.statue) this.rig.mixer.update(0);
+			else this.rig.drive({ type: 'sword', phase: 'idle', t: 0, variant: 0, moving: 0 }, dt);
+		}
+		// The beam swells in and fades; the ring rolls out; motes rise.
+		if (this.fx >= 0) {
+			this.fx += dt;
+			const k = this.fx;
+			const a = k < 0.25 ? k / 0.25 : Math.max(0, 1 - (k - 0.25) / 1.4);
+			this.beams[0].material.opacity = 0.35 * a;
+			this.beams[1].material.opacity = 0.7 * a;
+			const r = clamp(k / 1.1, 0, 1);
+			this.ring.scale.setScalar(0.2 + 1.3 * ease(r));
+			this.ring.material.opacity = r < 1 ? 0.8 * (1 - r) : 0;
+			if (k > 2) this.fx = -1;
+		}
+		for (const m of this.motes) {
+			if (!m.m.visible) continue;
+			m.life += dt;
+			const y = m.life * m.v;
+			m.m.position.set(0.35 + Math.cos(m.a + m.life * 2) * m.r, 0.3 + y, Math.sin(m.a + m.life * 2) * m.r);
+			m.m.rotation.y += dt * 4;
+			m.m.scale.setScalar(Math.max(0.001, 1 - m.life / 2.2));
+			if (m.life > 2.2) m.m.visible = false;
+		}
+		if (this.weapon) {
+			const mat = this.weapon.userData.mat;
+			if (this.blessedGlow) {
+				const burst = this.fx >= 0 ? Math.max(0, 1 - this.fx / 1.2) : 0;
+				mat.emissive.copy(this.blessedGlow).multiplyScalar(0.12 + 0.05 * Math.sin(this.t * 2.5) + burst * 0.7);
+			} else mat.emissive.set(0x000000);
+		}
+	}
+	bind() {}
+	unbind() {}
+}
+
+// A head-and-shoulders picture of a dressed model, for cards. Needs the
+// rig loaded (preloadRigs). Returns a data URL, cached per look.
+const portraits = new Map();
+export function portrait(stage, look, size = 160) {
+	const key = JSON.stringify(look);
+	if (portraits.has(key)) return portraits.get(key);
+	if (!rigReady(look.rig)) return null;
+	const scene = new THREE.Scene();
+	lights(scene);
+	const rig = new Rig(look.rig);
+	rig.dress(look);
+	rig.group.rotation.y = -Math.PI / 2 + 0.35; // facing us, a little turned
+	scene.add(rig.group);
+	if (look.statue && rig.clips[look.clip]) { const a = rig.action(look.clip); a.play(); a.time = a.getClip().duration * 0.6; a.paused = true; }
+	rig.drive({ type: 'sword', phase: 'idle', t: 0, variant: 0, moving: 0 }, 0.3);
+	if (look.statue) rig.mixer.update(0);
+	const s = look.scale || 1;
+	const cam = new THREE.PerspectiveCamera(30, 1, 0.05, 20);
+	cam.position.set(0, 1.3 * s, 2.0 * s);
+	cam.lookAt(0, 1.18 * s, 0);
+	const r = stage.renderer;
+	const prev = new THREE.Vector2();
+	r.getSize(prev);
+	const prevRatio = r.getPixelRatio();
+	r.setPixelRatio(1);
+	r.setSize(size, size, false);
+	r.render(scene, cam);
+	const url = r.domElement.toDataURL('image/png');
+	r.setPixelRatio(prevRatio);
+	r.setSize(prev.x, prev.y, false);
+	rig.dispose();
+	portraits.set(key, url);
+	return url;
 }
 
 // ------------------------------------------------------------ quench -----

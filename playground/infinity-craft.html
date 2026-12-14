@@ -143,15 +143,21 @@
 						<button class="seam" data-seam="headStart" role="slider" aria-label="Where the head starts" aria-valuemin="0" aria-valuemax="100"><span>head</span></button>
 						<button class="seam" data-seam="gripEnd" role="slider" aria-label="Where the grip ends" aria-valuemin="0" aria-valuemax="100"><span>grip</span></button>
 					</div>
-					<p class="margin-note ruler-note">drag the seams</p>
-					<p class="margin-note stage-note">drag to turn · tap a part</p>
+					<p class="margin-note ruler-note">seams</p>
+					<p class="margin-note stage-note" data-bind="forge-note">drag to turn · tap a part</p>
+					<!-- The seam pen: draw a line across the weapon to cut it there. -->
+					<button class="btn btn-small pen-toggle" data-action="seam-pen" aria-pressed="false" aria-label="Draw a seam across the weapon">✎ seam</button>
+					<canvas class="seam-pen" data-bind="seam-pen" aria-hidden="true" hidden></canvas>
+					<p class="part-tip" data-bind="part-tip" role="status" hidden></p>
 					<p class="no-webgl" data-bind="forge-fallback" hidden>3D isn't available on this device, but your weapon still works.</p>
 				</div>
-				<div class="part-picker" role="group" aria-label="Part">
+				<!-- Parts are picked by tapping the weapon; these stay for keyboards and screen readers. -->
+				<div class="part-picker until-focus" role="group" aria-label="Part">
 					<button class="chip part-chip" data-part="head" aria-pressed="true">Head<small>power &amp; crit</small></button>
 					<button class="chip part-chip" data-part="haft" aria-pressed="false">Haft<small>durability &amp; block</small></button>
 					<button class="chip part-chip" data-part="grip" aria-pressed="false">Grip<small>speed &amp; magic</small></button>
 				</div>
+				<p class="part-now" data-bind="part-now" aria-live="polite"></p>
 				<div class="swatches" role="group" aria-label="Material" data-bind="swatches"></div>
 				<div class="material-note ink-box" data-bind="material-note" aria-live="polite"></div>
 				<div class="spec-sheet ink-box" data-bind="forge-stats" role="list" aria-label="Weapon numbers"></div>
@@ -191,8 +197,12 @@
 				</div>
 
 				<div class="step" data-panel="blessing" hidden>
-					<p class="screen-sub">The smith offers three blessings. Take one.</p>
-					<div class="choice-list" data-bind="blessings"></div>
+					<!-- The plinth: whoever you choose steps up and blesses the weapon. -->
+					<div class="stage ink-box bless-stage" data-bind="bless-stage">
+						<p class="margin-note stage-note" data-bind="bless-note">three visitors want to bless it</p>
+						<p class="no-webgl" data-bind="bless-fallback" hidden>3D isn't available here, but the blessing still counts.</p>
+					</div>
+					<div class="blessers" data-bind="blessings" role="radiogroup" aria-label="Who blesses it"></div>
 				</div>
 
 				<div class="step" data-panel="wielder" hidden>
@@ -344,9 +354,6 @@
 			<h2 class="quench-title" id="quench-modal-title" data-bind="quench-modal-title">Quenched</h2>
 			<article class="power-card quench-result" data-bind="quench-result" aria-live="polite"></article>
 			<p class="quench-left" data-bind="quench-left"></p>
-			<div class="btn-row quench-done">
-				<button class="btn btn-primary" data-action="quench-next">On to the blessing →</button>
-			</div>
 		</dialog>
 
 		<dialog class="ink-box confirm" data-bind="confirm">
