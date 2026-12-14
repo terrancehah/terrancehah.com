@@ -323,6 +323,7 @@ export function buildWeapon(record) {
 	if (haftGeo) group.add(inked(haftGeo, mat, ink));
 	group.userData = {
 		analysis: a, bands, length: yMax - yMin, yMin, yMax, mat, P, swell, geos: [geo, haftGeo].filter(Boolean),
+		rarity: record.type === 'oddity' && record.trait ? 'legendary' : record.rarity || 'common',
 		// Local +Y is the axis; on the sheet the axis was (ax.x, ax.y) with y down.
 		sheetAngle: Math.atan2(-a.axis.x, -a.axis.y),
 		setColours(colours, newBands = bands) {
@@ -939,6 +940,9 @@ class Ambient {
 		this.trait = trait;
 		this.weapon = weapon;
 		this.recipe = INK_FX[trait] || INK_FX.keen;
+		// Rarer powers burn brighter: more strokes and bits, a wider aura.
+		// Legendary is pushed well over the top on purpose.
+		const grade = (this.grade = { common: 1, rare: 1.7, legendary: 3 }[ud.rarity] || 1);
 		const S = (this.S = ud.length);
 		const a = ud.analysis, P = ud.P;
 		const shapeHead = partBands(a, P).headStart;
@@ -961,7 +965,8 @@ class Ambient {
 		this.shells = [];
 		if (r.aura) {
 			const au = r.aura;
-			const margin = (au.band + Math.abs(au.rise)) * S * 1.3 + 0.02;
+			const bandK = 1 + (grade - 1) * 0.35;
+			const margin = (au.band * bandK + Math.abs(au.rise)) * S * 1.3 + 0.02;
 			this.margin = margin;
 			this.range = margin;
 			// The outline, thinned to keep the per-view field quick, with the
@@ -981,7 +986,7 @@ class Ambient {
 			const mat = new THREE.ShaderMaterial({
 				uniforms: {
 					uSdf: { value: this.sdfTex }, uBox: { value: new THREE.Vector4(box.x, box.y, box.w, box.h) }, uRange: { value: margin },
-					uTime: { value: 0 }, uSpeed: { value: au.speed }, uScale: { value: au.scale / S }, uRise: { value: au.rise * S }, uBand: { value: au.band * S },
+					uTime: { value: 0 }, uSpeed: { value: au.speed }, uScale: { value: au.scale / S }, uRise: { value: au.rise * S }, uBand: { value: au.band * S * bandK },
 					uLine: { value: 0.008 * S }, uHead: { value: au.whole ? -1 : shapeHead },
 					uRight: { value: new THREE.Vector3(1, 0, 0) }, uUpv: { value: new THREE.Vector3(0, 1, 0) }, uCentre: { value: new THREE.Vector3(0, this.headY, 0) },
 					uPulse: { value: 0 }, uFlick: { value: 0 }, uUp: { value: new THREE.Vector2(0, 1) },
@@ -999,9 +1004,10 @@ class Ambient {
 		}
 		// Brush strokes.
 		this.strokes = [];
-		if (r.strokes) for (let i = 0; i < r.strokes.count; i++) {
+		const strokeN = r.strokes ? Math.round(r.strokes.count * grade) : 0;
+		if (r.strokes) for (let i = 0; i < strokeN; i++) {
 			const s = new Stroke(r.strokes.mode === 'gleam' ? 12 : 26, r.strokes.tones, r.strokes.mode === 'gleam' ? 0.4 : 1);
-			s.phase = i / r.strokes.count;
+			s.phase = i / strokeN;
 			s.life = 0;
 			this.strokes.push(s);
 			this.group.add(s.mesh);
@@ -1017,7 +1023,7 @@ class Ambient {
 		}
 		// Inked bits.
 		this.bits = [];
-		if (r.bits) for (let i = 0; i < r.bits.count; i++) {
+		if (r.bits) for (let i = 0, n = Math.round(r.bits.count * grade); i < n; i++) {
 			const m = inkBit(r.bits.kind, r.bits.tones[i % r.bits.tones.length], S);
 			m.userData.p = this.spawnBit(r.bits.kind, Math.random());
 			this.bits.push(m);
@@ -1955,7 +1961,8 @@ export class WeaponView {
 	}
 
 	// Light up one part (head, haft or grip) so it's clear what a material
-	// choice will change. null clears it.
+	// choice will change: a breathing glow, and a heavy ink outline round
+	// just that part. null clears it.
 	highlight(part, colour = this.lit?.colour || '#ffc25a') {
 		if (!this.weapon) return;
 		const mat = this.weapon.userData.mat;
@@ -1964,6 +1971,7 @@ export class WeaponView {
 			mat.emissiveMap = null;
 			mat.emissive.set(0x000000);
 			mat.needsUpdate = true;
+			for (const h of this.partHulls || []) h.visible = false;
 			return;
 		}
 		const ud = this.weapon.userData;
@@ -1981,6 +1989,23 @@ export class WeaponView {
 		}
 		this.litTex.needsUpdate = true;
 		if (mat.emissiveMap !== this.litTex) { mat.emissiveMap = this.litTex; mat.needsUpdate = true; }
+		if (!this.partHulls || this.partHullsFor !== this.weapon) {
+			for (const h of this.partHulls || []) { h.removeFromParent(); h.material.dispose(); }
+			const width = Math.max(0.014, ud.length * 0.016);
+			this.partHulls = ud.geos.map((g) => {
+				const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
+					uniforms: { uMask: { value: this.litTex }, uInk: { value: width } },
+					vertexShader: 'uniform float uInk; varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position + normalize(normal) * uInk, 1.0); }',
+					fragmentShader: 'uniform sampler2D uMask; varying vec2 vUv; void main(){ if (texture2D(uMask, vUv).r < 0.5) discard; gl_FragColor = vec4(0.106, 0.078, 0.059, 1.0); }',
+					side: THREE.BackSide,
+				}));
+				m.renderOrder = -2;
+				this.weapon.add(m);
+				return m;
+			});
+			this.partHullsFor = this.weapon;
+		}
+		for (const h of this.partHulls) h.visible = true;
 		this.lit = { part, colour, t: this.lit?.part === part ? this.lit.t : 0 };
 	}
 
@@ -2575,7 +2600,11 @@ const RIG_ATTACKS = {
 	blunt: ['2H_Melee_Attack_Chop', '1H_Melee_Attack_Chop', '2H_Melee_Attack_Spin'],
 	spear: ['2H_Melee_Attack_Stab', '1H_Melee_Attack_Stab', '2H_Melee_Attack_Slice'],
 	scythe: ['2H_Melee_Attack_Slice', '2H_Melee_Attack_Spin', '2H_Melee_Attack_Chop'],
-	staff: ['2H_Melee_Attack_Stab', '2H_Melee_Attack_Slice', '2H_Melee_Attack_Spinning'],
+	// Ranged: cast or shoot. (The bow uses the casting shot until a bow-draw
+	// clip for this rig is added; swap it here.)
+	staff: ['Spellcast_Shoot'],
+	bow: ['Spellcast_Shoot'],
+	gun: ['Spellcast_Shoot'],
 	oddity: ['Dualwield_Melee_Attack_Chop', 'Unarmed_Melee_Attack_Kick', '2H_Melee_Attack_Spin'],
 };
 const HIT_AT = { '2H_Melee_Attack_Chop': 0.5, '2H_Melee_Attack_Spin': 0.55, '2H_Melee_Attack_Spinning': 0.5, '1H_Melee_Attack_Stab': 0.42, '2H_Melee_Attack_Stab': 0.42 };
@@ -2987,12 +3016,14 @@ function crescentGeometry() {
 class Marks {
 	constructor(scene) {
 		this.slashes = [];
-		const geo = crescentGeometry();
+		// The pack's slash sprite on a flat card (no inked crescent).
+		const geo = new THREE.PlaneGeometry(1, 1);
 		for (let i = 0; i < 4; i++) {
 			const g = new THREE.Group();
 			const ink = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: INK, transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide }));
 			ink.scale.setScalar(1.12);
-			const core = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide }));
+			ink.visible = false;
+			const core = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xffffff, map: fxTex('slash-01'), transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide }));
 			core.position.z = 0.001;
 			g.add(ink, core);
 			g.renderOrder = 8;
@@ -3004,9 +3035,9 @@ class Marks {
 			this.slashes.push(g);
 		}
 		this.rings = [];
-		const ringGeo = new THREE.RingGeometry(0.86, 1, 48);
+		const ringGeo = new THREE.PlaneGeometry(2, 2);
 		for (let i = 0; i < 5; i++) {
-			const m = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: INK, transparent: true, depthWrite: false }));
+			const m = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xffe9c0, map: fxTex('circle-01'), transparent: true, depthWrite: false }));
 			m.rotation.x = -Math.PI / 2;
 			m.visible = false;
 			m.userData = { age: 1, life: 1 };
@@ -3059,6 +3090,17 @@ class Marks {
 	}
 }
 
+// Fight effect textures: Kenney's Particle Pack (CC0), white on transparent
+// so they take any tint. See onecraft-fx/CREDITS.txt.
+const fxTextures = {};
+function fxTex(name) {
+	if (fxTextures[name]) return fxTextures[name];
+	const t = new THREE.TextureLoader().load(new URL(`./onecraft-fx/${name}.png`, import.meta.url).href);
+	t.colorSpace = THREE.SRGBColorSpace;
+	fxTextures[name] = t;
+	return t;
+}
+
 // The nearest points between two segments (p1-q1, p2-q2): where two blades meet.
 function segmentsMeet(p1, q1, p2, q2) {
 	const d1 = q1.clone().sub(p1), d2 = q2.clone().sub(p2), r = p1.clone().sub(p2);
@@ -3074,7 +3116,9 @@ function segmentsMeet(p1, q1, p2, q2) {
 class ImpactFx {
 	constructor(scene) {
 		this.layers = { burst: new Layer('dot', 24), spark: new Layer('spark', 160), dot: new Layer('dot', 220), ring: new Layer('bubble', 20) };
-		this.layers.burst.mat.uniforms.map.value = burstSprite();
+		this.layers.burst.mat.uniforms.map.value = fxTex('star-06');
+		this.layers.spark.mat.uniforms.map.value = fxTex('star-04');
+		this.layers.ring.mat.uniforms.map.value = fxTex('circle-01');
 		for (const l of Object.values(this.layers)) scene.add(l.points);
 		this.streaks = new Streaks(scene);
 		this.marks = new Marks(scene);
@@ -3094,7 +3138,7 @@ class ImpactFx {
 			v.x += rand(-3, 3);
 			v.y += rand(0.5, 4.5);
 			v.z += rand(-2.5, 2.5);
-			this.streaks.add(at, v, { life: rand(0.2, 0.45), width: rand(0.012, 0.026), colour: i % 4 ? '#FFE9A8' : '#FFFFFF' });
+			L.spark.add({ ...at, vx: v.x, vy: v.y, vz: v.z, life: rand(0.2, 0.45), size: rand(0.1, 0.2), spin: 10, c: rgb(i % 4 ? '#FFE9A8' : '#FFFFFF'), g: 1 });
 		}
 	}
 	resize(h, ratio, fov) { for (const l of Object.values(this.layers)) l.mat.uniforms.scale.value = (h * ratio) / (2 * Math.tan((fov * Math.PI) / 360)); }
@@ -3104,7 +3148,7 @@ class ImpactFx {
 		const v = new THREE.Vector3();
 		for (let i = 0, n = crit ? 16 : 8; i < n; i++) {
 			v.set(dir * rand(1, 4) + rand(-1.5, 1.5), rand(0.5, 3.5), rand(-2, 2));
-			this.streaks.add(at, v, { life: rand(0.18, 0.36), width: rand(0.012, 0.022), colour: i % 3 ? (crit ? '#FFD36A' : '#FFF6E0') : colour || '#C8442A' });
+			L.spark.add({ ...at, vx: v.x, vy: v.y, vz: v.z, life: rand(0.18, 0.36), size: rand(0.1, 0.18), spin: 10, c: rgb(i % 3 ? (crit ? '#FFD36A' : '#FFF6E0') : colour || '#C8442A'), g: 1 });
 		}
 		const c = rgb(blocked ? '#DCEBFF' : crit ? '#FFD36A' : '#FFFFFF');
 		L.burst.add({ ...at, life: crit ? 0.42 : 0.3, size: crit ? 0.95 : 0.6, grow: 0.8, rot: Math.random() * 6, c, fade: 'pulse' });
@@ -3241,6 +3285,9 @@ export class ArenaView {
 		this.trails = recs.map((r) => new Trail(this.scene, TRAITS[r.trait]?.colour || '#5E5245'));
 		this.colours = recs.map((r) => TRAITS[r.trait]?.colour || null);
 		this.types = recs.map((r) => r.type);
+		this.ranged = recs.map((r) => !!TYPES[r.type]?.ranged);
+		for (const s of this.shots || []) { s.m.removeFromParent(); s.m.material.dispose(); }
+		this.shots = [];
 		this.warriors.forEach((w, i) => {
 			w.rotation.y = i === 0 ? 0 : Math.PI;
 			// Grip in the fist, blade square to the forearm.
@@ -3323,7 +3370,7 @@ export class ArenaView {
 				this.kick(e.by, -0.5);
 				this.kick(target, 0.35);
 				s.knock += dir * 0.08;
-				const m = this.bladesMeet(e.by, target);
+				const m = this.ranged?.[e.by] ? { point: this.warriors[target].position.clone().setY(1.1), along1: new THREE.Vector3(1, 0, 0), along2: new THREE.Vector3(0, 1, 0) } : this.bladesMeet(e.by, target);
 				this.fx.clash(m.point, m.along1, m.along2);
 				this.onSound?.('block', { type: this.types[e.by], at: m.point });
 			} else {
@@ -3334,7 +3381,7 @@ export class ArenaView {
 				s.flinch = e.crit ? 1 : 0.6;
 				s.spinHit = e.crit ? 0.6 * (Math.random() < 0.5 ? -1 : 1) : 0;
 				s.knock += dir * (e.crit ? 0.32 : heavy ? 0.2 : 0.12);
-				const at = this.tipOf(e.by);
+				const at = this.ranged?.[e.by] ? this.warriors[target].position.clone().setY(1.1) : this.tipOf(e.by);
 				this.fx.hit(at, { crit: e.crit, blocked: false, heavy, colour: this.colours[e.by], dir });
 				const body = this.warriors[target].position.clone().setY(1.0);
 				body.z += 0.25;
@@ -3349,6 +3396,8 @@ export class ArenaView {
 				this.stop = e.crit ? 0.14 : e.blocked ? 0.07 : 0.055; // hit-stop: the world holds its breath
 			}
 			this.beat?.(e.crit ? 'crit' : e.blocked ? 'block' : 'hit', target);
+		} else if (e.kind === 'shot') {
+			this.loose(e);
 		} else if (e.kind === 'ko') {
 			this.onSound?.('ko', {});
 			this.beat?.('ko', e.winner);
@@ -3374,6 +3423,57 @@ export class ArenaView {
 			else this.cue('crane', attacker, 2.2);
 		} else if (kind === 'parry') this.cue('ots', 1 - side, 1.1);
 		else if (kind === 'ko') this.shot = { kind: 'wide', t: 0, dur: Infinity, side, cut: false };
+	}
+
+	// A shot leaves the weapon's tip and flies at the foe for its flight
+	// time: an arrow (a streak, arcing), a wand bolt (spinning magic in the
+	// power's colour) or a bullet (a fast streak, with a muzzle flash).
+	loose(e) {
+		const from = this.tipOf(e.by), to = this.warriors[1 - e.by].position.clone().setY(1.1);
+		const kind = e.shot;
+		// Big and drawn over the scene, so a shot reads on light sand too.
+		const look = { arrow: ['trace-01', '#8A4A1C', 1.1], bolt: ['magic-04', this.colours[e.by] || '#4F7BD9', 0.95], bullet: ['trace-01', '#D9861A', 0.95] }[kind] || ['trace-01', '#5E5245', 0.9];
+		const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: fxTex(look[0]), color: look[1], transparent: true, depthWrite: false, depthTest: false }));
+		m.scale.setScalar(look[2]);
+		m.position.copy(from);
+		m.renderOrder = 12;
+		this.scene.add(m);
+		(this.shots ||= []).push({ m, from, to, t: 0, dur: e.flight, kind });
+		// A bright glint riding at the head of the shot.
+		const glint = new THREE.Sprite(new THREE.SpriteMaterial({ map: fxTex('star-04'), color: kind === 'bolt' ? look[1] : '#FFF1C0', transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending }));
+		glint.scale.setScalar(0.45);
+		glint.renderOrder = 13;
+		this.scene.add(glint);
+		this.shots.push({ m: glint, from, to, t: 0, dur: e.flight, kind: kind === 'arrow' ? 'arrow-glint' : 'glint' });
+		if (kind === 'bullet') {
+			const flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: fxTex('muzzle-01'), color: '#FFD36A', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+			flash.position.copy(from);
+			flash.scale.setScalar(0.5);
+			this.scene.add(flash);
+			this.shots.push({ m: flash, from, to: from, t: 0, dur: 0.12, kind: 'flash' });
+		}
+		this.onSound?.('shot', { type: this.types[e.by], shot: kind });
+	}
+	stepShots(dt) {
+		if (!this.shots?.length) return;
+		const a = new THREE.Vector3(), b = new THREE.Vector3();
+		this.shots = this.shots.filter((s) => {
+			s.t += dt;
+			const k = Math.min(1, s.t / s.dur);
+			s.m.position.lerpVectors(s.from, s.to, k);
+			if (s.kind === 'arrow' || s.kind === 'arrow-glint') s.m.position.y += Math.sin(k * Math.PI) * 0.3;
+			if (s.kind === 'glint' || s.kind === 'arrow-glint') s.m.material.rotation += dt * 6;
+			if (s.kind === 'bolt') s.m.material.rotation += dt * 12;
+			if (s.kind === 'arrow' || s.kind === 'bullet') {
+				// Point the streak along its flight, as seen on screen.
+				a.copy(s.from).project(this.camera);
+				b.copy(s.to).project(this.camera);
+				s.m.material.rotation = Math.atan2(b.y - a.y, (b.x - a.x) * (this.camera.aspect || 1)) - Math.PI / 2;
+			}
+			if (s.kind === 'flash') s.m.material.opacity = 1 - k;
+			if (k >= 1) { s.m.removeFromParent(); s.m.material.dispose(); return false; }
+			return true;
+		});
 	}
 
 	// A jolt through a fighter's weapon: it springs back and settles.
@@ -3420,7 +3520,7 @@ export class ArenaView {
 	project(side, w, h) {
 		const p = this.warriors[side];
 		if (!p) return { x: w / 2, y: h / 2 };
-		const v = new THREE.Vector3(p.position.x, 1.6, 0).project(this.camera);
+		const v = new THREE.Vector3(p.position.x, 1.6, p.position.z).project(this.camera);
 		return { x: ((v.x + 1) / 2) * w, y: ((1 - v.y) / 2) * h };
 	}
 
@@ -3434,6 +3534,7 @@ export class ArenaView {
 		if (this.stop > 0) { this.stop -= rawDt; dt *= 0.04; }
 		this.time += dt;
 		this.fx.update(dt, this.camera);
+		this.stepShots(dt);
 		this.env?.update(rawDt);
 		for (const a of this.ambients || []) a?.update(dt);
 		for (const [i, f] of (this.flags || []).entries()) f.rotation.y = Math.sin(this.time * 3 + i) * 0.35;
@@ -3442,8 +3543,16 @@ export class ArenaView {
 		const over = this.fight.over;
 		for (let i = 0; i < 2; i++) {
 			const fi = f[i], war = this.warriors[i], ud = war.userData, s = this.state[i];
-			const moved = fi.x - s.lastX;
+			// Fighters move on the floor in x and z and always face each other;
+			// 'moved' is how far they stepped toward the foe this frame.
+			const foe = f[1 - i];
+			const fgx = foe.x - fi.x, fgz = (foe.z || 0) - (fi.z || 0), fg = Math.hypot(fgx, fgz) || 1;
+			const fx = fgx / fg, fz = fgz / fg;
+			const moved = (fi.x - s.lastX) * fx + ((fi.z || 0) - (s.lastZ ?? fi.z ?? 0)) * fz;
 			s.lastX = fi.x;
+			s.lastZ = fi.z || 0;
+			if (!(over && this.fight.winner !== i)) war.rotation.y = Math.atan2(-fz, fx);
+			const place = (lunge) => war.position.set(fi.x + fx * lunge - fx * Math.abs(s.knock), war.position.y, (fi.z || 0) + fz * lunge - fz * Math.abs(s.knock));
 			s.walk += Math.abs(moved) * 9;
 			// A new attack picks one of the weapon's moves.
 			if (fi.phase !== s.phase) {
@@ -3466,10 +3575,10 @@ export class ArenaView {
 			const rig = this.rigs?.[i];
 			if (rig) {
 				const t = fi.phase === 'windup' ? fi.t / fi.windup : fi.phase === 'swing' ? fi.t / 0.24 : fi.phase === 'recover' ? fi.t / fi.recover : 0;
-				const speed = dt > 0 ? (moved / dt) * (i === 0 ? 1 : -1) : 0;
+				const speed = dt > 0 ? moved / dt : 0;
 				rig.drive({ type: fi.type, phase: over ? 'idle' : fi.phase, t, variant: s.variant, moving: speed, dying: over && !won, won }, frozen ? 0 : dt);
-				const lunge = ['windup', 'swing', 'recover'].includes(fi.phase) && !over ? pose(fi.type, fi.phase, clamp(t, 0, 1), s.variant).lunge * 0.6 : 0;
-				war.position.x = fi.x + (i === 0 ? 1 : -1) * lunge + s.knock;
+				const lunge = ['windup', 'swing', 'recover'].includes(fi.phase) && !over && !fi.ranged ? pose(fi.type, fi.phase, clamp(t, 0, 1), s.variant).lunge * 0.6 : 0;
+				place(lunge);
 				rig.model.position.z = s.dodge ? Math.sin(s.dodge * Math.PI) * 0.3 * s.dodgeDir : 0;
 				if (Math.abs(moved) > 0.004 && Math.random() < 0.15) this.fx.dust(fi.x);
 				const swinging = !over && (fi.phase === 'swing' || (fi.phase === 'windup' && t > 0.85));
@@ -3499,7 +3608,7 @@ export class ArenaView {
 					s.ko = Math.min(1, s.ko + dt);
 				}
 				applyPose(war, p, fi.type, s);
-				war.position.x = fi.x + (i === 0 ? 1 : -1) * p.lunge + s.knock;
+				place(p.lunge);
 				// Legs walk when the feet move, brace when swinging.
 				const stride = Math.sin(s.walk) * Math.min(0.7, Math.abs(moved) * 60);
 				ud.legs[0].rotation.z = stride + (fi.phase === 'swing' ? 0.25 : 0);
@@ -3542,7 +3651,10 @@ export class ArenaView {
 		for (let i = 0; i < 2; i++) if (f[i].phase === 'windup' || f[i].phase === 'swing') bias += (i === 0 ? -1 : 1) * 0.35;
 		const mid = (f[0].x + f[1].x) / 2 + bias;
 		this.camMid += (mid - this.camMid) * Math.min(1, dt * 2.5);
-		const gap = Math.abs(f[1].x - f[0].x) + 2.8;
+		const gap = Math.hypot(f[1].x - f[0].x, (f[1].z || 0) - (f[0].z || 0)) + 2.8;
+		// Follow them round the ring too, not just along it.
+		const midZ = ((f[0].z || 0) + (f[1].z || 0)) / 2;
+		this.camMidZ = (this.camMidZ || 0) + (midZ - (this.camMidZ || 0)) * Math.min(1, dt * 2.5);
 		const vFov = (this.camera.fov * Math.PI) / 180;
 		const hFov = 2 * Math.atan(Math.tan(vFov / 2) * this.camera.aspect);
 		let d = Math.max(4.6, (gap / 2 / Math.tan(hFov / 2)) * 0.9);
@@ -3568,7 +3680,8 @@ export class ArenaView {
 		// With stands around, look up a little more: the crowd is the show too.
 		const tall = this.env && this.camera.aspect < 0.9 ? 0.55 : this.env ? 0.25 : 0;
 		const pos = new THREE.Vector3(cx + Math.sin(angle) * d + off * Math.cos(angle), 1.3 + d * 0.3 + lift, Math.cos(angle) * d);
-		const look = new THREE.Vector3(cx, 0.95 + tall, 0);
+		const look = new THREE.Vector3(cx, 0.95 + tall, this.camMidZ);
+		pos.z += this.camMidZ;
 
 		// The director: shots that cut on the fight's beats.
 		const sh = this.shot;
@@ -4377,6 +4490,16 @@ export class QuenchView {
 		this.ripple.position.set(this.tubX, this.tubTop + 0.008, 0);
 		this.surfaceR = r;
 		this.room.add(floor, wall, tub, anvil, surface, rim, this.ripple);
+		// The liquid is alive: bubbles rise and pop, a low mist drifts over
+		// it (Kenney's particle sprites, tinted to the liquid).
+		this.liquidFx = [];
+		for (let i = 0; i < 14; i++) {
+			const fog = i >= 10;
+			const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: fxTex(fog ? 'smoke-04' : 'circle-01'), transparent: true, depthWrite: false, opacity: 0 }));
+			m.renderOrder = 3;
+			this.room.add(m);
+			this.liquidFx.push({ m, fog, age: Math.random() * 2, life: fog ? 3 + Math.random() * 2 : 0.9 + Math.random() * 0.8 });
+		}
 		this.ready = true;
 		if (this.record) this.setWeapon(this.record, { cooled: !!this.record.trait });
 	}
@@ -4515,7 +4638,36 @@ export class QuenchView {
 		this.forge.intensity = 5 + Math.sin(this.t * 3.1) * 0.8 + Math.sin(this.t * 7.3) * 0.5 * calm;
 		for (const [i, l] of (this.torchLights || []).entries()) l.intensity = 2 + Math.sin(this.t * (8 + i * 3)) * 0.35 * calm;
 		this.liquid.lerp(this.liquidTarget, Math.min(1, dt * 5));
-		if (this.surfaceMat) { this.surfaceMat.color.copy(this.liquid); this.surfaceMat.emissive.copy(this.liquid); }
+		if (this.surfaceMat) {
+			this.surfaceMat.color.copy(this.liquid);
+			this.surfaceMat.emissive.copy(this.liquid);
+			// A slow glow, breathing.
+			this.surfaceMat.emissiveIntensity = 0.22 + Math.sin(this.t * 1.7) * 0.08 * calm;
+		}
+		for (const b of this.liquidFx || []) {
+			b.age += dt * calm;
+			if (b.age > b.life) {
+				b.age = 0;
+				const a = Math.random() * Math.PI * 2, rr = Math.sqrt(Math.random()) * this.surfaceR * (b.fog ? 0.6 : 0.8);
+				b.x = this.tubX + Math.cos(a) * rr;
+				b.z = Math.sin(a) * rr;
+				b.size = b.fog ? 0.22 + Math.random() * 0.12 : 0.03 + Math.random() * 0.035;
+			}
+			const k = b.age / b.life;
+			const m = b.m;
+			m.material.color.copy(this.liquid).lerp(new THREE.Color(1, 1, 1), b.fog ? 0.65 : 0.45);
+			if (b.fog) {
+				// Mist: hugs the surface, drifts and fades.
+				m.position.set((b.x ?? this.tubX) + k * 0.05, this.tubTop + 0.04 + k * 0.08, b.z ?? 0);
+				m.scale.setScalar((b.size || 0.25) * (1 + k * 0.6));
+				m.material.opacity = Math.sin(k * Math.PI) * 0.35;
+			} else {
+				// A bubble: swells on the surface, then pops.
+				m.position.set(b.x ?? this.tubX, this.tubTop + 0.012 + k * 0.03, b.z ?? 0);
+				m.scale.setScalar((b.size || 0.04) * (0.4 + k));
+				m.material.opacity = k < 0.85 ? Math.min(1, k * 4) * 0.8 : (1 - k) * 5;
+			}
+		}
 		if (this.weapon) {
 			let y = this.hover;
 			const p = this.play;
@@ -5313,7 +5465,10 @@ function bubbleTexture(text) {
 	g.ellipse(128, 56, 110, 40, 0, 0, Math.PI * 2);
 	g.fill();
 	g.fillStyle = '#1B140F';
-	g.font = '600 44px "Shantell Sans", "Comic Sans MS", sans-serif';
+	let size = 44;
+	g.font = `600 ${size}px "Shantell Sans", "Comic Sans MS", sans-serif`;
+	// Longer lines shrink to fit inside the bubble.
+	while (g.measureText(text).width > 200 && size > 18) g.font = `600 ${--size}px "Shantell Sans", "Comic Sans MS", sans-serif`;
 	g.textAlign = 'center';
 	g.textBaseline = 'middle';
 	g.fillText(text, 128, 58);
@@ -5408,7 +5563,7 @@ class ArenaEnv {
 		}
 		this.group.add(box, canopy);
 		const spots = [];
-		for (let i = 0; i < 12; i++) {
+		for (let i = 0; i < 24; i++) {
 			const k = i % 3, tier = tiers[k];
 			const a = Math.PI + 0.35 + ((i * 0.61) % 1) * (Math.PI - 0.7);
 			spots.push([Math.cos(a) * tier.r, tier.y, Math.sin(a) * tier.r]);
@@ -5527,10 +5682,12 @@ class ArenaEnv {
 			}
 		}
 		const spots = [];
-		for (let i = 0; i < 10; i++) {
+		for (let i = 0; i < 14; i++) {
 			const sx = i % 2 ? 1 : -1;
-			spots.push([sx * (7.0 + (i % 3) * 0.4), 0, -5 + Math.floor(i / 2) * 2.1]);
+			spots.push([sx * (7.0 + (i % 3) * 0.4), 0, -5.4 + Math.floor(i / 2) * 1.5]);
 		}
+		// A row standing in front of the hall, behind the fight.
+		for (let i = 0; i < 9; i++) spots.push([-4.4 + i * 1.1, 0, -4.7 - (i % 2) * 0.35]);
 		this.addCrowd(spots, ['monk', 'duelist', 'brute', 'mystic', 'knight'], ['#E9A23B', '#C9D9E8', '#E8DCC8', '#D97A5A', '#B8D0A8']);
 		this.shoutFrom = this.crowd.slice();
 		// Petals drifting down across the courtyard.
@@ -5608,3 +5765,122 @@ class ArenaEnv {
 		});
 	}
 }
+
+// ------------------------------------------------------- the read -----
+// After drawing: the smith holds the player's drawing up like a blueprint,
+// studies it, and gives his verdict in a speech bubble ("That could be a
+// spear!"). The paper is the player's own drawing on parchment.
+export class ReadView {
+	constructor() {
+		this.scene = new THREE.Scene();
+		this.scene.background = new THREE.Color(0x2b211b);
+		this.scene.add(new THREE.HemisphereLight(0xfff1dc, 0x4a3628, 1.1));
+		const key = new THREE.DirectionalLight(0xfff0dc, 1.1);
+		key.position.set(-2, 4, 5);
+		this.scene.add(key);
+		const forge = new THREE.PointLight(0xff8a3c, 6, 6, 1.4);
+		forge.position.set(1.2, 1.2, 1.2);
+		this.scene.add(forge);
+		this.camera = new THREE.PerspectiveCamera(34, 1, 0.05, 40);
+		this.t = 0;
+		// The sheet: parchment, ink border, the drawing.
+		this.paperCanvas = Object.assign(document.createElement('canvas'), { width: 300, height: 380 });
+		this.paperTex = new THREE.CanvasTexture(this.paperCanvas);
+		this.paperTex.colorSpace = THREE.SRGBColorSpace;
+		this.paper = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.53), new THREE.MeshBasicMaterial({ map: this.paperTex, side: THREE.DoubleSide }));
+		this.paper.renderOrder = 4;
+		this.paper.visible = false;
+		this.scene.add(this.paper);
+		this.bubble = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthTest: false }));
+		this.bubble.scale.set(1.3, 0.65, 1);
+		this.bubble.renderOrder = 10;
+		this.bubble.visible = false;
+		this.scene.add(this.bubble);
+		preloadRigs(['brute']).then(() => this.build()).catch((err) => console.warn('read: no smith', err));
+	}
+	build() {
+		if (this.smith || !rigReady('brute')) return;
+		this.smith = new Rig('brute');
+		this.smith.dress({ parts: { Barbarian_Cape: ['#5C3F24', 0.8] } });
+		// Three-quarters on to us (rigs face +X at rest).
+		this.smith.group.rotation.y = -Math.PI / 2 + 0.45;
+		this.scene.add(this.smith.group);
+		const handL = this.smith.model.getObjectByName('handslotl') || this.smith.model.getObjectByName('handslot.l');
+		this.hand = handL || this.smith.model.getObjectByName('head');
+		this.head = this.smith.model.getObjectByName('head');
+		if (this.pending) this.show(...this.pending);
+	}
+	// drawing: a canvas of the player's outline; verdict: the bubble's words.
+	show(drawing, verdict) {
+		this.pending = [drawing, verdict];
+		const g = this.paperCanvas.getContext('2d');
+		const W = this.paperCanvas.width, H = this.paperCanvas.height;
+		g.fillStyle = '#f1e2c0';
+		g.fillRect(0, 0, W, H);
+		g.strokeStyle = '#1B140F';
+		g.lineWidth = 10;
+		g.strokeRect(5, 5, W - 10, H - 10);
+		if (drawing) {
+			const k = Math.min((W - 40) / drawing.width, (H - 40) / drawing.height);
+			g.drawImage(drawing, (W - drawing.width * k) / 2, (H - drawing.height * k) / 2, drawing.width * k, drawing.height * k);
+		}
+		this.paperTex.needsUpdate = true;
+		this.setVerdict(verdict);
+		if (!this.smith) return;
+		this.t = 0;
+		this.bubble.visible = false;
+		this.paper.visible = true;
+		// Holds it out to read: the reach, kept at its end.
+		const rig = this.smith;
+		rig.mixer.stopAllAction();
+		const idle = rig.action('Idle');
+		if (idle) { idle.reset(); idle.setLoop(THREE.LoopRepeat, Infinity); idle.play(); }
+		const reach = rig.action('Interact');
+		if (reach) {
+			reach.reset();
+			reach.setLoop(THREE.LoopOnce, 1);
+			reach.clampWhenFinished = true;
+			reach.setEffectiveTimeScale(0.7);
+			reach.play();
+		}
+	}
+	setVerdict(text) {
+		if (!text || text === this.verdict) return;
+		this.verdict = text;
+		this.bubble.material.map?.dispose();
+		this.bubble.material.map = bubbleTexture(text);
+		this.bubble.material.needsUpdate = true;
+		// A new word from the smith pops up again.
+		if (this.bubble.visible) this.bubbleT = 0;
+	}
+	resize() { this.frame(); }
+	frame() {
+		const asp = this.camera.aspect || 1;
+		this.camera.position.set(0.55, 1.4, 2.6 / Math.min(1, Math.max(0.55, asp)));
+		this.camera.lookAt(0.05, 1.15, 0);
+	}
+	update(dt) {
+		this.t += dt;
+		if (!this.smith) return;
+		this.smith.mixer.update(dt);
+		this.smith.group.updateMatrixWorld(true);
+		// The sheet stays in his hand, turned to us so we can read it too.
+		const at = this.hand.getWorldPosition(new THREE.Vector3());
+		const side = new THREE.Vector3(1, 0, 0).applyQuaternion(this.camera.quaternion);
+		this.paper.position.copy(at).add(new THREE.Vector3(0, 0.2, 0)).addScaledVector(side, 0.12);
+		this.paper.quaternion.copy(this.camera.quaternion);
+		this.paper.rotateZ(Math.sin(this.t * 1.3) * 0.03);
+		// After a long look, the verdict.
+		if (this.t > 2.2 && !this.bubble.visible) { this.bubble.visible = true; this.bubbleT = 0; }
+		if (this.bubble.visible) {
+			this.bubbleT = (this.bubbleT || 0) + dt;
+			const pop = Math.min(1, this.bubbleT / 0.25);
+			const head = (this.head || this.hand).getWorldPosition(new THREE.Vector3());
+			this.bubble.position.copy(head).add(new THREE.Vector3(-0.35, 0.75, 0.2));
+			this.bubble.scale.set(1.3 * (0.6 + 0.4 * pop), 0.65 * (0.6 + 0.4 * pop), 1);
+		}
+	}
+	bind() {}
+	unbind() {}
+}
+

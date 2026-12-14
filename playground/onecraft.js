@@ -12,6 +12,7 @@ import {
 import { PRESETS, PRESET_GRIP, SHEET, swordOutline } from './onecraft-presets.js';
 import { drawOutline, outlinePath, drawCard, shareCanvas } from './onecraft-card.js';
 import * as sfx from './onecraft-audio.js';
+import { MATERIAL_PATHS } from './onecraft-icons.js';
 
 const $ = (name) => document.querySelector(`[data-bind="${name}"]`);
 const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -73,6 +74,7 @@ let arenaView = null;
 let carouselView = null;
 let quenchView = null; // the smithy, made when the quench step first opens
 let blessView = null; // the plinth where blessers perform
+let readView = null; // the smith reading the drawing like a blueprint
 let mod3d = null;
 let preloadRigs = null; // fetches the rigged fighters (about 1.8 MB) when they'll be needed
 const threeReady = import('./onecraft-3d.js')
@@ -124,7 +126,7 @@ function show(name) {
 		if (b.dataset.tab === name) b.setAttribute('aria-current', 'page');
 		else b.removeAttribute('aria-current');
 	}
-	if (stage && !['home', 'forge', 'arena', 'showcase', 'empower', 'fighter'].includes(name)) stage.unmount();
+	if (stage && !['home', 'read', 'forge', 'arena', 'showcase', 'empower', 'fighter'].includes(name)) stage.unmount();
 	document.querySelector(`[data-screen="${name}"]`).scrollTop = 0;
 	window.scrollTo(0, 0); // on phones the page itself scrolls
 	({ home: renderHome, armory: renderArmory, duels: renderDuels, smith: renderSmith, draw: enterDraw }[name])?.();
@@ -413,10 +415,10 @@ function liveGuess() {
 		return;
 	}
 	draw.liveAxis = r.analysis.axis;
-	const label = TYPES[r.type].label.toLowerCase();
 	const s = draw.stroke;
 	const sure = draw.mirror || dist(s[0], s[s.length - 1]) < maxGap();
-	$('guess').textContent = sure ? `${article(label)} ${label}!` : `hmm… ${article(label)} ${label}?`;
+	// The type is only told on the next screen; here, just whether it closes.
+	$('guess').textContent = sure ? '' : 'hmm…';
 	showDots(r);
 }
 
@@ -468,8 +470,7 @@ function evaluate() {
 		hint('A bit small to hold. Draw it bigger!', [redrawAction]);
 	} else {
 		$('hint').hidden = true;
-		const label = TYPES[r.type].label.toLowerCase();
-		$('guess').textContent = `${article(label)} ${label}!`;
+		$('guess').textContent = '';
 		showDots(r);
 	}
 	renderSheet();
@@ -614,6 +615,17 @@ function renderRead() {
 	const odd = draft.type === 'oddity';
 	$('read-seal').hidden = !odd;
 	const st = draft.stats;
+	// The smith's verdict, on the 3D read screen.
+	const verdict = odd ? 'What on earth…?!' : `That could be ${article(label.toLowerCase())} ${label.toLowerCase()}!`;
+	threeReady.then((ok) => {
+		if (!ok || current !== 'read') return;
+		readView ||= new mod3d.ReadView();
+		mount3d($('read-stage'), readView, () => {
+			$('read-stage').closest('.read-sheet').classList.add('has-3d');
+			if (readView.shownFor === draft) readView.setVerdict(verdict);
+			else { readView.shownFor = draft; readView.show(cv, verdict); }
+		});
+	});
 	$('read-note').textContent = odd
 		? `never seen anything like it. bonus: ${ODDITY_BONUSES[draft.bonus].label.toLowerCase()}!`
 		: `${TYPES[draft.type].style.toLowerCase()} · ${st.mass.toFixed(1)} kg · ${st.reach.toFixed(2)} m reach`;
@@ -694,7 +706,8 @@ function showPartTip(part, at, text = null) {
 	void tip.offsetWidth;
 	tip.classList.add('is-on');
 	clearTimeout(tipTimer);
-	tipTimer = setTimeout(() => (tip.hidden = true), 2400);
+	// A part's note stays up (it names what's selected); passing messages fade.
+	if (!part) tipTimer = setTimeout(() => (tip.hidden = true), 2400);
 }
 
 // ---- forge panel: choose each part's material, read what it gives ----
@@ -709,7 +722,13 @@ const MATERIAL_ICON = {
 	bone: '<path d="M12 12 C8 8 3 13 7 16 C3 19 8 24 12 20 L34 20 C38 24 43 19 39 16 C43 13 38 8 34 12 Z" fill="#E9DDC2"/>',
 	oak: '<ellipse cx="24" cy="17" rx="15" ry="11" fill="#A67C52"/><ellipse cx="24" cy="17" rx="10" ry="7" fill="none" stroke="#5C3F24" stroke-width="1.5"/><ellipse cx="24" cy="17" rx="5" ry="3.5" fill="none" stroke="#5C3F24" stroke-width="1.5"/><path d="M27 8 L24 15" stroke="#5C3F24" stroke-width="1.5"/>',
 };
-const materialIcon = (key) => `<svg class="mat-icon" viewBox="0 0 48 32" aria-hidden="true"><g stroke="#1B140F" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">${MATERIAL_ICON[key]}</g></svg>`;
+// Each material's icon: a game-icons.net shape in its own colour, outlined
+// in heavy ink (the stroke is painted under the fill, so it reads as an
+// outline). The drawn ones below stay as a fallback.
+const materialIcon = (key) => MATERIAL_PATHS[key]
+	? `<svg class="mat-icon" viewBox="-24 -24 560 560" aria-hidden="true"><path d="${MATERIAL_PATHS[key]}" fill="${MATERIALS[key]?.base || '#ccc'}" stroke="#1B140F" stroke-width="34" stroke-linejoin="round" paint-order="stroke"/></svg>`
+	: materialIconDrawn(key);
+const materialIconDrawn = (key) => `<svg class="mat-icon" viewBox="0 0 48 32" aria-hidden="true"><g stroke="#1B140F" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">${MATERIAL_ICON[key] || `<rect x="9" y="5" width="30" height="22" rx="5" fill="${MATERIALS[key]?.base || '#ccc'}"/><rect x="9" y="17" width="30" height="10" rx="5" fill="${MATERIALS[key]?.shade || '#999'}" stroke="none"/>`}</g></svg>`;
 
 // The fight numbers for a set of materials (no blessing yet in the forge).
 function numbersFor(colours) {
@@ -734,18 +753,28 @@ const SPEC = [
 const fin = (v) => (v === Infinity ? 60 : v);
 
 // How this material compares with the other five choices for this part.
+// What a material does in a part, against a fixed baseline (not the other
+// materials): each aspect the part decides goes up when the material is
+// rated above the middle (3 of 5) and down below it; the part's small knack
+// on another part's aspect counts the same way; weight against iron's.
+// +1 up, -1 down, 0 or absent: no change.
+function effectsOf(part, key) {
+	const m = MATERIALS[key];
+	const out = {};
+	for (const a of PART_ASPECTS[part]) out[a] = Math.sign((m.rating[a] ?? 3) - 3);
+	for (const c of crossFor(part, key)) if (c.by) out[c.aspect] = out[c.aspect] || Math.sign(c.by);
+	out.weight = Math.sign(Math.round((m.density - 1) * 10));
+	return out;
+}
 function verdict(part, key) {
-	const all = Object.keys(MATERIALS).map((m) => [m, numbersFor({ ...draft.colours, [part]: m })]);
-	const mine = all.find(([m]) => m === key)[1];
-	const avg = (k) => all.reduce((a, [, n]) => a + fin(n[k]), 0) / all.length;
+	const fx = effectsOf(part, key);
 	const pros = [], cons = [];
-	for (const [k, label, , , fmt] of SPEC) {
-		if (k === 'reach' || k === 'weight') continue;
-		const a = avg(k), v = fin(mine[k]);
-		const diff = (v - a) / (Math.abs(a) || 1);
-		if (Math.abs(diff) < 0.05 && Math.abs(v - a) < 0.015) continue;
-		(diff > 0 ? pros : cons).push(`${label} ${fmt(mine[k])}`);
+	// Names only: the numbers stay hidden until the weapon is finished.
+	for (const [k, label] of SPEC) {
+		if (k === 'reach' || k === 'weight' || !fx[k]) continue;
+		(fx[k] > 0 ? pros : cons).push(label);
 	}
+	if (fx.weight) (fx.weight > 0 ? cons : pros).push(fx.weight > 0 ? 'Heavier' : 'Lighter');
 	return { pros, cons };
 }
 
@@ -780,17 +809,10 @@ function renderSwatches() {
 	const m = MATERIALS[key];
 	const { pros, cons } = verdict(activePart, key);
 	const pure = pureOf(draft.colours);
-	// The why is behind the ⓘ: players can work it out from the bars, or ask.
-	const cross = crossFor(activePart, key).filter((c) => c.by);
-	const owns = PART_ASPECTS[activePart].map((a) => ASPECTS[a].label.toLowerCase()).join(' and ');
+	// How it all works is in the forge's guide (the ⓘ at the top).
 	$('material-note').innerHTML = `
-		<button class="note-info" data-action="note-info" aria-expanded="${noteInfo}" aria-label="How this part works">i</button>
 		<p class="choice-head"><b>${m.label} ${activePart}</b> <span>${esc(m.note)}</span></p>
 		${pros.length || cons.length ? prosCons({ pros, cons }) : '<p class="choice-sub">Middle of the pack on everything.</p>'}
-		<div class="note-more" ${noteInfo ? '' : 'hidden'}>
-			<p>The ${activePart} decides ${owns}. Its weight also changes how fast the weapon swings.${cross.length ? ` ${m.label} here also ${cross.map((c) => `${c.by > 0 ? 'raises' : 'lowers'} ${ASPECTS[c.aspect].label.toLowerCase()} a little (${esc(c.why)})`).join(', and ')}.` : ''}</p>
-			<p>Arrows compare it with the other five materials for this part.</p>
-		</div>
 		${pure ? `<p class="pure-line"><span class="pure-found">Discovered!</span> ${pureLine(pure)}</p>` : ''}`;
 }
 
@@ -807,6 +829,8 @@ function renderStats(changed = false) {
 				<span class="stat-bar"><i></i></span><span class="stat-num"></span><span class="spec-delta" aria-hidden="true"></span>
 			</div>`).join('');
 	}
+	const fx = effectsOf(activePart, draft.colours[activePart]);
+	void changed;
 	for (const [k, , by, [lo, hi], fmt] of SPEC) {
 		const row = box.querySelector(`[data-spec="${k}"]`);
 		row.classList.toggle('is-lit', by === activePart);
@@ -818,18 +842,14 @@ function renderStats(changed = false) {
 		const w = v === Infinity ? 100 : Math.max(4, Math.min(100, (100 * (v - lo)) / (hi - lo)));
 		row.querySelector('i').style.width = `${w}%`;
 		row.querySelector('.stat-num').textContent = fmt(v);
-		row.setAttribute('aria-label', `${row.querySelector('.spec-label').textContent}: ${fmt(v)}, set by the ${by}`);
-		// After a choice: a small badge says what just moved, then fades.
+		row.setAttribute('aria-label', `${row.querySelector('.spec-label').textContent}: ${Math.round(w / 20)} of 5`);
+		// The arrow stays: what this part's material does to this stat, against
+		// the fixed baseline (see effectsOf). Heavier is the bad way for weight.
 		const d = row.querySelector('.spec-delta');
-		const before = lastNumbers?.[k];
-		if (changed && before != null && fin(before) !== fin(v) && Math.abs(fin(v) - fin(before)) / (Math.abs(fin(before)) || 1) > 0.01) {
-			const up = fin(v) > fin(before);
-			const good = k === 'weight' ? null : up;
-			d.textContent = up ? '▲' : '▼';
-			d.className = `spec-delta is-on ${good === null ? '' : good ? 'is-good' : 'is-bad'}`;
-			clearTimeout(d._t);
-			d._t = setTimeout(() => (d.className = 'spec-delta'), 1600);
-		}
+		const e = fx[k] || 0;
+		const good = k === 'weight' ? e < 0 : e > 0;
+		d.textContent = e > 0 ? '▲' : e < 0 ? '▼' : '';
+		d.className = `spec-delta ${e ? `is-on ${good ? 'is-good' : 'is-bad'}` : ''}`;
 	}
 	lastNumbers = n;
 }
@@ -840,6 +860,8 @@ function goForge() {
 	selectPart('head');
 	renderStats();
 	setPen(false);
+	// The part note names what's selected from the start.
+	setTimeout(() => current === 'forge' && showPartTip(activePart, { x: 0, y: $('forge-stage').clientHeight * 0.3 }), 500);
 	mount3d($('forge-stage'), forgeView, () => {
 		if (current !== 'forge') return;
 		forgeView.setWeapon(draft, { fold: true });
@@ -1243,10 +1265,12 @@ function renderQuench(fresh) {
 
 function ensureQuenchView() {
 	if (!quenchView && mod3d) quenchView = new mod3d.QuenchView({ onSplash: hiss });
+	sfx.preload(['sizzle']);
 	return quenchView;
 }
 
 function hiss() {
+	sfx.play('sizzle', { volume: 0.7 });
 	const h = $('quench-hiss');
 	h.classList.remove('is-on');
 	void h.offsetWidth;
@@ -1340,7 +1364,9 @@ function openQuenchModal() {
 	const result = $('quench-result');
 	result.innerHTML = powerCardHtml(draft, STRENGTH.min);
 	const left = quenchesLeft();
-	$('quench-left').textContent = left > 0 ? `Not happy? Close this and quench again (${left} left), or press Next when you're done.` : "That was your last quench: this power is final. Press Next when you're ready.";
+	$('quench-left').textContent = ''; // the flasks already show how many are left
+	$('quench-left').hidden = true;
+	void left;
 	if (!quenchModal.open) {
 		quenchModal.showModal();
 		$('power-badge').hidden = true;
@@ -1763,9 +1789,14 @@ function runFight() {
 const ARENA_SOUNDS = ['swing', 'clash', 'parry', 'thud', 'slice', 'chop', 'crowd-ambience', 'crowd-roar'];
 const BLADED = new Set(['sword', 'axe', 'spear', 'scythe']);
 // What the arena hears: blades whoosh, ring off each other, bite or thud.
-function arenaSound(kind, { type } = {}) {
+function arenaSound(kind, { type, shot } = {}) {
 	const sharp = BLADED.has(type);
 	if (kind === 'swing') sfx.play('swing', { volume: 0.45, rate: type === 'blunt' ? 0.8 : type === 'staff' ? 0.9 : 1.05 });
+	else if (kind === 'shot') {
+		// Loosing: a fast whoosh for arrows and bolts, a sharp crack for guns.
+		if (shot === 'bullet') sfx.play('chop', { volume: 0.8, rate: 1.6 });
+		else sfx.play('swing', { volume: 0.5, rate: shot === 'arrow' ? 1.5 : 1.2 });
+	}
 	else if (kind === 'block') sfx.play('clash', { volume: 0.75 });
 	else if (kind === 'parry') {
 		sfx.play('parry', { volume: 0.95 });
@@ -1806,6 +1837,7 @@ function logLine({ icon, text }, side, crit = false) {
 function onFightEvent(e, names) {
 	if (stage?.view === arenaView) arenaView.event(e);
 	const side = e.kind === 'hit' ? e.by : e.kind === 'miss' ? (e.dodged ? 1 - e.by : e.by) : e.kind === 'status' || e.kind === 'parry' ? e.on : -1;
+	if (e.kind === 'shot') return; // the arena shows it flying; the hit gets the line
 	if (e.kind !== 'miss' || Math.random() < 0.5) logLine(describeEvent(e, names), side, e.kind === 'hit' && e.crit);
 	const box = $('bursts');
 	const r = box.getBoundingClientRect();
@@ -2037,6 +2069,7 @@ const actions = {
 	},
 	'quench-close': () => closeQuenchModal(),
 	'power-badge': () => draft.trait && openQuenchModal(),
+	'forge-guide': () => $('forge-guide').showModal(),
 	'note-info': () => {
 		noteInfo = !noteInfo;
 		renderSwatches();

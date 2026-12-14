@@ -320,4 +320,27 @@ test('parries happen, land no damage, and a quick guard parries more', () => {
 	assert.match(R.describeEvent({ kind: 'parry', by: 0, on: 1 }, ['A', 'B']).text, /B parries A/);
 });
 
+test('ranged weapons keep their distance and shoot shots that take time to land', () => {
+	const rng = R.makeRng(5);
+	const melee = R.presetWeapon('sword', rng);
+	for (const type of ['bow', 'gun', 'staff']) {
+		const shooter = { ...melee, type, name: type };
+		const s = R.createFight(shooter, melee, 11);
+		let shots = 0, minGap = Infinity, hitsAfterShot = 0;
+		while (!s.over && s.time < 60) {
+			for (const e of R.stepFight(s, 1 / 30)) {
+				if (e.kind === 'shot' && e.by === 0) { shots++; assert.ok(e.flight > 0); }
+				if (e.kind === 'hit' && e.by === 0) hitsAfterShot++;
+				if (e.kind === 'parry' && e.by === 0) assert.fail('shots cannot be parried');
+			}
+			if (s.f[0].phase === 'windup') minGap = Math.min(minGap, Math.hypot(s.f[1].x - s.f[0].x, s.f[1].z - s.f[0].z));
+			for (const f of s.f) assert.ok(Math.hypot(f.x, f.z) <= R.ARENA_R + 1e-6, 'left the ring');
+		}
+		assert.ok(shots > 2, `${type}: only ${shots} shots`);
+		assert.ok(hitsAfterShot > 0, `${type}: no shot landed`);
+		assert.ok(minGap > 1.2, `${type}: shot from too close (${minGap.toFixed(2)} m)`);
+		assert.match(R.describeEvent({ kind: 'shot', by: 0, shot: 'arrow' }, ['A', 'B']).text, /A looses an arrow/);
+	}
+});
+
 console.log(process.exitCode ? `${passed} passed, some failed` : `${passed} passed`);
