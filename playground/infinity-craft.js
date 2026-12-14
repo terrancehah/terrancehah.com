@@ -1329,12 +1329,12 @@ async function endFight(won, f) {
 	const scr = document.querySelector('[data-screen="result"]');
 	scr.classList.toggle('is-loss', !won);
 	show('result');
-	// Restart the slash animation each time.
-	const path = scr.querySelector('.brush-slash path');
-	path.style.animation = 'none';
-	void path.getBoundingClientRect();
-	path.style.animation = '';
-	$('result-title').textContent = won ? 'Victory!' : 'Defeat';
+	// Thump the stamp down again each time.
+	const stampEl = $('result-stamp');
+	stampEl.style.animation = 'none';
+	void stampEl.getBoundingClientRect();
+	stampEl.style.animation = '';
+	$('result-title').textContent = won ? 'Victory' : 'Defeated';
 	const hpLeft = Math.round(f.f[0].hp);
 	$('result-note').textContent = won
 		? `${duel.player.name} wins with ${hpLeft} hp to spare in ${Math.round(f.time)} s.`

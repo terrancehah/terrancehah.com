@@ -14,7 +14,7 @@
 	--craft-wobble-alt: 8px 16px 7px 13px / 15px 8px 14px 9px;
 	--craft-font-title: 'IM Fell English SC', Georgia, serif;
 	--craft-font-note: 'Caveat', 'Comic Sans MS', cursive;
-	--craft-font-ui: 'Inter', system-ui, -apple-system, sans-serif;
+	--craft-font-ui: 'Shantell Sans', 'Comic Sans MS', system-ui, sans-serif;
 	--craft-tab-h: 64px;
 }
 
@@ -577,10 +577,6 @@ body.craft {
 /* ----------------------------------------------------------- result --- */
 
 .screen-result { align-items: stretch; }
-.brush-slash { width: 100%; height: 90px; }
-.brush-slash path { fill: none; stroke: var(--craft-red); stroke-width: 22; stroke-linecap: round; stroke-dasharray: 420; stroke-dashoffset: 420; animation: slash 0.45s cubic-bezier(0.6, 0, 0.3, 1) forwards; }
-.screen-result.is-loss .brush-slash path { stroke: var(--craft-blue); }
-@keyframes slash { to { stroke-dashoffset: 0; } }
 .result-title { font-size: 3rem; margin-top: -60px; text-align: center; }
 .screen-result > .margin-note { text-align: center; }
 .card-preview { padding: 6px; display: grid; place-items: center; }
@@ -640,7 +636,6 @@ body.craft {
 /* Respect reduced motion: no slashes, bursts or nudges in motion. */
 @media (prefers-reduced-motion: reduce) {
 	*, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
-	.brush-slash path { stroke-dashoffset: 0; }
 	.btn:active:not(:disabled) { transform: none; }
 }
 
@@ -942,3 +937,33 @@ body.craft {
 .spec-row.is-lit .spec-label { background: linear-gradient(transparent 52%, #f5d36b 52%, #f5d36b 88%, transparent 88%); border-radius: 2px; justify-self: start; padding: 0 2px; }
 .spec-row.is-lit .stat-bar i { background: repeating-linear-gradient(135deg, var(--craft-red) 0 3px, transparent 3px 6px); }
 .spec-row.is-lit .stat-num { color: var(--craft-ink); font-weight: 600; }
+
+/* ------------------------------------------------- result: the stamp --- */
+
+.screen-result { gap: 10px; }
+.result-stamp {
+	align-self: center;
+	margin: 30px 0 6px;
+	padding: 6px 22px 2px;
+	color: var(--craft-red);
+	border: 6px solid currentColor;
+	outline: 2px solid currentColor;
+	outline-offset: -13px;
+	border-radius: 6px;
+	transform: rotate(-7deg);
+	background: rgb(248 240 222 / 0.6);
+	animation: stamp-down 0.42s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+.screen-result.is-loss .result-stamp { color: var(--craft-blue); transform: rotate(5deg); }
+.result-stamp .result-title { margin: 0; font-size: 2.7rem; line-height: 1.05; color: inherit; letter-spacing: 0.06em; text-transform: uppercase; }
+.result-note { text-align: center; margin: 0; }
+@keyframes stamp-down {
+	0% { opacity: 0; scale: 2.6; }
+	60% { opacity: 1; scale: 0.94; }
+	100% { opacity: 1; scale: 1; }
+}
+.screen-result .card-preview { flex: 1 1 auto; min-height: 0; padding: 0; background: none; border: 0; box-shadow: none; display: grid; place-items: center; }
+.screen-result .card-preview img { width: auto; height: auto; max-width: 100%; max-height: 56dvh; filter: drop-shadow(5px 5px 0 var(--craft-ink)); }
+/* Four buttons in one tidy grid: the two that matter on top. */
+.result-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.result-actions > .btn, .result-actions > .btn-primary { flex: none; width: 100%; }
