@@ -214,13 +214,11 @@ body.craft {
 	margin: -34px 0 0 -34px;
 	border: 3px dashed var(--craft-red);
 	border-radius: 50%;
-	cursor: grab;
-	touch-action: none;
+	pointer-events: none; /* fixed: strokes draw straight through it */
 	display: grid;
 	place-items: end center;
 	z-index: 2;
 }
-.hand-ring:active { cursor: grabbing; }
 .hand-ring:focus-visible { outline: 3px solid var(--craft-blue); outline-offset: 2px; }
 .hand-ring-label {
 	transform: translateY(22px);
@@ -940,8 +938,6 @@ body.craft {
 
 /* ---------------------------------------- forge: one window for parts --- */
 
-.pen-toggle { position: absolute; top: 8px; right: 8px; z-index: 4; font-size: 0.8rem; padding: 4px 10px; }
-.pen-toggle[aria-pressed='true'] { background: var(--craft-red); color: #fff; }
 .seam-pen { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 3; cursor: crosshair; touch-action: none; background: rgb(255 248 232 / 0.18); }
 .part-tip {
 	position: absolute;
@@ -990,8 +986,45 @@ body.craft {
 .blesser-face { width: 64px; height: 64px; border-radius: 50%; border: 2.5px solid var(--craft-ink); overflow: hidden; background: radial-gradient(circle at 50% 40%, #fff, var(--glow) 75%); display: grid; place-items: center; }
 .blesser-face img { width: 100%; height: 100%; object-fit: cover; }
 .blesser-glyph { font-size: 1.6rem; }
-.blesser-text { display: grid; gap: 1px; min-width: 0; }
+.blesser-text { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; min-width: 0; }
 .blesser-text > span, .blesser-text > ul { display: block; }
 .blesser-name { font-family: var(--craft-font-title); font-size: 1.15rem; line-height: 1.1; }
 .blesser-gift { font-weight: 600; font-size: 0.86rem; color: var(--craft-red); }
-.blesser .pros, .blesser .cons { margin: 2px 0 0; font-size: 0.8rem; }
+.blesser .pros, .blesser .cons { margin: 2px 0 0; font-size: 0.8rem; grid-column: 1 / -1; }
+
+/* The ruler's seam pens: tap one, draw on the weapon. */
+.part-ruler .seam.is-armed span { background: var(--craft-red); color: #fff; }
+.part-ruler .seam.is-armed { animation: delta-pop 0.35s ease-out; }
+/* Seam handles are pen buttons now, not drag handles. */
+.part-ruler .seam { left: auto; right: 0; width: 64px; cursor: pointer; touch-action: manipulation; }
+.part-ruler .seam span::before { content: none; }
+.is-penning .ruler-note { visibility: hidden; }
+
+/* ------------------------------------------- quench: the power seal --- */
+
+.power-badge {
+	position: absolute;
+	top: 10px;
+	left: 10px;
+	z-index: 4;
+	display: grid;
+	justify-items: center;
+	gap: 2px;
+	padding: 0;
+	background: none;
+	border: 0;
+	cursor: pointer;
+	font: inherit;
+}
+.power-badge[hidden] { display: none; }
+.power-badge .wax-seal { width: 64px; height: 64px; font-size: 0.72rem; padding: 6px; }
+.power-badge .wax-seal small { font-size: 0.52rem; }
+.power-badge-num { font-family: var(--craft-font-title); font-size: 0.95rem; color: #fff6e6; text-shadow: 1px 1px 0 var(--craft-ink); }
+.power-badge.is-landing .wax-seal { animation: seal-land 0.45s cubic-bezier(0.3, 1.5, 0.5, 1); }
+.power-badge:focus-visible { outline: 3px solid #fff6e6; outline-offset: 2px; border-radius: 50%; }
+@keyframes seal-land { 0% { transform: rotate(-8deg) scale(1.5); } 60% { transform: rotate(-14deg) scale(0.9); } 100% { transform: rotate(-8deg) scale(1); } }
+
+/* The card: the seal is the headline. */
+.power-card .wax-seal.is-hero { width: 104px; height: 104px; font-size: 1.05rem; grid-row: span 3; }
+.power-card .wax-seal.is-hero small { font-size: 0.66rem; margin-top: 2px; }
+.power-card .power-kind { align-self: end; }

@@ -217,7 +217,7 @@ test('two-sidedness: mace and hammer high, axe low', () => {
 test('custom part seams are kept, but the grip always holds the hand', () => {
 	const a = S.analyse(P.swordOutline(), P.PRESET_GRIP);
 	const own = S.partBands(a, S.PX_PER_M, { gripEnd: 0.3, headStart: 0.5 });
-	assert.deepEqual(own, { gripEnd: 0.3, headStart: 0.5 });
+	assert.deepEqual(own, { gripEnd: 0.3, headStart: 0.5, gripTilt: 0, headTilt: 0 });
 	const bad = S.partBands(a, S.PX_PER_M, { gripEnd: 0, headStart: 0.01 });
 	assert.ok(bad.gripEnd > -a.vMin / a.L && bad.headStart > bad.gripEnd);
 });
@@ -247,4 +247,35 @@ test('hook: the war scythe hangs, the mace and axe do not', () => {
 	assert.equal(S.analyse(P.maceOutline(), P.PRESET_GRIP).hook, 0);
 	assert.equal(S.analyse(P.axeOutline(), P.PRESET_GRIP).hook, 0);
 });
+// A wide two-winged head (a mirrored double axe, traced from a phone): the
+// far end is between the wing tips, so it isn't read as tilted or bent.
+const doubleAxe = () => {
+	const half = [[215, 770], [195, 770], [193, 700], [190, 640], [192, 560], [200, 520], [203, 420], [200, 355], [100, 365], [88, 360], [75, 280], [90, 180], [140, 215], [180, 195], [195, 210], [200, 193], [215, 190]];
+	const raw = [...half, ...half.slice(0, -1).reverse().map(([x, y]) => [430 - x, y])];
+	return S.resample(raw.map(([x, y]) => ({ x: (x - 20) * 0.82, y: (y - 70) * 0.82 })), 220, true);
+};
+const AXE_RING = { x: 160, y: 508, r: 30 };
+test('a drawn double axe reads as a mace', () => assert.equal(typeOf(doubleAxe(), AXE_RING), 'blunt'));
+test('mirrored drawings are never scythes', () => {
+	const r = S.readWeapon(warScythe(), WAR_RING, { mirror: true });
+	assert.notEqual(r.type, 'scythe');
+	assert.equal(S.readWeapon(doubleAxe(), AXE_RING, { mirror: true }).type, 'blunt');
+});
+
+// Seams drawn at an angle: they cut across slices, and parts follow them.
+test('tilted seams split the weapon along the drawn line', () => {
+	const a = S.analyse(P.axeOutline(), P.PRESET_GRIP);
+	const flat = S.partBands(a, S.PX_PER_M);
+	const tilted = S.partBands(a, S.PX_PER_M, { ...flat, headTilt: 0.6 });
+	assert.ok(Math.abs(tilted.headTilt - 0.6) < 1e-9);
+	assert.equal(S.partBands(a, S.PX_PER_M, { ...flat, headTilt: 3 }).headTilt, S.MAX_TILT);
+	// Across the seam, the two sides of the weapon land in different parts.
+	const h = S.seamLine(a, tilted, 'head');
+	const left = S.partOf(a, tilted, h.u0 - 30, h.v0 + 5), right = S.partOf(a, tilted, h.u0 + 30, h.v0 + 5);
+	assert.notEqual(left, right);
+	// Area is conserved however the seams lean.
+	const sum = (b) => S.partProfile(a, S.PX_PER_M, b).bins.reduce((t, x) => t + x.area, 0);
+	assert.ok(Math.abs(sum(tilted) - sum(flat)) / sum(flat) < 0.05);
+});
+
 console.log(process.exitCode ? `${passed} passed, some failed` : `${passed} passed`);

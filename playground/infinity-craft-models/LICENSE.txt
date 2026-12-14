@@ -29,3 +29,6 @@ to 1 unit long and set on the ground. It is toon-shaded at load.
 Hand sketch (draw screen): ../infinity-craft-hand.svg, "Flower in fist" by
 OpenClipart, https://freesvg.org/flower-in-fist, Public Domain (CC0).
 The flower is removed and the canvas cropped to the fist.
+
+props.glb: the open spellbook and the staff from KayKit Character Pack:
+Adventurers 1.0 (Mage), CC0, unchanged. The blessers carry them.
