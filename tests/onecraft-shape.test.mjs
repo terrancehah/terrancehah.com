@@ -333,4 +333,10 @@ test('taper: spear heads narrow to the tip, mace heads stay full', () => {
 	assert.ok(t(P.maceOutline()) > 0.6 && t(ballMace()) > 0.6);
 });
 
+// A thick shepherd's crook drawn on a phone: the curl is wider than the
+// pole but hollow and hangs back down, so it's a wand (the "staff" type),
+// not a mace.
+const fatCrook = () => [[500, 1415], [445, 1400], [410, 1150], [370, 880], [330, 780], [285, 775], [270, 650], [200, 610], [155, 520], [165, 430], [230, 370], [320, 360], [410, 385], [465, 440], [470, 500], [440, 525], [405, 430], [360, 420], [300, 440], [265, 500], [275, 560], [330, 575], [350, 560], [345, 520], [315, 505], [300, 515], [300, 470], [330, 465], [370, 500], [360, 580], [300, 605], [350, 640], [355, 700], [400, 860], [440, 1100], [475, 1300]].map(([x, y]) => ({ x: x * 0.42, y: y * 0.42 }));
+test('a fat shepherd’s crook reads as a wand, not a mace', () => assert.equal(typeOf(fatCrook(), { x: 470 * 0.42, y: 1310 * 0.42, r: 34 }), 'staff'));
+
 console.log(process.exitCode ? `${passed} passed, some failed` : `${passed} passed`);

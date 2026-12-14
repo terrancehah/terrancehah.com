@@ -161,20 +161,28 @@ const matOf = (key) => MATERIALS[key] || MATERIALS.iron;
 export const pureOf = (colours) => (colours.head === colours.haft && colours.haft === colours.grip ? colours.head : null);
 
 // The tier of every aspect for these materials.
+// The highest level a mixed build can reach (of 6). Above it: pure builds,
+// and later, rare oddities and hidden weapons.
+export const ORDINARY_MAX = 4.5;
 export function tiersFor(colours) {
 	const pure = pureOf(colours);
 	const out = {};
 	for (const [aspect, { part }] of Object.entries(ASPECTS)) {
 		const m = matOf(colours[part]);
-		let t = m.rating[aspect];
-		if (pure) t = m.signature === aspect ? 6 : t <= 2 ? t - 1 : t;
+		// A rating of 1-5 becomes level 1-4: the top levels are kept for
+		// extreme builds. A pure build takes its signature to 6, and its weak
+		// spots one lower.
+		const r = m.rating[aspect];
+		let t = 1 + (r - 1) * 0.75;
+		if (pure) t = m.signature === aspect ? 6 : r <= 2 ? t - 1 : t;
 		out[aspect] = t;
 	}
-	// Levels add the cross-part nudges to the owning part's tier. A pure
-	// build is already defined by its one material, so it takes none.
+	// Levels add the cross-part nudges to the owning part's level, but a
+	// mixed build never goes past ORDINARY_MAX. A pure build is already
+	// defined by its one material, so it takes none.
 	const levels = { ...out };
 	if (!pure) {
-		for (const c of CROSS) levels[c.aspect] = Math.min(5.5, Math.max(0, levels[c.aspect] + ((c.knack[colours[c.part]] ?? 3) - 3) * CROSS_STEP));
+		for (const c of CROSS) levels[c.aspect] = Math.min(ORDINARY_MAX, Math.max(0, levels[c.aspect] + ((c.knack[colours[c.part]] ?? 3) - 3) * CROSS_STEP));
 	}
 	return { tiers: out, levels, pure };
 }
@@ -228,7 +236,10 @@ export function weaponStats(a, type, colours = DEFAULT_COLOURS, pxPerM = 360, ma
 	const { tiers, levels, pure } = tiersFor(colours);
 	const tv = (k, table = k) => tierValue(TIERS[table], levels[k]);
 	const speed = clamp((2.4 / Math.sqrt(inertia + 0.15)) * tv('speed'), 0.6, 4.5);
-	const power = (7.5 + mass * 1.25) * (0.85 + reach * 0.25) * (TYPES[type]?.mult ?? 1) * tv('power');
+	// Weight helps the blow: fully up to 6 kg, then with diminishing returns,
+	// so a huge drawing can't carry a weapon to the top on size alone.
+	const heft = mass <= 6 ? mass * 1.25 : 7.5 + 4 * (1 - Math.exp(-(mass - 6) / 4));
+	const power = (7.5 + heft) * (0.85 + reach * 0.25) * (TYPES[type]?.mult ?? 1) * tv('power');
 	const integrity = levels.durability >= 6 ? Infinity : Math.round(tv('durability'));
 	const crit = 0.05 + tv('crit');
 	const block = tv('block');
@@ -618,7 +629,11 @@ export function makeFighter(w, side) {
 	// Parry: the clean, rarer half of blocking. Comes with a good guard and
 	// a quick hand: the faster the wind-up, the likelier the turn.
 	const quick = clamp((1.3 - f.windup) / 1, 0, 1);
-	f.parry = clamp(f.block * (0.3 + 0.5 * quick), 0, 0.14);
+	f.parry = clamp(f.block * (0.25 + 0.35 * quick), 0, 0.12);
+	// Weight slows the feet too: light weapons move a little quicker, very
+	// heavy ones (8 kg+) about 15% slower, and dodge a little less.
+	f.walk = FIGHT.walk * clamp(1.08 - 0.025 * f.mass, 0.8, 1.05);
+	f.dodge -= Math.max(0, f.mass - 5) * 0.01;
 	f.dodge = clamp(f.dodge, 0, 0.3);
 	f.miss = clamp(f.miss, 0.02, 0.4);
 	f.hp = Math.max(60, f.hp);
@@ -802,16 +817,27 @@ export function stepFight(s, dt) {
 		const t = dt * (1 - 0.12 * me.frost);
 		const gap = apart(me, foe);
 		me.t += t;
+		// Reach: a foe with a shorter weapon who steps inside yours gets a
+		// quick poke first (half a blow, and they're nudged back). Once every
+		// couple of seconds; shooters don't poke.
+		me.pokeCd = Math.max(0, (me.pokeCd || 0) - t);
+		if (!me.ranged && me.phase === 'idle' && me.pokeCd <= 0 && me.lastGap > me.reach && gap <= me.reach && foe.reach < me.reach - 0.12) {
+			me.pokeCd = 2.5;
+			emit(s, { kind: 'poke', by: me.side });
+			strike(s, me, foe, 0.5);
+			if (s.over) break;
+		}
+		me.lastGap = gap;
 		if (me.phase === 'idle') {
 			me.cool -= t;
 			const keep = me.ranged ? RANGED[me.ranged].keep : null;
 			const want = me.ranged ? Math.min(me.reach * 0.85, keep + 0.4) : me.reach * 0.85;
-			if (gap > want) stepToward(me, foe, Math.min(FIGHT.walk * t, gap - want));
+			if (gap > want) stepToward(me, foe, Math.min(me.walk * t, gap - want));
 			// A shooter backs away from a foe that closes in, and once at the
 			// ring's edge circles along it rather than standing pinned.
 			else if (keep && gap < keep) {
-				if (!slideAlongEdge(me, foe, FIGHT.walk * 0.8 * t)) stepToward(me, foe, -FIGHT.walk * 0.7 * t);
-			} else if (gap < 0.7) stepToward(me, foe, -FIGHT.walk * 0.6 * t);
+				if (!slideAlongEdge(me, foe, me.walk * 0.8 * t)) stepToward(me, foe, -me.walk * 0.7 * t);
+			} else if (gap < 0.7) stepToward(me, foe, -me.walk * 0.6 * t);
 			if (me.cool <= 0 && gap <= me.reach) { me.phase = 'windup'; me.t = 0; }
 		} else if (me.phase === 'windup') {
 			if (me.t >= me.windup) { me.phase = 'swing'; me.t = 0; }
@@ -872,6 +898,7 @@ export function describeEvent(e, names) {
 		}
 		case 'miss': return { icon: '·', text: e.dodged ? `${names[1 - e.by]} dodges` : `${names[e.by]} whiffs` };
 		case 'parry': return { icon: '⚔', text: `${names[e.on]} parries ${names[e.by]}!` };
+		case 'poke': return { icon: '➝', text: `${names[e.by]} keeps them at bay` };
 		case 'shot': return { icon: '➶', text: `${names[e.by]} ${{ arrow: 'looses an arrow', bolt: 'casts a bolt', bullet: 'fires' }[e.shot] || 'shoots'}` };
 		case 'status': {
 			const n = names[e.on];

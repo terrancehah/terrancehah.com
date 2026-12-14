@@ -118,7 +118,7 @@
 				<div class="read-sheet ink-box">
 					<!-- The smith holds the drawing up and gives his verdict (3D);
 					     the flat drawing below is the fallback, and the paper's art. -->
-					<div class="stage read-stage" data-bind="read-stage"></div>
+					<div class="stage read-stage" data-bind="read-stage"><p class="read-bubble" data-bind="read-bubble" role="status" hidden></p></div>
 					<canvas class="read-canvas" data-bind="read-canvas" width="600" height="760"></canvas>
 					<div class="wax-seal seal-oddity" data-bind="read-seal" hidden>1 of 1</div>
 				</div>
@@ -348,7 +348,7 @@
 				<p class="smith-foot">Saved on this device only.</p>
 				<p class="smith-foot">Fighters and their moves: <a href="https://kaylousberg.com" rel="noopener" target="_blank">KayKit Adventurers by Kay Lousberg</a> (CC0).</p>
 				<p class="smith-foot">Sounds: blades, blocks and anvil by StarNinjas (CC0); slashes by <a href="https://kenney.nl" rel="noopener" target="_blank">Kenney</a> (CC0); <a href="https://opengameart.org/content/free-crowd-cheering-sounds" rel="noopener" target="_blank">crowd cheering by Gregor Quendel</a> (<a href="https://creativecommons.org/licenses/by/4.0/" rel="noopener" target="_blank">CC-BY 4.0</a>).</p>
-				<p class="smith-foot">Material icons: <a href="https://game-icons.net" rel="noopener" target="_blank">game-icons.net</a> by Lorc and Delapouite (<a href="https://creativecommons.org/licenses/by/3.0/" rel="noopener" target="_blank">CC BY 3.0</a>), recoloured. Fight effects: Kenney (CC0).</p>
+				<p class="smith-foot">Fight effects: Kenney (CC0).</p>
 			</section>
 
 			<nav class="tab-bar" aria-label="Game sections" data-bind="tabs">
@@ -377,26 +377,20 @@
 				<form method="dialog"><button class="btn btn-small modal-close" aria-label="Close">✕</button></form>
 				<h2 class="screen-title" id="guide-title">How forging works</h2>
 				<section>
-					<h3>Three parts, three jobs</h3>
+					<h3>Three parts</h3>
 					<ul>
-						<li><b>Head</b>: what hits. It decides <b>power</b> and <b>crit</b>.</li>
-						<li><b>Haft</b>: what takes the blows. It decides <b>durability</b> and <b>block</b>.</li>
-						<li><b>Grip</b>: the hand. It decides <b>speed</b> and <b>magic</b>, the luck you'll have in the quench.</li>
+						<li><b>Head</b>: power and crit.</li>
+						<li><b>Haft</b>: durability and block.</li>
+						<li><b>Grip</b>: speed and magic.</li>
 					</ul>
-					<p>Tap a part on the weapon to choose its material. The seams between parts are yours to draw: a bigger head hits harder but swings slower.</p>
 				</section>
 				<section>
-					<h3>What a material does</h3>
-					<p>Every material is good at some jobs and poor at others. On the spec sheet, <span class="up">▲</span> means this material in this part raises that stat, <span class="down">▼</span> means it lowers it. No arrow: it changes nothing.</p>
-					<p>A part also nudges one stat it doesn't own, a little: a hard head spares the haft, a stiff haft drives the blow home, a sure grip holds a parry, and spells cling to some heads.</p>
+					<h3>Materials</h3>
+					<p>Tap a part, then pick a material. <span class="up">▲</span> raises a stat, <span class="down">▼</span> lowers it. Heavy materials slow every swing.</p>
 				</section>
 				<section>
-					<h3>Weight</h3>
-					<p>Heavy materials make the whole weapon slower to swing, wherever they sit. Light woods and bone make it quick. The head's weight counts most.</p>
-				</section>
-				<section>
-					<h3>Secrets of the forge</h3>
-					<p>Some things aren't written down. A weapon made of one material throughout may turn out stronger than the sum of its parts. And some materials in the grip take to certain powers in the quench. Experiment, and keep what you find.</p>
+					<h3>Secrets</h3>
+					<p>Some combinations are stronger than they look. Experiment.</p>
 				</section>
 			</div>
 		</dialog>

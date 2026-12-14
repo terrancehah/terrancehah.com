@@ -17,26 +17,54 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler
 
 TYPES = ["sword", "axe", "mace", "spear", "wand", "scythe", "bow", "gun", "oddity"]
-# The game's own names: a mace is "blunt", a magic wand is "staff".
+# Words the model may use for one of the types, and the game's own names
+# (a mace is "blunt", a magic wand is "staff").
+SYNONYMS = {
+    "staff": "wand", "rod": "wand", "crook": "wand", "sceptre": "wand", "scepter": "wand", "stick": "wand",
+    "hammer": "mace", "club": "mace", "maul": "mace", "flail": "mace",
+    "crossbow": "bow", "longbow": "bow",
+    "pistol": "gun", "rifle": "gun", "musket": "gun", "firearm": "gun", "blaster": "gun",
+    "lance": "spear", "trident": "spear", "halberd": "spear", "pike": "spear", "javelin": "spear",
+    "sickle": "scythe", "blade": "sword", "dagger": "sword", "knife": "sword", "katana": "sword",
+    "hatchet": "axe", "glaive": "axe",
+}
 GAME_TYPE = {"mace": "blunt", "wand": "staff"}
 MAX_BODY = 300_000  # a small drawing is a few tens of KB
 
 PROMPT = (
-    "This is a one-stroke hand drawing of a weapon, tip up. "
-    "Answer with exactly one word, the weapon type: "
-    "sword, axe, mace (also hammers and clubs), spear (a long shaft with a small pointed head), "
-    "wand (a magic wand or staff: a rod or pole with no blade, maybe a knob, orb or star on top), "
-    "scythe (a long handle with a curved blade hanging to one side), "
-    "bow (a curved bow, with or without its string or an arrow), "
-    "gun (a pistol, rifle or any firearm), "
-    "or oddity (anything that is none of these)."
+    "This is a one-stroke hand drawing of a weapon, with its handle at the bottom. "
+    "Reply with exactly one lowercase word from this list and nothing else: "
+    "sword, axe, mace, spear, wand, scythe, bow, gun, oddity.\n"
+    "- sword: a long straight or curved blade, often with a crossguard.\n"
+    "- axe: a handle with a broad blade on one side near the top.\n"
+    "- mace: a short handle with a heavy, solid lump or block on top (hammers and clubs too).\n"
+    "- spear: a long shaft ending in a small pointed blade.\n"
+    "- wand: a rod, staff or long pole with no blade; the top may be a knob, an orb, a star, "
+    "or a curl or hook like a shepherd's crook.\n"
+    "- scythe: a long handle with a long curved blade hanging off to one side.\n"
+    "- bow: a curved bow, with or without its string or an arrow.\n"
+    "- gun: a pistol, rifle or other firearm.\n"
+    "- oddity: only if it is clearly none of these.\n"
+    "If unsure, choose the closest type from the list rather than oddity or any other word."
 )
+
+
+def to_type(text):
+    """The game's type for the model's reply, or None."""
+    words = [w.strip(".,!?:;\"'()[]*") for w in text.lower().split()]
+    for w in words:
+        w = SYNONYMS.get(w, w)
+        if w in TYPES:
+            return GAME_TYPE.get(w, w)
+    return None
 
 
 def classify(image):
     body = json.dumps({
         "model": "gpt-6-luna",
-        "max_completion_tokens": 5,
+        # Room to answer even if the model thinks first: a tiny cap can leave
+        # the reply empty.
+        "max_completion_tokens": 400,
         "messages": [{
             "role": "user",
             "content": [
@@ -51,9 +79,14 @@ def classify(image):
         headers={"Authorization": f"Bearer {os.environ['ONECRAFT_OPENAI_KEY']}", "Content-Type": "application/json"},
     )
     with urllib.request.urlopen(req, timeout=20) as res:
-        text = json.load(res)["choices"][0]["message"]["content"].strip().lower()
-    word = next((t for t in TYPES if t in text), None)
-    return GAME_TYPE.get(word, word)
+        data = json.load(res)
+    choice = data["choices"][0]
+    text = (choice["message"].get("content") or "").strip()
+    found = to_type(text)
+    # One line per call in the Vercel logs: the model's raw reply and what
+    # the game was told (never the drawing itself).
+    print(json.dumps({"onecraft_classify": {"reply": text[:80], "finish": choice.get("finish_reason"), "type": found, "usage": data.get("usage", {}).get("total_tokens")}}), flush=True)
+    return found
 
 
 class handler(BaseHTTPRequestHandler):
@@ -78,6 +111,7 @@ class handler(BaseHTTPRequestHandler):
                 return self.reply(503, {"type": None, "error": "not configured"})
             return self.reply(200, {"type": classify(image)})
         except urllib.error.HTTPError as err:
+            print(json.dumps({"onecraft_classify": {"error": err.code, "detail": err.read()[:300].decode("utf-8", "replace")}}), flush=True)
             return self.reply(502, {"type": None, "error": f"model error {err.code}"})
         except Exception:  # noqa: BLE001 — the game falls back to its own reading
             return self.reply(502, {"type": None, "error": "could not classify"})

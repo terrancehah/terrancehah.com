@@ -4746,6 +4746,8 @@ export const HALL_SHOTS = {
 	anvil: { label: 'At the anvil', pos: [-1.5, 1.3, 2.6], look: [0.45, 1.0, 0.4], focus: 'smith', width: 2.4 },
 	racks: { label: 'Past the smith to the racks', pos: [1.9, 1.5, 2.0], look: [-0.9, 1.1, -1.9], focus: 'racks', width: 3.2 },
 	low: { label: 'Low and wide', pos: [0.3, 0.5, 4.4], look: [0.0, 1.35, -0.8], focus: 'smith', width: 4.2 },
+	// The smith holding a drawing up over his head: all of him and the sheet.
+	read: { label: 'Reading a drawing', pos: [0.45, 1.55, 4.8], look: [0.75, 1.45, 0.55], focus: 'smith', width: 2.4, still: true },
 };
 
 export class HallView {
@@ -4836,16 +4838,18 @@ export class HallView {
 			const hammer = buildWeapon({ outline: HAMMER_OUTLINE, grip: { x: 195, y: 540 }, type: 'blunt', colours: { head: 'iron', haft: 'oak', grip: 'oak' }, sheet: { w: 390, h: 620 } });
 			hammer.scale.setScalar(1.0);
 			this.smith.wrist.add(hammer);
+			this.hammer = hammer;
 			// A left hand too, for carrying the work to the tub.
 			const handL = this.smith.model.getObjectByName('handslotl') || this.smith.model.getObjectByName('handslot.l');
 			this.leftWrist = new THREE.Group();
 			this.leftWrist.scale.setScalar(1 / this.smith.k);
 			handL?.add(this.leftWrist);
-			this.bones = Object.fromEntries(['head', 'upperarm.l', 'lowerarm.l', 'hand.l'].map((n) => [n, this.smith.model.getObjectByName(n) || this.smith.model.getObjectByName(n.replace('.', ''))]));
+			this.bones = Object.fromEntries(['head', 'upperarm.l', 'lowerarm.l', 'hand.l', 'upperarm.r', 'lowerarm.r', 'hand.r'].map((n) => [n, this.smith.model.getObjectByName(n) || this.smith.model.getObjectByName(n.replace('.', ''))]));
 			this.yaw = this.smith.group.rotation.y;
 			this.yawTo = this.yaw;
 			this.setupHead();
-			if (reducedMotion()) {
+			if (this.reading) this.read(this.readDrawing);
+			else if (reducedMotion()) {
 				const a = this.smith.action('1H_Melee_Attack_Chop');
 				if (a) { a.play(); this.chop = a; }
 			} else this.work();
@@ -5095,6 +5099,78 @@ export class HallView {
 		attr.needsUpdate = true;
 	}
 
+	// ------------------------------------------------ reading a drawing ----
+	// The Read screen: the smith stops work at the anvil, turns to us and
+	// holds the player's drawing up over his head in both hands, on a sheet
+	// of paper (ambientCG's CC0 paper texture). The verdict is the page's
+	// own speech bubble, not drawn here.
+	read(drawing) {
+		this.readDrawing = drawing;
+		this.reading = true;
+		this.readT = 0;
+		this.shot = 'read';
+		if (!this.sheet) {
+			this.sheet = new THREE.Group();
+			const paper = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.8), new THREE.MeshBasicMaterial({ map: fxTex('paper'), side: THREE.DoubleSide }));
+			this.sheetTex = new THREE.CanvasTexture(Object.assign(document.createElement('canvas'), { width: 310, height: 400 }));
+			this.sheetTex.colorSpace = THREE.SRGBColorSpace;
+			const ink = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.8), new THREE.MeshBasicMaterial({ map: this.sheetTex, transparent: true, side: THREE.DoubleSide }));
+			ink.position.z = 0.002;
+			this.sheet.add(paper, ink);
+			this.scene.add(this.sheet);
+		}
+		// The drawing, fitted onto the sheet with a margin.
+		const c = this.sheetTex.image, g = c.getContext('2d');
+		g.clearRect(0, 0, c.width, c.height);
+		if (drawing) {
+			const k = Math.min((c.width - 50) / drawing.width, (c.height - 50) / drawing.height);
+			g.drawImage(drawing, (c.width - drawing.width * k) / 2, (c.height - drawing.height * k) / 2, drawing.width * k, drawing.height * k);
+		}
+		this.sheetTex.needsUpdate = true;
+		this.sheet.visible = true;
+		if (!this.smith) return;
+		const spot = HallView.SPOTS.anvil.at;
+		this.smith.group.position.set(spot[0], 0, spot[1]);
+		this.move = null;
+		const cam = HALL_SHOTS.read.pos, at = HallView.SPOTS.anvil.at;
+		this.yawTo = Math.atan2(-(cam[2] - at[1]), cam[0] - at[0]);
+		this.yaw = this.yawTo;
+		this.hammer && (this.hammer.visible = false);
+		this.closeEyes?.(false);
+		this.smith.perform([{ clip: 'Idle', loop: true, dur: 1e6 }]);
+	}
+	endRead() {
+		if (!this.reading) return;
+		this.reading = false;
+		this.shot = 'anvil';
+		if (this.sheet) this.sheet.visible = false;
+		if (this.hammer) this.hammer.visible = true;
+		if (this.smith && !reducedMotion()) { this.step = null; this.work(); }
+	}
+	// Both hands up to the sheet's lower corners; the sheet over his head,
+	// facing us, with a slow sway. Eased up over the first second.
+	readPose(dt) {
+		if (!this.sheet || !this.headPt || !this.headBox) return;
+		this.readT += dt;
+		const up = ease(Math.min(1, this.readT / 1.1));
+		const b = this.headBox, h = b.max.y - b.min.y;
+		const top = this.headPt(0, b.max.y, (b.min.z + b.max.z) / 2);
+		const front = this.headPt(0, b.max.y, b.max.z + (b.max.z - b.min.z) * 0.6).sub(top).setY(0);
+		const centre = top.clone().add(front).add(new THREE.Vector3(0, 0.22 + 0.2 * up + h * 0.02, 0));
+		this.sheet.position.copy(centre);
+		this.sheet.quaternion.copy(this.camera.quaternion);
+		this.sheet.rotateZ(Math.sin(this.readT * 1.2) * 0.035);
+		this.sheet.rotateX(-0.12);
+		this.sheet.scale.setScalar(0.6 + 0.4 * up);
+		const right = new THREE.Vector3(1, 0, 0).applyQuaternion(this.sheet.quaternion);
+		const down = new THREE.Vector3(0, -1, 0).applyQuaternion(this.sheet.quaternion);
+		const half = 0.27 * this.sheet.scale.x;
+		for (const [side, sgn] of [['l', 1], ['r', -1]]) {
+			const corner = centre.clone().addScaledVector(down, 0.36 * this.sheet.scale.x).addScaledVector(right, sgn * half);
+			this.ik(corner, up, side);
+		}
+	}
+
 	// Pick the work up off the anvil (true) or lay it back (false).
 	carry(up, fresh = false) {
 		const lay = this.onAnvil;
@@ -5240,9 +5316,9 @@ export class HallView {
 			: this.headPt(b.max.x * 0.3 + Math.sin(this.reachT * 2) * 0.05, b.min.y + h * 0.45, b.max.z + (b.max.z - b.min.z) * 0.8);
 		this.ik(target, w);
 	}
-	ik(target, w) {
-		const chain = [this.bones['lowerarm.l'], this.bones['upperarm.l']];
-		const end = this.bones['hand.l'];
+	ik(target, w, side = 'l') {
+		const chain = [this.bones[`lowerarm.${side}`], this.bones[`upperarm.${side}`]];
+		const end = this.bones[`hand.${side}`];
 		if (!chain[0] || !chain[1] || !end) return;
 		this.smith.group.updateMatrixWorld(true);
 		const qWorld = new THREE.Quaternion(), qParent = new THREE.Quaternion();
@@ -5291,7 +5367,8 @@ export class HallView {
 				dy = Math.atan2(Math.sin(dy), Math.cos(dy));
 				this.yaw += dy * Math.min(1, dt * 7);
 				g.rotation.y = this.yaw;
-				this.wipeBrow(dt);
+				if (this.reading) this.readPose(dt);
+				else this.wipeBrow(dt);
 				// Asleep: eyes shut, Z's drift up from his head.
 				this.closeEyes(!!this.step?.sleep && !this.waking);
 				if (this.step?.sleep && !this.waking) {
@@ -5339,7 +5416,7 @@ export class HallView {
 		this.camTub = (this.camTub || 0) + (wantTub - (this.camTub || 0)) * Math.min(1, dt * 1.6);
 		const tubK = ease(this.camTub);
 		// Follow the smith about: the look leans toward wherever he is.
-		if (this.smith && sh.focus === 'smith') {
+		if (this.smith && sh.focus === 'smith' && !sh.still) {
 			const p = this.smith.group.position;
 			this.follow ||= p.clone();
 			this.follow.lerp(p, Math.min(1, dt * 2));
@@ -5765,122 +5842,3 @@ class ArenaEnv {
 		});
 	}
 }
-
-// ------------------------------------------------------- the read -----
-// After drawing: the smith holds the player's drawing up like a blueprint,
-// studies it, and gives his verdict in a speech bubble ("That could be a
-// spear!"). The paper is the player's own drawing on parchment.
-export class ReadView {
-	constructor() {
-		this.scene = new THREE.Scene();
-		this.scene.background = new THREE.Color(0x2b211b);
-		this.scene.add(new THREE.HemisphereLight(0xfff1dc, 0x4a3628, 1.1));
-		const key = new THREE.DirectionalLight(0xfff0dc, 1.1);
-		key.position.set(-2, 4, 5);
-		this.scene.add(key);
-		const forge = new THREE.PointLight(0xff8a3c, 6, 6, 1.4);
-		forge.position.set(1.2, 1.2, 1.2);
-		this.scene.add(forge);
-		this.camera = new THREE.PerspectiveCamera(34, 1, 0.05, 40);
-		this.t = 0;
-		// The sheet: parchment, ink border, the drawing.
-		this.paperCanvas = Object.assign(document.createElement('canvas'), { width: 300, height: 380 });
-		this.paperTex = new THREE.CanvasTexture(this.paperCanvas);
-		this.paperTex.colorSpace = THREE.SRGBColorSpace;
-		this.paper = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.53), new THREE.MeshBasicMaterial({ map: this.paperTex, side: THREE.DoubleSide }));
-		this.paper.renderOrder = 4;
-		this.paper.visible = false;
-		this.scene.add(this.paper);
-		this.bubble = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthTest: false }));
-		this.bubble.scale.set(1.3, 0.65, 1);
-		this.bubble.renderOrder = 10;
-		this.bubble.visible = false;
-		this.scene.add(this.bubble);
-		preloadRigs(['brute']).then(() => this.build()).catch((err) => console.warn('read: no smith', err));
-	}
-	build() {
-		if (this.smith || !rigReady('brute')) return;
-		this.smith = new Rig('brute');
-		this.smith.dress({ parts: { Barbarian_Cape: ['#5C3F24', 0.8] } });
-		// Three-quarters on to us (rigs face +X at rest).
-		this.smith.group.rotation.y = -Math.PI / 2 + 0.45;
-		this.scene.add(this.smith.group);
-		const handL = this.smith.model.getObjectByName('handslotl') || this.smith.model.getObjectByName('handslot.l');
-		this.hand = handL || this.smith.model.getObjectByName('head');
-		this.head = this.smith.model.getObjectByName('head');
-		if (this.pending) this.show(...this.pending);
-	}
-	// drawing: a canvas of the player's outline; verdict: the bubble's words.
-	show(drawing, verdict) {
-		this.pending = [drawing, verdict];
-		const g = this.paperCanvas.getContext('2d');
-		const W = this.paperCanvas.width, H = this.paperCanvas.height;
-		g.fillStyle = '#f1e2c0';
-		g.fillRect(0, 0, W, H);
-		g.strokeStyle = '#1B140F';
-		g.lineWidth = 10;
-		g.strokeRect(5, 5, W - 10, H - 10);
-		if (drawing) {
-			const k = Math.min((W - 40) / drawing.width, (H - 40) / drawing.height);
-			g.drawImage(drawing, (W - drawing.width * k) / 2, (H - drawing.height * k) / 2, drawing.width * k, drawing.height * k);
-		}
-		this.paperTex.needsUpdate = true;
-		this.setVerdict(verdict);
-		if (!this.smith) return;
-		this.t = 0;
-		this.bubble.visible = false;
-		this.paper.visible = true;
-		// Holds it out to read: the reach, kept at its end.
-		const rig = this.smith;
-		rig.mixer.stopAllAction();
-		const idle = rig.action('Idle');
-		if (idle) { idle.reset(); idle.setLoop(THREE.LoopRepeat, Infinity); idle.play(); }
-		const reach = rig.action('Interact');
-		if (reach) {
-			reach.reset();
-			reach.setLoop(THREE.LoopOnce, 1);
-			reach.clampWhenFinished = true;
-			reach.setEffectiveTimeScale(0.7);
-			reach.play();
-		}
-	}
-	setVerdict(text) {
-		if (!text || text === this.verdict) return;
-		this.verdict = text;
-		this.bubble.material.map?.dispose();
-		this.bubble.material.map = bubbleTexture(text);
-		this.bubble.material.needsUpdate = true;
-		// A new word from the smith pops up again.
-		if (this.bubble.visible) this.bubbleT = 0;
-	}
-	resize() { this.frame(); }
-	frame() {
-		const asp = this.camera.aspect || 1;
-		this.camera.position.set(0.55, 1.4, 2.6 / Math.min(1, Math.max(0.55, asp)));
-		this.camera.lookAt(0.05, 1.15, 0);
-	}
-	update(dt) {
-		this.t += dt;
-		if (!this.smith) return;
-		this.smith.mixer.update(dt);
-		this.smith.group.updateMatrixWorld(true);
-		// The sheet stays in his hand, turned to us so we can read it too.
-		const at = this.hand.getWorldPosition(new THREE.Vector3());
-		const side = new THREE.Vector3(1, 0, 0).applyQuaternion(this.camera.quaternion);
-		this.paper.position.copy(at).add(new THREE.Vector3(0, 0.2, 0)).addScaledVector(side, 0.12);
-		this.paper.quaternion.copy(this.camera.quaternion);
-		this.paper.rotateZ(Math.sin(this.t * 1.3) * 0.03);
-		// After a long look, the verdict.
-		if (this.t > 2.2 && !this.bubble.visible) { this.bubble.visible = true; this.bubbleT = 0; }
-		if (this.bubble.visible) {
-			this.bubbleT = (this.bubbleT || 0) + dt;
-			const pop = Math.min(1, this.bubbleT / 0.25);
-			const head = (this.head || this.hand).getWorldPosition(new THREE.Vector3());
-			this.bubble.position.copy(head).add(new THREE.Vector3(-0.35, 0.75, 0.2));
-			this.bubble.scale.set(1.3 * (0.6 + 0.4 * pop), 0.65 * (0.6 + 0.4 * pop), 1);
-		}
-	}
-	bind() {}
-	unbind() {}
-}
-

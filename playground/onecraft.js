@@ -12,7 +12,6 @@ import {
 import { PRESETS, PRESET_GRIP, SHEET, swordOutline } from './onecraft-presets.js';
 import { drawOutline, outlinePath, drawCard, shareCanvas } from './onecraft-card.js';
 import * as sfx from './onecraft-audio.js';
-import { MATERIAL_PATHS } from './onecraft-icons.js';
 
 const $ = (name) => document.querySelector(`[data-bind="${name}"]`);
 const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -74,7 +73,7 @@ let arenaView = null;
 let carouselView = null;
 let quenchView = null; // the smithy, made when the quench step first opens
 let blessView = null; // the plinth where blessers perform
-let readView = null; // the smith reading the drawing like a blueprint
+let readShownFor = null, readBubbleTimer = 0; // the read scene's current drawing
 let mod3d = null;
 let preloadRigs = null; // fetches the rigged fighters (about 1.8 MB) when they'll be needed
 const threeReady = import('./onecraft-3d.js')
@@ -147,7 +146,10 @@ function renderHome() {
 	threeReady.then((ok) => {
 		if (current !== 'home') return;
 		if (!ok) { $('hall-fallback').hidden = false; return; }
-		mount3d($('hall-stage'), ensureHallView(), () => current === 'home' && hallView.setWeapons(weapons.map(hydrate)), $('hall-fallback'));
+		const hall = ensureHallView();
+		hall.endRead(); // back to work after reading a drawing
+		readShownFor = null;
+		mount3d($('hall-stage'), hall, () => current === 'home' && hallView.setWeapons(weapons.map(hydrate)), $('hall-fallback'));
 	});
 }
 
@@ -617,13 +619,21 @@ function renderRead() {
 	const st = draft.stats;
 	// The smith's verdict, on the 3D read screen.
 	const verdict = odd ? 'What on earth…?!' : `That could be ${article(label.toLowerCase())} ${label.toLowerCase()}!`;
+	// The forge hall: the smith holds the drawing up over his head, then the
+	// verdict in a speech bubble (page text, so it's never cut off).
+	const bubble = $('read-bubble');
+	bubble.textContent = verdict;
 	threeReady.then((ok) => {
 		if (!ok || current !== 'read') return;
-		readView ||= new mod3d.ReadView();
-		mount3d($('read-stage'), readView, () => {
+		const hall = ensureHallView();
+		mount3d($('read-stage'), hall, () => {
 			$('read-stage').closest('.read-sheet').classList.add('has-3d');
-			if (readView.shownFor === draft) readView.setVerdict(verdict);
-			else { readView.shownFor = draft; readView.show(cv, verdict); }
+			if (readShownFor === draft) return; // a new verdict only changes the words
+			readShownFor = draft;
+			hall.read(cv);
+			bubble.hidden = true;
+			clearTimeout(readBubbleTimer);
+			readBubbleTimer = setTimeout(() => { if (current === 'read') { bubble.hidden = false; bubble.classList.remove('is-on'); void bubble.offsetWidth; bubble.classList.add('is-on'); } }, 1900);
 		});
 	});
 	$('read-note').textContent = odd
@@ -721,21 +731,24 @@ const MATERIAL_ICON = {
 	obsidian: '<path d="M16 28 L10 16 L20 4 L30 10 L38 26 Z" fill="#3A3440"/><path d="M20 4 L22 18 L16 28 M22 18 L38 26 M22 18 L30 10" stroke="#8A7F96" stroke-width="1.5" fill="none"/>',
 	bone: '<path d="M12 12 C8 8 3 13 7 16 C3 19 8 24 12 20 L34 20 C38 24 43 19 39 16 C43 13 38 8 34 12 Z" fill="#E9DDC2"/>',
 	oak: '<ellipse cx="24" cy="17" rx="15" ry="11" fill="#A67C52"/><ellipse cx="24" cy="17" rx="10" ry="7" fill="none" stroke="#5C3F24" stroke-width="1.5"/><ellipse cx="24" cy="17" rx="5" ry="3.5" fill="none" stroke="#5C3F24" stroke-width="1.5"/><path d="M27 8 L24 15" stroke="#5C3F24" stroke-width="1.5"/>',
+	// The rare six, drawn to match: a cut gem in three colours, a dark ingot,
+	// a leafy branch, and a gold nugget with its comet tail.
+	diamond: '<path d="M10 13 L16 6 H32 L38 13 L24 29 Z" fill="#CFEFF5"/><path d="M10 13 H38 M16 6 L20 13 L24 29 L28 13 L32 6" stroke="#1B140F" stroke-width="1.5" fill="none"/><path d="M18 8 L16 11" stroke="#ffffff" stroke-width="2"/>',
+	ruby: '<path d="M10 13 L16 6 H32 L38 13 L24 29 Z" fill="#C2203A"/><path d="M10 13 H38 M16 6 L20 13 L24 29 L28 13 L32 6" stroke="#1B140F" stroke-width="1.5" fill="none"/><path d="M18 8 L16 11" stroke="#F7A0AE" stroke-width="2"/>',
+	sapphire: '<path d="M10 13 L16 6 H32 L38 13 L24 29 Z" fill="#2F5FC8"/><path d="M10 13 H38 M16 6 L20 13 L24 29 L28 13 L32 6" stroke="#1B140F" stroke-width="1.5" fill="none"/><path d="M18 8 L16 11" stroke="#A9C2F2" stroke-width="2"/>',
+	darksteel: '<path d="M6 26 L12 14 H36 L42 26 Z" fill="#3A3D45"/><path d="M12 14 H36 L33 9 H15 Z" fill="#5C606A"/><path d="M16 12 L18 10" stroke="#9AA0AA" stroke-width="2"/>',
+	worldtree: '<path d="M5 27 C14 22 25 15 40 6 L43 9 C28 18 17 25 7 30 Z" fill="#6E4A2E"/><path d="M24 17 C22 10 27 5 32 6 C32 12 28 16 24 17 Z" fill="#7A8F4E"/><path d="M30 12 C34 14 38 20 34 24 C30 21 29 16 30 12 Z" fill="#9DB36A"/>',
+	meteorgold: '<path d="M4 8 L20 16 M8 4 L22 13 M2 14 L18 19" stroke="#E2B33C" stroke-width="2.5"/><path d="M18 22 C16 15 22 11 28 12 C34 10 40 15 38 22 C36 28 22 29 18 22 Z" fill="#EFE8D8"/><path d="M24 17 L26 15 M31 20 L33 19" stroke="#A89E86" stroke-width="2"/>',
 };
-// Each material's icon: a game-icons.net shape in its own colour, outlined
-// in heavy ink (the stroke is painted under the fill, so it reads as an
-// outline). The drawn ones below stay as a fallback.
-const materialIcon = (key) => MATERIAL_PATHS[key]
-	? `<svg class="mat-icon" viewBox="-24 -24 560 560" aria-hidden="true"><path d="${MATERIAL_PATHS[key]}" fill="${MATERIALS[key]?.base || '#ccc'}" stroke="#1B140F" stroke-width="34" stroke-linejoin="round" paint-order="stroke"/></svg>`
-	: materialIconDrawn(key);
-const materialIconDrawn = (key) => `<svg class="mat-icon" viewBox="0 0 48 32" aria-hidden="true"><g stroke="#1B140F" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">${MATERIAL_ICON[key] || `<rect x="9" y="5" width="30" height="22" rx="5" fill="${MATERIALS[key]?.base || '#ccc'}"/><rect x="9" y="17" width="30" height="10" rx="5" fill="${MATERIALS[key]?.shade || '#999'}" stroke="none"/>`}</g></svg>`;
+// Each material's icon: drawn in heavy ink, the material's own colours.
+const materialIcon = (key) => `<svg class="mat-icon" viewBox="0 0 48 32" aria-hidden="true"><g stroke="#1B140F" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">${MATERIAL_ICON[key] || `<rect x="9" y="5" width="30" height="22" rx="5" fill="${MATERIALS[key]?.base || '#ccc'}"/><rect x="9" y="17" width="30" height="10" rx="5" fill="${MATERIALS[key]?.shade || '#999'}" stroke="none"/>`}</g></svg>`;
 
 // The fight numbers for a set of materials (no blessing yet in the forge).
 function numbersFor(colours) {
 	const st = weaponStats(draft.analysis, draft.type, colours, draft.pxPerM, 1, draft.bands);
 	return {
 		power: st.power, crit: st.crit, durability: st.integrity, block: (BLOCK[draft.type] ?? 0.06) + st.block,
-		speed: st.speed, magic: st.magic, weight: st.mass, reach: st.reach,
+		speed: st.speed, magic: st.magic, weight: st.mass, reach: st.reach, levels: st.levels,
 	};
 }
 
@@ -839,7 +852,11 @@ function renderStats(changed = false) {
 		row.classList.toggle('is-nudged', also);
 		row.querySelector('.spec-by').textContent = by;
 		const v = n[k];
-		const w = v === Infinity ? 100 : Math.max(4, Math.min(100, (100 * (v - lo)) / (hi - lo)));
+		// Material stats fill by level out of 6: a strong mixed build tops out
+		// at 75% (level 4.5), only an extreme build fills the bar. Weight and
+		// reach keep their physical scale.
+		const lvl = n.levels?.[k];
+		const w = lvl != null ? Math.max(4, Math.min(100, (100 * lvl) / 6)) : v === Infinity ? 100 : Math.max(4, Math.min(100, (100 * (v - lo)) / (hi - lo)));
 		row.querySelector('i').style.width = `${w}%`;
 		row.querySelector('.stat-num').textContent = fmt(v);
 		row.setAttribute('aria-label', `${row.querySelector('.spec-label').textContent}: ${Math.round(w / 20)} of 5`);
@@ -1836,7 +1853,7 @@ function logLine({ icon, text }, side, crit = false) {
 
 function onFightEvent(e, names) {
 	if (stage?.view === arenaView) arenaView.event(e);
-	const side = e.kind === 'hit' ? e.by : e.kind === 'miss' ? (e.dodged ? 1 - e.by : e.by) : e.kind === 'status' || e.kind === 'parry' ? e.on : -1;
+	const side = e.kind === 'hit' || e.kind === 'poke' ? e.by : e.kind === 'miss' ? (e.dodged ? 1 - e.by : e.by) : e.kind === 'status' || e.kind === 'parry' ? e.on : -1;
 	if (e.kind === 'shot') return; // the arena shows it flying; the hit gets the line
 	if (e.kind !== 'miss' || Math.random() < 0.5) logLine(describeEvent(e, names), side, e.kind === 'hit' && e.crit);
 	const box = $('bursts');

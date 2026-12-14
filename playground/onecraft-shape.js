@@ -407,7 +407,10 @@ export function classify(a) {
 	// Small head for its length, no point: a staff's knob or orb, not a mace.
 	const knob = hasHead && hw < 0.13 && a.pointy < 0.4 && taper > 0.45 ? 1 : 0;
 	s.blunt = (hasHead && a.headLen < 0.5 ? 0.7 : 0) + hw * 2.6 + sym * 0.5 - a.pointy * 0.8 - thin * 3 - a.asym * 1.5 + both * 1.1 - hook * 2.5
-		- (hasHead ? Math.max(0, 0.55 - taper) * 3.2 : 0) - knob * 1.4;
+		- (hasHead ? Math.max(0, 0.55 - taper) * 3.2 : 0) - knob * 1.4
+		// A curl that hangs back down beside the pole (a shepherd's crook) is
+		// a hollow hook, not a solid lump: not a mace.
+		- crook * 1.5;
 	// A spear's head is a small blade that narrows to a point.
 	s.spear = (hasHead && a.headLen < 0.32 ? 0.8 : 0) + Math.min(1, a.aspect / 9) * 0.8 + a.pointy * 0.7 - hw * 2 - thin * 2
 		+ (hasHead && a.headLen < 0.4 ? (0.55 - taper) * 2.8 : 0);
