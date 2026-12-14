@@ -152,9 +152,10 @@
 					<button class="chip" data-part="haft" aria-pressed="false">Haft</button>
 					<button class="chip" data-part="grip" aria-pressed="false">Grip</button>
 				</div>
+				<p class="part-brief" data-bind="part-brief"></p>
 				<div class="swatches" role="group" aria-label="Material" data-bind="swatches"></div>
-				<p class="material-note" data-bind="material-note" aria-live="polite"></p>
-				<div class="stat-groups" data-bind="forge-stats" aria-live="polite"></div>
+				<div class="material-note ink-box" data-bind="material-note" aria-live="polite"></div>
+				<div class="spec-sheet ink-box" data-bind="forge-stats" role="list" aria-label="Weapon numbers"></div>
 				<div class="screen-actions">
 					<button class="btn" data-action="back-read">← Back</button>
 					<button class="btn btn-primary" data-action="empower">Empower →</button>
