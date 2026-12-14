@@ -1,12 +1,12 @@
-// Infinity Craft — 3D: weapon meshes, the turntable viewer (forge, showcase
+// OneCraft — 3D: weapon meshes, the turntable viewer (forge, showcase
 // and armory) and the arena. One shared WebGLRenderer moves between them.
 
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
-import { TYPES, analyse, smooth, partBands, partAt, partOf, seamLine, pointInPolygon, pxPerMFor } from './infinity-craft-shape.js';
-import { MATERIALS, TRAITS, WIELDERS } from './infinity-craft-rules.js';
+import { TYPES, analyse, smooth, partBands, partAt, partOf, seamLine, pointInPolygon, pxPerMFor } from './onecraft-shape.js';
+import { MATERIALS, TRAITS, WIELDERS } from './onecraft-rules.js';
 
 const INK = 0x1b140f;
 const PAPER = 0xf1e6cf;
@@ -1047,11 +1047,157 @@ const BACKDROP_VERT = `
 varying vec2 vUv;
 void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.9999, 1.0); }`;
 const BACKDROP_FRAG = `
-uniform float uTime, uAspect, uKind, uFlash, uSun, uRidge, uSeed;
-uniform vec3 uSkyTop, uSkyBot, uFar, uNear, uInk, uFx, uSunCol;
+uniform float uTime, uAspect, uKind, uFlash, uSun, uRidge, uSeed, uLand, uFly, uFog;
+uniform vec3 uSkyTop, uSkyBot, uFar, uNear, uInk, uFx, uSunCol, uFogCol;
 varying vec2 vUv;
 ${NOISE_GLSL}
 float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7)) + uSeed) * 43758.5453); }
+// 2D distance shapes for the landmarks and flyers (negative inside).
+float sdBox(vec2 p, vec2 c, vec2 b){ vec2 d = abs(p - c) - b; return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0); }
+float sdCirc(vec2 p, vec2 c, float r){ return length(p - c) - r; }
+float sdSeg(vec2 p, vec2 a, vec2 b, float r){ vec2 pa = p - a, ba = b - a; float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0); return length(pa - ba * h) - r; }
+float sdTri(vec2 p, vec2 p0, vec2 p1, vec2 p2){
+	vec2 e0 = p1 - p0, e1 = p2 - p1, e2 = p0 - p2;
+	vec2 v0 = p - p0, v1 = p - p1, v2 = p - p2;
+	vec2 pq0 = v0 - e0 * clamp(dot(v0, e0) / dot(e0, e0), 0.0, 1.0);
+	vec2 pq1 = v1 - e1 * clamp(dot(v1, e1) / dot(e1, e1), 0.0, 1.0);
+	vec2 pq2 = v2 - e2 * clamp(dot(v2, e2) / dot(e2, e2), 0.0, 1.0);
+	float s = sign(e0.x * e2.y - e0.y * e2.x);
+	vec2 d = min(min(vec2(dot(pq0, pq0), s * (v0.x * e0.y - v0.y * e0.x)), vec2(dot(pq1, pq1), s * (v1.x * e1.y - v1.y * e1.x))), vec2(dot(pq2, pq2), s * (v2.x * e2.y - v2.y * e2.x)));
+	return -sqrt(d.x) * sign(d.y);
+}
+// A landmark on the far ridge, in units of its own height (base at 0).
+float landmark(vec2 p, float k, float t){
+	float d = 1e5;
+	if (k < 1.5) { // castle
+		d = sdBox(p, vec2(0.0, 0.2), vec2(0.42, 0.2));
+		for (int i = -3; i <= 3; i++) d = min(d, sdBox(p, vec2(float(i) * 0.12, 0.42), vec2(0.035, 0.03)));
+		for (int s = -1; s <= 1; s += 2) {
+			float x = float(s) * 0.38;
+			d = min(d, sdBox(p, vec2(x, 0.35), vec2(0.09, 0.35)));
+			d = min(d, sdTri(p, vec2(x - 0.12, 0.7), vec2(x + 0.12, 0.7), vec2(x, 0.95)));
+		}
+		d = min(d, sdBox(p, vec2(0.0, 0.5), vec2(0.13, 0.5)));
+		d = min(d, sdTri(p, vec2(-0.17, 1.0), vec2(0.17, 1.0), vec2(0.0, 1.28)));
+		d = max(d, -sdBox(p, vec2(0.0, 0.62), vec2(0.03, 0.07)));
+		d = max(d, -sdCirc(p, vec2(0.0, 0.12), 0.08));
+	} else if (k < 2.5) { // church
+		d = sdBox(p, vec2(-0.12, 0.17), vec2(0.26, 0.17));
+		d = min(d, sdTri(p, vec2(-0.42, 0.34), vec2(0.18, 0.34), vec2(-0.12, 0.56)));
+		d = min(d, sdBox(p, vec2(0.25, 0.32), vec2(0.08, 0.32)));
+		d = min(d, sdTri(p, vec2(0.15, 0.64), vec2(0.35, 0.64), vec2(0.25, 1.0)));
+		d = min(d, sdSeg(p, vec2(0.25, 0.98), vec2(0.25, 1.14), 0.014));
+		d = min(d, sdSeg(p, vec2(0.2, 1.08), vec2(0.3, 1.08), 0.014));
+		d = max(d, -sdCirc(p, vec2(-0.12, 0.42), 0.05));
+		d = max(d, -sdBox(p, vec2(0.25, 0.45), vec2(0.025, 0.06)));
+	} else if (k < 3.5) { // trees
+		for (int i = 0; i < 3; i++) {
+			float x = -0.32 + float(i) * 0.33, s = 0.8 + 0.25 * float((i + 1) % 3);
+			d = min(d, sdBox(p, vec2(x, 0.12 * s), vec2(0.025, 0.12 * s)));
+			d = min(d, sdCirc(p, vec2(x, 0.34 * s), 0.17 * s));
+		}
+	} else if (k < 4.5) { // swamp: dead trees and reeds
+		d = sdSeg(p, vec2(-0.22, 0.0), vec2(-0.25, 0.62), 0.03);
+		d = min(d, sdSeg(p, vec2(-0.24, 0.4), vec2(-0.42, 0.56), 0.016));
+		d = min(d, sdSeg(p, vec2(-0.245, 0.5), vec2(-0.06, 0.72), 0.014));
+		d = min(d, sdSeg(p, vec2(0.28, 0.0), vec2(0.3, 0.42), 0.024));
+		d = min(d, sdSeg(p, vec2(0.29, 0.3), vec2(0.44, 0.45), 0.012));
+		for (int i = 0; i < 6; i++) { float x = -0.05 + float(i) * 0.05; d = min(d, sdSeg(p, vec2(x, 0.0), vec2(x + 0.02 * sin(t + float(i)), 0.16 + 0.05 * float(i % 3)), 0.007)); }
+	} else if (k < 5.5) { // volcano
+		d = max(sdTri(p, vec2(-0.62, 0.0), vec2(0.62, 0.0), vec2(0.0, 0.8)), p.y - 0.6);
+		d = max(d, -sdTri(p, vec2(-0.12, 0.62), vec2(0.12, 0.62), vec2(0.0, 0.5)));
+	} else if (k < 6.5) { // ice spires
+		d = sdTri(p, vec2(-0.36, 0.0), vec2(-0.14, 0.0), vec2(-0.26, 0.5));
+		d = min(d, sdTri(p, vec2(-0.18, 0.0), vec2(0.12, 0.0), vec2(-0.03, 0.85)));
+		d = min(d, sdTri(p, vec2(0.08, 0.0), vec2(0.36, 0.0), vec2(0.22, 0.56)));
+		d = min(d, sdTri(p, vec2(0.3, 0.0), vec2(0.46, 0.0), vec2(0.38, 0.34)));
+	} else if (k < 7.5) { // lone tower
+		d = sdBox(p, vec2(0.0, 0.45), vec2(0.08, 0.45));
+		d = min(d, sdBox(p, vec2(0.0, 0.06), vec2(0.15, 0.06)));
+		d = min(d, sdTri(p, vec2(-0.13, 0.9), vec2(0.13, 0.9), vec2(0.0, 1.15)));
+		d = min(d, sdSeg(p, vec2(0.0, 1.12), vec2(0.0, 1.3), 0.009));
+		d = max(d, -sdBox(p, vec2(0.0, 0.7), vec2(0.025, 0.05)));
+	} else if (k < 8.5) { // temple with columns
+		d = sdBox(p, vec2(0.0, 0.04), vec2(0.46, 0.04));
+		d = min(d, sdBox(p, vec2(0.0, 0.1), vec2(0.41, 0.03)));
+		for (int i = 0; i < 4; i++) d = min(d, sdBox(p, vec2(-0.3 + float(i) * 0.2, 0.35), vec2(0.035, 0.22)));
+		d = min(d, sdBox(p, vec2(0.0, 0.6), vec2(0.43, 0.04)));
+		d = min(d, sdTri(p, vec2(-0.45, 0.64), vec2(0.45, 0.64), vec2(0.0, 0.86)));
+	} else if (k < 9.5) { // windmill
+		d = max(sdTri(p, vec2(-0.16, 0.0), vec2(0.16, 0.0), vec2(0.0, 0.8)), p.y - 0.6);
+		d = min(d, sdBox(p, vec2(0.0, 0.62), vec2(0.08, 0.05)));
+		float a = t * 0.8;
+		for (int i = 0; i < 2; i++) {
+			float b = a + float(i) * 1.5708;
+			vec2 r = vec2(cos(b), sin(b)) * 0.46;
+			d = min(d, sdSeg(p, vec2(0.0, 0.64) - r, vec2(0.0, 0.64) + r, 0.03));
+		}
+	} else if (k < 10.5) { // standing stones
+		d = sdBox(p, vec2(-0.36, 0.2), vec2(0.06, 0.2));
+		d = min(d, sdBox(p, vec2(-0.12, 0.25), vec2(0.07, 0.25)));
+		d = min(d, sdBox(p, vec2(0.12, 0.22), vec2(0.07, 0.22)));
+		d = min(d, sdBox(p, vec2(0.0, 0.53), vec2(0.21, 0.04)));
+		d = min(d, sdBox(p, vec2(0.36, 0.15), vec2(0.06, 0.15)));
+	} else if (k < 11.5) { // crystal spires
+		d = sdTri(p, vec2(-0.3, 0.0), vec2(-0.17, 0.0), vec2(-0.26, 0.56));
+		d = min(d, sdTri(p, vec2(-0.15, 0.0), vec2(0.03, 0.0), vec2(-0.07, 0.92)));
+		d = min(d, sdTri(p, vec2(0.0, 0.0), vec2(0.15, 0.0), vec2(0.1, 0.6)));
+		d = min(d, sdTri(p, vec2(0.15, 0.0), vec2(0.3, 0.0), vec2(0.25, 0.44)));
+	} else if (k < 12.5) { // war camp: tents and banners
+		d = sdTri(p, vec2(-0.46, 0.0), vec2(-0.1, 0.0), vec2(-0.28, 0.3));
+		d = min(d, sdTri(p, vec2(0.02, 0.0), vec2(0.42, 0.0), vec2(0.22, 0.36)));
+		for (int i = 0; i < 2; i++) {
+			float x = -0.04 + float(i) * 0.5;
+			d = min(d, sdSeg(p, vec2(x, 0.0), vec2(x, 0.78), 0.01));
+			d = min(d, sdTri(p, vec2(x, 0.78), vec2(x, 0.62), vec2(x + 0.2, 0.7 + 0.03 * sin(t * 4.0 + float(i)))));
+		}
+	} else if (k < 13.5) { // smithy houses and chimneys
+		d = sdBox(p, vec2(-0.3, 0.13), vec2(0.14, 0.13));
+		d = min(d, sdTri(p, vec2(-0.48, 0.26), vec2(-0.12, 0.26), vec2(-0.3, 0.45)));
+		d = min(d, sdBox(p, vec2(0.1, 0.18), vec2(0.16, 0.18)));
+		d = min(d, sdTri(p, vec2(-0.08, 0.36), vec2(0.28, 0.36), vec2(0.1, 0.56)));
+		d = min(d, sdBox(p, vec2(0.2, 0.52), vec2(0.03, 0.1)));
+		d = min(d, sdBox(p, vec2(-0.22, 0.4), vec2(0.025, 0.08)));
+	} else if (k < 14.5) { // cloister: a wall of arches and a bell tower
+		d = sdBox(p, vec2(0.0, 0.25), vec2(0.45, 0.25));
+		for (int i = -2; i <= 2; i++) {
+			float x = float(i) * 0.17;
+			d = max(d, -min(sdBox(p, vec2(x, 0.14), vec2(0.05, 0.12)), sdCirc(p, vec2(x, 0.26), 0.05)));
+		}
+		d = min(d, sdBox(p, vec2(0.36, 0.62), vec2(0.07, 0.2)));
+		d = min(d, sdTri(p, vec2(0.27, 0.82), vec2(0.45, 0.82), vec2(0.36, 0.98)));
+	} else if (k < 16.5) { // cloud palace
+		d = sdCirc(p, vec2(-0.4, 0.08), 0.14);
+		d = min(d, sdCirc(p, vec2(-0.2, 0.12), 0.18));
+		d = min(d, sdCirc(p, vec2(0.05, 0.1), 0.16));
+		d = min(d, sdCirc(p, vec2(0.3, 0.12), 0.17));
+		d = min(d, sdCirc(p, vec2(0.46, 0.07), 0.12));
+		d = max(d, -p.y - 0.02);
+		d = min(d, sdBox(p, vec2(-0.15, 0.42), vec2(0.035, 0.22)));
+		d = min(d, sdBox(p, vec2(0.15, 0.42), vec2(0.035, 0.22)));
+		d = min(d, max(abs(length(p - vec2(0.0, 0.64)) - 0.15) - 0.03, 0.64 - p.y));
+	} else { // a sword in a stone
+		d = max(sdCirc(p, vec2(0.0, -0.08), 0.28), -p.y);
+		d = min(d, sdBox(p, vec2(0.0, 0.45), vec2(0.035, 0.3)));
+		d = min(d, sdBox(p, vec2(0.0, 0.78), vec2(0.15, 0.025)));
+		d = min(d, sdBox(p, vec2(0.0, 0.88), vec2(0.02, 0.08)));
+		d = min(d, sdCirc(p, vec2(0.0, 0.98), 0.035));
+	}
+	return d;
+}
+// Something flying: 1 bat, 2 butterfly, 3 bird. p in units of its size.
+float flyer(vec2 p, float k, float f){
+	if (k < 1.5) {
+		float d = sdCirc(p, vec2(0.0), 0.3);
+		vec2 q = vec2(abs(p.x), p.y);
+		return min(d, sdTri(q, vec2(0.1, 0.1), vec2(1.4, 0.35 + 0.6 * f), vec2(0.85, -0.25)));
+	}
+	if (k < 2.5) {
+		vec2 q = vec2(abs(p.x) / max(0.25, abs(f)), p.y);
+		return min(min(sdCirc(q, vec2(0.5, 0.25), 0.45), sdCirc(q, vec2(0.4, -0.3), 0.3)), sdSeg(p, vec2(0.0, -0.4), vec2(0.0, 0.4), 0.06));
+	}
+	return min(sdSeg(p, vec2(-1.0, 0.35 * f), vec2(0.0, -0.1), 0.11), sdSeg(p, vec2(0.0, -0.1), vec2(1.0, 0.35 * f), 0.11));
+}
 // A ridge line: rolling (fbm) or jagged (ridged noise), by uRidge.
 float ridge(float x, float z){
 	float soft = fbm(vec3(x, 0.0, z));
@@ -1089,6 +1235,40 @@ void main(){
 	float d1 = h1 - uv.y;
 	if (d1 > 0.0) col = wash(col, uFar, d1, 0.6);
 	col = mix(col, uInk, 0.35 * (1.0 - smoothstep(0.002, 0.005, abs(d1))));
+	// The landmark, standing on the far ridge off to one side.
+	if (uLand > 0.5) {
+		float xL = 0.24 * uAspect;
+		float hL = 0.42 + 0.13 * ridge(xL * 1.5, 3.0 + uSeed);
+		float S = 0.31;
+		vec2 lp = (q - vec2(xL, hL - 0.015)) / S;
+		float dl = landmark(lp, uLand, t) * S;
+		vec3 lc = uLand > 14.5 && uLand < 16.5 ? mix(uSkyBot, vec3(1.0), 0.55) : mix(uFar, uInk, 0.42);
+		if (uLand > 4.5 && uLand < 5.5 && lp.y > 0.5) lc = mix(lc, uFx, 0.75 * smoothstep(0.5, 0.6, lp.y));
+		col = mix(col, lc, 1.0 - smoothstep(0.0, 0.0015, dl));
+		col = mix(col, uInk, 0.65 * (1.0 - smoothstep(0.0012, 0.0035, abs(dl))));
+		// Smoke from a volcano or chimneys.
+		if ((uLand > 4.5 && uLand < 5.5) || (uLand > 12.5 && uLand < 13.5)) {
+			vec2 sp = lp - vec2(uLand < 5.5 ? 0.0 : 0.2, uLand < 5.5 ? 0.62 : 0.62);
+			float sm = fbm(vec3(sp.x * 3.0, sp.y * 2.0 - t * 0.4, t * 0.1)) + 0.5 - abs(sp.x - sp.y * 0.3) * 3.0 - max(0.0, -sp.y) * 9.0;
+			float smk = step(0.45, sm) * step(0.0, sp.y) * (1.0 - smoothstep(0.6, 1.4, sp.y));
+			col = mix(col, mix(uSkyBot, uFar, 0.5), smk * 0.8);
+		}
+	}
+	// Flyers crossing the sky.
+	if (uFly > 0.5) {
+		for (int i = 0; i < 5; i++) {
+			float fi = float(i);
+			float hx = hash(vec2(fi, 1.0)), hy = hash(vec2(fi, 2.0));
+			float x = (fract(hx + t * (0.025 + 0.01 * fi)) - 0.5) * uAspect * 1.3;
+			vec2 c = vec2(x, 0.62 + 0.25 * hy + 0.03 * sin(t * 2.0 + fi * 3.0));
+			float sz = 0.024 + 0.01 * hash(vec2(fi, 3.0));
+			float fl = sin(t * (uFly < 2.5 && uFly > 1.5 ? 9.0 : 12.0) + fi * 2.0);
+			float df = flyer((q - c) / sz, uFly, fl) * sz;
+			vec3 fc = uFly > 1.5 && uFly < 2.5 ? uFx : mix(uInk, uFar, 0.25);
+			col = mix(col, fc, 1.0 - smoothstep(0.0, 0.0012, df));
+			if (uFly > 1.5 && uFly < 2.5) col = mix(col, uInk, 0.6 * (1.0 - smoothstep(0.0008, 0.0025, abs(df))));
+		}
+	}
 	float h2 = 0.2 + 0.09 * ridge(q.x * 2.4 + 4.0, 7.0 + uSeed);
 	float d2 = h2 - uv.y;
 	if (d2 > 0.0) col = wash(col, uNear, d2, 1.0);
@@ -1174,6 +1354,13 @@ void main(){
 		col = mix(col, uInk, 0.3 * fm * (1.0 - smoothstep(0.0, 0.03, fg - 0.12)));
 	}
 	col = mix(col, mc, clamp(m, 0.0, 1.0));
+	// Low fog creeping over the ground (a swamp's, say).
+	if (uFog > 0.5) {
+		float fg = fbm(vec3(q.x * 1.6 - t * 0.06, q.y * 5.0, t * 0.04 + 3.0));
+		float fm = step(0.05, fg) * (1.0 - smoothstep(0.12, 0.42, uv.y));
+		col = mix(col, uFogCol, fm * 0.6);
+		col = mix(col, uInk, 0.25 * fm * (1.0 - smoothstep(0.0, 0.03, fg - 0.05)));
+	}
 	// A pale wash behind the weapon so its outline reads on any sky.
 	float cdist = length((uv - vec2(0.5, 0.52)) * vec2(uAspect, 1.0));
 	col = mix(col, mix(uSkyBot, vec3(1.0), 0.4), 0.45 * (1.0 - smoothstep(0.08, 0.42, cdist)));
@@ -1186,21 +1373,32 @@ void main(){
 
 // kind: 1 embers, 2 snow, 3 rain + lightning, 4 bubbles, 5 wind, 6 glints,
 // 7 falling grit, 8 mist. ridge: 0 rolling hills, 1 jagged peaks.
+// land: a landmark on the far ridge (1 castle, 2 church, 3 trees, 4 swamp,
+// 5 volcano, 6 ice spires, 7 tower, 8 temple, 9 windmill, 10 standing
+// stones, 11 crystals, 12 war camp, 13 smithy houses, 14 cloister,
+// 16 cloud palace, 17 sword in a stone). fly: 1 bats, 2 butterflies,
+// 3 birds. fog: a low fog in that colour.
 export const BACKDROPS = {
-	fiery: { sky: ['#F1BE84', '#F8E4C4'], far: '#D98A5C', near: '#8E3B22', fx: '#FFD27A', kind: 1, ridge: 0.8, sun: '#FFE6A3' },
-	tempered: { sky: ['#E6C8A6', '#F5E6D2'], far: '#A88E7A', near: '#5A463A', fx: '#FFB15C', kind: 1, ridge: 0.4, sun: null },
-	berserk: { sky: ['#E09378', '#F3D3C0'], far: '#B4523A', near: '#5A1E14', fx: '#FF8A5A', kind: 1, ridge: 1, sun: '#C8442A' },
-	frostbite: { sky: ['#C9DCF3', '#EEF4FB'], far: '#9DB6DA', near: '#5E7FB0', fx: '#FFFFFF', kind: 2, ridge: 1, sun: '#FFFFFF' },
-	venom: { sky: ['#C6D7A4', '#EAF0D8'], far: '#8FAE6A', near: '#3F5E2A', fx: '#C4E88E', kind: 4, ridge: 0, sun: null },
-	storm: { sky: ['#8C85B6', '#D2CEE5'], far: '#6E679A', near: '#3A3560', fx: '#F4F1FF', kind: 3, ridge: 0.9, sun: null },
-	keen: { sky: ['#D3DCE2', '#F2F4F3'], far: '#A7B4BC', near: '#5E6E78', fx: '#FFFFFF', kind: 6, ridge: 1, sun: '#FFFFFF' },
-	lucky: { sky: ['#F3DC95', '#FBF1D2'], far: '#9DBB6A', near: '#5E8A3A', fx: '#FFE27A', kind: 6, ridge: 0, sun: '#FFE9A0' },
-	swift: { sky: ['#BBE1DB', '#EAF6F2'], far: '#8CC2B8', near: '#3F7A72', fx: '#FFFFFF', kind: 5, ridge: 0.2, sun: null },
-	heavy: { sky: ['#CBC2B5', '#ECE5DA'], far: '#9A8E80', near: '#4E453C', fx: '#6E655B', kind: 7, ridge: 0.9, sun: null },
-	vampiric: { sky: ['#7A3342', '#CFA3A8'], far: '#7A3A48', near: '#2E0E16', fx: '#E9C6CC', kind: 8, ridge: 0.7, sun: '#F2D3D3' },
-	glass: { sky: ['#C8ECF5', '#F0FAFC'], far: '#9FD3E2', near: '#4E9CB8', fx: '#FFFFFF', kind: 6, ridge: 1, sun: null },
-	// Not a power: the blessing plinth's dawn.
+	fiery: { sky: ['#F1BE84', '#F8E4C4'], far: '#D98A5C', near: '#8E3B22', fx: '#FFD27A', kind: 1, ridge: 0.8, sun: '#FFE6A3', land: 5 },
+	tempered: { sky: ['#E6C8A6', '#F5E6D2'], far: '#A88E7A', near: '#5A463A', fx: '#FFB15C', kind: 1, ridge: 0.4, sun: null, land: 13 },
+	berserk: { sky: ['#E09378', '#F3D3C0'], far: '#B4523A', near: '#5A1E14', fx: '#FF8A5A', kind: 1, ridge: 1, sun: '#C8442A', land: 12, fly: 3 },
+	frostbite: { sky: ['#C9DCF3', '#EEF4FB'], far: '#9DB6DA', near: '#5E7FB0', fx: '#FFFFFF', kind: 2, ridge: 1, sun: '#FFFFFF', land: 6 },
+	venom: { sky: ['#C6D7A4', '#EAF0D8'], far: '#8FAE6A', near: '#3F5E2A', fx: '#C4E88E', kind: 4, ridge: 0, sun: null, land: 4, fog: '#B9D88A' },
+	storm: { sky: ['#8C85B6', '#D2CEE5'], far: '#6E679A', near: '#3A3560', fx: '#F4F1FF', kind: 3, ridge: 0.9, sun: null, land: 7 },
+	keen: { sky: ['#D3DCE2', '#F2F4F3'], far: '#A7B4BC', near: '#5E6E78', fx: '#FFFFFF', kind: 6, ridge: 1, sun: '#FFFFFF', land: 17 },
+	lucky: { sky: ['#F3DC95', '#FBF1D2'], far: '#9DBB6A', near: '#5E8A3A', fx: '#FFE27A', kind: 6, ridge: 0, sun: '#FFE9A0', land: 3, fly: 2 },
+	swift: { sky: ['#BBE1DB', '#EAF6F2'], far: '#8CC2B8', near: '#3F7A72', fx: '#FFFFFF', kind: 5, ridge: 0.2, sun: null, land: 9, fly: 3 },
+	heavy: { sky: ['#CBC2B5', '#ECE5DA'], far: '#9A8E80', near: '#4E453C', fx: '#6E655B', kind: 7, ridge: 0.9, sun: null, land: 10 },
+	vampiric: { sky: ['#7A3342', '#CFA3A8'], far: '#7A3A48', near: '#2E0E16', fx: '#E9C6CC', kind: 8, ridge: 0.7, sun: '#F2D3D3', land: 1, fly: 1 },
+	glass: { sky: ['#C8ECF5', '#F0FAFC'], far: '#9FD3E2', near: '#4E9CB8', fx: '#FFFFFF', kind: 6, ridge: 1, sun: null, land: 11 },
+	// Not powers: the blessing plinth, one scene per blesser.
 	blessing: { sky: ['#F1D7B0', '#FBF1DE'], far: '#D8C2A0', near: '#A98C66', fx: '#FFFFFF', kind: 6, ridge: 0.3, sun: '#FFF3D2' },
+	bless_priest: { sky: ['#F1D7B0', '#FBF1DE'], far: '#C9B38E', near: '#8E7556', fx: '#FFFFFF', kind: 0, ridge: 0.2, sun: '#FFF3D2', land: 2, fly: 3 },
+	bless_nun: { sky: ['#8E9CC4', '#DCE0EE'], far: '#7C86A8', near: '#3E4466', fx: '#FFF4C8', kind: 6, ridge: 0.3, sun: '#F4F1E6', land: 14 },
+	bless_devil: { sky: ['#8E2A1A', '#E9A27E'], far: '#6E1E14', near: '#2A0C08', fx: '#FFB347', kind: 1, ridge: 1, sun: '#FF5A2A', land: 5, fly: 1 },
+	bless_divine: { sky: ['#F7E7B4', '#FFFBEF'], far: '#EDE0BE', near: '#CDB98C', fx: '#FFFFFF', kind: 6, ridge: 0, sun: '#FFFFFF', land: 16 },
+	bless_hercules: { sky: ['#A9CBE8', '#EAF3FA'], far: '#B5A98F', near: '#7E6A4E', fx: '#FFFFFF', kind: 0, ridge: 0.8, sun: '#FFF6D8', land: 8, fly: 3 },
+	bless_angel: { sky: ['#CFE0F7', '#FDF8EE'], far: '#E8E4F2', near: '#C3BCD8', fx: '#FFFFFF', kind: 6, ridge: 0, sun: '#FFFFFF', land: 16, fly: 3 },
 };
 
 class Backdrop {
@@ -1208,6 +1406,7 @@ class Backdrop {
 		const c = (hex) => new THREE.Color().setStyle(hex, THREE.LinearSRGBColorSpace);
 		this.uniforms = {
 			uTime: { value: 0 }, uAspect: { value: 1 }, uKind: { value: 0 }, uFlash: { value: 0 }, uSun: { value: 0 }, uRidge: { value: 0 }, uSeed: { value: 0 },
+			uLand: { value: 0 }, uFly: { value: 0 }, uFog: { value: 0 }, uFogCol: { value: c('#C4E88E') },
 			uSkyTop: { value: c('#F4ECDD') }, uSkyBot: { value: c('#FBF6EC') }, uFar: { value: c('#D8CCBA') }, uNear: { value: c('#A89A86') },
 			uInk: { value: c('#1B140F') }, uFx: { value: c('#FFFFFF') }, uSunCol: { value: c('#FFFFFF') },
 		};
@@ -1233,6 +1432,10 @@ class Backdrop {
 		if (b.sun) u.uSunCol.value.setStyle(b.sun, THREE.LinearSRGBColorSpace);
 		u.uKind.value = b.kind;
 		u.uRidge.value = b.ridge;
+		u.uLand.value = b.land || 0;
+		u.uFly.value = b.fly || 0;
+		u.uFog.value = b.fog ? 1 : 0;
+		if (b.fog) u.uFogCol.value.setStyle(b.fog, THREE.LinearSRGBColorSpace);
 		u.uSeed.value = (trait.length * 7.31) % 5;
 		this.kind = b.kind;
 	}
@@ -1936,7 +2139,7 @@ function applyPose(war, p, type, react = null) {
 // one small file per character and one shared animation file. They load in
 // the background; the drawn ink figures stand in until they arrive (or if
 // they never do).
-const MODEL_DIR = new URL('./infinity-craft-models/', import.meta.url);
+const MODEL_DIR = new URL('./onecraft-models/', import.meta.url);
 const RIG_FILE = { knight: 'knight', duelist: 'rogue', brute: 'barbarian', mystic: 'mage', monk: 'rogue-hooded' };
 let gltfLoader = null;
 let animsPromise = null;
@@ -2460,7 +2663,7 @@ export class ArenaView {
 		const keys = recs.map((r) => r.wielder || 'knight');
 		const swap = () => { if (this.fight === fight) keys.forEach((k, i) => this.useRig(i, k)); };
 		if (keys.every(rigReady)) swap();
-		else preloadRigs(keys).then(swap).catch((err) => console.warn('Infinity Craft: rigged fighters unavailable', err));
+		else preloadRigs(keys).then(swap).catch((err) => console.warn('OneCraft: rigged fighters unavailable', err));
 	}
 
 	useRig(i, key) {
@@ -2695,8 +2898,9 @@ export class CarouselView {
 	constructor({ onSwipe } = {}) {
 		this.scene = new THREE.Scene();
 		lights(this.scene);
-		// A dimmer room, and a spotlight on whoever stands in front.
-		this.scene.traverse((o) => { if (o.isLight) o.intensity *= 0.55; });
+		// A dark room, and a spotlight on whoever stands in front.
+		this.scene.traverse((o) => { if (o.isLight) o.intensity *= 0.42; });
+		this.scene.background = new THREE.Color(0x2b231e);
 		this.camera = new THREE.PerspectiveCamera(30, 1, 0.1, 60);
 		this.platform = new THREE.Group();
 		this.scene.add(this.platform);
@@ -2787,10 +2991,10 @@ export class CarouselView {
 			if (this.weapon) this.warriors[this.index].userData.wrist.add(this.weapon);
 			this.restoreWeapon();
 			this.time = 0;
-			this.signature();
+			this.sigDone = false;
 		};
 		if (keys.every(rigReady)) swap();
-		else preloadRigs(keys).then(swap).catch((err) => console.warn('Infinity Craft: rigged fighters unavailable', err));
+		else preloadRigs(keys).then(swap).catch((err) => console.warn('OneCraft: rigged fighters unavailable', err));
 	}
 
 	place(w, k, i) {
@@ -2817,15 +3021,18 @@ export class CarouselView {
 		if (was?.script && prev !== this.index) { was.script = null; was.mixer.stopAllAction(); was.w = {}; }
 		if (this.weapon) this.warriors[this.index]?.userData.wrist.add(this.weapon);
 		this.restoreWeapon();
+		// They show the weapon's moves first; the routine comes after.
 		if (prev !== this.index || snap) {
 			this.time = 0;
-			this.signature();
+			this.sigDone = false;
+			this.warriors[this.index]?.userData.rig?.react('Jump_Full_Short');
 		}
 	}
 
 	// Each wielder's routine: set the weapon down, do their thing, pick it
 	// back up. Then the weapon's own attacks.
 	signature() {
+		this.sigDone = true; // once per turn in front
 		const w = this.warriors[this.index];
 		const rig = w?.userData.rig;
 		if (!rig) return;
@@ -2837,6 +3044,7 @@ export class CarouselView {
 			...moves,
 			{ clip: 'PickUp', cues: [[0.42, () => this.grabWeapon()]] },
 		], () => { this.signing = false; this.time = 0.6; });
+		this.sigDone = true;
 	}
 
 	dropWeapon() {
@@ -2911,6 +3119,8 @@ export class CarouselView {
 			if (L.t >= L.dur) this.lay = null;
 		}
 		this.cone.material.opacity = 0.17 + Math.sin(this.time * 1.3) * 0.03;
+		// After one full show of the weapon's moves, the fighter's routine.
+		if (!this.sigDone && !this.signing && this.time > 4.1) this.signature();
 		this.warriors.forEach((w, i) => {
 			const ud = w.userData;
 			const front = i === this.index;
@@ -2995,6 +3205,43 @@ function beamTexture() {
 	return beamTex;
 }
 
+// Each blessing's own motes: what they are and how they move.
+// burst: thrown out from the weapon; drift: float down from above; orbit:
+// circle it; rise: climb straight up; spiral: wind upward, widening.
+const BLESS_FX = {
+	whetstone: { shape: 'shard', colour: '#DDE6EE', motion: 'burst' },
+	featherweight: { shape: 'feather', colour: '#FFFFFF', motion: 'drift' },
+	ironWill: { shape: 'cube', colour: '#9AA3AD', motion: 'orbit' },
+	hawkEye: { shape: 'ring', colour: '#F2C94C', motion: 'rise' },
+	riposte: { shape: 'crescent', colour: '#BFD7FF', motion: 'orbit' },
+	secondWind: { shape: 'leaf', colour: '#8FD18B', motion: 'spiral' },
+	thorns: { shape: 'thorn', colour: '#4F7A2E', motion: 'burst' },
+	reckless: { shape: 'ember', colour: '#FF6A2A', motion: 'rise' },
+};
+const moteGeos = {};
+function moteGeometry(shape) {
+	if (moteGeos[shape]) return moteGeos[shape];
+	const leaf = (w, h) => {
+		const sh = new THREE.Shape();
+		sh.moveTo(0, -h);
+		sh.quadraticCurveTo(w, 0, 0, h);
+		sh.quadraticCurveTo(-w, 0, 0, -h);
+		return new THREE.ExtrudeGeometry(sh, { depth: 0.006, bevelEnabled: false });
+	};
+	const g = {
+		shard: () => new THREE.OctahedronGeometry(0.03, 0).scale(0.45, 2.2, 0.45),
+		feather: () => leaf(0.022, 0.07),
+		cube: () => new THREE.BoxGeometry(0.045, 0.045, 0.045),
+		ring: () => new THREE.TorusGeometry(0.04, 0.009, 6, 20),
+		crescent: () => new THREE.TorusGeometry(0.05, 0.011, 6, 16, Math.PI),
+		leaf: () => leaf(0.03, 0.05),
+		thorn: () => new THREE.ConeGeometry(0.02, 0.09, 6),
+		ember: () => new THREE.IcosahedronGeometry(0.024, 0),
+	}[shape]?.() || new THREE.OctahedronGeometry(0.035, 0);
+	moteGeos[shape] = g;
+	return g;
+}
+
 export class BlessView {
 	constructor() {
 		this.scene = new THREE.Scene();
@@ -3049,6 +3296,13 @@ export class BlessView {
 		this.weapon.position.y = -ud.yMin * k + 0.06; // pommel just above the plinth
 		this.holder.add(this.weapon);
 		this.blessedGlow = null;
+		// Its quench power swirls around it here too.
+		if (this.ambient) { this.ambient.group.removeFromParent(); this.ambient.dispose(); this.ambient = null; }
+		if (record.trait && TRAITS[record.trait]) {
+			this.ambient = new Ambient(record.trait, this.weapon);
+			this.ambient.camera = this.camera;
+			this.weapon.add(this.ambient.group);
+		}
 		this.frame();
 	}
 
@@ -3061,6 +3315,7 @@ export class BlessView {
 		this.rig = new Rig(look.rig);
 		this.rig.dress(look);
 		const s = look.scale || 1;
+		this.backdrop.set(BACKDROPS[`bless_${key}`] ? `bless_${key}` : 'blessing');
 		this.rig.group.position.set(-0.7 - 0.35 * (s - 1), 0, -0.3 - 0.4 * (s - 1));
 		this.rig.group.rotation.y = -0.35;
 		this.group.add(this.rig.group);
@@ -3070,7 +3325,8 @@ export class BlessView {
 	}
 
 	// The rite. glow: the blessing's colour. onDone when it's over.
-	bless(glow, onDone) {
+	bless(glow, onDone, blessing = null) {
+		this.blessing = blessing;
 		this.glow.set(glow);
 		this.moteMat.color.set(glow);
 		for (const b of this.beams) b.material.color.set(glow);
@@ -3085,7 +3341,19 @@ export class BlessView {
 	flare() {
 		this.fx = 0;
 		this.blessedGlow = this.glow.clone();
-		for (const m of this.motes) { m.life = 0.001 + Math.random() * 0.3; m.m.visible = true; }
+		// This blessing's own motes.
+		const fx = BLESS_FX[this.blessing] || { shape: 'gem', colour: '#' + this.glow.getHexString(), motion: 'spiral' };
+		this.motion = fx.motion;
+		this.moteMat.color.set(fx.colour);
+		const geo = moteGeometry(fx.shape);
+		for (const m of this.motes) {
+			m.m.userData.body.geometry = geo;
+			m.m.children[1].geometry = geo;
+			m.life = 0.001 + Math.random() * 0.35;
+			m.m.visible = true;
+			m.m.rotation.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
+			m.dir = new THREE.Vector3(Math.random() - 0.5, Math.random() * 0.8 + 0.1, Math.random() - 0.5).normalize();
+		}
 	}
 
 	frame() {
@@ -3096,7 +3364,7 @@ export class BlessView {
 		this.camera.position.set(-0.05, 1.2, d + 0.3);
 		this.camera.lookAt(-0.05, 0.95, 0);
 	}
-	resize(w, h) { this.backdrop.resize(w, h); this.frame(); }
+	resize(w, h, ratio = 1) { this.backdrop.resize(w, h); this.ambient?.resize(h, ratio, this.camera.fov); this.frame(); }
 
 	update(dt) {
 		this.t += dt;
@@ -3126,12 +3394,19 @@ export class BlessView {
 		for (const m of this.motes) {
 			if (!m.m.visible) continue;
 			m.life += dt;
-			const y = m.life * m.v;
-			m.m.position.set(0.35 + Math.cos(m.a + m.life * 2) * m.r, 0.3 + y, Math.sin(m.a + m.life * 2) * m.r);
-			m.m.rotation.y += dt * 4;
-			m.m.scale.setScalar(Math.max(0.001, 1 - m.life / 2.2));
-			if (m.life > 2.2) m.m.visible = false;
+			const L = m.life, cx = 0.35, mid = 0.95;
+			const pos = m.m.position;
+			switch (this.motion) {
+				case 'burst': pos.set(cx + m.dir.x * L * 1.1, mid + m.dir.y * L * 1.1 - L * L * 0.6, m.dir.z * L * 1.1); m.m.rotation.x += dt * 8; break;
+				case 'drift': pos.set(cx + Math.cos(m.a) * m.r * 1.6 + Math.sin(L * 3 + m.a) * 0.12, 1.9 - L * 0.55 * m.v, Math.sin(m.a) * m.r); m.m.rotation.z = Math.sin(L * 3 + m.a) * 0.8; break;
+				case 'orbit': pos.set(cx + Math.cos(m.a + L * 2.6) * (m.r + 0.1), 0.5 + L * 0.3 + (m.a % 1) * 0.6, Math.sin(m.a + L * 2.6) * (m.r + 0.1)); m.m.rotation.y += dt * 5; break;
+				case 'rise': pos.set(cx + Math.cos(m.a) * m.r + Math.sin(L * 5 + m.a) * 0.03, 0.3 + L * m.v * 1.2, Math.sin(m.a) * m.r); m.m.rotation.y += dt * 3; break;
+				default: pos.set(cx + Math.cos(m.a + L * 2) * (m.r + L * 0.12), 0.3 + L * m.v, Math.sin(m.a + L * 2) * (m.r + L * 0.12)); m.m.rotation.y += dt * 4;
+			}
+			m.m.scale.setScalar(Math.max(0.001, Math.min(1, L * 5) * (1 - L / 2.4)));
+			if (L > 2.4) m.m.visible = false;
 		}
+		if (this.ambient) this.ambient.update(dt);
 		if (this.weapon) {
 			const mat = this.weapon.userData.mat;
 			if (this.blessedGlow) {
@@ -3530,4 +3805,201 @@ export class QuenchView {
 
 	bind() {}
 	unbind() {}
+}
+
+// --------------------------------------------------------- forge hall -----
+// The home screen: a long forge hall. A smith hammers at the anvil (sparks
+// fly on each blow) and every weapon you've saved hangs on the back wall;
+// tap one to look at it. Built from the same CC0 parts as the smithy.
+
+// A smith's hammer, forged the same way as the player's weapons.
+const HAMMER_OUTLINE = [[189, 578], [201, 578], [201, 300], [222, 300], [222, 250], [168, 250], [168, 300], [189, 300]].map(([x, y]) => ({ x, y }));
+
+export class HallView {
+	constructor({ onPick } = {}) {
+		this.scene = new THREE.Scene();
+		this.scene.add(new THREE.HemisphereLight(0xfff1dc, 0x5a4434, 1.0));
+		const key = new THREE.DirectionalLight(0xfff0dc, 1.2);
+		key.position.set(-3, 5, 5);
+		this.scene.add(key);
+		this.forge = new THREE.PointLight(0xff8a3c, 10, 9, 1.4);
+		this.forge.position.set(-1.2, 1.1, 1.0);
+		this.scene.add(this.forge);
+		this.camera = new THREE.PerspectiveCamera(36, 1, 0.05, 60);
+		this.room = new THREE.Group();
+		this.rack = new THREE.Group();
+		this.scene.add(this.room, this.rack);
+		this.onPick = onPick;
+		this.t = 0;
+		this.raycaster = new THREE.Raycaster();
+		this.sparks = [];
+		this.sparkMat = toon({ color: 0xffb347, emissive: new THREE.Color(0xff7a1a), emissiveIntensity: 0.9 });
+		const sparkGeo = new THREE.OctahedronGeometry(0.02, 0);
+		for (let i = 0; i < 18; i++) {
+			const m = new THREE.Mesh(sparkGeo, this.sparkMat);
+			m.visible = false;
+			this.scene.add(m);
+			this.sparks.push({ m, life: 0, v: new THREE.Vector3() });
+		}
+		this.records = [];
+		this._handlers = {
+			pointerdown: (e) => { this.down = { x: e.clientX, y: e.clientY }; },
+			pointerup: (e) => this.pick(e),
+		};
+		Promise.all([preloadSmithy(), preloadRigs(['brute'])]).then(([p]) => this.build(p)).catch((err) => console.warn('hall', err));
+	}
+
+	build(p) {
+		if (this.ready) return;
+		for (let i = -1; i <= 1; i++) {
+			// Two storeys of wall: room for a lot of weapons.
+			for (let up = 0; up < 2; up++) {
+				const wall = smithyProp(p.wall, 3.6, { axis: 'x' });
+				wall.position.set(i * 3.58, up * 3.55, -2.4);
+				this.room.add(wall);
+			}
+			for (let j = 0; j < 2; j++) {
+				const floor = smithyProp(p.floor, 3.6, { axis: 'x' });
+				floor.position.set(i * 3.58, -0.06, -0.6 + j * 3.58);
+				this.room.add(floor);
+			}
+		}
+		for (const x of [-3.4, -1.1, 1.1, 3.4]) {
+			const t = smithyProp(p.torch, 0.95);
+			t.position.set(x, 0, -1.75);
+			this.room.add(t);
+		}
+		const anvil = smithyProp(p.anvil, 0.75, { axis: 'x', colour: 0x5c6168, ink: 0.012 });
+		anvil.position.set(-0.2, 0, 0.6);
+		anvil.rotation.y = 0.2;
+		const tub = smithyProp(p.barrel, 0.8);
+		tub.position.set(-1.6, 0, 0.2);
+		this.room.add(anvil, tub);
+		this.anvilTop = new THREE.Vector3(-0.2, 0.47 * (0.75 / 1), 0.6);
+		// The smith, hammer in hand.
+		if (rigReady('brute')) {
+			this.smith = new Rig('brute');
+			this.smith.dress({ parts: { Barbarian_Cape: ['#5C3F24', 0.8] } });
+			this.smith.group.position.set(0.65, 0, 0.55);
+			this.smith.group.rotation.y = Math.PI + 0.35;
+			this.scene.add(this.smith.group);
+			const hammer = buildWeapon({ outline: HAMMER_OUTLINE, grip: { x: 195, y: 540 }, type: 'blunt', colours: { head: 'iron', haft: 'oak', grip: 'oak' }, sheet: { w: 390, h: 620 } });
+			hammer.scale.setScalar(0.9);
+			this.smith.wrist.add(hammer);
+			const a = this.smith.action('1H_Melee_Attack_Chop');
+			if (a) { a.setLoop(THREE.LoopRepeat, Infinity); a.play(); this.chop = a; }
+		}
+		this.ready = true;
+		this.hang(this.records);
+	}
+
+	// Hang the saved weapons on the back wall, newest first: up to ten,
+	// in two rows, each tilted a little differently.
+	setWeapons(records) {
+		this.records = records.slice(0, 10);
+		if (this.ready) this.hang(this.records);
+	}
+	hang(records) {
+		for (const h of [...this.rack.children]) {
+			this.rack.remove(h);
+			h.children[0]?.userData.dispose?.();
+			h.children[1]?.geometry.dispose();
+		}
+		const n = records.length;
+		// Three across on a tall screen, five on a wide one; rows stack up.
+		const cols = this.cols = (this.camera.aspect || 1) < 0.9 ? 3 : 5;
+		this.rows = Math.max(1, Math.ceil(n / cols));
+		records.forEach((rec, i) => {
+			let w;
+			try { w = buildWeapon(rec); } catch { return; }
+			const row = Math.floor(i / cols);
+			const inRow = Math.min(cols, n - row * cols);
+			const col = i - row * cols;
+			const k = clamp(0.88 / w.userData.length, 0.35, 0.95);
+			w.scale.setScalar(k);
+			const holder = new THREE.Group();
+			holder.add(w);
+			w.position.y = -((w.userData.yMin + w.userData.yMax) / 2);
+			holder.position.set((col - (inRow - 1) / 2) * 1.05, 2.0 + (this.rows - 1 - row) * 1.0, -1.9);
+			holder.rotation.z = (((i * 37) % 7) - 3) * 0.05;
+			holder.userData.id = rec.id;
+			w.traverse((o) => { o.userData.pick = rec.id; });
+			// Blades are thin: a generous invisible card to tap instead.
+			const hit = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.95), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
+			hit.position.z = 0.05;
+			hit.userData.pick = rec.id;
+			holder.add(hit);
+			this.rack.add(holder);
+		});
+		this.frame();
+	}
+
+	frame() {
+		const asp = this.camera.aspect || 1;
+		const vFov = (this.camera.fov * Math.PI) / 180;
+		// From the floor to above the top row of weapons, and wide enough
+		// for a row: the smith at the bottom, the wall filling the rest.
+		const cols = asp < 0.9 ? 3 : 5;
+		const rows = Math.max(1, this.rows || 1);
+		const h = Math.max(3.2, 2.6 + rows * 1.0), w = cols * 1.05 + 0.6;
+		this.lookY = h / 2 - 0.1;
+		this.dist = Math.max(h / 2 / Math.tan(vFov / 2), w / 2 / (Math.tan(vFov / 2) * asp));
+	}
+	resize() {
+		const cols = (this.camera.aspect || 1) < 0.9 ? 3 : 5;
+		if (this.ready && cols !== this.cols) this.hang(this.records);
+		this.frame();
+	}
+
+	pick(e) {
+		if (!this.down || Math.hypot(e.clientX - this.down.x, e.clientY - this.down.y) > 8) return;
+		const r = e.currentTarget.getBoundingClientRect();
+		const ndc = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+		this.raycaster.setFromCamera(ndc, this.camera);
+		const hit = this.raycaster.intersectObject(this.rack, true).find((h) => h.object.userData.pick);
+		if (hit) this.onPick?.(hit.object.userData.pick);
+	}
+
+	spark() {
+		for (const s of this.sparks) {
+			s.life = 0.5 + Math.random() * 0.4;
+			s.m.visible = true;
+			s.m.position.copy(this.anvilTop);
+			const a = Math.random() * Math.PI * 2;
+			s.v.set(Math.cos(a) * (0.6 + Math.random()), 1.2 + Math.random() * 1.6, Math.sin(a) * 0.6);
+		}
+		this.flash = 1;
+	}
+
+	update(dt) {
+		this.t += dt;
+		const calm = reducedMotion() ? 0.2 : 1;
+		this.flash = Math.max(0, (this.flash || 0) - dt * 4);
+		this.forge.intensity = 9 + Math.sin(this.t * 3) * 1.2 * calm + this.flash * 8;
+		if (this.smith) {
+			if (reducedMotion()) this.smith.mixer.update(0);
+			else {
+				const before = this.chop ? this.chop.time / this.chop.getClip().duration : 0;
+				this.smith.mixer.update(dt * 0.85);
+				const after = this.chop ? this.chop.time / this.chop.getClip().duration : 0;
+				// The blow lands about halfway through the chop.
+				if (before < 0.48 && (after >= 0.48 || after < before)) this.spark();
+			}
+		}
+		for (const s of this.sparks) {
+			if (!s.m.visible) continue;
+			s.life -= dt;
+			s.v.y -= 6 * dt;
+			s.m.position.addScaledVector(s.v, dt);
+			s.m.rotation.x += dt * 9;
+			if (s.life <= 0 || s.m.position.y < 0) s.m.visible = false;
+		}
+		// A slow drift across the hall.
+		const d = this.dist || 6, ly = this.lookY || 1.6;
+		this.camera.position.set(Math.sin(this.t * 0.15) * 0.3, ly + 0.2, d - 0.4);
+		this.camera.lookAt(0, ly, -1.2);
+	}
+
+	bind(canvas) { for (const [k, fn] of Object.entries(this._handlers)) canvas.addEventListener(k, fn); }
+	unbind(canvas) { for (const [k, fn] of Object.entries(this._handlers)) canvas.removeEventListener(k, fn); }
 }

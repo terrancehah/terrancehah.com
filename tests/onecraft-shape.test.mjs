@@ -1,12 +1,12 @@
-/* Offline unit tests for playground/infinity-craft-shape.js and the
+/* Offline unit tests for playground/onecraft-shape.js and the
    preset outlines. Pure Node — no DOM, no three.js.
 
-   Run:  node tests/infinity-craft-shape.test.mjs   (from repo root)
+   Run:  node tests/onecraft-shape.test.mjs   (from repo root)
 */
 
 import assert from 'node:assert/strict';
-import * as S from '../playground/infinity-craft-shape.js';
-import * as P from '../playground/infinity-craft-presets.js';
+import * as S from '../playground/onecraft-shape.js';
+import * as P from '../playground/onecraft-presets.js';
 
 const RING = { ...P.PRESET_GRIP, r: 34 };
 let passed = 0;

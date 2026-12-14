@@ -1,4 +1,4 @@
-Infinity Craft fighters
+OneCraft fighters
 
 Characters and animations: KayKit Character Pack: Adventurers 1.0
 by Kay Lousberg (www.kaylousberg.com)
@@ -26,7 +26,7 @@ License: Creative Commons Zero (CC0)
 Changes: converted from FBX to glTF, geometry only (no texture), scaled
 to 1 unit long and set on the ground. It is toon-shaded at load.
 
-Hand sketch (draw screen): ../infinity-craft-hand.svg, "Flower in fist" by
+Hand sketch (draw screen): ../onecraft-hand.svg, "Flower in fist" by
 OpenClipart, https://freesvg.org/flower-in-fist, Public Domain (CC0).
 The flower is removed and the canvas cropped to the fist.
 

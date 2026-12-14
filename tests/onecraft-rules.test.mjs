@@ -1,12 +1,12 @@
-/* Offline unit tests for playground/infinity-craft-rules.js: quench rolls,
+/* Offline unit tests for playground/onecraft-rules.js: quench rolls,
    names, daily prompts and the scripted duel. Seeded RNG, no DOM.
 
-   Run:  node tests/infinity-craft-rules.test.mjs   (from repo root)
+   Run:  node tests/onecraft-rules.test.mjs   (from repo root)
 */
 
 import assert from 'node:assert/strict';
-import * as R from '../playground/infinity-craft-rules.js';
-import { PRESETS } from '../playground/infinity-craft-presets.js';
+import * as R from '../playground/onecraft-rules.js';
+import { PRESETS } from '../playground/onecraft-presets.js';
 
 let passed = 0;
 function test(name, fn) {
@@ -130,7 +130,7 @@ test('every event has a log line', () => {
 
 // ------------------------------------------------ materials and kit ---
 
-import { PRESET_GRIP } from '../playground/infinity-craft-presets.js';
+import { PRESET_GRIP } from '../playground/onecraft-presets.js';
 const swordWith = (colours, extra = {}) =>
 	R.weaponFromOutline(PRESETS.sword.outline(), PRESET_GRIP, { type: 'sword', colours, ...extra });
 
