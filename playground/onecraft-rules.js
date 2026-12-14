@@ -312,9 +312,12 @@ export const affinityBonus = (trait, stats) => 1 + 0.2 * Math.min(1, stats?.affi
 // What a liquid will do to this weapon: the power it grants, the strength
 // range, and the chance of a rare or legendary roll. A roll u in [0,1) is
 // raised to the power 1/magic, so magic skews it toward the top.
-export function quenchOdds(liquid, stats = null) {
+// steeped: how many times this weapon has already gone into this liquid.
+// Each time it soaks more in, so rolls lean higher (+50% luck per dip).
+export const STEEP = 0.5;
+export function quenchOdds(liquid, stats = null, steeped = 0) {
 	const l = LIQUIDS[liquid] || LIQUIDS.snowmelt;
-	const magic = stats?.magic ?? 1;
+	const magic = (stats?.magic ?? 1) * (1 + STEEP * Math.max(0, steeped));
 	const bonus = affinityBonus(l.grants, stats);
 	const atLeast = (x) => {
 		const q = clamp(Math.sqrt(Math.max(0, (x / bonus - STRENGTH.min) / STRENGTH.span)), 0, 1);
@@ -327,8 +330,8 @@ export function quenchOdds(liquid, stats = null) {
 	};
 }
 
-export function rollQuench(liquid, stats = null, rng = Math.random) {
-	const odds = quenchOdds(liquid, stats);
+export function rollQuench(liquid, stats = null, rng = Math.random, steeped = 0) {
+	const odds = quenchOdds(liquid, stats, steeped);
 	const u = Math.pow(rng(), 1 / odds.magic);
 	const strength = Math.round((STRENGTH.min + STRENGTH.span * u * u) * odds.bonus * 100) / 100;
 	return { trait: odds.trait, strength, rarity: rarityOf(strength), liquid };

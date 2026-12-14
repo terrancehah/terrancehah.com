@@ -1058,7 +1058,7 @@ body.craft {
 .screen-home .home-header { padding-top: 6px; display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap-reverse; }
 .screen-home .game-title { font-size: clamp(2rem, 9vw, 2.6rem); }
 .hall-stage { flex: 1; min-height: 300px; }
-.hall-stage .stage-canvas { cursor: pointer; }
+
 .screen-home .home-actions { margin-top: 0; }
 
 /* Tabs: an icon over each label. */
@@ -1102,3 +1102,57 @@ body.craft {
 .toast-text b { font-family: var(--craft-font-title); font-weight: 400; font-size: 1.15rem; }
 .toast-text small { font-size: 0.78rem; color: var(--craft-muted); }
 @keyframes toast-in { from { transform: translateY(30px) scale(0.9); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* `hidden` always wins over a component's own display rule. */
+[hidden] { display: none !important; }
+
+/* Stage hints as icons, bottom right of a 3D scene. */
+.stage-hints { position: absolute; right: 8px; bottom: 6px; z-index: 2; margin: 0; display: flex; gap: 6px; pointer-events: none; }
+.stage-hints span { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: rgb(255 250 240 / 0.82); border: 1.5px solid rgb(27 20 15 / 0.35); }
+.hint-icon { width: 18px; height: 18px; fill: none; stroke: var(--craft-red); stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.stage-hints [data-hint='pen'] { animation: hint-bob 1s ease-in-out infinite; }
+@keyframes hint-bob { 50% { transform: translate(-3px, 2px) rotate(-8deg); } }
+
+/* The rite's name, centred over the plinth. */
+.bless-title {
+	position: absolute;
+	inset: 0;
+	z-index: 4;
+	margin: 0;
+	display: grid;
+	place-items: center;
+	pointer-events: none;
+	font-family: var(--craft-font-title);
+	font-size: clamp(1.4rem, 6vw, 1.9rem);
+	color: #fffaf0;
+	text-shadow: 2px 2px 0 var(--craft-ink), -1px -1px 0 var(--craft-ink), 0 0 18px rgb(27 20 15 / 0.45);
+	animation: rite-in 2.6s ease-in-out both;
+}
+@keyframes rite-in { 0% { opacity: 0; transform: scale(0.85); } 15%, 80% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+
+/* Discovered! A card over everything, then it shrinks into the note. */
+.discovery {
+	position: fixed;
+	left: 50%;
+	top: 42%;
+	z-index: 60;
+	transform: translate(-50%, -50%);
+	width: min(320px, 86vw);
+	display: grid;
+	justify-items: center;
+	gap: 6px;
+	padding: 18px 18px 16px;
+	text-align: center;
+	font: inherit;
+	color: var(--craft-ink);
+	background: #fffaf0;
+	box-shadow: 6px 6px 0 var(--craft-ink), 0 0 0 100vmax rgb(27 20 15 / 0.35);
+	cursor: pointer;
+	animation: discovery-in 0.45s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+.discovery-icon { width: 72px; height: 50px; display: grid; place-items: center; border-radius: 50%; background: radial-gradient(circle, #fff 30%, var(--mat) 120%); }
+.discovery-icon .mat-icon { width: 64px; height: 44px; }
+.discovery .pure-found { font-size: 2rem; line-height: 1; }
+.discovery-text { font-size: 0.95rem; line-height: 1.35; }
+.material-note .pure-line.is-landing { animation: delta-pop 0.45s ease-out; }
+@keyframes discovery-in { from { transform: translate(-50%, -50%) scale(0.5) rotate(-6deg); opacity: 0; } to { transform: translate(-50%, -50%); opacity: 1; } }
