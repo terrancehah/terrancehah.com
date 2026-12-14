@@ -243,7 +243,8 @@ export function weaponStats(a, type, colours = DEFAULT_COLOURS, pxPerM = 360, ma
 	const integrity = levels.durability >= 6 ? Infinity : Math.round(tv('durability'));
 	const crit = 0.05 + tv('crit');
 	const block = tv('block');
-	const magic = tv('magic');
+	// The wand draws more luck from the quench.
+	const magic = tv('magic') * (TYPE_FX[type]?.magicMul ?? 1);
 	const potency = tierValue(TIERS.potency, levels.magic);
 	const affinity = { ...matOf(colours.grip).affinity };
 	return { mass, balance, reach, speed, handling: tv('speed'), inertia, power, integrity, crit, block, magic, potency, affinity, partMass, tiers, levels, pure };
@@ -464,18 +465,40 @@ export const WIELDERS = {
 
 // Oddities are 1 of 1 and get one random bonus on top of everything else.
 export const ODDITY_BONUSES = {
-	wildArc: { label: 'Wild arc', fx: { dmgMul: 1.2, missMul: 1.5 } },
-	quickWobble: { label: 'Quick wobble', fx: { rateMul: 1.25 } },
-	sturdy: { label: 'Strangely sturdy', fx: { hpAdd: 25 } },
-	jinx: { label: 'Jinx', fx: { dodgeAdd: 0.12 } },
+	wildArc: { label: 'Wild arc', fx: { dmgMul: 1.35, missMul: 1.3 } },
+	quickWobble: { label: 'Quick wobble', fx: { rateMul: 1.35 } },
+	sturdy: { label: 'Strangely sturdy', fx: { hpAdd: 45, toughMul: 1.5 } },
+	jinx: { label: 'Jinx', fx: { dodgeAdd: 0.15 } },
 };
 export const rollOddityBonus = (rng = Math.random) => pick(Object.keys(ODDITY_BONUSES), rng);
+
+// What each weapon type does that the others don't, and what it gives up.
+//   potencyMul: the quench power hits harder (the wand casts it, the bow
+//     carries a little of it); magicMul: more quench luck
+//   walkMul, dodgeAdd: footwork (the bow, lightest, runs and evades best)
+//   parryShrug: share of the foe's parry chance left against this type
+//     (heavy weapons can't be turned aside cleanly)
+//   blockCut: damage that still lands through a block (a mace crushes guards)
+//   breakWear: wear a defender's weapon takes blocking this type (axe)
+//   closeMul: damage up close, inside 0.9 m (a spear is clumsy there)
+export const TYPE_FX = {
+	sword: {},
+	axe: { parryShrug: 0.5, breakWear: 2 },
+	blunt: { parryShrug: 0.5, blockCut: 0.8, staggerAdd: 0.1 },
+	spear: { closeMul: 0.85, poke: true },
+	scythe: { critAdd: 0.06, blockAdd: -0.03, poke: true },
+	staff: { potencyMul: 1.35, magicMul: 1.25 },
+	bow: { potencyMul: 1.1, walkMul: 1.12, dodgeAdd: 0.05 },
+	gun: {},
+	// An oddity's twist: its bonus (below) is bigger, and it's hard to read.
+	oddity: { dodgeAdd: 0.08 },
+};
 
 // The trait's effects for this weapon (rarity × the wielder's potency).
 export function traitFx(w) {
 	if (!w.trait || !TRAITS[w.trait]) return { fx: {}, potency: 1 };
 	const strength = w.strength ?? RARITY[w.rarity]?.power ?? 1;
-	const potency = strength * (WIELDERS[w.wielder]?.fx.potencyMul ?? 1) * (w.stats?.potency ?? 1);
+	const potency = strength * (WIELDERS[w.wielder]?.fx.potencyMul ?? 1) * (w.stats?.potency ?? 1) * (TYPE_FX[w.type]?.potencyMul ?? 1);
 	return { fx: TRAITS[w.trait].fx(potency), potency };
 }
 
@@ -571,17 +594,20 @@ export const FIGHT = { hp: 175, start: 4.2, walk: 1.25, swing: 0.24, miss: 0.12,
 // Ranged weapons (bow, wand, gun): they hang back at about `keep` metres,
 // shoot from up to `reach`, and their shots take time to fly (m/s), so a
 // quick foe can step out of the way. Shots can't be parried.
+// A shot lands softer than a melee blow (range is its edge); backing away
+// while aiming is slow; a melee fighter charges a shooter faster.
+export const RANGED_FX = { dmgMul: 0.75, retreat: 0.5, charge: 1.2 };
 export const RANGED = {
 	arrow: { reach: 6.5, keep: 4.6, speed: 15, dodge: 0.08 },
 	bolt: { reach: 6, keep: 4.2, speed: 9, dodge: 0.1 },
 	bullet: { reach: 6.8, keep: 5, speed: 32, dodge: 0.03 },
 };
 // Base block chance by shape: a staff parries best, a mace barely at all.
-export const BLOCK = { sword: 0.08, axe: 0.05, blunt: 0.04, spear: 0.06, scythe: 0.04, staff: 0.13, bow: 0.04, gun: 0.03, oddity: 0.05 };
+export const BLOCK = { sword: 0.06, axe: 0.05, blunt: 0.04, spear: 0.06, scythe: 0.04, staff: 0.13, bow: 0.04, gun: 0.03, oddity: 0.05 };
 
 // All effect bags that apply to a weapon, in order.
 export function effectsOf(w) {
-	const list = [traitFx(w).fx];
+	const list = [traitFx(w).fx, TYPE_FX[w.type] || {}];
 	if (BLESSINGS[w.blessing]) list.push(BLESSINGS[w.blessing].fx);
 	if (WIELDERS[w.wielder]) list.push(WIELDERS[w.wielder].fx);
 	if (ODDITY_BONUSES[w.bonus]) list.push(ODDITY_BONUSES[w.bonus].fx);
@@ -626,13 +652,13 @@ export function makeFighter(w, side) {
 	f.recover /= rate;
 	f.crit = clamp(f.crit, 0, 1);
 	f.block = clamp(f.block, 0, 0.4);
-	// Parry: the clean, rarer half of blocking. Comes with a good guard and
-	// a quick hand: the faster the wind-up, the likelier the turn.
-	const quick = clamp((1.3 - f.windup) / 1, 0, 1);
-	f.parry = clamp(f.block * (0.25 + 0.35 * quick), 0, 0.12);
+	// Parry: the clean, rarer half of blocking, from the guard alone (swing
+	// speed already pays off in more blows; it isn't counted twice).
+	f.parry = clamp(f.block * 0.45, 0, 0.12);
+	f.typeFx = TYPE_FX[w.type] || {};
 	// Weight slows the feet too: light weapons move a little quicker, very
 	// heavy ones (8 kg+) about 15% slower, and dodge a little less.
-	f.walk = FIGHT.walk * clamp(1.08 - 0.025 * f.mass, 0.8, 1.05);
+	f.walk = FIGHT.walk * clamp(1.08 - 0.025 * f.mass, 0.8, 1.05) * (TYPE_FX[w.type]?.walkMul ?? 1);
 	f.dodge -= Math.max(0, f.mass - 5) * 0.01;
 	f.dodge = clamp(f.dodge, 0, 0.3);
 	f.miss = clamp(f.miss, 0.02, 0.4);
@@ -698,7 +724,7 @@ function strike(s, me, foe, scale = 1, counter = false) {
 	const crit = rng() < me.crit;
 	// Parried: the blades meet, the blow goes wide and nothing lands. The
 	// attacker is thrown off balance; the defender may cut back at once.
-	if (!crit && !counter && !shot && foe.phase !== 'swing' && foe.frozen <= 0 && rng() < foe.parry) {
+	if (!crit && !counter && !shot && foe.phase !== 'swing' && foe.frozen <= 0 && rng() < foe.parry * (me.typeFx?.parryShrug ?? 1)) {
 		emit(s, { kind: 'parry', by: me.side, on: foe.side });
 		me.phase = 'recover';
 		me.t = -FIGHT.parryOpen;
@@ -710,8 +736,11 @@ function strike(s, me, foe, scale = 1, counter = false) {
 	const fury = 1 + me.berserk * (1 - me.hp / me.maxHp);
 	let dmg = me.dmg * (0.85 + rng() * 0.3) * (crit ? FIGHT.critMul : 1) * fury * scale;
 	if (foe.frozen > 0) dmg *= 1.25;
+	if (shot) dmg *= RANGED_FX.dmgMul;
 	const blocked = !crit && rng() < foe.block;
-	if (blocked) dmg *= FIGHT.blockCut;
+	if (blocked) dmg *= me.typeFx?.blockCut ?? FIGHT.blockCut;
+	// Long weapons are clumsy when the foe is right on top of them.
+	if (me.typeFx?.closeMul && gap < 0.9) dmg *= me.typeFx.closeMul;
 	dmg = Math.max(1, Math.round(dmg));
 	const push = 0.12 + me.mass * 0.03;
 	stepToward(foe, me, -push);
@@ -719,7 +748,7 @@ function strike(s, me, foe, scale = 1, counter = false) {
 	hurt(s, foe, dmg, me.side);
 	if (s.over) return;
 	wear(s, me, blocked || crit ? 1.5 : 1);
-	if (blocked) wear(s, foe, 1);
+	if (blocked) wear(s, foe, me.typeFx?.breakWear ?? 1);
 	if (me.lifesteal) me.hp = Math.min(me.maxHp, me.hp + dmg * me.lifesteal);
 	if (foe.thorns) {
 		const back = Math.round(dmg * foe.thorns);
@@ -817,11 +846,11 @@ export function stepFight(s, dt) {
 		const t = dt * (1 - 0.12 * me.frost);
 		const gap = apart(me, foe);
 		me.t += t;
-		// Reach: a foe with a shorter weapon who steps inside yours gets a
-		// quick poke first (half a blow, and they're nudged back). Once every
-		// couple of seconds; shooters don't poke.
+		// Reach (spears and scythes): a foe with a shorter weapon who steps
+		// inside yours gets a quick poke first (half a blow, and they're nudged
+		// back). Once every couple of seconds.
 		me.pokeCd = Math.max(0, (me.pokeCd || 0) - t);
-		if (!me.ranged && me.phase === 'idle' && me.pokeCd <= 0 && me.lastGap > me.reach && gap <= me.reach && foe.reach < me.reach - 0.12) {
+		if (me.typeFx?.poke && me.phase === 'idle' && me.pokeCd <= 0 && me.lastGap > me.reach && gap <= me.reach && foe.reach < me.reach - 0.05) {
 			me.pokeCd = 2.5;
 			emit(s, { kind: 'poke', by: me.side });
 			strike(s, me, foe, 0.5);
@@ -832,11 +861,12 @@ export function stepFight(s, dt) {
 			me.cool -= t;
 			const keep = me.ranged ? RANGED[me.ranged].keep : null;
 			const want = me.ranged ? Math.min(me.reach * 0.85, keep + 0.4) : me.reach * 0.85;
-			if (gap > want) stepToward(me, foe, Math.min(me.walk * t, gap - want));
+			const pace = me.walk * (!me.ranged && foe.ranged ? RANGED_FX.charge : 1);
+			if (gap > want) stepToward(me, foe, Math.min(pace * t, gap - want));
 			// A shooter backs away from a foe that closes in, and once at the
 			// ring's edge circles along it rather than standing pinned.
 			else if (keep && gap < keep) {
-				if (!slideAlongEdge(me, foe, me.walk * 0.8 * t)) stepToward(me, foe, -me.walk * 0.7 * t);
+				if (!slideAlongEdge(me, foe, me.walk * RANGED_FX.retreat * t)) stepToward(me, foe, -me.walk * RANGED_FX.retreat * t);
 			} else if (gap < 0.7) stepToward(me, foe, -me.walk * 0.6 * t);
 			if (me.cool <= 0 && gap <= me.reach) { me.phase = 'windup'; me.t = 0; }
 		} else if (me.phase === 'windup') {

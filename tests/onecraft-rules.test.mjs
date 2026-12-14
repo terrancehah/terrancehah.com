@@ -72,25 +72,39 @@ test('preset opponents build through the shape pipeline', () => {
 	}
 });
 
-test('fights end, mostly in 20–40 s, and nobody dominates', () => {
+// Fair play: every house weapon wins 45-55% of its fights overall, and no
+// type beats another more than 65-35 head to head.
+export function balanceRun(seeds = 48) {
 	const keys = Object.keys(PRESETS);
 	const times = [];
 	const wins = Object.fromEntries(keys.map((k) => [k, 0]));
 	const games = { ...wins };
-	for (let seed = 1; seed <= 24; seed++)
+	const vs = {}; // vs[a][b]: a's wins over b, from both sides
+	for (const k of keys) vs[k] = Object.fromEntries(keys.map((j) => [j, [0, 0]]));
+	for (let seed = 1; seed <= seeds; seed++)
 		for (const a of keys)
 			for (const b of keys) {
 				const rng = R.makeRng(seed * 31 + a.length * 7 + b.length);
 				const r = R.simulate(R.presetWeapon(a, rng), R.presetWeapon(b, rng), seed);
 				times.push(r.time);
 				games[a]++; games[b]++;
-				wins[r.winner ? b : a]++;
+				const w = r.winner ? b : a;
+				wins[w]++;
+				if (a !== b) { vs[a][b][1]++; vs[b][a][1]++; vs[w][w === a ? b : a][0]++; }
 			}
 	times.sort((x, y) => x - y);
+	return { keys, times, wins, games, vs };
+}
+test('fights end, mostly in 20–40 s, and every weapon wins 45–55%', () => {
+	const { keys, times, wins, games, vs } = balanceRun();
 	const median = times[times.length >> 1];
 	assert.ok(median >= 20 && median <= 40, `median ${median.toFixed(1)} s`);
 	assert.ok(times[times.length - 1] <= 120);
-	for (const k of keys) assert.ok(wins[k] / games[k] > 0.3 && wins[k] / games[k] < 0.7, `${k} wins ${(wins[k] / games[k]).toFixed(2)}`);
+	for (const k of keys) assert.ok(wins[k] / games[k] >= 0.45 && wins[k] / games[k] <= 0.55, `${k} wins ${(wins[k] / games[k]).toFixed(2)}`);
+	for (const a of keys) for (const b of keys) if (a !== b) {
+		const [w, n] = vs[a][b];
+		assert.ok(w / n <= 0.65, `${a} beats ${b} ${(w / n).toFixed(2)}`);
+	}
 });
 
 test('frostbite freezes after three stacks; venom caps at three', () => {
@@ -352,6 +366,20 @@ test('no mixed build reaches the top: only pure builds go past level 4.5', () =>
 		for (const v of Object.values(levels)) best = Math.max(best, v);
 	}
 	assert.ok(best <= R.ORDINARY_MAX, `a mixed build reached ${best}`);
+});
+
+test('wands and bows hold their own against melee, no more', () => {
+	const keys = Object.keys(PRESETS);
+	for (const type of ['staff', 'bow']) {
+		let w = 0, n = 0;
+		for (let seed = 1; seed <= 40; seed++) for (const k of keys) {
+			const rng = R.makeRng(seed * 13 + k.length);
+			const me = { ...R.presetWeapon('spear', rng), type, name: type, bonus: null };
+			const r = R.simulate(me, R.presetWeapon(k, rng), seed);
+			n++; if (r.winner === 0) w++;
+		}
+		assert.ok(w / n >= 0.4 && w / n <= 0.6, `${type} wins ${(w / n).toFixed(2)}`);
+	}
 });
 
 console.log(process.exitCode ? `${passed} passed, some failed` : `${passed} passed`);
