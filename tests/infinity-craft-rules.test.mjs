@@ -275,4 +275,16 @@ test('each part nudges one aspect it does not own, by at most half a tier', () =
 	assert.deepEqual(p.levels, p.tiers);
 });
 
+test('blessers: three different, each giving a blessing from their own pool', () => {
+	const rng = R.makeRng(7);
+	const covered = new Set(Object.values(R.BLESSERS).flatMap((b) => b.pool));
+	for (const k of Object.keys(R.BLESSINGS)) assert.ok(covered.has(k), `${k} has a blesser`);
+	for (let i = 0; i < 80; i++) {
+		const o = R.offerBlessers(rng);
+		assert.equal(new Set(o.map((x) => x.blesser)).size, 3);
+		assert.equal(new Set(o.map((x) => x.blessing)).size, 3);
+		for (const x of o) assert.ok(R.BLESSERS[x.blesser].pool.includes(x.blessing));
+	}
+});
+
 console.log(process.exitCode ? `${passed} passed, some failed` : `${passed} passed`);

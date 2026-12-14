@@ -346,13 +346,59 @@ export const BLESSINGS = {
 	reckless: { label: 'Reckless', icon: '✦', fx: { dmgMul: 1.24, blockAdd: -0.08 } },
 };
 export function offerBlessings(rng = Math.random, n = 3) {
-	const keys = Object.keys(BLESSINGS);
-	const out = [];
-	while (out.length < n) {
-		const k = pick(keys, rng);
-		if (!out.includes(k)) out.push(k);
+	return offerBlessers(rng, n).map((o) => o.blessing);
+}
+
+// Who blesses the weapon. Each blesser gives one blessing from their own
+// pool; every blessing has at least one blesser. look: which fighter model
+// plays them and how it's dressed (tint, size, a statue in gold), and the
+// ritual they perform.
+export const BLESSERS = {
+	priest: {
+		label: 'The Priest', pool: ['secondWind', 'ironWill'], glow: '#FFE7A0',
+		line: 'Murmurs a long prayer over it.',
+		look: { rig: 'mystic', tint: '#FFF6E0', amount: 0.7, clip: 'Spellcast_Long' },
+	},
+	nun: {
+		label: 'The Nun', pool: ['riposte', 'hawkEye'], glow: '#CFE2FF',
+		line: 'Lays a hand on it and asks it to be watchful.',
+		look: { rig: 'monk', tint: '#57506A', amount: 0.92, clip: 'Interact' },
+	},
+	demon: {
+		label: 'The Demon', pool: ['reckless', 'thorns'], glow: '#FF4A2A',
+		line: 'Strikes a bargain. It always takes something back.',
+		look: { rig: 'brute', tint: '#C42A1E', amount: 0.85, clip: 'Spellcast_Shoot' },
+	},
+	child: {
+		label: 'The Child', pool: ['featherweight', 'hawkEye'], glow: '#BFF0C4',
+		line: 'Cheers at it, very sincerely.',
+		look: { rig: 'duelist', tint: '#F2B04A', amount: 0.45, scale: 0.6, clip: 'Cheer' },
+	},
+	oldGod: {
+		label: 'An Old God', pool: ['whetstone', 'ironWill', 'secondWind'], glow: '#FFFFFF',
+		line: 'The statue stirs, and lifts its hand.',
+		look: { rig: 'mystic', tint: '#C9A24A', amount: 1, scale: 1.5, statue: true, clip: 'Spellcast_Raise' },
+	},
+};
+
+// n different blessers, each with a blessing, and no blessing twice.
+export function offerBlessers(rng = Math.random, n = 3) {
+	const keys = Object.keys(BLESSERS);
+	for (let tries = 0; tries < 50; tries++) {
+		const who = [];
+		while (who.length < n) {
+			const k = pick(keys, rng);
+			if (!who.includes(k)) who.push(k);
+		}
+		const out = [];
+		for (const b of who) {
+			const left = BLESSERS[b].pool.filter((x) => !out.some((o) => o.blessing === x));
+			if (!left.length) break;
+			out.push({ blesser: b, blessing: pick(left, rng) });
+		}
+		if (out.length === n) return out;
 	}
-	return out;
+	return [{ blesser: 'priest', blessing: 'secondWind' }, { blesser: 'demon', blessing: 'reckless' }, { blesser: 'child', blessing: 'featherweight' }];
 }
 
 // Who swings it. Each has their own look in the arena.

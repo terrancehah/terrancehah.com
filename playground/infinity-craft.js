@@ -6,7 +6,7 @@
 import { TYPES, readWeapon, mirrorOutline, closeStroke, rate, dist, physicalStats, pxPerMFor, partBands, clampBands, partAt } from './infinity-craft-shape.js';
 import {
 	MATERIALS, ASPECTS, PART_ASPECTS, pureOf, pureText, weaponStats, BLOCK, DEFAULT_COLOURS, TRAITS, TRAIT_BLURB, LIQUIDS, RARITY, MAX_REQUENCH, ODDITY_BONUSES, BLESSINGS, WIELDERS, STRENGTH,
-	rollQuench, quenchOdds, offerBlessings, rollOddityBonus, randomName, dailyPrompt, weaponFromOutline, presetWeapon,
+	rollQuench, quenchOdds, offerBlessings, offerBlessers, BLESSERS, rollOddityBonus, randomName, dailyPrompt, weaponFromOutline, presetWeapon,
 	createFight, stepFight, describeEvent, describe, traitFx, fightSummary, pick, liquidFor, CROSS, crossFor,
 } from './infinity-craft-rules.js';
 import { PRESETS, PRESET_GRIP, SHEET, swordOutline } from './infinity-craft-presets.js';
@@ -54,12 +54,13 @@ let showcaseView = null;
 let arenaView = null;
 let carouselView = null;
 let quenchView = null; // the smithy, made when the quench step first opens
+let blessView = null; // the plinth where blessers perform
 let mod3d = null;
 let preloadRigs = null; // fetches the rigged fighters (about 1.8 MB) when they'll be needed
 const threeReady = import('./infinity-craft-3d.js')
 	.then((mod) => {
 		stage = new mod.Stage();
-		forgeView = new mod.WeaponView({ onPartTap: selectPart });
+		forgeView = new mod.WeaponView({ onPartTap: (part, at) => { selectPart(part); showPartTip(part, at); } });
 		showcaseView = new mod.WeaponView({ ambient: true, pedestal: true });
 		arenaView = new mod.ArenaView();
 		carouselView = new mod.CarouselView({ onSwipe: (d) => turnCarousel(d) });
@@ -559,7 +560,7 @@ function goRead() {
 		type: r.type,
 		colours: { ...DEFAULT_COLOURS },
 		trait: null, strength: null, rarity: 'common', bonus: null, liquid: null, quenches: 0, used: {}, bands: null,
-		blessing: null, offers: null, wielder: null, step: 'quench',
+		blessing: null, blesser: null, offers: null, wielder: null, step: 'quench',
 		name: '', customName: false, wins: 0, losses: 0,
 	};
 	benchLiquid = null;
@@ -608,12 +609,33 @@ function pureLine(key) {
 	return `<b>Pure ${m.label.toLowerCase()}</b>: ${peak}${lost.length ? `, but ${lost.join(', ')} sink lower` : ''}.`;
 }
 
+const PART_JOB = { head: 'power & crit', haft: 'durability & block', grip: 'speed & magic' };
+const PART_LABEL = { head: 'Head', haft: 'Haft', grip: 'Grip' };
+
 function selectPart(part) {
 	activePart = part;
 	for (const b of document.querySelectorAll('[data-part]')) b.setAttribute('aria-pressed', String(b.dataset.part === part));
+	$('part-now').innerHTML = `<b>${PART_LABEL[part]}</b> <span>${PART_JOB[part]}</span> · pick its material <small>(tap the weapon for another part)</small>`;
+	forgeView?.highlight(part);
 	renderSwatches();
 	renderRuler();
 	if (draft?.stats) renderStats();
+}
+
+// A note by your finger: which part you picked and what it's for.
+let tipTimer = 0;
+function showPartTip(part, at, text = null) {
+	const tip = $('part-tip');
+	tip.innerHTML = text ?? `<b>${PART_LABEL[part]}</b> · ${PART_JOB[part]}<br><small>pick its material below ↓</small>`;
+	tip.hidden = false;
+	const box = $('forge-stage').getBoundingClientRect();
+	tip.style.left = `${Math.max(8, Math.min(box.width - 160, at.x - 70))}px`;
+	tip.style.top = `${Math.max(8, Math.min(box.height - 70, at.y - 70))}px`;
+	tip.classList.remove('is-on');
+	void tip.offsetWidth;
+	tip.classList.add('is-on');
+	clearTimeout(tipTimer);
+	tipTimer = setTimeout(() => (tip.hidden = true), 2400);
 }
 
 // ---- forge panel: choose each part's material, read what it gives ----
@@ -657,21 +679,18 @@ function verdict(part, key) {
 	const all = Object.keys(MATERIALS).map((m) => [m, numbersFor({ ...draft.colours, [part]: m })]);
 	const mine = all.find(([m]) => m === key)[1];
 	const avg = (k) => all.reduce((a, [, n]) => a + fin(n[k]), 0) / all.length;
-	const rank = (k) => all.filter(([, n]) => fin(n[k]) > fin(mine[k])).length; // 0 = best
 	const pros = [], cons = [];
-	// Aspects this part only nudges say why, in a few words.
-	const why = Object.fromEntries(crossFor(part, key).filter((c) => c.by).map((c) => [c.aspect, c.why]));
 	for (const [k, label, , , fmt] of SPEC) {
 		if (k === 'reach' || k === 'weight') continue;
 		const a = avg(k), v = fin(mine[k]);
 		const diff = (v - a) / (Math.abs(a) || 1);
 		if (Math.abs(diff) < 0.05 && Math.abs(v - a) < 0.015) continue;
-		const best = rank(k) === 0 ? ', the best here' : '';
-		(diff > 0 ? pros : cons).push(`${label} ${fmt(mine[k])}${best}${why[k] ? `: ${why[k]}` : ''}`);
+		(diff > 0 ? pros : cons).push(`${label} ${fmt(mine[k])}`);
 	}
 	return { pros, cons };
 }
 
+let noteInfo = false; // the material note's ⓘ: how this part works
 function renderSwatches() {
 	const box = $('swatches');
 	box.innerHTML = '';
@@ -698,10 +717,17 @@ function renderSwatches() {
 	const m = MATERIALS[key];
 	const { pros, cons } = verdict(activePart, key);
 	const pure = pureOf(draft.colours);
+	// The why is behind the ⓘ: players can work it out from the bars, or ask.
+	const cross = crossFor(activePart, key).filter((c) => c.by);
+	const owns = PART_ASPECTS[activePart].map((a) => ASPECTS[a].label.toLowerCase()).join(' and ');
 	$('material-note').innerHTML = `
+		<button class="note-info" data-action="note-info" aria-expanded="${noteInfo}" aria-label="How this part works">i</button>
 		<p class="choice-head"><b>${m.label} ${activePart}</b> <span>${esc(m.note)}</span></p>
-		<p class="choice-sub">Against the other five ${activePart}s:</p>
 		${pros.length || cons.length ? prosCons({ pros, cons }) : '<p class="choice-sub">Middle of the pack on everything.</p>'}
+		<div class="note-more" ${noteInfo ? '' : 'hidden'}>
+			<p>The ${activePart} decides ${owns}. Its weight also changes how fast the weapon swings.${cross.length ? ` ${m.label} here also ${cross.map((c) => `${c.by > 0 ? 'raises' : 'lowers'} ${ASPECTS[c.aspect].label.toLowerCase()} a little (${esc(c.why)})`).join(', and ')}.` : ''}</p>
+			<p>Arrows compare it with the other five materials for this part.</p>
+		</div>
 		${pure ? `<p class="pure-line"><span class="pure-found">Discovered!</span> ${pureLine(pure)}</p>` : ''}`;
 }
 
@@ -724,7 +750,7 @@ function renderStats(changed = false) {
 		// Rows this part also nudges a little get a lighter mark.
 		const also = CROSS.some((c) => c.part === activePart && c.aspect === k);
 		row.classList.toggle('is-nudged', also);
-		row.querySelector('.spec-by').textContent = also ? `${by}+${activePart}` : by;
+		row.querySelector('.spec-by').textContent = by;
 		const v = n[k];
 		const w = v === Infinity ? 100 : Math.max(4, Math.min(100, (100 * (v - lo)) / (hi - lo)));
 		row.querySelector('i').style.width = `${w}%`;
@@ -750,7 +776,12 @@ function goForge() {
 	$('forge-type').textContent = TYPES[draft.type].label.toLowerCase();
 	selectPart('head');
 	renderStats();
-	mount3d($('forge-stage'), forgeView, () => current === 'forge' && forgeView.setWeapon(draft, { fold: true }), $('forge-fallback'));
+	setPen(false);
+	mount3d($('forge-stage'), forgeView, () => {
+		if (current !== 'forge') return;
+		forgeView.setWeapon(draft, { fold: true });
+		forgeView.highlight(activePart);
+	}, $('forge-fallback'));
 	requestAnimationFrame(renderRuler);
 }
 
@@ -833,6 +864,74 @@ function renderRuler() {
 	}
 }
 
+// ---- the seam pen: draw a line across the weapon, the nearer seam moves there ----
+
+const pen = { on: false, pts: [], el: $('seam-pen') };
+function setPen(on) {
+	pen.on = on;
+	pen.pts = [];
+	const btn = document.querySelector('[data-action="seam-pen"]');
+	btn.setAttribute('aria-pressed', String(on));
+	pen.el.hidden = !on;
+	if (forgeView) forgeView.faceOn = on;
+	$('forge-note').textContent = on ? 'draw a line across the weapon' : 'drag to turn · tap a part';
+	if (on) {
+		const r = $('forge-stage').getBoundingClientRect();
+		pen.el.width = r.width * devicePixelRatio;
+		pen.el.height = r.height * devicePixelRatio;
+		pen.el.getContext('2d').clearRect(0, 0, pen.el.width, pen.el.height);
+	}
+}
+function penDraw() {
+	const g = pen.el.getContext('2d');
+	g.clearRect(0, 0, pen.el.width, pen.el.height);
+	if (pen.pts.length < 2) return;
+	g.save();
+	g.scale(devicePixelRatio, devicePixelRatio);
+	g.strokeStyle = C.red;
+	g.lineWidth = 3.5;
+	g.lineCap = g.lineJoin = 'round';
+	g.setLineDash([9, 6]);
+	g.beginPath();
+	pen.pts.forEach((p, i) => (i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)));
+	g.stroke();
+	g.restore();
+}
+pen.el.addEventListener('pointerdown', (e) => {
+	try { pen.el.setPointerCapture(e.pointerId); } catch { /* not a live pointer */ }
+	const r = pen.el.getBoundingClientRect();
+	pen.pts = [{ x: e.clientX - r.left, y: e.clientY - r.top, cx: e.clientX, cy: e.clientY }];
+});
+pen.el.addEventListener('pointermove', (e) => {
+	if (!pen.pts.length) return;
+	const r = pen.el.getBoundingClientRect();
+	pen.pts.push({ x: e.clientX - r.left, y: e.clientY - r.top, cx: e.clientX, cy: e.clientY });
+	penDraw();
+});
+pen.el.addEventListener('pointerup', () => {
+	const pts = pen.pts;
+	if (pts.length < 2 || !forgeView || !stage?.canvas) return setPen(true);
+	// Where the line crosses the weapon, along its length.
+	const rect = stage.canvas.getBoundingClientRect();
+	const ts = [];
+	for (let i = 0; i < pts.length; i++) {
+		const t = forgeView.tAt(pts[i].cx, pts[i].cy, rect);
+		if (t != null) ts.push(t);
+	}
+	const mid = pts[pts.length >> 1];
+	if (!ts.length) {
+		showPartTip(null, mid, 'Missed! Draw <b>across</b> the weapon.');
+		return setPen(true);
+	}
+	ts.sort((a, b) => a - b);
+	const t = ts[ts.length >> 1];
+	const b = currentBands();
+	const seam = Math.abs(t - b.headStart) < Math.abs(t - b.gripEnd) ? 'headStart' : 'gripEnd';
+	moveSeam(seam, t);
+	showPartTip(null, mid, seam === 'headStart' ? 'The <b>head</b> starts here.' : 'The <b>grip</b> ends here.');
+	setTimeout(() => setPen(false), 500);
+});
+
 function moveSeam(seam, t) {
 	const b = { ...currentBands(), [seam]: t };
 	draft.bands = clampBands(draft.analysis, b);
@@ -891,7 +990,8 @@ function goEmpower(step = draft.step || 'quench') {
 	threeReady.then((ok) => ok && preloadRigs?.().catch(() => {}));
 	threeReady.then((ok) => ok && mod3d?.preloadSmithy().catch(() => {}));
 	draft.step = step;
-	if (!draft.offers) draft.offers = offerBlessings();
+	// Offers are three visitors, each with a blessing (older drafts: keys).
+	if (!draft.offers || typeof draft.offers[0] === 'string') draft.offers = offerBlessers();
 	show('empower');
 	$('empower-name').textContent = TYPES[draft.type].label.toLowerCase();
 	renderEmpower();
@@ -901,6 +1001,7 @@ function renderEmpower(fresh = false) {
 	// The carousel's 3D only runs while its step is open.
 	if (draft.step !== 'wielder' && stage?.view === carouselView) stage.unmount();
 	if (draft.step !== 'quench' && stage?.view === quenchView && quenchView) stage.unmount();
+	if (draft.step !== 'blessing' && stage?.view === blessView && blessView) stage.unmount();
 	const i = STEPS.indexOf(draft.step);
 	for (const li of $('stepper').children) {
 		const k = STEPS.indexOf(li.dataset.step);
@@ -1042,7 +1143,7 @@ function openQuenchModal() {
 	const result = $('quench-result');
 	result.innerHTML = powerCardHtml(draft, STRENGTH.min);
 	const left = quenchesLeft();
-	$('quench-left').textContent = left > 0 ? `Not happy? Close this and quench again: ${left} left.` : 'That was your last quench: this power is final.';
+	$('quench-left').textContent = left > 0 ? `Not happy? Close this and quench again (${left} left), or press Next when you're done.` : "That was your last quench: this power is final. Press Next when you're ready.";
 	if (!quenchModal.open) quenchModal.showModal();
 	// The strength bar fills, then the number lands.
 	const bar = result.querySelector('.strength-bar i');
@@ -1092,19 +1193,65 @@ function quench(liquid) {
 function renderBlessings() {
 	const box = $('blessings');
 	box.innerHTML = '';
-	for (const key of draft.offers) {
-		const b = BLESSINGS[key];
+	let missing = false;
+	for (const o of draft.offers) {
+		const who = BLESSERS[o.blesser];
+		const b = BLESSINGS[o.blessing];
+		const chosen = draft.blessing === o.blessing && draft.blesser === o.blesser;
+		const pic = stage && mod3d ? mod3d.portrait(stage, who.look) : null;
+		if (!pic) missing = true;
 		const el = document.createElement('button');
-		el.className = 'choice';
-		el.setAttribute('aria-pressed', String(draft.blessing === key));
-		el.innerHTML = `<span class="choice-icon" style="--icon-bg:${C.red}">${b.icon}</span><p class="choice-title">${b.label}</p>${prosCons(describe(b.fx))}`;
-		el.addEventListener('click', () => {
-			draft.blessing = key;
-			refreshDraft(); // featherweight changes the weight
-			renderEmpower();
-		});
+		el.className = 'blesser';
+		el.setAttribute('role', 'radio');
+		el.setAttribute('aria-checked', String(chosen));
+		el.style.setProperty('--glow', who.glow);
+		el.innerHTML = `
+			<span class="blesser-face">${pic ? `<img src="${pic}" alt="">` : `<span class="blesser-glyph">${b.icon}</span>`}</span>
+			<span class="blesser-text">
+				<span class="blesser-name">${who.label}</span>
+				<span class="blesser-gift">${b.icon} ${b.label}</span>
+				${prosCons(describe(b.fx))}
+			</span>`;
+		el.setAttribute('aria-label', `${who.label}: ${b.label}`);
+		el.addEventListener('click', () => chooseBlesser(o));
 		box.appendChild(el);
 	}
+	// Portraits need the fighter models; draw them once they arrive.
+	if (missing) threeReady.then((ok) => ok && preloadRigs?.().then(() => current === 'empower' && draft.step === 'blessing' && renderBlessings()).catch(() => {}));
+	$('bless-note').textContent = blessView?.rig?.script ? 'blessing…' : draft.blessing ? `${BLESSERS[draft.blesser]?.label || 'Someone'} blessed it` : 'three visitors want to bless it';
+	mount3d($('bless-stage'), ensureBlessView(), () => {
+		if (current !== 'empower' || draft.step !== 'blessing') return;
+		if (blessView.record !== draft) {
+			blessView.setWeapon(draft);
+			const who = BLESSERS[draft.blesser];
+			if (who && blessView.setBlesser(draft.blesser, who.look)) { blessView.glow.set(who.glow); blessView.blessedGlow = blessView.glow.clone(); }
+		}
+	}, $('bless-fallback'));
+}
+
+function ensureBlessView() {
+	if (!blessView && mod3d) blessView = new mod3d.BlessView();
+	return blessView;
+}
+
+// Someone steps up to the plinth and performs their rite.
+function chooseBlesser(o) {
+	if (blessView?.rig?.script) return; // let the rite finish
+	draft.blessing = o.blessing;
+	draft.blesser = o.blesser;
+	refreshDraft(); // featherweight changes the weight
+	const who = BLESSERS[o.blesser];
+	const done = () => renderEmpower();
+	if (blessView && stage?.view === blessView) {
+		const there = blessView.setBlesser(o.blesser, who.look);
+		if (there) {
+			blessView.bless(who.glow, done);
+			renderEmpower();
+			return;
+		}
+		blessView.bless(who.glow);
+	}
+	done();
 }
 
 // The wielder carousel: one fighter in front at a time, with their card.
@@ -1219,7 +1366,7 @@ function saveDraft() {
 		id: draft.id || `w${Date.now().toString(36)}${Math.floor(Math.random() * 1e4).toString(36)}`,
 		name: draft.name, type: draft.type, outline: draft.outline, grip: draft.grip,
 		ring: draft.ring, mirror: draft.mirror, sheet: draft.sheet, colours: draft.colours, bands: draft.bands,
-		trait: draft.trait, strength: draft.strength, rarity: draft.rarity, bonus: draft.bonus, blessing: draft.blessing, wielder: draft.wielder,
+		trait: draft.trait, strength: draft.strength, rarity: draft.rarity, bonus: draft.bonus, blessing: draft.blessing, blesser: draft.blesser || null, wielder: draft.wielder,
 		wins: draft.wins || 0, losses: draft.losses || 0, created: draft.created || Date.now(),
 	};
 	draft.id = rec.id;
@@ -1515,12 +1662,12 @@ const actions = {
 		else { draft.step = STEPS[i + 1]; renderEmpower(); }
 	},
 	'quench-close': () => closeQuenchModal(),
-	'quench-go': () => quench(benchLiquid),
-	'quench-next': () => {
-		closeQuenchModal();
-		draft.step = 'blessing';
-		renderEmpower();
+	'seam-pen': () => setPen(!pen.on),
+	'note-info': () => {
+		noteInfo = !noteInfo;
+		renderSwatches();
 	},
+	'quench-go': () => quench(benchLiquid),
 	zoom: (el) => showcaseView?.setZoom(showcaseView.zoom * (el.dataset.zoom === 'in' ? 0.85 : 1.18)),
 	'wielder-prev': () => turnCarousel(-1),
 	'wielder-next': () => turnCarousel(1),

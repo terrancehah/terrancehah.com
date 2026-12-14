@@ -693,7 +693,7 @@ body.craft {
 
 /* ------------------------------------------------------- carousel --- */
 
-.carousel-stage { height: 42dvh; min-height: 260px; flex: none; }
+.carousel-stage { height: 54dvh; min-height: 330px; flex: none; }
 .carousel-arrow { position: absolute; top: 50%; transform: translateY(-50%); z-index: 1; width: 44px; height: 44px; padding: 0; font-size: 1.3rem; }
 .carousel-arrow:active:not(:disabled) { transform: translate(3px, calc(-50% + 3px)); }
 .carousel-arrow.is-prev { left: 8px; }
@@ -930,3 +930,68 @@ body.craft {
 .spec-row.is-nudged { opacity: 0.85; }
 .spec-row.is-nudged .spec-label { text-decoration: underline dotted var(--craft-red); text-underline-offset: 3px; }
 .spec-row.is-nudged .spec-by { white-space: nowrap; font-size: 0.9rem; }
+
+/* The material note keeps its reasons behind an ⓘ. */
+.material-note { position: relative; padding-right: 40px; }
+.note-info { position: absolute; top: 8px; right: 8px; width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--craft-ink); background: var(--craft-sheet); font-family: var(--craft-font-title); font-size: 0.95rem; line-height: 1; cursor: pointer; padding: 0; }
+.note-info[aria-expanded='true'] { background: var(--craft-ink); color: var(--craft-sheet); }
+.note-more { margin-top: 6px; padding-top: 6px; border-top: 2px dashed rgb(27 20 15 / 0.2); font-size: 0.82rem; color: var(--craft-muted); }
+.note-more p { margin: 0 0 4px; }
+
+/* ---------------------------------------- forge: one window for parts --- */
+
+.pen-toggle { position: absolute; top: 8px; right: 8px; z-index: 4; font-size: 0.8rem; padding: 4px 10px; }
+.pen-toggle[aria-pressed='true'] { background: var(--craft-red); color: #fff; }
+.seam-pen { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 3; cursor: crosshair; touch-action: none; background: rgb(255 248 232 / 0.18); }
+.part-tip {
+	position: absolute;
+	z-index: 5;
+	margin: 0;
+	max-width: 170px;
+	padding: 6px 10px;
+	background: #fffaf0;
+	border: 2px solid var(--craft-ink);
+	border-radius: 10px 10px 10px 2px;
+	box-shadow: 3px 3px 0 var(--craft-ink);
+	font-size: 0.82rem;
+	line-height: 1.25;
+	pointer-events: none;
+}
+.part-tip small { color: var(--craft-muted); }
+.part-tip.is-on { animation: delta-pop 0.35s ease-out; }
+.part-now { margin: -2px 0 0; font-size: 0.86rem; color: var(--craft-muted); }
+.part-now b { font-family: var(--craft-font-title); font-weight: 400; font-size: 1.2rem; color: var(--craft-red); }
+.part-now span { color: var(--craft-ink); font-weight: 600; }
+.part-now small { display: block; font-size: 0.74rem; }
+/* The part buttons only appear for keyboard users, when focused. */
+.part-picker.until-focus:not(:focus-within) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+/* ------------------------------------------------------- blessers --- */
+
+.bless-stage { flex: none; height: 30dvh; min-height: 200px; max-height: 300px; }
+.blessers { display: grid; gap: 8px; }
+.blesser {
+	display: grid;
+	grid-template-columns: 64px 1fr;
+	gap: 10px;
+	align-items: start;
+	text-align: left;
+	padding: 8px 10px;
+	background: var(--craft-sheet);
+	border: var(--craft-line) solid var(--craft-ink);
+	border-radius: var(--craft-wobble);
+	box-shadow: 4px 4px 0 var(--craft-ink);
+	color: var(--craft-ink);
+	font: inherit;
+	cursor: pointer;
+}
+.blesser:active { transform: translate(3px, 3px); box-shadow: 1px 1px 0 var(--craft-ink); }
+.blesser[aria-checked='true'] { background: #fff4dc; outline: 3px solid var(--craft-red); outline-offset: 2px; }
+.blesser-face { width: 64px; height: 64px; border-radius: 50%; border: 2.5px solid var(--craft-ink); overflow: hidden; background: radial-gradient(circle at 50% 40%, #fff, var(--glow) 75%); display: grid; place-items: center; }
+.blesser-face img { width: 100%; height: 100%; object-fit: cover; }
+.blesser-glyph { font-size: 1.6rem; }
+.blesser-text { display: grid; gap: 1px; min-width: 0; }
+.blesser-text > span, .blesser-text > ul { display: block; }
+.blesser-name { font-family: var(--craft-font-title); font-size: 1.15rem; line-height: 1.1; }
+.blesser-gift { font-weight: 600; font-size: 0.86rem; color: var(--craft-red); }
+.blesser .pros, .blesser .cons { margin: 2px 0 0; font-size: 0.8rem; }

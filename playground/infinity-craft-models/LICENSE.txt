@@ -9,8 +9,9 @@ http://creativecommons.org/publicdomain/zero/1.0/
 
 Changes for this game: each character keeps only its body, hat and cape
 (no weapons, shields or props), and the animations are in one shared file
-with 27 of the 76 clips (attacks, blocks, hits, dodges, deaths, idles,
-walks, cheer and a jump). Channels that never leave the rest pose are
+with 39 of the 76 clips (attacks, blocks, hits, dodges, deaths, idles,
+walks, cheer, a jump, spellcasts, punches, picking up and sitting).
+Channels that never leave the rest pose are
 dropped. The characters are re-shaded in the game's ink style at load.
 
 Smithy props (quench step): barrel.glb, torch.glb, wall.glb, floor.glb
