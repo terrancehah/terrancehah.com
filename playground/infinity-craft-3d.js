@@ -217,7 +217,7 @@ export function buildWeapon(record) {
 	group.add(inked(geo, mat, ink));
 	if (haftGeo) group.add(inked(haftGeo, mat, ink));
 	group.userData = {
-		analysis: a, bands, length: yMax - yMin, yMin, yMax, mat, P, swell,
+		analysis: a, bands, length: yMax - yMin, yMin, yMax, mat, P, swell, geos: [geo, haftGeo].filter(Boolean),
 		// Local +Y is the axis; on the sheet the axis was (ax.x, ax.y) with y down.
 		sheetAngle: Math.atan2(-a.axis.x, -a.axis.y),
 		setColours(colours, newBands = bands) {
@@ -231,6 +231,7 @@ export function buildWeapon(record) {
 				if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); }
 			});
 			tex.dispose();
+			group.userData.sdf?.dispose();
 		},
 	};
 	return group;
@@ -313,8 +314,10 @@ export class Stage {
 		let ambient = null;
 		if (record.trait && TRAITS[record.trait]) {
 			ambient = new Ambient(record.trait, weapon);
-			pivot.add(ambient.group);
-			ambient.resize(h, 1, cam.fov);
+			weapon.add(ambient.group);
+			ambient.camera = cam;
+			scene.add(cam);
+			scene.updateMatrixWorld();
 			for (let i = 0; i < 75; i++) ambient.update(1 / 30);
 			weapon.userData.mat.emissive.set(TRAITS[record.trait].colour).multiplyScalar(0.14);
 		}
@@ -504,204 +507,413 @@ const rgb = (hex) => {
 	return out;
 };
 
-// Each power has its own weather around the weapon. Points come from the
-// weapon's own outline (in metres, in the viewer's pivot space), so flames
-// lick the head and glints run along the edge.
+// ------------------------------------------------------- ink effects -----
+
+// Weapon powers drawn the way an inker would: no sprites. Three pieces,
+// all shaded in flat colour steps with an ink line where the shape ends:
+//   aura        · a flat card in the weapon's plane: tongues of flame, frost
+//                 crust, goo, crackle or heat licking off the silhouette
+//   brush stroke· a ribbon that swirls round the weapon, thick at the head,
+//                 dry-brushed to nothing at the tail
+//   inked bits  · a few small solids: crystals, drops, coins, embers, grit
+// Everything lives in the weapon's own space, and "up" is re-measured each
+// frame so flames rise and drops fall whichever way the weapon is held.
+
+// 3D simplex noise (Ashima Arts / Stefan Gustavson, MIT licence).
+const NOISE_GLSL = `
+vec3 mod289(vec3 x){return x-floor(x*(1.0/289.0))*289.0;}
+vec4 mod289(vec4 x){return x-floor(x*(1.0/289.0))*289.0;}
+vec4 permute(vec4 x){return mod289(((x*34.0)+1.0)*x);}
+vec4 taylorInvSqrt(vec4 r){return 1.79284291400159-0.85373472095314*r;}
+float snoise(vec3 v){
+	const vec2 C=vec2(1.0/6.0,1.0/3.0); const vec4 D=vec4(0.0,0.5,1.0,2.0);
+	vec3 i=floor(v+dot(v,C.yyy)); vec3 x0=v-i+dot(i,C.xxx);
+	vec3 g=step(x0.yzx,x0.xyz); vec3 l=1.0-g; vec3 i1=min(g.xyz,l.zxy); vec3 i2=max(g.xyz,l.zxy);
+	vec3 x1=x0-i1+C.xxx; vec3 x2=x0-i2+C.yyy; vec3 x3=x0-D.yyy;
+	i=mod289(i);
+	vec4 p=permute(permute(permute(i.z+vec4(0.0,i1.z,i2.z,1.0))+i.y+vec4(0.0,i1.y,i2.y,1.0))+i.x+vec4(0.0,i1.x,i2.x,1.0));
+	float n_=0.142857142857; vec3 ns=n_*D.wyz-D.xzx;
+	vec4 j=p-49.0*floor(p*ns.z*ns.z); vec4 x_=floor(j*ns.z); vec4 y_=floor(j-7.0*x_);
+	vec4 x=x_*ns.x+ns.yyyy; vec4 y=y_*ns.x+ns.yyyy; vec4 h=1.0-abs(x)-abs(y);
+	vec4 b0=vec4(x.xy,y.xy); vec4 b1=vec4(x.zw,y.zw);
+	vec4 s0=floor(b0)*2.0+1.0; vec4 s1=floor(b1)*2.0+1.0; vec4 sh=-step(h,vec4(0.0));
+	vec4 a0=b0.xzyw+s0.xzyw*sh.xxyy; vec4 a1=b1.xzyw+s1.xzyw*sh.zzww;
+	vec3 p0=vec3(a0.xy,h.x); vec3 p1=vec3(a0.zw,h.y); vec3 p2=vec3(a1.xy,h.z); vec3 p3=vec3(a1.zw,h.w);
+	vec4 norm=taylorInvSqrt(vec4(dot(p0,p0),dot(p1,p1),dot(p2,p2),dot(p3,p3)));
+	p0*=norm.x; p1*=norm.y; p2*=norm.z; p3*=norm.w;
+	vec4 m=max(0.6-vec4(dot(x0,x0),dot(x1,x1),dot(x2,x2),dot(x3,x3)),0.0); m=m*m;
+	return 42.0*dot(m*m,vec4(dot(p0,x0),dot(p1,x1),dot(p2,x2),dot(p3,x3)));
+}
+float fbm(vec3 p){ return 0.6*snoise(p)+0.3*snoise(p*2.1)+0.1*snoise(p*4.3); }
+`;
+
+// Aura: a flat card in the weapon's own plane (the weapon is a drawn,
+// flat thing too). A distance map of the outline lets the shader draw
+// tongues that lick off the silhouette along "up": sample the distance a
+// little way back down-up, and anything that lands near the outline burns.
+// Flat colour steps from the weapon outward, an ink line at the edge.
+const INK_AURA_VERT = `
+varying vec2 vP;
+void main(){ vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
+const INK_AURA_FRAG = `
+uniform sampler2D uSdf; uniform vec4 uBox; uniform float uRange;
+uniform float uTime, uSpeed, uScale, uRise, uBand, uLine, uHead, uYMin, uYMax, uPulse, uFlick;
+uniform vec2 uUp; uniform vec3 uC1, uC2, uC3;
+varying vec2 vP;
+${NOISE_GLSL}
+float sdf(vec2 p){
+	vec2 uv = (p - uBox.xy) / uBox.zw;
+	if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return uRange;
+	return (texture2D(uSdf, uv).r * 2.0 - 1.0) * uRange;
+}
+void main(){
+	if (sdf(vP) < 0.0) discard; // the weapon itself
+	float t = (vP.y - uYMin) / max(0.001, uYMax - uYMin);
+	float head = smoothstep(uHead - 0.12, uHead + 0.03, t);
+	float n = fbm(vec3(vP * uScale - uUp * uTime * uSpeed, uTime * 0.35)) * 0.5 + 0.5;
+	float d = sdf(vP - uUp * uRise * n);
+	float band = uBand * (0.35 + 0.65 * n) * head * (1.0 + uPulse) * (1.0 - uFlick);
+	float f = band - d;
+	if (f < 0.0) discard;
+	if (f < uLine) { gl_FragColor = vec4(0.106, 0.078, 0.059, 1.0); return; }
+	float k = f / max(0.0001, band);
+	vec3 c = k > 0.62 ? uC1 : k > 0.3 ? uC2 : uC3;
+	gl_FragColor = vec4(c, 1.0);
+}`;
+
+// Signed distance (metres) from the weapon's outline on a small grid,
+// packed into bytes: 0 = −range, 255 = +range. Computed once per weapon.
+function outlineSdf(pts, box, range) {
+	const W = Math.max(16, Math.round(Math.min(192, 192 * (box.w / box.h))));
+	const H = Math.max(16, Math.round(Math.min(192, 192 * (box.h / box.w))));
+	const data = new Uint8Array(W * H);
+	const n = pts.length;
+	for (let j = 0; j < H; j++) {
+		const y = box.y + ((j + 0.5) / H) * box.h;
+		for (let i = 0; i < W; i++) {
+			const x = box.x + ((i + 0.5) / W) * box.w;
+			let best = Infinity, inside = false;
+			for (let a = 0, b = n - 1; a < n; b = a++) {
+				const p = pts[a], q = pts[b];
+				if (p.y > y !== q.y > y && x < ((q.x - p.x) * (y - p.y)) / (q.y - p.y) + p.x) inside = !inside;
+				const dx = q.x - p.x, dy = q.y - p.y;
+				const t = Math.max(0, Math.min(1, ((x - p.x) * dx + (y - p.y) * dy) / (dx * dx + dy * dy || 1)));
+				const ex = p.x + t * dx - x, ey = p.y + t * dy - y;
+				best = Math.min(best, ex * ex + ey * ey);
+			}
+			const d = Math.sqrt(best) * (inside ? -1 : 1);
+			data[j * W + i] = Math.round(clamp((d / range) * 0.5 + 0.5, 0, 1) * 255);
+		}
+	}
+	const tex = new THREE.DataTexture(data, W, H, THREE.RedFormat, THREE.UnsignedByteType);
+	tex.minFilter = tex.magFilter = THREE.LinearFilter;
+	tex.needsUpdate = true;
+	return tex;
+}
+
+// Brush stroke: uv.x runs head (0) → tail (1), uv.y across. Flat colour
+// steps from the centre out, an ink edge, bristle gaps that open toward the
+// tail, and a cut-off (uCut) that eats the stroke as it fades.
+const STROKE_VERT = `
+varying vec2 vUv;
+void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
+const STROKE_FRAG = `
+uniform vec3 uC1, uC2, uC3; uniform float uSeed, uCut, uDry;
+varying vec2 vUv;
+${NOISE_GLSL}
+void main(){
+	if (vUv.x > uCut) discard;
+	float across = abs(vUv.y - 0.5) * 2.0;
+	float bristle = snoise(vec3(vUv.y * 11.0, vUv.x * 1.6 + uSeed, uSeed * 3.1));
+	float dry = smoothstep(0.35, 1.0, vUv.x) * uDry;
+	if (bristle < -0.75 + dry * 1.7) discard;
+	if (across > 0.74) { gl_FragColor = vec4(0.106, 0.078, 0.059, 1.0); return; }
+	vec3 c = across < 0.22 ? uC1 : across < 0.5 ? uC2 : uC3;
+	gl_FragColor = vec4(c, 1.0);
+}`;
+
+// Shader colours are written straight to the canvas, so keep them in sRGB.
+const col3 = (hex) => new THREE.Color().setStyle(hex, THREE.LinearSRGBColorSpace);
+
+// How each power looks. tones run light → dark.
+const INK_FX = {
+	fiery: { aura: { tones: ['#FFE08A', '#F08A3C', '#C8442A'], band: 0.06, rise: 0.34, speed: 1.6, scale: 11 }, bits: { kind: 'ember', count: 7, tones: ['#FFD36A', '#F08A3C'] } },
+	berserk: { aura: { tones: ['#FF7A4D', '#C8442A', '#3A0E0A'], band: 0.06, rise: 0.12, speed: 2.6, scale: 12, pulse: true, whole: true }, strokes: { count: 2, tones: ['#FF7A4D', '#C8442A', '#4A1410'], mode: 'jag', speed: 3.2 } },
+	frostbite: { aura: { tones: ['#FFFFFF', '#CFE2FF', '#7FA3E0'], band: 0.05, rise: -0.07, speed: 0.15, scale: 20 }, bits: { kind: 'crystal', count: 9, tones: ['#EAF3FF', '#9FC4FF'] }, strokes: { count: 2, tones: ['#FFFFFF', '#CFE2FF', '#9FC4FF'], mode: 'drift', speed: 0.7 } },
+	venom: { aura: { tones: ['#C4E88E', '#6FAE3E', '#2F5A1E'], band: 0.05, rise: -0.2, speed: 0.5, scale: 10 }, bits: { kind: 'drop', count: 5, tones: ['#9BD46A', '#4F7A2E'] } },
+	storm: { aura: { tones: ['#FFFFFF', '#CFC6FF', '#6A5BB8'], band: 0.03, rise: 0.03, speed: 5, scale: 26, flicker: true }, bolts: { tones: ['#FFFFFF', '#FFF6B0', '#8F7FE0'], rate: 3 } },
+	keen: { aura: { tones: ['#FFFFFF', '#BFD3E0', '#4E6A7A'], band: 0.04, rise: 0.03, speed: 0.9, scale: 12 }, strokes: { count: 1, tones: ['#FFFFFF', '#E8EEF2', '#9AA0A6'], mode: 'gleam', speed: 1 }, bits: { kind: 'glint', count: 3, tones: ['#FFFFFF', '#DCE3E8'] } },
+	lucky: { strokes: { count: 3, tones: ['#FFF1B8', '#E2B33C', '#93691A'], mode: 'helix', speed: 1.3 }, bits: { kind: 'coin', count: 4, tones: ['#F2C94C', '#B8892A'] } },
+	swift: { strokes: { count: 4, tones: ['#FFFFFF', '#9FE0D8', '#2E7A78'], mode: 'whirl', speed: 4.5 } },
+	heavy: { aura: { tones: ['#C9C2BA', '#77706A', '#3A3430'], band: 0.06, rise: -0.12, speed: 0.4, scale: 6, whole: true }, bits: { kind: 'rock', count: 5, tones: ['#9A928A', '#5E5650'] } },
+	vampiric: { aura: { tones: ['#E0607A', '#9E2238', '#3A0812'], band: 0.045, rise: 0.12, speed: 0.6, scale: 7 }, strokes: { count: 3, tones: ['#F08AA0', '#9E2238', '#4A0A18'], mode: 'inward', speed: 1.6 }, bits: { kind: 'drop', count: 3, tones: ['#C8324E', '#6A1424'] } },
+	tempered: { aura: { tones: ['#FFE9A0', '#F08A3C', '#8E2A1A'], band: 0.035, rise: 0.06, speed: 0.8, scale: 10 }, bits: { kind: 'ember', count: 6, tones: ['#FFE9A0', '#F08A3C'] } },
+	glass: { aura: { tones: ['#FFFFFF', '#CFF0F8', '#3E8FB0'], band: 0.028, rise: 0.02, speed: 0.2, scale: 30 }, bits: { kind: 'crystal', count: 10, tones: ['#E8F8FF', '#A9E3F2'], orbit: true }, strokes: { count: 1, tones: ['#FFFFFF', '#CFF0F8', '#3E8FB0'], mode: 'helix', speed: 0.8 } },
+};
+
+// A camera-facing ribbon rebuilt each frame from a list of points.
+class Stroke {
+	constructor(n, tones, dry = 1) {
+		this.n = n;
+		this.geo = new THREE.BufferGeometry();
+		this.pos = new Float32Array(n * 2 * 3);
+		const uv = new Float32Array(n * 2 * 2);
+		for (let i = 0; i < n; i++) uv.set([i / (n - 1), 0, i / (n - 1), 1], i * 4);
+		this.geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3));
+		this.geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+		const idx = [];
+		for (let i = 0; i < n - 1; i++) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+		this.geo.setIndex(idx);
+		this.mat = new THREE.ShaderMaterial({
+			uniforms: { uC1: { value: col3(tones[0]) }, uC2: { value: col3(tones[1]) }, uC3: { value: col3(tones[2] || tones[1]) }, uSeed: { value: Math.random() * 10 }, uCut: { value: 1 }, uDry: { value: dry } },
+			vertexShader: STROKE_VERT, fragmentShader: STROKE_FRAG, side: THREE.DoubleSide,
+		});
+		this.mesh = new THREE.Mesh(this.geo, this.mat);
+		this.mesh.frustumCulled = false;
+	}
+	// pts: array of THREE.Vector3 head → tail; width at the head; eye: camera in local space.
+	set(pts, width, eye, taper = 0.15) {
+		const t = new THREE.Vector3(), side = new THREE.Vector3(), view = new THREE.Vector3();
+		for (let i = 0; i < this.n; i++) {
+			const p = pts[Math.min(i, pts.length - 1)];
+			const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
+			t.subVectors(b, a);
+			view.subVectors(eye, p);
+			side.crossVectors(t, view).normalize();
+			const k = i / (this.n - 1);
+			const w = width * (1 - (1 - taper) * k) * (k < 0.08 ? 0.55 + k * 5.6 : 1); // a rounded start, tapering tail
+			this.pos.set([p.x + side.x * w, p.y + side.y * w, p.z + side.z * w, p.x - side.x * w, p.y - side.y * w, p.z - side.z * w], i * 6);
+		}
+		this.geo.attributes.position.needsUpdate = true;
+	}
+	dispose() { this.geo.dispose(); this.mat.dispose(); }
+}
+
+// A small inked solid of a given kind.
+function inkBit(kind, tone, S) {
+	const geo = {
+		crystal: () => new THREE.OctahedronGeometry(0.03 * S, 0).scale(0.6, 1.8, 0.6),
+		drop: () => new THREE.SphereGeometry(0.022 * S, 10, 8).scale(1, 1.5, 1),
+		coin: () => new THREE.CylinderGeometry(0.035 * S, 0.035 * S, 0.008 * S, 16).rotateX(Math.PI / 2),
+		rock: () => new THREE.DodecahedronGeometry(0.025 * S, 0),
+		ember: () => new THREE.OctahedronGeometry(0.014 * S, 0).scale(0.7, 1.6, 0.7),
+		glint: () => new THREE.OctahedronGeometry(0.03 * S, 0).scale(1.4, 1.4, 0.2),
+	}[kind]();
+	return inked(geo, kind === 'ember' || kind === 'glint' ? new THREE.MeshBasicMaterial({ color: tone }) : toon({ color: tone }), 0.004 * S);
+}
+
 class Ambient {
 	constructor(trait, weapon) {
 		const ud = weapon.userData;
 		this.trait = trait;
-		this.S = ud.length;
+		this.weapon = weapon;
+		this.recipe = INK_FX[trait] || INK_FX.keen;
+		const S = (this.S = ud.length);
 		const a = ud.analysis, P = ud.P;
-		const off = weapon.position.y;
-		this.edge = a.local.map((q) => ({ x: q.u / P, y: q.v / P + off, t: (q.v - a.vMin) / a.L }));
-		// Effects pour from the drawn head, wherever the material seams sit.
 		const shapeHead = partBands(a, P).headStart;
+		this.edge = a.local.map((q) => ({ x: q.u / P, y: q.v / P, t: (q.v - a.vMin) / a.L }));
 		this.head = this.edge.filter((p) => p.t >= shapeHead);
 		if (this.head.length < 4) this.head = this.edge.filter((p) => p.t > 0.6);
 		this.top = Math.max(...this.edge.map((p) => p.y));
 		this.bottom = Math.min(...this.edge.map((p) => p.y));
+		this.headY = this.head.reduce((s, p) => s + p.y, 0) / this.head.length;
 		this.group = new THREE.Group();
-		this.layers = {};
 		this.t = 0;
-		this.acc = {};
 		this.thump = 0;
-		this.calm = reducedMotion() ? 0.3 : 1;
-		const want = {
-			frostbite: ['flake', 'spark'], fiery: ['flame'], venom: ['bubble', 'drop'], storm: ['dot', 'spark'],
-			keen: ['spark', 'streak'], lucky: ['coin', 'spark'], swift: ['streak'], heavy: ['rock', 'dot'],
-			vampiric: ['drop'], berserk: ['flame', 'spark'], tempered: ['spark'], glass: ['shard', 'spark'],
-		}[trait] || ['dot'];
-		// Every power also keeps a steady swirl of motes around the weapon.
-		want.push('halo');
-		this.colour = rgb(TRAITS[trait]?.colour || '#C8442A');
-		this.light = rgb(new THREE.Color(TRAITS[trait]?.colour || '#C8442A').lerp(new THREE.Color('#ffffff'), 0.55).getStyle());
-		for (const k of want) {
-			this.layers[k] = new Layer(k === 'halo' ? 'spark' : k, k === 'halo' ? 80 : 120);
-			this.group.add(this.layers[k].points);
+		this.flash = 0;
+		this.up = new THREE.Vector3(0, 1, 0);
+		this.eye = new THREE.Vector3(0, 0, 5);
+		this.camera = null;
+		this.calm = reducedMotion() ? 0.25 : 1;
+		const r = this.recipe;
+		// The flat ink aura round the silhouette, front and back.
+		this.shells = [];
+		if (r.aura) {
+			const au = r.aura;
+			const margin = (au.band + Math.abs(au.rise)) * S * 1.3 + 0.02;
+			const xs = this.edge.map((p) => p.x), ys = this.edge.map((p) => p.y);
+			const box = { x: Math.min(...xs) - margin, y: Math.min(...ys) - margin };
+			box.w = Math.max(...xs) + margin - box.x;
+			box.h = Math.max(...ys) + margin - box.y;
+			const range = margin;
+			ud.sdf ||= outlineSdf(this.edge, box, range);
+			const mat = new THREE.ShaderMaterial({
+				uniforms: {
+					uSdf: { value: ud.sdf }, uBox: { value: new THREE.Vector4(box.x, box.y, box.w, box.h) }, uRange: { value: range },
+					uTime: { value: 0 }, uSpeed: { value: au.speed }, uScale: { value: au.scale / S }, uRise: { value: au.rise * S }, uBand: { value: au.band * S },
+					uLine: { value: 0.008 * S }, uHead: { value: au.whole ? -1 : shapeHead }, uYMin: { value: ud.yMin }, uYMax: { value: ud.yMax },
+					uPulse: { value: 0 }, uFlick: { value: 0 }, uUp: { value: new THREE.Vector2(0, 1) },
+					uC1: { value: col3(au.tones[0]) }, uC2: { value: col3(au.tones[1]) }, uC3: { value: col3(au.tones[2]) },
+				},
+				vertexShader: INK_AURA_VERT, fragmentShader: INK_AURA_FRAG, side: THREE.DoubleSide,
+			});
+			const plane = new THREE.Mesh(new THREE.PlaneGeometry(box.w, box.h), mat);
+			plane.geometry.translate(box.x + box.w / 2, box.y + box.h / 2, 0);
+			this.shells.push(plane);
+			this.group.add(plane);
+		}
+		// Brush strokes.
+		this.strokes = [];
+		if (r.strokes) for (let i = 0; i < r.strokes.count; i++) {
+			const s = new Stroke(r.strokes.mode === 'gleam' ? 12 : 26, r.strokes.tones, r.strokes.mode === 'gleam' ? 0.4 : 1);
+			s.phase = i / r.strokes.count;
+			s.life = 0;
+			this.strokes.push(s);
+			this.group.add(s.mesh);
+		}
+		// Lightning bolts are short-lived jagged strokes.
+		this.bolts = [];
+		if (r.bolts) for (let i = 0; i < 3; i++) {
+			const b = new Stroke(14, r.bolts.tones, 0.2);
+			b.mesh.visible = false;
+			b.life = 0;
+			this.bolts.push(b);
+			this.group.add(b.mesh);
+		}
+		// Inked bits.
+		this.bits = [];
+		if (r.bits) for (let i = 0; i < r.bits.count; i++) {
+			const m = inkBit(r.bits.kind, r.bits.tones[i % r.bits.tones.length], S);
+			m.userData.p = this.spawnBit(r.bits.kind, Math.random());
+			this.bits.push(m);
+			this.group.add(m);
 		}
 	}
-	// Sprites read a touch bigger than their world size: they're drawings.
-	resize(h, ratio, fov) { for (const l of Object.values(this.layers)) l.mat.uniforms.scale.value = (1.5 * h * ratio) / (2 * Math.tan((fov * Math.PI) / 360)); }
-	pickEdge(list = this.edge) { return list[Math.floor(Math.random() * list.length)]; }
-	// Calls fn about `rate` times a second.
-	every(key, rate, fn) {
-		this.acc[key] = (this.acc[key] || 0) + rate * this.dt * this.calm;
-		while (this.acc[key] >= 1) { this.acc[key] -= 1; fn(); }
+
+	resize() {} // nothing here depends on the canvas size
+
+	pickEdge(list = this.head) { return list[Math.floor(Math.random() * list.length)]; }
+
+	// Where a bit starts; age is how far into its life it already is.
+	spawnBit(kind, age = 0) {
+		const p = this.pickEdge();
+		const S = this.S;
+		return {
+			x: p.x + rand(-0.03, 0.03) * S, y: p.y, z: rand(-0.03, 0.03) * S,
+			ang: rand(0, Math.PI * 2), r: rand(0.16, 0.3) * S, life: rand(1, 2.2) * (kind === 'crystal' ? 2 : 1), age, spin: rand(-3, 3), w: rand(0.6, 1.4),
+			vx: rand(-0.08, 0.08) * S, vz: rand(-0.08, 0.08) * S,
+		};
 	}
+
 	update(dt) {
-		this.dt = dt;
+		dt *= this.calm;
 		this.t += dt;
-		const S = this.S, L = this.layers;
-		const z = () => rand(-0.04, 0.04) * S;
-		// The steady swirl: small stars that orbit the head, rising slowly,
-		// twinkling in and out so there's always something sparkling.
-		this.every('halo', 14, () => {
-			const p = this.pickEdge(this.head);
-			L.halo.add({ ang: rand(0, Math.PI * 2), r: rand(0.12, 0.3) * S, cy: p.y + rand(-0.1, 0.1) * S, x: 0, y: p.y, z: 0, life: rand(1.2, 2.2), size: rand(0.03, 0.055) * S, fade: 'pulse', spin: rand(-3, 3), c: Math.random() < 0.5 ? this.colour : this.light, w: rand(0.8, 1.6) * (Math.random() < 0.5 ? -1 : 1) });
-		});
-		L.halo.step(dt, (p) => {
-			p.ang += p.w * dt;
-			p.cy += 0.04 * S * dt;
-			p.x = Math.cos(p.ang) * p.r;
-			p.z = Math.sin(p.ang) * p.r;
-			p.y = p.cy;
-		});
-		switch (this.trait) {
-			case 'frostbite':
-				this.every('f', 9, () => L.flake.add({ x: rand(-0.4, 0.4) * S, y: this.top + 0.08 * S, z: rand(-0.3, 0.3) * S, vy: -rand(0.06, 0.12) * S, life: rand(4, 7), size: rand(0.05, 0.08) * S, spin: rand(-1, 1), c: rgb(Math.random() < 0.5 ? '#FFFFFF' : '#BFD8FF'), sway: rand(0, 6) }));
-				this.every('g', 4, () => { const p = this.pickEdge(this.head); L.spark.add({ x: p.x, y: p.y, z: z(), life: 0.7, size: 0.05 * S, fade: 'pulse', c: rgb('#E6F1FF') }); });
-				L.flake.step(dt, (p) => { p.vx = Math.sin(this.t * 1.3 + p.sway) * 0.05 * S; });
-				L.spark.step(dt);
-				break;
-			case 'fiery':
-				this.every('f', 46, () => { const p = this.pickEdge(this.head); L.flame.add({ x: p.x, y: p.y, z: z(), vx: rand(-0.05, 0.05) * S, vy: rand(0.25, 0.5) * S, life: rand(0.5, 0.95), size: rand(0.07, 0.12) * S, grow: -0.7, c: rgb('#FFE08A'), heat: 0 }); });
-				L.flame.step(dt, (p) => {
-					// White-hot → orange → red → soot as it rises.
-					const k = p.age / p.life;
-					p.c = rgb(k < 0.25 ? '#FFE08A' : k < 0.55 ? '#F08A3C' : k < 0.8 ? '#C8442A' : '#4A3A34');
-					p.vx += Math.sin(this.t * 9 + p.y * 30) * 0.4 * S * dt;
-				});
-				break;
-			case 'venom':
-				this.every('b', 7, () => { const p = this.pickEdge(this.head); L.bubble.add({ x: p.x, y: p.y, z: z(), vy: rand(0.05, 0.12) * S, life: rand(1.4, 2.4), size: rand(0.03, 0.06) * S, grow: 1.2, c: rgb(Math.random() < 0.5 ? '#9BD46A' : '#6FAE3E'), wob: rand(0, 6) }); });
-				this.every('d', 2.2, () => { const lows = this.head.filter((p) => p.y < this.top - 0.02 * S); const p = this.pickEdge(lows.length ? lows : this.head); L.drop.add({ x: p.x, y: p.y, z: z(), life: 1.6, size: 0.06 * S, c: rgb('#5E9A3A'), hang: rand(0.3, 0.7) }); });
-				L.bubble.step(dt, (p) => { p.vx = Math.sin(this.t * 3 + p.wob) * 0.03 * S; });
-				L.drop.step(dt, (p) => { if (p.age > p.hang) p.vy -= 1.6 * S * dt; });
-				break;
-			case 'storm': {
-				// Crackle: short sparks hopping along the edge all the time, and
-				// now and then a thin bolt arcing off the head.
-				this.every('s', 26, () => { const p = this.pickEdge(this.head.length ? this.head : this.edge); L.spark.add({ x: p.x + rand(-0.02, 0.02) * S, y: p.y + rand(-0.02, 0.02) * S, z: z(), life: rand(0.12, 0.22), size: rand(0.03, 0.05) * S, fade: 'pulse', spin: 6, c: rgb(Math.random() < 0.6 ? '#FFF6B0' : '#B9AEFF') }); });
-				this.every('bolt', 1.1, () => {
-					const p = this.pickEdge(this.head.length ? this.head : this.edge);
-					const ang = rand(0, Math.PI * 2), len = rand(0.22, 0.38) * S;
-					let x = p.x, y = p.y, zz = 0;
-					const life = rand(0.22, 0.32);
-					for (let i = 0; i < 20; i++) {
-						x += (Math.cos(ang) * len) / 20 + rand(-0.015, 0.015) * S;
-						y += (Math.sin(ang) * len) / 20 + rand(-0.015, 0.015) * S;
-						zz += rand(-0.01, 0.01) * S;
-						L.dot.add({ x, y, z: zz, life, size: (0.028 - i * 0.0009) * S, c: rgb(i % 4 ? '#FFF6B0' : '#B9AEFF') });
-					}
-					this.flash = 0.08;
-				});
-				L.dot.step(dt);
-				L.spark.step(dt);
-				break;
-			}
-			case 'keen':
-				// Glints run up the edge like light catching steel.
-				this.every('g', 6, () => { const p = this.pickEdge(this.head); L.spark.add({ x: p.x, y: p.y, z: 0.02 * S, life: 0.55, size: 0.09 * S, fade: 'pulse', spin: 2, c: rgb('#FFFFFF') }); });
-				this.every('w', 2, () => { const p = this.pickEdge(this.head); L.streak.add({ x: p.x, y: p.y, z: 0.03 * S, vy: 0.5 * S, life: 0.35, size: 0.12 * S, rot: Math.PI / 2, c: rgb('#FFFFFF'), alpha: 0.8 }); });
-				L.spark.step(dt);
-				L.streak.step(dt);
-				break;
-			case 'lucky':
-				this.every('c', 4, () => L.coin.add({ ang: rand(0, Math.PI * 2), r: rand(0.25, 0.4) * S, x: 0, y: this.bottom, z: 0, vy: rand(0.1, 0.18) * S, life: rand(3, 5), size: rand(0.06, 0.09) * S, c: rgb('#E2B33C'), flip: rand(3, 6) }));
-				this.every('s', 6, () => L.spark.add({ x: rand(-0.35, 0.35) * S, y: rand(this.bottom, this.top), z: rand(-0.3, 0.3) * S, life: 0.6, size: 0.06 * S, fade: 'pulse', c: rgb('#FFE9A0') }));
-				L.coin.step(dt, (p) => {
-					p.ang += dt * 0.9;
-					p.x = Math.cos(p.ang) * p.r;
-					p.z = Math.sin(p.ang) * p.r;
-					p.rot = 0;
-					p.size = Math.abs(Math.cos(this.t * p.flip)) * 0.08 * S + 0.01 * S; // a coin spinning edge-on
-				});
-				L.spark.step(dt);
-				break;
-			case 'swift':
-				// Gusts whip round the weapon in rings.
-				this.every('w', 16, () => L.streak.add({ ang: rand(0, Math.PI * 2), r: rand(0.22, 0.38) * S, x: 0, y: rand(this.bottom, this.top), z: 0, life: rand(0.5, 0.9), size: rand(0.1, 0.16) * S, c: rgb(Math.random() < 0.5 ? '#7FD0C8' : '#E8F8F6'), w: rand(4, 7) }));
-				L.streak.step(dt, (p) => {
-					p.ang += p.w * dt;
-					p.x = Math.cos(p.ang) * p.r;
-					p.z = Math.sin(p.ang) * p.r;
-					p.rot = Math.sin(p.ang) > 0 ? 0 : Math.PI; // along the circle as seen from the front
-				});
-				break;
-			case 'heavy': {
-				// Every so often the weapon thumps the plinth; grit jumps up and falls.
-				const was = this.beat || 0;
-				this.beat = (this.t % 1.8) / 1.8;
-				if (this.beat < was) {
-					this.thump = 1;
-					for (let i = 0; i < 14; i++) {
-						const ang = rand(0, Math.PI * 2);
-						L.rock.add({ x: Math.cos(ang) * 0.12 * S, y: -0.5 * S, z: Math.sin(ang) * 0.12 * S, vx: Math.cos(ang) * rand(0.2, 0.4) * S, vz: Math.sin(ang) * rand(0.2, 0.4) * S, vy: rand(0.5, 0.9) * S, life: 1.2, size: rand(0.04, 0.07) * S, spin: rand(-4, 4), c: rgb('#8A8178') });
-					}
-				}
-				this.every('d', 5, () => { const p = this.pickEdge(this.head); L.dot.add({ x: p.x, y: p.y, z: z(), vy: -0.15 * S, life: 1.2, size: 0.03 * S, c: rgb('#B5AEA6'), alpha: 0.7 }); });
-				L.rock.step(dt, (p) => { p.vy -= 2.2 * S * dt; });
-				L.dot.step(dt);
-				this.thump = Math.max(0, this.thump - dt * 3);
-				break;
-			}
-			case 'vampiric':
-				// Blood is drawn in from the air toward the head.
-				this.every('d', 9, () => {
-					const ang = rand(0, Math.PI * 2), r = rand(0.4, 0.55) * S;
-					const p = this.pickEdge(this.head);
-					L.drop.add({ x: Math.cos(ang) * r, y: p.y + rand(-0.15, 0.15) * S, z: Math.sin(ang) * r, tx: p.x, ty: p.y, life: rand(1.2, 1.8), size: rand(0.05, 0.08) * S, c: rgb(Math.random() < 0.6 ? '#9E2238' : '#5A1020') });
-				});
-				L.drop.step(dt, (p) => {
-					const k = 2.2 * dt;
-					p.x += (p.tx - p.x) * k; p.y += (p.ty - p.y) * k; p.z += (0 - p.z) * k;
-					p.rot = Math.atan2(p.tx - p.x, p.ty - p.y);
-				});
-				break;
-			case 'berserk': {
-				// A red heat that pulses like a heartbeat.
-				const beat = Math.pow(Math.max(0, Math.sin(this.t * 5)), 8);
-				this.every('f', 30 + beat * 70, () => { const p = this.pickEdge(); L.flame.add({ x: p.x, y: p.y, z: z(), vx: rand(-0.1, 0.1) * S, vy: rand(0.3, 0.6) * S, life: rand(0.4, 0.7), size: rand(0.05, 0.09) * S, grow: -0.6, c: rgb(Math.random() < 0.7 ? '#C8442A' : '#1B140F') }); });
-				this.every('s', 8, () => { const p = this.pickEdge(this.head); L.spark.add({ x: p.x, y: p.y, z: z(), vx: rand(-0.4, 0.4) * S, vy: rand(0.2, 0.6) * S, life: 0.5, size: 0.04 * S, spin: 10, c: rgb('#FF7A4D') }); });
-				L.flame.step(dt);
-				L.spark.step(dt);
-				break;
-			}
-			case 'tempered':
-				// Forge sparks: bursts off the head that arc and fall.
-				this.every('burst', 1.4, () => {
-					const p = this.pickEdge(this.head);
-					for (let i = 0; i < 12; i++) L.spark.add({ x: p.x, y: p.y, z: z(), vx: rand(-0.6, 0.6) * S, vy: rand(0.1, 0.7) * S, vz: rand(-0.4, 0.4) * S, life: rand(0.5, 0.9), size: rand(0.03, 0.05) * S, spin: 12, c: rgb(Math.random() < 0.5 ? '#FFD36A' : '#F08A3C') });
-				});
-				L.spark.step(dt, (p) => { p.vy -= 1.8 * S * dt; });
-				break;
-			case 'glass':
-				this.every('s', 3, () => L.shard.add({ ang: rand(0, Math.PI * 2), r: rand(0.22, 0.36) * S, x: 0, y: rand(this.bottom * 0.5, this.top), z: 0, vy: 0, life: rand(4, 6), size: rand(0.06, 0.1) * S, spin: rand(-1.5, 1.5), c: rgb(Math.random() < 0.5 ? '#A9E3F2' : '#E8F8FF'), w: rand(0.4, 0.8) }));
-				this.every('g', 3, () => { const p = this.pickEdge(this.head); L.spark.add({ x: p.x, y: p.y, z: 0.02 * S, life: 0.5, size: 0.07 * S, fade: 'pulse', c: rgb('#E8F8FF') }); });
-				L.shard.step(dt, (p) => {
-					p.ang += p.w * dt;
-					p.x = Math.cos(p.ang) * p.r;
-					p.z = Math.sin(p.ang) * p.r;
-				});
-				L.spark.step(dt);
-				break;
-			default:
-				this.every('d', 6, () => L.dot.add({ x: rand(-0.3, 0.3) * S, y: rand(this.bottom, this.top), z: rand(-0.3, 0.3) * S, vy: 0.05 * S, life: 2, size: 0.04 * S, c: rgb('#C8442A') }));
-				L.dot.step(dt);
+		const S = this.S, r = this.recipe;
+		// "Up" in the weapon's own space, so flames rise and drops fall true.
+		this.weapon.updateWorldMatrix(true, false);
+		const inv = new THREE.Matrix4().copy(this.weapon.matrixWorld).invert();
+		this.up.set(0, 1, 0).transformDirection(inv);
+		if (this.camera) this.eye.copy(this.camera.getWorldPosition(new THREE.Vector3())).applyMatrix4(inv);
+		const up = this.up;
+
+		for (const m of this.shells) {
+			const u = m.material.uniforms;
+			u.uTime.value = this.t;
+			// "Up" as it falls across the weapon's flat plane.
+			const l = Math.hypot(up.x, up.y);
+			u.uUp.value.set(l > 0.2 ? up.x / l : 0, l > 0.2 ? up.y / l : 1);
+			if (r.aura.pulse) u.uPulse.value = Math.pow(Math.max(0, Math.sin(this.t * 5)), 6) * 0.6;
+			if (r.aura.flicker) u.uFlick.value = Math.random() < 0.2 ? 0.5 : 0;
 		}
+
+		// Strokes: each follows its own path round the weapon, born and dried out in a cycle.
+		const centre = new THREE.Vector3(0, this.headY, 0);
+		for (const s of this.strokes) {
+			const mode = r.strokes.mode;
+			const cyc = mode === 'gleam' ? 1.6 : mode === 'whirl' ? 0.9 : 2.4;
+			s.life = ((this.t * (mode === 'whirl' ? 1 : 0.6)) / cyc + s.phase) % 1;
+			const pts = [];
+			const n = s.n;
+			const L = this.top - this.bottom;
+			for (let i = 0; i < n; i++) {
+				const k = i / (n - 1); // 0 head → 1 tail
+				const tt = s.life - k * 0.22; // the tail trails the head along the path
+				let p;
+				if (mode === 'helix' || mode === 'inward' || mode === 'jag') {
+					const ang = tt * Math.PI * 4 * r.strokes.speed * 0.5 + s.phase * Math.PI * 2;
+					const rad = (mode === 'inward' ? 0.38 * (1 - tt) + 0.08 : 0.2) * S;
+					// Climbs once per cycle; no wrap, so no jump across the weapon.
+					const y = mode === 'inward' ? this.headY - (1 - clamp(tt, 0, 1)) * 0.3 * S : this.bottom + L * (0.12 + 0.85 * clamp(tt, 0, 1));
+					p = new THREE.Vector3(Math.cos(ang) * rad, y, Math.sin(ang) * rad);
+					if (mode === 'jag') p.addScaledVector(new THREE.Vector3(Math.sin(tt * 40), Math.cos(tt * 33), Math.sin(tt * 27)), 0.025 * S);
+				} else if (mode === 'whirl') {
+					const ang = tt * Math.PI * 2.2 + s.phase * Math.PI * 2;
+					const y = this.bottom + L * (0.25 + 0.6 * s.phase);
+					p = new THREE.Vector3(Math.cos(ang) * 0.26 * S, y + Math.sin(ang * 2) * 0.03 * S, Math.sin(ang) * 0.26 * S);
+				} else if (mode === 'drift') {
+					// Cold breath sliding down off the head.
+					const ang = s.phase * Math.PI * 2 + tt * 1.5;
+					p = centre.clone().add(new THREE.Vector3(Math.cos(ang) * 0.16 * S, 0, Math.sin(ang) * 0.16 * S)).addScaledVector(up, -tt * 0.5 * S);
+				} else {
+					// gleam: a flash of light running up the edge.
+					const e = this.head[Math.floor(clamp(tt, 0, 0.999) * this.head.length)] || this.head[0];
+					p = new THREE.Vector3(e.x, e.y, 0.02 * S);
+				}
+				pts.push(p);
+			}
+			const fade = Math.sin(Math.PI * clamp(s.life, 0, 1));
+			s.mat.uniforms.uCut.value = mode === 'gleam' ? (s.life < 0.45 ? 1 : 0) : 0.35 + 0.65 * fade;
+			s.set(pts, (mode === 'gleam' ? 0.05 : mode === 'whirl' ? 0.022 : 0.026) * S * (0.6 + 0.4 * fade), this.eye);
+		}
+
+		// Bolts: jagged, gone in a blink, then somewhere else.
+		for (const b of this.bolts) {
+			b.life -= dt;
+			if (b.life <= 0 && Math.random() < dt * r.bolts.rate) {
+				const e = this.pickEdge();
+				const dir = new THREE.Vector3(rand(-1, 1), rand(-0.6, 1), rand(-0.6, 0.6)).normalize();
+				const pts = [];
+				let p = new THREE.Vector3(e.x, e.y, 0);
+				for (let i = 0; i < b.n; i++) {
+					pts.push(p.clone());
+					p = p.clone().addScaledVector(dir, 0.028 * S).add(new THREE.Vector3(rand(-1, 1), rand(-1, 1), rand(-1, 1)).multiplyScalar(0.022 * S));
+				}
+				b.set(pts, 0.03 * S, this.eye, 0.25);
+				b.life = rand(0.1, 0.2);
+				this.flash = 0.08;
+			}
+			b.mesh.visible = b.life > 0;
+		}
+
+		// Bits drift by kind.
+		for (const m of this.bits) {
+			const p = m.userData.p, kind = r.bits.kind;
+			p.age += dt / p.life;
+			if (p.age >= 1) { m.userData.p = this.spawnBit(kind); continue; }
+			const k = p.age;
+			let x = p.x, y = p.y, z = p.z;
+			if (kind === 'ember') { x += p.vx * k; z += p.vz * k; }
+			if (kind === 'crystal' && r.bits.orbit) {
+				p.ang += p.w * dt;
+				x = Math.cos(p.ang) * p.r;
+				z = Math.sin(p.ang) * p.r;
+				y = this.headY + Math.sin(this.t + p.ang) * 0.1 * S;
+			} else if (kind === 'coin') {
+				p.ang += p.w * 1.2 * dt;
+				x = Math.cos(p.ang) * p.r;
+				z = Math.sin(p.ang) * p.r;
+				y = this.bottom + (this.top - this.bottom) * k;
+				m.rotation.y = this.t * 6 * p.w;
+			}
+			const pos = new THREE.Vector3(x, y, z);
+			if (kind === 'ember') pos.addScaledVector(up, k * 0.45 * S);
+			if (kind === 'drop' && k > 0.35) pos.addScaledVector(up, -((k - 0.35) ** 2) * 0.9 * S);
+			if (kind === 'rock') pos.addScaledVector(up, -k * k * 0.5 * S).add(new THREE.Vector3(p.vx, 0, p.vz).multiplyScalar(k * 2));
+			if (kind === 'crystal' && !r.bits.orbit) pos.addScaledVector(up, -k * 0.3 * S);
+			m.position.copy(pos);
+			if (kind !== 'coin') m.rotation.set(p.spin * this.t * 0.5, p.spin * this.t, 0);
+			if (kind === 'drop') m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), up);
+			// Grow in, shrink out.
+			m.scale.setScalar(Math.sin(Math.PI * Math.min(1, k * 1.2)) * (kind === 'glint' ? 1.3 * Math.abs(Math.sin(k * Math.PI * 3)) : 1) + 0.001);
+		}
+		if (r.aura && this.trait === 'heavy') this.thump = Math.max(0, Math.sin(this.t * 3.5)) ** 12;
 	}
-	dispose() { for (const l of Object.values(this.layers)) l.dispose(); }
+
+	dispose() {
+		for (const m of this.shells) { m.material.dispose(); m.geometry.dispose(); }
+		for (const s of [...this.strokes, ...this.bolts]) s.dispose();
+		for (const b of this.bits) b.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } });
+	}
 }
 
 // A circle of hand-drawn runes for the showcase plinth.
@@ -809,8 +1021,8 @@ export class WeaponView {
 		if (view) Object.assign(this, view, { fold: 1, idle: 0 });
 		if (this.useAmbient && record.trait) {
 			this.ambient = new Ambient(record.trait, this.weapon);
-			this.pivot.add(this.ambient.group);
-			if (this.size) this.ambient.resize(this.size.h, this.size.ratio, this.camera.fov);
+			this.ambient.camera = this.camera;
+			this.weapon.add(this.ambient.group);
 		}
 		if (this.pedestal) {
 			this.pedestal.scale.setScalar(ud.length * 0.9);
@@ -836,7 +1048,7 @@ export class WeaponView {
 			this.weapon = null;
 		}
 		if (this.ambient) {
-			this.pivot.remove(this.ambient.group);
+			this.ambient.group.removeFromParent();
 			this.ambient.dispose();
 			this.ambient = null;
 		}
@@ -1940,8 +2152,8 @@ export class CarouselView {
 			// The weapon's power swirls around it in the fighter's hand too.
 			if (record.trait) {
 				this.ambient = new Ambient(record.trait, this.weapon);
+				this.ambient.camera = this.camera;
 				this.weapon.add(this.ambient.group);
-				if (this.size) this.ambient.resize(this.size.h, this.size.ratio, this.camera.fov);
 			}
 		}
 		this.type = record?.type || 'sword';
