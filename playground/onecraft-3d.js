@@ -5058,8 +5058,9 @@ export class HallView {
 	constructor({ shot = 'anvil' } = {}) {
 		this.scene = new THREE.Scene();
 		this.scene.background = new THREE.Color(0x2b211b);
-		this.scene.add(new THREE.HemisphereLight(0xfff1dc, 0x4a3628, 0.9));
-		const key = new THREE.DirectionalLight(0xfff0dc, 1.0);
+		this.hemi = new THREE.HemisphereLight(0xfff1dc, 0x4a3628, 0.9);
+		this.scene.add(this.hemi);
+		const key = (this.keyLight = new THREE.DirectionalLight(0xfff0dc, 1.0));
 		key.position.set(-3, 5, 5);
 		this.scene.add(key);
 		this.forge = new THREE.PointLight(0xff8a3c, 12, 8, 1.4);
@@ -5152,7 +5153,7 @@ export class HallView {
 			this.yaw = this.smith.group.rotation.y;
 			this.yawTo = this.yaw;
 			this.setupHead();
-			if (this.reading) this.read(this.readDrawing);
+			if (this.reading) this.read(this.readDrawing, { relic: this.readRelic });
 			else if (reducedMotion()) {
 				const a = this.smith.action('1H_Melee_Attack_Chop');
 				if (a) { a.play(); this.chop = a; }
@@ -5408,11 +5409,26 @@ export class HallView {
 	// holds the player's drawing up over his head in both hands, on a sheet
 	// of paper (ambientCG's CC0 paper texture). The verdict is the page's
 	// own speech bubble, not drawn here.
-	read(drawing) {
+	// The read is a little story: he lifts the sheet, ponders it (a "?"),
+	// has his eureka (a "!"), and shouts his verdict. A relic goes on: a
+	// spotlight falls on the sheet, the hall goes dark, the hammering starts
+	// and the camera pushes into the sheet. onReadBeat(name) tells the page
+	// when: 'eureka', 'shout', then for a relic 'spotlight', 'smithing',
+	// 'behold'.
+	read(drawing, { relic = false } = {}) {
 		this.readDrawing = drawing;
 		this.reading = true;
 		this.readT = 0;
+		this.readRelic = relic;
+		this.readBeats = {};
 		this.shot = 'read';
+		if (!this.spot) {
+			this.spotCone = new THREE.Mesh(new THREE.ConeGeometry(0.55, 2.8, 32, 1, true), new THREE.MeshBasicMaterial({ color: 0xffe6a0, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+			this.spotCone.renderOrder = 15;
+			this.spot = new THREE.SpotLight(0xffe6a0, 0, 9, 0.38, 0.6, 1);
+			this.scene.add(this.spotCone, this.spot, this.spot.target);
+		}
+		this.setDark(0);
 		if (!this.sheet) {
 			this.sheet = new THREE.Group();
 			const paper = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.8), new THREE.MeshBasicMaterial({ map: fxTex('paper.jpg'), side: THREE.DoubleSide }));
@@ -5437,15 +5453,25 @@ export class HallView {
 		this.smith.group.position.set(spot[0], 0, spot[1]);
 		this.move = null;
 		const cam = HALL_SHOTS.read.pos, at = HallView.SPOTS.anvil.at;
-		this.yawTo = Math.atan2(-(cam[2] - at[1]), cam[0] - at[0]);
+		this.yawTo = this.readYaw = Math.atan2(-(cam[2] - at[1]), cam[0] - at[0]);
 		this.yaw = this.yawTo;
 		this.hammer && (this.hammer.visible = false);
 		this.closeEyes?.(false);
 		this.smith.perform([{ clip: 'Idle', loop: true, dur: 1e6 }]);
 	}
+	// The hall's lights, from normal (0) to a dark room round the spotlight (1).
+	setDark(k) {
+		this.hemi.intensity = lerp(0.9, 0.1, k);
+		this.keyLight.intensity = lerp(1, 0.06, k);
+		this.forge.intensity = lerp(12, 1.5, k);
+		this.scene.background.setHex(0x2b211b).lerp(new THREE.Color(0x0a0705), k);
+		if (this.spot) { this.spot.intensity = 40 * k; this.spotCone.material.opacity = 0.3 * k; this.spotCone.visible = k > 0.001; }
+	}
 	endRead() {
 		if (!this.reading) return;
 		this.reading = false;
+		this.readShot = null;
+		this.setDark(0);
 		this.shot = 'anvil';
 		if (this.sheet) this.sheet.visible = false;
 		if (this.hammer) this.hammer.visible = true;
@@ -5456,15 +5482,42 @@ export class HallView {
 	readPose(dt) {
 		if (!this.sheet || !this.headPt || !this.headBox) return;
 		this.readT += dt;
-		const up = ease(Math.min(1, this.readT / 1.1));
+		const t = this.readT, calm = reducedMotion() ? 0.3 : 1;
+		const beat = (name, at) => { if (t >= at && !this.readBeats[name]) { this.readBeats[name] = true; this.onReadBeat?.(name); return true; } return false; };
+		const up = ease(Math.min(1, t / 1.4));
+		// Pondering: he turns a little side to side and the sheet sways, a
+		// "?" rising now and then; the eureka jolts the sheet up.
+		const ponder = clamp((t - 1.6) / 0.4, 0, 1) * (1 - clamp((t - 4.0) / 0.3, 0, 1));
+		const jolt = t > 4.2 && t < 4.7 ? Math.sin(((t - 4.2) / 0.5) * Math.PI) : 0;
+		this.yawTo = this.readYaw + Math.sin(t * 1.3) * 0.2 * ponder * calm;
+		if (ponder > 0.5 && (this.thinkT = (this.thinkT ?? 0.4) - dt) <= 0) {
+			this.thinkT = 1.1;
+			const at = this.headSpot('alarm');
+			if (at) this.puff(at.add(new THREE.Vector3(Math.sin(t) * 0.15, 0, 0)), 'think');
+		}
+		if (t >= 4.2 && !this.readBeats.eureka) { const at = this.headSpot('alarm'); if (at) this.puff(at, 'alarm'); }
+		beat('eureka', 4.2);
+		beat('shout', 4.7);
+		if (this.readRelic) { beat('spotlight', 5.8); beat('smithing', 6.6); beat('behold', 9.4); }
+		const dark = this.readRelic ? ease(clamp((t - 5.8) / 1.2, 0, 1)) : 0;
+		this.setDark(dark);
 		const b = this.headBox, h = b.max.y - b.min.y;
 		const top = this.headPt(0, b.max.y, (b.min.z + b.max.z) / 2);
 		const front = this.headPt(0, b.max.y, b.max.z + (b.max.z - b.min.z) * 0.6).sub(top).setY(0);
-		const centre = top.clone().add(front).add(new THREE.Vector3(0, 0.22 + 0.2 * up + h * 0.02, 0));
+		const centre = top.clone().add(front).add(new THREE.Vector3(0, 0.22 + 0.2 * up + h * 0.02 + 0.14 * jolt, 0));
+		// Squinting: the sheet drawn nearer and pushed away while he thinks.
+		centre.addScaledVector(front.clone().normalize(), Math.sin(t * 1.1) * 0.06 * ponder * calm);
 		this.sheet.position.copy(centre);
 		this.sheet.quaternion.copy(this.camera.quaternion);
-		this.sheet.rotateZ(Math.sin(this.readT * 1.2) * 0.035);
+		this.sheet.rotateZ(Math.sin(t * 1.2) * (0.035 + 0.06 * ponder) * calm);
 		this.sheet.rotateX(-0.12);
+		// The spotlight, straight down onto the sheet.
+		if (this.spot) {
+			this.spotCone.position.copy(centre).add(new THREE.Vector3(0, 1.45, 0));
+			this.spot.position.copy(centre).add(new THREE.Vector3(0, 3, 0.2));
+			this.spot.target.position.copy(centre);
+		}
+		this.readCamera(t, centre, calm);
 		this.sheet.scale.setScalar(0.6 + 0.4 * up);
 		const right = new THREE.Vector3(1, 0, 0).applyQuaternion(this.sheet.quaternion);
 		const down = new THREE.Vector3(0, -1, 0).applyQuaternion(this.sheet.quaternion);
@@ -5473,6 +5526,32 @@ export class HallView {
 			const corner = centre.clone().addScaledVector(down, 0.36 * this.sheet.scale.x).addScaledVector(right, sgn * half);
 			this.ik(corner, up, side);
 		}
+	}
+
+	// The read's camera: wide, creeping in while he ponders, a snap in on
+	// the eureka, then for a relic a low crane up at the lit sheet and a
+	// push into it. The look leans toward the sheet as it goes.
+	readCamera(t, sheet, calm) {
+		const base = HALL_SHOTS.read;
+		const keys = [
+			[0, base.pos, 0, base.width],
+			[1.6, base.pos, 0.1, base.width],
+			[4.2, [0.25, 1.75, 3.7], 0.5, 1.7],
+			[4.45, [0.5, 1.9, 3.3], 0.7, 1.3],
+		];
+		if (this.readRelic) keys.push([5.8, [0.5, 1.9, 3.3], 0.7, 1.3], [8, [0.95, 0.75, 3.4], 0.9, 1.6], [8.8, [0.95, 0.85, 3.3], 0.9, 1.6], [9.4, [0.8, 1.5, 2.4], 1, 0.7]);
+		let i = 0;
+		while (i < keys.length - 1 && t >= keys[i + 1][0]) i++;
+		const [t0, p0, w0, s0] = keys[i], [t1, p1, w1, s1] = keys[Math.min(i + 1, keys.length - 1)];
+		const k = t1 > t0 ? ease(clamp((t - t0) / (t1 - t0), 0, 1)) : 1;
+		const pos = p0.map((v, j) => lerp(v, p1[j], k));
+		const lean = lerp(w0, w1, k);
+		const look = base.look.map((v, j) => lerp(v, sheet.getComponent(j), lean));
+		// A small shake on the eureka.
+		const shake = t > 4.2 && t < 4.6 ? (1 - (t - 4.2) / 0.4) * 0.03 * calm : 0;
+		pos[0] += (Math.random() - 0.5) * shake;
+		pos[1] += (Math.random() - 0.5) * shake;
+		this.readShot = { pos, look, width: lerp(s0, s1, k), focus: 'smith', still: true };
 	}
 
 	// Pick the work up off the anvil (true) or lay it back (false).
@@ -5538,15 +5617,15 @@ export class HallView {
 		const over = kind !== 'steam';
 		const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: !over }));
 		m.position.copy(at);
-		m.scale.setScalar(kind === 'steam' ? 0.25 : kind === 'alarm' ? 0.42 : kind === 'z' ? 0.2 : 0.12);
+		m.scale.setScalar(kind === 'steam' ? 0.25 : kind === 'alarm' ? 0.42 : kind === 'think' ? 0.3 : kind === 'z' ? 0.2 : 0.12);
 		if (over) m.renderOrder = 20;
 		m.material.opacity = 0;
 		if (!over) m.renderOrder = 6;
 		this.scene.add(m);
-		const life = { steam: 1.6, drop: 0.8, z: 2.2, alarm: 1.1 }[kind];
+		const life = { steam: 1.6, drop: 0.8, z: 2.2, alarm: 1.1, think: 1.3 }[kind];
 		const v = kind === 'steam' ? new THREE.Vector3(rand(-0.15, 0.15), rand(0.5, 0.8), rand(-0.1, 0.1))
 			: kind === 'drop' ? new THREE.Vector3(0.6, 0.9, 0.3)
-			: kind === 'z' ? new THREE.Vector3(0.12, 0.28, 0.05) : new THREE.Vector3(0, 0.15, 0);
+			: kind === 'z' || kind === 'think' ? new THREE.Vector3(0.12, 0.28, 0.05) : new THREE.Vector3(0, 0.15, 0);
 		(this.puffs ||= []).push({ m, kind, age: -delay, life, v, base: m.scale.x });
 	}
 	stepPuffs(dt) {
@@ -5710,8 +5789,8 @@ export class HallView {
 			if (s.life <= 0 || s.m.position.y < 0) s.m.visible = false;
 		}
 		// The shot, with a slow handheld drift.
-		const sh = HALL_SHOTS[this.shot];
-		const drift = Math.sin(this.t * 0.2) * 0.12 * calm;
+		const sh = (this.reading && this.readShot) || HALL_SHOTS[this.shot];
+		const drift = Math.sin(this.t * 0.2) * 0.12 * calm * (this.reading ? 0.3 : 1);
 		// Back the camera off along its line until the shot's width fits.
 		const look = new THREE.Vector3(...sh.look), from = new THREE.Vector3(...sh.pos);
 		// The quench view: off to the side beyond the tub, facing him across
@@ -5778,14 +5857,14 @@ function hallSprite(kind) {
 		g.strokeStyle = '#1B140F';
 		g.stroke();
 	} else {
-		const text = kind === 'z' ? 'Z' : '!';
+		const text = kind === 'z' ? 'Z' : kind === 'think' ? '?' : '!';
 		g.font = `${kind === 'z' ? 52 : 58}px "IM Fell English SC", Georgia, serif`;
 		g.textAlign = 'center';
 		g.textBaseline = 'middle';
 		g.lineWidth = 9;
 		g.strokeStyle = '#1B140F';
 		g.strokeText(text, 32, 36);
-		g.fillStyle = kind === 'z' ? '#F8F0DE' : '#C8442A';
+		g.fillStyle = kind === 'z' ? '#F8F0DE' : kind === 'think' ? '#F8F0DE' : '#C8442A';
 		g.fillText(text, 32, 36);
 	}
 	const t = new THREE.CanvasTexture(c);
