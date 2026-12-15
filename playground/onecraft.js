@@ -1674,8 +1674,9 @@ function renderShowcase(w) {
 	$('showcase-title').hidden = !isNew;
 	$('showcase-type').textContent = TYPES[w.type].label.toLowerCase();
 	setRarityBadge($('showcase-rarity'), w);
-	$('name-field').hidden = !isNew;
-	$('showcase-name').hidden = isNew;
+	// An oddity's name is its own: shown, never edited.
+	$('name-field').hidden = !isNew || !!w.oddity;
+	$('showcase-name').hidden = isNew && !w.oddity;
 	$('showcase-name').textContent = w.name;
 	$('showcase-new').hidden = !isNew;
 	$('showcase-inspect').hidden = isNew;
@@ -1708,7 +1709,7 @@ $('name').addEventListener('input', (e) => {
 });
 
 function saveDraft() {
-	draft.name = ($('name').value || '').trim() || randomName(draft.type, draft.trait);
+	draft.name = draft.oddity ? ODDITIES[draft.oddity].name : ($('name').value || '').trim() || randomName(draft.type, draft.trait);
 	const rec = {
 		id: draft.id || `w${Date.now().toString(36)}${Math.floor(Math.random() * 1e4).toString(36)}`,
 		name: draft.name, type: draft.type, outline: draft.outline, grip: draft.grip,

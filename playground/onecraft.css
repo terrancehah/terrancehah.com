@@ -1422,3 +1422,22 @@ body.craft {
 .arena-stage.is-flash::after { animation: crit-flash 0.32s ease-out; }
 @keyframes crit-flash { 0% { opacity: 0.75; } 100% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .arena-stage.is-flash::after { animation: none; } }
+
+/* A one-of-a-kind weapon's stamp on its page: bigger, stamped down, and
+   glowing violet, so it reads as the rarest thing in the game. */
+.showcase-rarity.is-unique {
+	top: 14px; right: 14px;
+	padding: 7px 18px 5px;
+	font-size: var(--craft-fs-xl);
+	border-width: 4px;
+	outline-width: 2px; outline-offset: -8px;
+	background: rgb(248 240 222 / 0.9);
+	text-shadow: 0 0 10px rgb(186 140 255 / 0.7);
+	box-shadow: 0 0 0 3px rgb(107 63 160 / 0.18), 0 0 26px 8px rgb(186 140 255 / 0.55);
+	animation: stamp-down 0.42s cubic-bezier(0.2, 1.6, 0.4, 1) both, legend-glow 2.6s 0.5s ease-in-out infinite;
+}
+@keyframes legend-glow {
+	0%, 100% { box-shadow: 0 0 0 3px rgb(107 63 160 / 0.18), 0 0 18px 4px rgb(186 140 255 / 0.4); }
+	50% { box-shadow: 0 0 0 3px rgb(107 63 160 / 0.28), 0 0 34px 12px rgb(186 140 255 / 0.75); }
+}
+@media (prefers-reduced-motion: reduce) { .showcase-rarity.is-unique { animation: none; } }
