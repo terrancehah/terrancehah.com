@@ -69,6 +69,13 @@ test('Terrance’s own Buster drawings unlock it (big guard, long grip)', () => 
 	for (const [k, raw] of [['first', one], ['second', two]]) {
 		const pts = S.resample(raw.map(([x, y]) => ({ x, y })), 180, true);
 		assert.equal(matchOddity(pts), 'buster', k);
+		// Drawn the other way round (mirrored left to right), at any angle.
+		const flipped = S.resample(raw.map(([x, y]) => ({ x: 400 - x, y })), 180, true);
+		for (const d of [0, 15, -15, 30, 90, 180]) {
+			const c = Math.cos((d * Math.PI) / 180), sn = Math.sin((d * Math.PI) / 180);
+			const p = flipped.map(({ x, y }) => ({ x: 200 + (x - 200) * c - (y - 400) * sn, y: 400 + (x - 200) * sn + (y - 400) * c }));
+			assert.equal(matchOddity(p), 'buster', `${k} mirrored ${d}°`);
+		}
 	}
 });
 
