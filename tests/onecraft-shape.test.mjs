@@ -47,8 +47,14 @@ const CASES = {
 	spear: P.spearOutline,
 	staff: P.staffOutline,
 	scythe: P.scytheOutline,
-	oddity: P.squiggleOutline,
 };
+
+// Scribbles are no longer a type of their own: they read as a real weapon.
+test('a scribble reads as the closest real weapon, never an oddity', () => {
+	const t = typeOf(P.squiggleOutline());
+	assert.notEqual(t, 'oddity');
+	assert.ok(S.TYPES[t]);
+});
 
 for (const [want, make] of Object.entries(CASES)) {
 	test(`${want} classifies as ${want}`, () => assert.equal(typeOf(make()), want));

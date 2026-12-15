@@ -630,6 +630,8 @@ export function makeFighter(w, side) {
 		integrity: st.integrity ?? 20, cracked: false,
 		stagger: 0, lifesteal: 0, thorns: 0, counter: 0, secondWind: false, berserk: 0, storm: 0,
 		element: null, potency: traitFx(w).potency,
+		// A relic's signature move (see onecraft-oddities.js), and its count.
+		signature: ODDITIES[w.oddity]?.signature || null, swings: 0,
 	};
 	let rate = 1;
 	for (const fx of effectsOf(w)) {
@@ -720,11 +722,14 @@ function strike(s, me, foe, scale = 1, counter = false) {
 	const rng = s.rng;
 	const gap = apart(me, foe);
 	const shot = me.ranged ? RANGED[me.ranged] : null;
-	if (gap > me.reach + 0.1 || rng() < me.miss + foe.dodge + (shot ? shot.dodge : 0)) {
+	// A signature blow (every few swings, never a counter) can't miss in reach.
+	const sig = me.signature && !counter && ++me.swings % me.signature.every === 0 ? me.signature : null;
+	if (gap > me.reach + 0.1 || (!sig && rng() < me.miss + foe.dodge + (shot ? shot.dodge : 0))) {
 		emit(s, { kind: 'miss', by: me.side, dodged: gap <= me.reach + 0.1 && foe.dodge > 0 });
 		return;
 	}
-	const crit = rng() < me.crit;
+	// It lands as a crit (so no parry, no block), with its own multiplier.
+	const crit = !!sig || rng() < me.crit;
 	// Parried: the blades meet, the blow goes wide and nothing lands. The
 	// attacker is thrown off balance; the defender may cut back at once.
 	if (!crit && !counter && !shot && foe.phase !== 'swing' && foe.frozen <= 0 && rng() < foe.parry * (me.typeFx?.parryShrug ?? 1)) {
@@ -737,7 +742,7 @@ function strike(s, me, foe, scale = 1, counter = false) {
 		return 'parried';
 	}
 	const fury = 1 + me.berserk * (1 - me.hp / me.maxHp);
-	let dmg = me.dmg * (0.85 + rng() * 0.3) * (crit ? FIGHT.critMul : 1) * fury * scale;
+	let dmg = me.dmg * (0.85 + rng() * 0.3) * (sig ? sig.mul : crit ? FIGHT.critMul : 1) * fury * scale;
 	if (foe.frozen > 0) dmg *= 1.25;
 	if (shot) dmg *= RANGED_FX.dmgMul;
 	const blocked = !crit && rng() < foe.block;
@@ -747,7 +752,7 @@ function strike(s, me, foe, scale = 1, counter = false) {
 	dmg = Math.max(1, Math.round(dmg));
 	const push = 0.12 + me.mass * 0.03;
 	stepToward(foe, me, -push);
-	emit(s, { kind: 'hit', by: me.side, dmg, crit, blocked, counter, verb: TYPES[me.type]?.verb || 'HIT!' });
+	emit(s, { kind: 'hit', by: me.side, dmg, crit, blocked, counter, sig: sig?.name || null, verb: sig?.verb || TYPES[me.type]?.verb || 'HIT!' });
 	hurt(s, foe, dmg, me.side);
 	if (s.over) return;
 	wear(s, me, blocked || crit ? 1.5 : 1);

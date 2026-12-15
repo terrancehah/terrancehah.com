@@ -25,6 +25,13 @@ export const ODDITIES = {
 		// Its own levels, above anything a mixed build reaches (4.5): a
 		// legend's numbers. Speed stays modest; it is huge.
 		levels: { power: 5.5, durability: 5.5, block: 5, crit: 4.5, speed: 3.5, magic: 3 },
+		// Its signature move: every fifth swing is a huge overhead blow that
+		// can't be parried or blocked.
+		// Its finer model: two holes through the blade just above the guard
+		// (fractions of the blade's length, radius as a share of its width),
+		// and a bright bevel along the cutting edge.
+		model: { holes: [0.07, 0.15], holeR: 0.17, bevel: 0.2 },
+		signature: { name: 'Braver', verb: 'BRAVER!', every: 5, mul: 1.6 },
 		// How close a drawing must be (lower is closer), the width/length band
 		// its blade must fall in, and how clipped its point must be (an even
 		// point or a square end is near 0). Tuned by

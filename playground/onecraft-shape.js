@@ -425,13 +425,12 @@ export function classify(a) {
 	return Object.entries(s).map(([type, score]) => ({ type, score })).sort((x, y) => y.score - x.score);
 }
 
-// Best guess, with the Oddity rule: shapes that fit nothing well become one.
+// Best guess. Random scribbles are no longer their own type: every drawing
+// is read as the closest real weapon (the oddity score is kept, but last).
+// One-of-a-kind weapons are relics, matched by onecraft-oddities.js.
 export function guessType(a) {
 	const ranked = classify(a);
-	if (ranked[0].score < 0.6 && ranked[0].type !== 'oddity') {
-		return [{ type: 'oddity', score: 1 }, ...ranked.filter((r) => r.type !== 'oddity')];
-	}
-	return ranked;
+	return [...ranked.filter((r) => r.type !== 'oddity'), ...ranked.filter((r) => r.type === 'oddity')];
 }
 
 // Physical stats from the outline. Sheet pixels → metres via pxPerM.
