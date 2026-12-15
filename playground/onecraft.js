@@ -2805,11 +2805,14 @@ function loadDuelOpps(w) {
 		try { return await onlineApi.opponents(entryOf(w)?.weaponId || null, 6); } catch { return []; }
 	})().then((rows) => {
 		if (duelOpps !== mark) return;
-		const house = rosterFor(w).map((c) => ({ house: true, c }));
+		// const house = rosterFor(w).map((c) => ({ house: true, c }));
+		// The default roster is 4 fighters; the mix needs up to 6 house ones.
+		const house = makeRoster(w, 6).list.map((c) => ({ house: true, c }));
 		const mine = acct()?.playerId;
 		const online = [];
 		for (const o of rows || []) {
-			if (online.length >= house.length) break;
+			// if (online.length >= house.length) break;
+			if (online.length >= 4) break;
 			if (!o?.weaponId || !o.record?.outline || (mine && o.weaponId.startsWith(`${mine}_`))) continue;
 			try {
 				const rec = o.record;
@@ -2817,7 +2820,9 @@ function loadDuelOpps(w) {
 			} catch { /* a record we can't read: skip it */ }
 		}
 		mark.pending = false;
-		mark.list = shuffled([...online, ...house.slice(0, Math.max(0, house.length - online.length))]);
+		// mark.list = shuffled([...online, ...house.slice(0, Math.max(0, house.length - online.length))]);
+		// Up to 4 online weapons, house fighters fill to 6 (at least 2), shuffled.
+		mark.list = shuffled([...online, ...shuffled(house).slice(0, Math.max(2, 6 - online.length))]);
 		if (current === 'duels' && duelsView === 'practice') renderDuels();
 	});
 }

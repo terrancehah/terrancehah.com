@@ -336,16 +336,24 @@
 			<!-- Duels -->
 			<section class="screen screen-duels" data-screen="duels" aria-labelledby="duels-title" hidden>
 				<h2 class="screen-title" id="duels-title" data-i18n="tab.duels">Duels</h2>
-				<!-- Practice (offline) | Ranked online | the leaderboard. -->
+				<!-- Duel (online + house mix) | Rankings (the leaderboard) | Entries (your ranked weapons, account, history). -->
+				<div class="duels-seg" role="tablist" data-bind="duels-seg">
+					<button role="tab" data-action="duels-view" data-view="practice" data-i18n="online.tabDuel">Duel</button>
+					<button role="tab" data-action="duels-view" data-view="board" data-i18n="online.board">Rankings</button>
+					<button role="tab" data-action="duels-view" data-view="ranked" data-i18n="online.tabEntries">Entries</button>
+				</div>
+				<!-- Old segmented buttons (Practice | Ranked | Rankings):
 				<div class="duels-seg" role="tablist" data-bind="duels-seg">
 					<button role="tab" data-action="duels-view" data-view="practice" data-i18n="online.practice">Practice</button>
 					<button role="tab" data-action="duels-view" data-view="ranked" data-i18n="online.ranked">Ranked</button>
 					<button role="tab" data-action="duels-view" data-view="board" data-i18n="online.board">Rankings</button>
 				</div>
+				-->
 				<div data-bind="duels-practice">
 					<p class="screen-sub" data-i18n="duels.sub2">Pick a challenger and size up what they carry.</p>
 					<!-- The weapon you fight with: a card that swaps it in the armory. -->
 					<div class="ink-box duel-card" data-bind="duel-card" data-action="swap-duel-weapon" role="button" tabindex="0" hidden></div>
+					<p class="online-msg duel-msg" data-bind="duel-msg" role="status" hidden></p>
 					<ul class="opponents" data-bind="opponents"></ul>
 				</div>
 				<!-- Ranked online: account, champions, opponent, history; and the leaderboard. -->
