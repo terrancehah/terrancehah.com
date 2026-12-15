@@ -345,6 +345,14 @@ export function buildWeapon(record) {
 			ctx.fillRect(toX(inner) - 1, r * rh, 2, rh + 0.5);
 		}
 	};
+	// The sharp edge as a path (weapon space, guard to tip), for the glint.
+	const edgePath = [];
+	if (relic?.bevel) for (let i = 0; i <= 24; i++) {
+		const t = bands.headStart + 0.02 + (i / 24) * (0.96 - bands.headStart);
+		const bin = clamp(Math.floor(t * a.BINS), 0, a.BINS - 1);
+		const side = Math.sign(tipU - a.center[bin]) || 1;
+		edgePath.push(new THREE.Vector3((a.center[bin] + (side * a.width[bin]) / 2) / P, (a.vMin + t * a.L) / P, 0));
+	}
 	paintParts(canvas, record.colours, bands, uvMap);
 	paintBevel();
 	const tex = new THREE.CanvasTexture(canvas);
@@ -357,7 +365,7 @@ export function buildWeapon(record) {
 	group.add(inked(geo, mat, ink));
 	if (haftGeo) group.add(inked(haftGeo, mat, ink));
 	group.userData = {
-		analysis: a, bands, length: yMax - yMin, yMin, yMax, mat, P, swell, geos: [geo, haftGeo].filter(Boolean),
+		analysis: a, bands, length: yMax - yMin, yMin, yMax, mat, P, swell, geos: [geo, haftGeo].filter(Boolean), edgePath,
 		rarity: record.type === 'oddity' && record.trait ? 'legendary' : record.rarity || 'common',
 		// Local +Y is the axis; on the sheet the axis was (ax.x, ax.y) with y down.
 		sheetAngle: Math.atan2(-a.axis.x, -a.axis.y),
@@ -1959,6 +1967,41 @@ void main(){
 	gl_FragColor = vec4(vec3(1.0, 0.93, 0.7) * a, a);
 }`;
 
+// Petals tumbling down a relic scene's beam: flat ovals in two colours with
+// an ink outline, each turning as it falls and swaying across the light.
+const RELIC_PETALS_FRAG = `
+uniform float uAspect, uImg, uTime, uW0, uW1;
+uniform vec2 uFrom, uTo;
+uniform vec3 uC1, uC2;
+varying vec2 vUv;
+vec2 cover(vec2 uv, float a, float img) {
+	return a > img ? vec2(uv.x, 0.5 + (uv.y - 0.5) * img / a) : vec2(0.5 + (uv.x - 0.5) * a / img, uv.y);
+}
+float hash(float n) { return fract(sin(n) * 43758.5453); }
+void main(){
+	vec2 p = cover(vUv, uAspect, uImg);
+	vec2 d = uTo - uFrom;
+	vec2 nrm = normalize(vec2(-d.y, d.x));
+	vec4 col = vec4(0.0);
+	for (int i = 0; i < 9; i++) {
+		float s = float(i) * 7.13;
+		float along = fract(hash(s) + uTime * (0.035 + 0.02 * hash(s + 1.0)));
+		float hw = mix(uW0, uW1, along) * 0.5;
+		float across = (hash(s + 2.0) - 0.5) * hw * 1.4 + sin(uTime * 1.3 + s) * hw * 0.25;
+		vec2 c = uFrom + d * along + nrm * across;
+		// Square up the picture's space so a petal keeps its shape.
+		vec2 q = (p - c) * vec2(uImg, 1.0);
+		float ang = uTime * (1.2 + hash(s + 3.0)) + s;
+		q = mat2(cos(ang), -sin(ang), sin(ang), cos(ang)) * q;
+		float flip = 0.35 + 0.65 * abs(sin(uTime * 2.0 + s)); // it turns over as it falls
+		float r = length(q / vec2(0.011, 0.0055 * flip));
+		float fade = smoothstep(0.0, 0.08, along) * (1.0 - smoothstep(0.85, 1.0, along));
+		vec3 c3 = hash(s + 4.0) > 0.5 ? uC1 : uC2;
+		if (r < 1.0) col = vec4(mix(c3, vec3(0.106, 0.078, 0.059), smoothstep(0.62, 0.8, r)), fade);
+	}
+	gl_FragColor = col;
+}`;
+
 class RelicScene {
 	constructor() {
 		this.loader = new THREE.TextureLoader();
@@ -1974,6 +2017,13 @@ class RelicScene {
 			vertexShader: BACKDROP_VERT, fragmentShader: RELIC_RAYS_FRAG, depthWrite: false, depthTest: false,
 			transparent: true, blending: THREE.AdditiveBlending,
 		});
+		this.petals = new THREE.ShaderMaterial({
+			uniforms: { ...this.rays.uniforms, uC1: { value: new THREE.Color() }, uC2: { value: new THREE.Color() } },
+			vertexShader: BACKDROP_VERT, fragmentShader: RELIC_PETALS_FRAG, depthWrite: false, depthTest: false, transparent: true,
+		});
+		const petals = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.petals);
+		petals.frustumCulled = false;
+		petals.renderOrder = 51;
 		const back = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.bg);
 		back.frustumCulled = false;
 		back.renderOrder = -101;
@@ -1981,7 +2031,7 @@ class RelicScene {
 		front.frustumCulled = false;
 		front.renderOrder = 50; // over the weapon: the light falls on it too
 		this.group = new THREE.Group();
-		this.group.add(back, front);
+		this.group.add(back, front, petals);
 		this.group.visible = false;
 		this.file = null;
 	}
@@ -1995,6 +2045,8 @@ class RelicScene {
 		u.uTo.value.set(...r.to);
 		u.uW0.value = r.w0;
 		u.uW1.value = r.w1;
+		this.petals.visible = !!scene.petals;
+		if (scene.petals) { this.petals.uniforms.uC1.value.set(scene.petals[0]); this.petals.uniforms.uC2.value.set(scene.petals[1]); }
 		if (this.file === scene.image && this.bg.uniforms.uTex.value) { this.group.visible = true; return Promise.resolve(true); }
 		this.file = scene.image;
 		return new Promise((resolve) => this.loader.load(new URL(`./onecraft-fx/${scene.image}`, import.meta.url).href, (tex) => {
@@ -2098,6 +2150,14 @@ export class WeaponView {
 			// Its own scene, once the picture has loaded; the golden scene until then
 			// (and if it fails).
 			const own = ODDITIES[record.oddity]?.scene || null;
+			// Now and then a sharp glint slides up a relic's cutting edge.
+			this.glint = null;
+			if (ud.edgePath.length) {
+				const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: fxTex('star-04'), color: 0xfff8e0, transparent: true, depthTest: false, blending: THREE.AdditiveBlending, opacity: 0 }));
+				s.renderOrder = 52;
+				this.weapon.add(s);
+				this.glint = { sprite: s, t: -1.2, size: ud.length * 0.16 };
+			}
 			this.relicScene?.set(own).then((ok) => { if (this.painted && this.record === record) this.painted.group.visible = !ok && !!BACKDROPS[this.painted.key]; });
 		}
 		this.frame();
@@ -2252,6 +2312,21 @@ export class WeaponView {
 		}
 		this.painted?.update(dt);
 		if (this.relicScene?.group.visible) this.relicScene.update(dt);
+		if (this.glint && !reducedMotion()) {
+			// 0.7 s up the edge, then a rest of about 3.5 s.
+			const g = this.glint, path = this.weapon.userData.edgePath;
+			g.t += dt;
+			if (g.t > 4.2) g.t = 0;
+			const k = g.t / 0.7;
+			if (k >= 0 && k <= 1) {
+				const f = k * (path.length - 1), i = Math.min(path.length - 2, Math.floor(f));
+				g.sprite.position.lerpVectors(path[i], path[i + 1], f - i);
+				const pop = Math.sin(k * Math.PI);
+				g.sprite.material.opacity = pop;
+				g.sprite.material.rotation = k * 1.5;
+				g.sprite.scale.setScalar(g.size * (0.5 + pop));
+			} else g.sprite.material.opacity = 0;
+		}
 		if (this.pedestal) {
 			this.pedestal.rotation.z += dt * 0.3;
 			const k = this.weapon.userData.length * 0.9 * (1 + (this.ambient?.thump || 0) * 0.25);
