@@ -295,7 +295,7 @@ export const TRAITS = {
 	keen: { label: 'Keen', kind: 'Edge', colour: '#1B140F', fx: (p) => ({ dmgMul: 1 + 0.18 * p }) },
 	lucky: { label: 'Lucky', kind: 'Fortune', colour: '#B8892A', fx: (p) => ({ critAdd: 0.25 * p }) },
 	swift: { label: 'Swift', kind: 'Tempo', colour: '#2E7A78', fx: (p) => ({ rateMul: 1 + 0.4 * p, blockAdd: -0.03 }) },
-	heavy: { label: 'Heavy', kind: 'Force', colour: '#5E5245', fx: (p) => ({ staggerAdd: 0.3 * p, dmgMul: 1 + 0.05 * p, rateMul: 0.9 }) },
+	heavy: { label: 'Heavy', kind: 'Force', colour: '#5E5245', fx: (p) => ({ staggerAdd: 0.2 * p, dmgMul: 1 + 0.05 * p, rateMul: 0.9 }) },
 	vampiric: { label: 'Vampiric', kind: 'Curse', colour: '#7A1F2E', fx: (p) => ({ lifesteal: 0.3 * p, hpAdd: -10 }) },
 	berserk: { label: 'Berserk', kind: 'Fury', colour: '#A3361C', fx: (p) => ({ berserk: 0.45 * p, blockAdd: -0.06 }) },
 	tempered: { label: 'Tempered', kind: 'Steel', colour: '#46505A', fx: (p) => ({ toughMul: 1 + 0.6 * p, blockAdd: 0.06 * p, hpAdd: 18 * p, rateMul: 0.96 }) },
@@ -458,11 +458,14 @@ export function offerBlessers(rng = Math.random, n = 3) {
 }
 
 // Who swings it. Each has their own look in the arena.
+// Balanced with tests/onecraft-balance.mjs: each wins 45-55% against the other
+// four with the same weapon. Speed edges snowball (a fast hit shoves the foe's
+// wind-up out of reach), so rateMul stays within a few percent of 1.
 export const WIELDERS = {
-	knight: { label: 'Sir Brannoc', role: 'Knight', fx: { hpAdd: 30, blockAdd: 0.05, rateMul: 0.92 }, look: { body: '#2F4BA0', hat: 'helm', build: 1.05 } },
-	duelist: { label: 'Vesna', role: 'Duelist', fx: { rateMul: 1.12, critAdd: 0.06, dodgeAdd: 0.06, hpAdd: -15 }, look: { body: '#2E7A78', hat: 'feather', build: 0.92 } },
+	knight: { label: 'Sir Brannoc', role: 'Knight', fx: { hpAdd: 20, blockAdd: 0.05, rateMul: 0.97 }, look: { body: '#2F4BA0', hat: 'helm', build: 1.05 } },
+	duelist: { label: 'Vesna', role: 'Duelist', fx: { rateMul: 1.08, critAdd: 0.06, dodgeAdd: 0.06, hpAdd: -15 }, look: { body: '#2E7A78', hat: 'feather', build: 0.92 } },
 	brute: { label: 'Ogg', role: 'Brute', fx: { dmgMul: 1.18, staggerAdd: 0.1, missMul: 1.6 }, look: { body: '#8A5A33', hat: 'horns', build: 1.2 } },
-	mystic: { label: 'Ilse', role: 'Mystic', fx: { potencyMul: 1.6, dmgMul: 0.95 }, look: { body: '#6B4C8A', hat: 'hood', build: 0.95 } },
+	mystic: { label: 'Ilse', role: 'Mystic', fx: { potencyMul: 1.35, dmgMul: 0.97, hpAdd: 14 }, look: { body: '#6B4C8A', hat: 'hood', build: 0.95 } },
 	monk: { label: 'Brother Pell', role: 'Monk', fx: { dodgeAdd: 0.1, counter: 0.15, dmgMul: 0.95 }, look: { body: '#D08A2E', hat: 'band', build: 0.98 } },
 };
 
@@ -485,7 +488,7 @@ export const rollOddityBonus = (rng = Math.random) => pick(Object.keys(ODDITY_BO
 //   breakWear: wear a defender's weapon takes blocking this type (axe)
 //   closeMul: damage up close, inside 0.9 m (a spear is clumsy there)
 export const TYPE_FX = {
-	sword: {},
+	sword: { dmgMul: 0.95 }, // the all-rounder was pulling ahead once knock-back stopped favouring heavy heads
 	axe: { parryShrug: 0.5, breakWear: 2 },
 	blunt: { parryShrug: 0.5, blockCut: 0.8, staggerAdd: 0.1 },
 	spear: { closeMul: 0.85, poke: true },
@@ -750,7 +753,10 @@ function strike(s, me, foe, scale = 1, counter = false) {
 	// Long weapons are clumsy when the foe is right on top of them.
 	if (me.typeFx?.closeMul && gap < 0.9) dmg *= me.typeFx.closeMul;
 	dmg = Math.max(1, Math.round(dmg));
-	const push = 0.12 + me.mass * 0.03;
+	let push = 0.12 + me.mass * 0.03;
+	// Knock-back must not shove a foe's committed swing out of its own reach:
+	// that made the faster fighter's lead snowball into whiff after whiff.
+	if (foe.phase === 'windup' || foe.phase === 'swing') push = Math.min(push, Math.max(0.05, foe.reach + 0.1 - gap));
 	stepToward(foe, me, -push);
 	emit(s, { kind: 'hit', by: me.side, dmg, crit, blocked, counter, sig: sig?.name || null, verb: sig?.verb || TYPES[me.type]?.verb || 'HIT!' });
 	hurt(s, foe, dmg, me.side);

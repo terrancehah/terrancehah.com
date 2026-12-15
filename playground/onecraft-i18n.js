@@ -94,7 +94,7 @@ const STRINGS = {
 	'draw.almost': ['almost…', '快了…'],
 	'draw.h.short': ['Keep going! One stroke, all the way round the outline.', '继续画！一笔到底，绕完整个轮廓。'],
 	'draw.h.open': ['So close! Finish near where you started so the smith can seal it.', '就差一点！收笔靠近起点，铁匠才好封口。'],
-	'draw.h.grip': ["The hand can't reach it! Draw through the dashed ring.", '手够不着啊！穿过虚线圈画。'],
+	'draw.h.grip': ["The hand can't reach it! Draw through the dashed ring.", '手够不着！笔要穿过虚线圈。'],
 	'draw.h.tangled': ['Too tangled for the anvil. Try a cleaner outline with fewer crossings.', '乱成一团，铁砧都傻眼了。画干净点，少交叉。'],
 	'draw.h.small': ['A bit small to hold. Draw it bigger!', '太小，拿不住。画大点！'],
 	'draw.info.h1': [null, '怎么画武器'],
@@ -110,7 +110,7 @@ const STRINGS = {
 	'draw.info.scythe': [null, '<b>镰刀</b>：长长的弯刃挂在一侧。'],
 	'draw.info.wand': [null, '<b>魔杖</b>：一根棍子顶着个小头，或者弯成钩。'],
 	'draw.info.bow': [null, '<b>弓</b>：弯弯的弓，有弦没弦都行。'],
-	'draw.info.relic': [null, '<b>神器</b>：少数传说武器，画得够准，就能直接领一把现成的，独一无二。'],
+	'draw.info.relic': [null, '<b>神器</b>：少数传说武器，画得够像，就能直接领一把现成的，独一无二。'],
 	'draw.intro.1': [null, '<b>一笔</b>画出整个轮廓。'],
 	'draw.intro.2': [null, '让轮廓穿过<b>手环</b>，那一段就是握把。'],
 	'draw.intro.3': [null, '收笔靠近起点，缺口我们来封。'],
@@ -128,9 +128,9 @@ const STRINGS = {
 	'read.goNamed': ['Take it →', '收下它 →'],
 	'read.goForge': ['Forge it →', '开锻！→'],
 	'read.thinking': ['The smith is thinking…', '铁匠琢磨着呢…'],
-	'read.noteOwned': ['already yours: one of a kind, it waits in your armory', '早就是你的了：独一无二，正在武器库等你'],
-	'read.noteNamed': ['a legend, forged and ready', '传说之物，已经锻好，直接拿走'],
-	'read.noteOdd': ['never seen anything like it. bonus: {bonus}!', '从没见过这种东西。奖励：{bonus}！'],
+	'read.noteOwned': ['already yours: one of a kind, it waits in your armory', '早就归你了：独一无二，在武器库等着呢'],
+	'read.noteNamed': ['a legend, forged and ready', '传说神兵，现成的，拿走就行'],
+	'read.noteOdd': ['never seen anything like it. bonus: {bonus}!', '这玩意儿铁匠头回见。奖励：{bonus}！'],
 	'read.surprise': ['a surprise', '一个惊喜'],
 	'read.final': [null, '铁匠一锤定音。不是你想的那样？重画！'],
 
@@ -171,7 +171,7 @@ const STRINGS = {
 	'fmt.blows': ['{v} blows', '{v} 下'],
 	'pure.found': ['Discovered!', '发现啦！'],
 	'pure.line': ['<b>Pure {mat}</b>: {peak}{lost}.', '<b>纯{mat}</b>：{peak}{lost}。'],
-	'pure.lost': [', but {list} sink lower', '，但{list}会掉下去'],
+	'pure.lost': [', but {list} sink lower', '，代价是{list}垫底'],
 	'guide.title': [null, '怎么锻造'],
 	'guide.hParts': [null, '三个部位'],
 	'guide.head': [null, '<b>头部</b>：威力和暴击。'],
@@ -209,11 +209,11 @@ const STRINGS = {
 	'liquid.gives': ['gives', '赋予'],
 	'liquid.odds': ['Chance: common {c}, rare {r}, legendary {l}', '概率：普通 {c}，稀有 {r}，传说 {l}'],
 	'liquid.love': ['★ Your {mat} grip loves {power}: it comes out {pct} stronger.', '★ 你的{mat}握把爱死{power}了：强度高出 {pct}。'],
-	'liquid.same': ['Same liquid: keeps {power} and rolls its strength again (now {now}). It has soaked in {times}, so the odds lean higher.', '同一种液体：保留{power}，强度再摇一次（现在 {now}）。已经泡过{times}，运气更偏向高处。'],
+	'liquid.same': ['Same liquid: keeps {power} and rolls its strength again (now {now}). It has soaked in {times}, so the odds lean higher.', '又是同一种液体：{power}不变，强度重摇一次（现在 {now}）。已经泡过{times}，手气会更旺。'],
 	'liquid.once': ['once', ' 1 次'],
 	'liquid.times': ['{n} times', ' {n} 次'],
 	'liquid.replaces': ['Replaces your {cur}.{knows}', '会顶掉你现在的{cur}。{knows}'],
-	'liquid.knows': [' This tub knows it already: better odds.', '这桶液体认得它了：运气更好。'],
+	'liquid.knows': [' This tub knows it already: better odds.', '这桶液体跟它混熟了，手气更好。'],
 	'liquid.btn': ['Quench in {liquid}', '放进{liquid}淬火'],
 	'liquid.rebtn': ['Re-quench in {liquid}', '再淬一次：{liquid}'],
 	'power.kind': ['{kind} power · from {from}', '{kind}力量 · 来自{from}'],
@@ -234,8 +234,8 @@ const STRINGS = {
 	'fighter.title': [null, '选个战士'],
 	'fighter.prev': [null, '上一个战士'],
 	'fighter.next': [null, '下一个战士'],
-	'fighter.sub': ['Who carries {name} into the arena{against}? Turn the plinth to meet them.', '谁带着{name}进竞技场{against}？转转台子，认识一下。'],
-	'fighter.against': [' against {foe}', '，对手是{foe}'],
+	'fighter.sub': ['Who carries {name} into the arena{against}? Turn the plinth to meet them.', '让谁扛着「{name}」上场？{against}转转台子挑个人。'],
+	'fighter.against': [' against {foe}', '对手是{foe}。'],
 	'fighter.of': ['{role} · {i} of {n}', '{role} · 第 {i}/{n} 位'],
 	'fighter.go': ['Fight with {name} →', '让{name}上场 →'],
 
@@ -277,10 +277,10 @@ const STRINGS = {
 	// ---- arena
 	'arena.aria': [null, '竞技场'],
 	'arena.vs': [null, 'VS'],
-	'arena.wear': [null, '武器磨损'],
+	'arena.wear': [null, '耐久'],
 	'arena.logAria': [null, '战斗记录'],
 	'arena.draws': ['{name} draws', '{name}亮出了'],
-	'arena.yours': [' · one of yours!', ' · 你的作品！'],
+	'arena.yours': [' · one of yours!', ' · 你的手艺！'],
 	'arena.noGl': ['3D unavailable: following the fight by ear', '看不了 3D：靠耳朵听这场架'],
 	'arena.fight': ['Fight!', '开打！'],
 	'arena.someone': ['Someone', '某人'],
@@ -293,8 +293,11 @@ const STRINGS = {
 	'fight.dodge': ['dodge', '闪开'],
 	'fight.whiff': ['whiff', '挥空'],
 	'status.chill': ['chill {n}/3', '寒意 {n}/3'],
+	'fx.stagger': ['dazed', '头晕眼花'],
+	'fx.thorns': ['thorns', '荆棘'],
+	'fx.wind': ['second wind ready', '留着第二口气'],
 	'result.stampWin': ['VICTORY!', '胜利！'],
-	'result.stampLoss': ['DEFEAT...', '败北…'],
+	'result.stampLoss': ['DEFEAT...', '输啦…'],
 	'stat.frozen': ['frozen!', '冻住了！'],
 	'stat.cracked': ['cracked', '裂了'],
 	'stat.burning': ['burning', '着火'],
@@ -303,25 +306,25 @@ const STRINGS = {
 	// ---- result
 	'result.victory': ['Victory', '胜利'],
 	'result.defeat': ['Defeated', '落败'],
-	'result.win': ['{name} wins with {hp} hp to spare in {s} s.', '{name}剩 {hp} 点血就赢了，只用了 {s} 秒！'],
-	'result.loss': ['{name} got you this time. {s} s of bravery.', '这回{name}赢了你。你勇敢地撑了 {s} 秒。'],
+	'result.win': ['{name} wins with {hp} hp to spare in {s} s.', '「{name}」赢得漂亮，还剩 {hp} 点血，才用了 {s} 秒！'],
+	'result.loss': ['{name} got you this time. {s} s of bravery.', '这回是「{name}」技高一筹。你硬撑了 {s} 秒，算条好汉。'],
 	'result.cardAlt': ['Shareable weapon card', '可分享的武器卡'],
 	'result.rematch': [null, '再来一局'],
 	'result.share': [null, '分享卡片'],
 	'result.home': [null, '首页'],
 
 	// ---- armory, duels, smith
-	'armory.empty': [null, '还什么都没锻呢。存下的每把武器都挂在这儿。'],
+	'armory.empty': [null, '还一把都没锻呢。锻好的武器都挂在这儿。'],
 	'armory.hint': [null, '点一把武器，用 3D 细看。'],
-	'armory.inspect': ['Inspect {name}', '查看{name}'],
-	'armory.noPower': ['No power', '没有力量'],
+	'armory.inspect': ['Inspect {name}', '细看「{name}」'],
+	'armory.noPower': ['No power', '没附加力量'],
 	'armory.w': ['{n}W', '{n}胜'],
 	'armory.l': ['{n}L', '{n}负'],
-	'duels.sub': [null, '挑个对手：战士你认得，他带啥你不知道。你用<b data-bind="duel-weapon">你最新的武器</b>上场。'],
+	'duels.sub': [null, '挑个对手，瞧瞧他扛着什么。你用<b data-bind="duel-weapon">你最新的武器</b>上场。'],
 	'duels.nothing': ['nothing yet', '还没有'],
 	'duels.first': ['Draw your first weapon', '画你的第一把武器'],
 	'duels.sealed': ['weapon sealed', '武器封印中'],
-	'duels.forgedByYou': [' · forged by you', ' · 你打的'],
+	'duels.forgedByYou': [' · forged by you', ' · 出自你手'],
 	'duels.fight': ['Fight', '开打'],
 	'smith.title': [null, '铁匠'],
 	'smith.hRecord': [null, '你的战绩'],
@@ -333,12 +336,12 @@ const STRINGS = {
 	'smith.scythe': [null, '<b>镰刀</b> 长长的弯刃挂在一侧'],
 	'smith.wand': [null, '<b>魔杖</b> 一根棍子顶着个小头，或者弯成钩'],
 	'smith.bow': [null, '<b>弓</b> 弯弯的弓，有弦没弦都行'],
-	'smith.relic': [null, '<b>神器</b> 传说中的武器，画得够准就现成拿走：独一无二'],
+	'smith.relic': [null, '<b>神器</b> 传说神兵，画得够像就直接领走，独一无二'],
 	'smith.replay': [null, '再看一遍画法提示'],
 	'smith.back': [null, '回游乐场'],
 	'smith.creditsTitle': [null, '存在本机 · 致谢'],
 	'smith.saved': [null, '你的武器和战绩只存在这个浏览器里。'],
-	'smith.forged': ['Forged', '锻造数'],
+	'smith.forged': ['Forged', '锻了几把'],
 	'smith.fav': ['Favourite', '最爱'],
 	'smith.won': ['Duels won', '胜场'],
 	'smith.lost': ['Duels lost', '败场'],
@@ -353,8 +356,8 @@ const STRINGS = {
 
 	// ---- dialogs
 	'share.aria': [null, '分享这把武器'],
-	'share.alt': ['The card for {name}', '{name}的卡片'],
-	'confirm.text': ['Melt down “{name}”? Its record goes with it. This can\'t be undone.', '把“{name}”熔掉？战绩也一起没了，没法撤销。'],
+	'share.alt': ['The card for {name}', '「{name}」的卡片'],
+	'confirm.text': ['Melt down “{name}”? Its record goes with it. This can\'t be undone.', '把「{name}」熔了？战绩也一并没了，撤销不了。'],
 	'confirm.keep': [null, '留着'],
 	'confirm.melt': [null, '熔了它'],
 
@@ -380,17 +383,17 @@ const ZH = {
 	trait: { frostbite: '冰霜', fiery: '烈焰', venom: '剧毒', storm: '唤雷', keen: '锋利', lucky: '幸运', swift: '迅捷', heavy: '沉重', vampiric: '吸血', berserk: '狂暴', tempered: '淬钢', glass: '玻璃刃' },
 	traitKind: { Element: '元素', Edge: '锋刃', Fortune: '运气', Tempo: '节奏', Force: '蛮力', Curse: '诅咒', Fury: '狂怒', Steel: '钢铁', Gamble: '赌一把' },
 	blurb: {
-		frostbite: '你的攻击会冻住对手，拖慢他们出手。冻三下，直接冻成冰雕。',
-		fiery: '你的攻击会点着对手：每挨一下，之后几秒还在烧。',
-		venom: '你的攻击带毒。最多同时叠三份，嘀嘀嗒嗒地掉血。',
-		storm: '时不时一击引来闪电，伤害多一半。格挡稍微差点。',
+		frostbite: '命中会让对手手脚发僵，出手变慢。叠够三层，直接冻成冰雕。',
+		fiery: '命中会点着对手，挨一下能烧好几秒。',
+		venom: '命中带毒，最多叠三层，对手嘀嗒嘀嗒地掉血。',
+		storm: '偶尔引下一道闪电，那一击多一半伤害。格挡稍差。',
 		keen: '刃更锋利：每一击伤害更高。别的啥也不变。',
-		lucky: '暴击多得多。',
+		lucky: '手气爆棚，暴击多得多。',
 		swift: '挥得快多了，就是格挡差一点。',
 		heavy: '一击可能把对手打得踉跄，打断他出招。挥得稍慢。',
-		vampiric: '每次命中都回一点血，但开局血量更少。',
+		vampiric: '命中就回血，就是开局血少些。',
 		berserk: '你伤得越重，打得越狠。格挡更差。',
-		tempered: '更结实的钢：血更多、更会挡、也更不容易裂。',
+		tempered: '百炼钢：血厚、会挡、不容易裂。',
 		glass: '伤害暴涨，但开局血少、裂得也快。',
 	},
 	liquid: { snowmelt: '雪水', dragonOil: '龙油', nightshade: '颠茄汁', stormwater: '雷暴水', whetOil: '磨刀油', cloverDew: '三叶草露', quicksilver: '水银', moltenLead: '熔铅', bloodWine: '血酒', wolfBile: '狼胆汁', forgeBrine: '锻炉盐水', crystalBrine: '水晶盐水' },
@@ -444,12 +447,26 @@ const WORDS = {
 	burn: [['BURN!', 'FLAMBE!'], ['着火啦！', '烫烫烫！']],
 	lightning: [['ZZZAP!', 'BZZT!'], ['电到了！', '滋啦！']],
 	thorns: [['OUCH! THORNS!', 'OUCH!'], ['扎手！', '哎哟！扎手！']],
-	wind: [['SECOND WIND!'], ['回光返照！']],
+	wind: [['SECOND WIND!'], ['缓过气来！']],
 	lifesteal: [['SLURP!', 'GULP!'], ['吸血！', '咕嘟！']],
 	crack: [['CRACK!', 'KRRK!'], ['裂了！', '咔啦！']],
 	ko: [['K.O.!!'], ['K.O.！！']],
 	time: [['TIME UP!'], ['时间到！']],
 	poke: [['POKE!', 'BOP!'], ['戳！', '敲！']],
+	// The crowd's speech bubbles, by what just happened.
+	'crowd.start': [['Fight! Fight!', 'Here we go!', 'Place your bets!'], ['打起来！', '开打开打！', '买定离手！']],
+	'crowd.ultimate': [["HE'S DOING IT!", 'BRAVER!!', 'Oh no. Oh YES!', "That's the big one!"], ['来了来了大招！', '这一下要飞天！', '高能预警！', '要放大了！']],
+	'crowd.crit': [["That'll leave a mark!", 'Did you SEE that?!', 'Right in the feelings!'], ['哇！这下真疼！', '看见没看见没！', '这一下扎心了！']],
+	'crowd.parry': [['Nice block!', 'Textbook!', 'Not today, pal!'], ['漂亮！接住了！', '教科书级别！', '想得美！']],
+	'crowd.comeback': [["Don't count them out!", 'Comeback time!', 'Never give up!'], ['别急着下注！', '反杀来了！', '绝地翻盘？！']],
+	'crowd.streak': [['My nan swings better!', 'Hit something. Anything!', 'Is it even switched on?'], ['我奶奶都比你准！', '打空气呢？', '瞄准了再打啊！']],
+	'crowd.burn': [['Someone get water!', 'Hot hot hot!'], ['着火了快拿水！', '烫烫烫！有人吗！']],
+	'crowd.freeze': [['Ice lolly!', 'Brrr, chilly!'], ['冻成冰棍啦！', '好冷好冷！']],
+	'crowd.poison': [["Eww, what's in that?!", "That's not wine!"], ['这是啥毒啊！', '中毒了中毒了！']],
+	'crowd.nearKo': [['Finish him!', 'One more!', "He's wobbling!"], ['送他上路！', '再来一下！', '快撑不住啦！']],
+	'crowd.ko': [["It's over!", 'Down he goes!'], ['倒啦倒啦！', '结束啦！']],
+	'crowd.win': [['Champion!', 'Encore! Encore!', 'We love you!'], ['冠军！冠军！', '再来一场！', '好耶！']],
+	'crowd.lose': [['Boo! Boo!', 'Better luck next time!', 'Aww...'], ['嘘——', '下次加油！', '哎呀呀…']],
 };
 const lastWord = {};
 export function word(key) {
@@ -495,7 +512,13 @@ export const nm = {
 	status: (k) => tr('status', k, k),
 	// A weapon's display name: relics and the house's weapons have translated
 	// names; one you named yourself is shown as you wrote it.
-	weapon: (w) => (w?.oddity ? nm.oddity(w.oddity, w.name) : tr('preset', w?.name, w?.name)),
+	weapon: (w) => {
+		if (w?.oddity) return nm.oddity(w.oddity, w.name);
+		const preset = tr('preset', w?.name, null);
+		if (preset) return preset;
+		if (lang === 'zh' && w?.name && !w.customName) return zhGeneratedName(w.name) ?? w.name;
+		return w?.name;
+	},
 };
 
 // ------------------------------------------------- static page text ---
@@ -533,23 +556,23 @@ export function describeL(fx, potency = 1) {
 	const pros = [], cons = [];
 	const say = (good, text) => (good ? pros : cons).push(text);
 	const sign = (x) => (x > 0 ? '+' : '−');
-	if (fx.element === 'frost') pros.push(`命中会冻人：每层让对手出手慢 12%。叠满 3 层冻住 ${(0.9 + 0.3 * potency).toFixed(1)} 秒`);
+	if (fx.element === 'frost') pros.push(`命中会冻人：每层让对手慢 12%，叠满 3 层冻住 ${(0.9 + 0.3 * potency).toFixed(1)} 秒`);
 	if (fx.element === 'burn') pros.push(`命中点着对手：每秒 ${(1.6 * potency).toFixed(1)} 点伤害，烧 3 秒`);
 	if (fx.element === 'venom') pros.push(`命中下毒，最多叠 3 层：每层每秒 ${(0.6 * potency).toFixed(1)} 点伤害，持续 5 秒`);
-	if (fx.storm) pros.push(`${pct(fx.storm)} 几率让一击放电，伤害多 50%`);
+	if (fx.storm) pros.push(`有 ${pct(fx.storm)} 几率引下闪电，那一击多 50% 伤害`);
 	if (fx.dmgMul && fx.dmgMul !== 1) say(fx.dmgMul > 1, `每击伤害 ${sign(fx.dmgMul - 1)}${pct(fx.dmgMul - 1)}`);
 	if (fx.rateMul && fx.rateMul !== 1) say(fx.rateMul > 1, fx.rateMul > 1 ? `攻速 +${pct(fx.rateMul - 1)}` : `出手慢 ${pct(1 - fx.rateMul)}`);
 	if (fx.critAdd) say(fx.critAdd > 0, `暴击率 ${sign(fx.critAdd)}${pct(fx.critAdd)}`);
 	if (fx.blockAdd) say(fx.blockAdd > 0, `格挡率 ${sign(fx.blockAdd)}${pct(fx.blockAdd)}`);
 	if (fx.dodgeAdd) say(fx.dodgeAdd > 0, `闪避 +${pct(fx.dodgeAdd)}`);
-	if (fx.missMul && fx.missMul !== 1) say(fx.missMul < 1, fx.missMul < 1 ? `挥空少 ${pct(1 - fx.missMul)}` : `挥空多 ${pct(fx.missMul - 1)}`);
+	if (fx.missMul && fx.missMul !== 1) say(fx.missMul < 1, fx.missMul < 1 ? `少挥空 ${pct(1 - fx.missMul)}` : `多挥空 ${pct(fx.missMul - 1)}`);
 	if (fx.staggerAdd) pros.push(`${pct(fx.staggerAdd)} 几率把对手打得踉跄，打断他出招`);
-	if (fx.lifesteal) pros.push(`造成伤害的 ${pct(fx.lifesteal)} 变成自己的血`);
-	if (fx.thorns) pros.push(`受到伤害的 ${pct(fx.thorns)} 反弹回去`);
+	if (fx.lifesteal) pros.push(`${pct(fx.lifesteal)} 的伤害转成自己的血`);
+	if (fx.thorns) pros.push(`挨的伤害反弹 ${pct(fx.thorns)}`);
 	if (fx.counter) pros.push(`被打时有 ${pct(fx.counter)} 几率反手一击`);
-	if (fx.secondWind) pros.push('每场一次，血量低于 30% 时回 17%');
+	if (fx.secondWind) pros.push('每场一次：血量跌破 30% 时回 17%');
 	if (fx.berserk) pros.push(`血越少越凶：最多 +${pct(fx.berserk)} 伤害`);
-	if (fx.potencyMul && fx.potencyMul !== 1) say(fx.potencyMul > 1, `淬火力量强 ×${fx.potencyMul.toFixed(2)}`);
+	if (fx.potencyMul && fx.potencyMul !== 1) say(fx.potencyMul > 1, `淬火力量 ×${fx.potencyMul.toFixed(2)}`);
 	if (fx.massMul && fx.massMul !== 1) if (fx.massMul < 1) { pros.push(`轻了 ${pct(1 - fx.massMul)}，挥得更快`); cons.push('轻武器打得软一点'); }
 	if (fx.hpAdd) say(fx.hpAdd > 0, `血量 ${sign(fx.hpAdd)}${Math.abs(Math.round(fx.hpAdd))}`);
 	if (fx.toughMul && fx.toughMul !== 1) say(fx.toughMul > 1, fx.toughMul > 1 ? `多撑 ${pct(fx.toughMul - 1)} 才裂` : `裂得快 ${pct(1 - fx.toughMul)}`);
@@ -586,7 +609,7 @@ export function describeEventL(e, names) {
 			const n = names[e.on];
 			const map = {
 				frozen: ['❄', `${n}被冻成冰块！`],
-				chilled: ['❄', `${n}着凉了（${e.stacks}/3）`],
+				chilled: ['❄', `${n}冻得一哆嗦（${e.stacks}/3）`],
 				burning: ['🔥', `${n}着火了`],
 				poisoned: ['☠', `${n}中毒 ×${e.stacks}`],
 				staggered: ['✺', `${n}踉跄了一下`],
@@ -603,28 +626,65 @@ export function describeEventL(e, names) {
 	}
 }
 
-// Random weapon names in Chinese: word lists to match the rules' English.
-const ZH_FIRST = ['老旧的', '阴沉的', '优雅的', '骑士风的', '小小的', '妈妈牌的', '歪歪扭扭的', '很有礼貌的', '饿扁了的', '安安静静的', '最后一把', '走运的', '生锈的', '神圣的'];
+// Random weapon names in Chinese: word lists in the same order as the rules'
+// English ones (NAME_FIRST / NAME_NOUN / NAME_TRAIT), so a name made in
+// English reads the same in Chinese: "Pointer of Embers" is 余烬之指.
+const ZH_FIRST = ['老旧的', '阴沉的', '优雅的', '骑士风的', '小小的', '妈妈牌的', '歪歪扭扭的', '很有礼貌的', '饿扁了的', '安安静静的', '末代的', '走运的', '生锈的', '神圣的'];
+const EN_FIRST = ['Old', 'Grim', 'Lady', 'Sir', 'Little', 'Mother', 'Crooked', 'Polite', 'Hungry', 'Quiet', 'Last', 'Lucky', 'Rusty', 'Saint'];
 const ZH_NOUN = {
-	sword: ['细针', '承诺', '寡妇', '耳语', '锋芒', '誓言'],
-	axe: ['树桩', '劈柴王', '大胡子', '后悔药', '砍砍', '小斧'],
+	sword: ['细针', '誓约', '寡妇', '耳语', '锋刃', '誓言'],
+	axe: ['树桩', '劈柴王', '大胡子', '后悔药', '砍刀', '小斧'],
 	blunt: ['指节', '大疙瘩', '咚咚', '月亮', '大萝卜', '铜锣'],
-	spear: ['够得着', '再见', '刺儿', '长枪', '戳戳', '苍鹭'],
+	spear: ['长臂', '别离', '荆刺', '长枪', '指', '苍鹭'],
 	scythe: ['收成', '弯月', '死神', '钩子', '镰刀', '清算'],
 	staff: ['魔杖', '小棍', '树枝', '聚能棒', '权杖', '火花'],
-	bow: ['小弯弓', '长弓', '反曲弓', '月牙', '弓弦', '飞羽'],
+	bow: ['弓', '长弓', '反曲弓', '弧月', '弓弦', '飞羽'],
 	gun: ['枪', '爆破枪', '轰隆筒', '火枪', '手枪', '雷霆'],
 	oddity: ['玩意儿', '晃晃', '啥东西', '涂鸦', '谜题', '面条'],
+};
+const EN_NOUN = {
+	sword: ['Needle', 'Promise', 'Widow', 'Whisper', 'Edge', 'Oath'],
+	axe: ['Stump', 'Splitter', 'Beard', 'Regret', 'Chopper', 'Hatchet'],
+	blunt: ['Knuckle', 'Lump', 'Thud', 'Moon', 'Turnip', 'Gong'],
+	spear: ['Reach', 'Goodbye', 'Thorn', 'Pike', 'Pointer', 'Heron'],
+	scythe: ['Harvest', 'Crescent', 'Reaper', 'Hook', 'Sickle', 'Reckoning'],
+	staff: ['Wand', 'Rod', 'Twig', 'Focus', 'Sceptre', 'Spark'],
+	bow: ['Bow', 'Longbow', 'Recurve', 'Arc', 'String', 'Fletch'],
+	gun: ['Gun', 'Blaster', 'Boomstick', 'Musket', 'Pistol', 'Thunder'],
+	oddity: ['Thing', 'Wobble', 'Whatsit', 'Doodle', 'Riddle', 'Noodle'],
 };
 const ZH_TRAIT = {
 	frostbite: '寒冬', fiery: '余烬', venom: '颠茄', storm: '雷鸣', keen: '锋芒', lucky: '好运',
 	swift: '疾风', heavy: '铁砧', vampiric: '暗夜', berserk: '狂怒', tempered: '熔炉', glass: '碎片',
 };
+const EN_TRAIT = {
+	frostbite: 'of Winter', fiery: 'of Embers', venom: 'of Nightshade', storm: 'of Thunder', keen: 'of Edges', lucky: 'of Fortune',
+	swift: 'of the Wind', heavy: 'of the Anvil', vampiric: 'of the Night', berserk: 'of Rage', tempered: 'of the Forge', glass: 'of Shards',
+};
+// A name the game made in English ("Wand of Shards", "The Rusty Needle"), in
+// Chinese. null for anything else, so a name the player typed is never touched.
+function zhGeneratedName(name) {
+	const noun = (word) => {
+		for (const k of Object.keys(EN_NOUN)) { const i = EN_NOUN[k].indexOf(word); if (i >= 0) return ZH_NOUN[k][i]; }
+		return null;
+	};
+	const first = (word) => { const i = EN_FIRST.indexOf(word); return i >= 0 ? ZH_FIRST[i] : null; };
+	let m = /^(\w+) (of (?:the )?\w+)$/.exec(name);
+	if (m) {
+		const key = Object.keys(EN_TRAIT).find((k) => EN_TRAIT[k] === m[2]), n = noun(m[1]);
+		if (key && n) return `${ZH_TRAIT[key]}之${n}`;
+	}
+	m = /^The (\w+) (\w+)$/.exec(name);
+	if (m && first(m[1]) && noun(m[2])) return `那把${first(m[1])}${noun(m[2])}`;
+	m = /^(\w+) (\w+)$/.exec(name);
+	if (m && first(m[1]) && noun(m[2])) return `${first(m[1])}${noun(m[2])}`;
+	return null;
+}
 export function randomNameL(type, trait, rng = Math.random) {
 	if (lang !== 'zh') return randomName(type, trait, rng);
 	const noun = pick(ZH_NOUN[type] || ZH_NOUN.oddity, rng);
 	const r = rng();
 	if (r < 0.4) return `${pick(ZH_FIRST, rng)}${noun}`;
-	if (r < 0.75 && trait && ZH_TRAIT[trait]) return `${noun}·${ZH_TRAIT[trait]}`;
+	if (r < 0.75 && trait && ZH_TRAIT[trait]) return `${ZH_TRAIT[trait]}之${noun}`;
 	return `那把${pick(ZH_FIRST, rng)}${noun}`;
 }

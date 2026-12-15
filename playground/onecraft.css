@@ -381,6 +381,9 @@ body.craft {
 .hp { flex: 1; padding: 6px 10px; display: grid; gap: 4px; min-width: 0; }
 .hp[data-side='1'] { text-align: right; }
 .hp-name { font-family: var(--craft-font-title); font-size: var(--craft-fs-body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* The fighter's name over the weapon's: the fighter in bold, the weapon beneath. */
+.hp-who { font-family: var(--craft-font-title); font-size: var(--craft-fs-lg); line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hp-who + .hp-name { font-family: var(--craft-font-note); font-size: var(--craft-fs-sm); color: var(--craft-muted); line-height: 1; margin-top: -2px; }
 .hp-bar { height: 14px; border: var(--craft-line-thin) solid var(--craft-ink); border-radius: 2px 7px 3px 6px; overflow: hidden; background: var(--craft-sheet); display: block; }
 .hp-bar i { display: block; height: 100%; width: 100%; background: var(--craft-blue); transition: width 160ms ease; }
 .hp[data-side='1'] .hp-bar i { background: var(--craft-red); margin-left: auto; }
@@ -748,6 +751,47 @@ body.craft {
 	color: var(--craft-cream);
 	font-family: var(--craft-font-title);
 }
+
+/* ---------------------------------------------- durability pips --- */
+
+.wear { display: flex; align-items: center; gap: 6px; }
+.hp[data-side='1'] .wear { flex-direction: row-reverse; }
+.wear-icon { flex: none; width: 18px; height: 18px; fill: none; stroke: var(--craft-ink); stroke-width: 2.4; stroke-linejoin: round; stroke-linecap: round; }
+.wear-blade { fill: var(--craft-sheet); }
+.wear-crack { stroke: var(--craft-red); opacity: 0; }
+.wear-pips { flex: 1; display: flex; gap: 3px; min-width: 0; }
+.wear-pips i { flex: 1; height: 7px; border: var(--craft-line-thin) solid var(--craft-ink); border-radius: 2px 3px 2px 3px; background: var(--craft-sheet); transition: background 160ms ease; }
+.wear-pips i.on { background: var(--craft-ink); }
+.wear[data-state='worn'] .wear-pips i.on { background: var(--craft-red); }
+.wear[data-state='worn'] .wear-crack { opacity: 1; }
+.wear[data-state='cracked'] .wear-crack { opacity: 1; }
+.wear[data-state='cracked'] .wear-blade { fill: var(--craft-sheet); stroke-dasharray: 5 3; }
+.wear[data-state='cracked'] .wear-pips i { border-style: dashed; background: transparent; }
+.wear[data-state='cracked'] .wear-icon { animation: wear-wobble 700ms ease-in-out 3; }
+.wear[data-state='unbreakable'] .wear-pips i { background: var(--craft-muted); }
+.wear.is-flash .wear-icon { animation: wear-flash 420ms ease-out; }
+.wear.is-flash .wear-pips { animation: wear-flash 420ms ease-out; }
+@keyframes wear-flash { 0% { transform: scale(1.35) rotate(-8deg); filter: drop-shadow(0 0 0 var(--craft-red)); } 40% { transform: scale(1.15) rotate(6deg); } 100% { transform: none; } }
+@keyframes wear-wobble { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-12deg); } 75% { transform: rotate(12deg); } }
+
+/* ---------------------------------------- status icons under a card --- */
+
+.fx-row { display: flex; flex-wrap: wrap; gap: 5px; min-height: 28px; }
+.hp[data-side='1'] .fx-row { justify-content: flex-end; }
+.fx { --p: 1; position: relative; width: 28px; height: 28px; flex: none; animation: fx-pop 260ms ease-out; }
+.fx-ring, .fx-icon { position: absolute; inset: 0; width: 100%; height: 100%; }
+.fx-ring { transform: rotate(-90deg); overflow: visible; }
+.fx-ring circle { fill: var(--craft-sheet); stroke: var(--craft-red); stroke-width: 3.4; stroke-linecap: round; stroke-dasharray: 100; stroke-dashoffset: calc(100 * (1 - var(--p))); }
+.fx.is-chill .fx-ring circle, .fx.is-frozen .fx-ring circle { stroke: var(--craft-blue); }
+.fx.is-static .fx-ring circle { stroke: var(--craft-ink); stroke-width: 2; stroke-dasharray: 4 3; stroke-dashoffset: 0; }
+.fx-icon { inset: 5px; width: calc(100% - 10px); height: calc(100% - 10px); }
+.fx b { position: absolute; right: -4px; bottom: -5px; min-width: 14px; padding: 0 3px; font: inherit; font-family: var(--craft-font-title); font-size: 0.7rem; line-height: 14px; text-align: center; color: var(--craft-sheet); background: var(--craft-ink); border-radius: 7px; }
+.fx b:empty { display: none; }
+.fx.is-cracked .fx-icon { animation: wear-wobble 900ms ease-in-out infinite; }
+.fx.is-stagger .fx-icon { animation: fx-spin 700ms linear infinite; }
+@keyframes fx-pop { 0% { transform: scale(0.2) rotate(-25deg); } 70% { transform: scale(1.2) rotate(6deg); } 100% { transform: none; } }
+@keyframes fx-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .fx, .fx-icon, .wear-icon, .wear-pips { animation: none !important; } }
 
 /* ------------------------------------------------------- wear bar --- */
 
@@ -1299,6 +1343,10 @@ body.craft {
 	font-size: var(--craft-fs-xl);
 	color: var(--craft-cream);
 }
+.opp-weapon { margin: 4px 0 0; display: flex; align-items: center; gap: 6px; font-size: var(--craft-fs-sm); color: var(--craft-muted); min-width: 0; }
+.opp-weapon b { color: var(--craft-ink); font-weight: normal; font-family: var(--craft-font-title); }
+.opp-thumb { flex: none; width: 28px; height: 28px; border: 2px solid var(--craft-ink); border-radius: 6px; background: var(--craft-sheet); padding: 2px; }
+.opp-thumb path { fill: var(--craft-paper); stroke: var(--craft-ink); stroke-width: 5; stroke-linejoin: round; }
 .sealed { margin: 4px 0 0; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: var(--craft-fs-sm); color: var(--craft-muted); }
 .sealed-thumb { width: 26px; height: 26px; display: grid; place-items: center; border: 2px dashed var(--craft-ink); border-radius: 6px; font-family: var(--craft-font-title); color: var(--craft-ink); background: var(--craft-sheet); }
 .sealed-rarity { font-size: 0.64rem; padding: 2px 7px 1px; }
@@ -1613,3 +1661,69 @@ body.craft {
 	.settle-stamp { animation: settle-fade 0.4s ease-out both; }
 }
 @keyframes settle-fade { from { opacity: 0; } to { opacity: 1; } }
+
+/* ------------------------------------- arena: heavy-ink lettering audit --- */
+
+/* The countdown and the old float-up damage numbers: flat fill, thick ink
+   outline, hard shadow, like every other word in the ring. */
+.countdown:not(.is-reveal), .damage {
+	font-family: var(--craft-font-comic); font-weight: 400; color: var(--craft-bubble);
+	-webkit-text-stroke: 8px var(--craft-ink); paint-order: stroke fill; text-shadow: 4px 4px 0 var(--craft-ink);
+}
+.countdown:not(.is-reveal) { font-size: 5.5rem; }
+:root:lang(zh) .countdown:not(.is-reveal), :root:lang(zh) .damage { font-weight: 400; }
+/* The "thrown off" / "miss" bubbles and crowd speech use hard ink shadows only. */
+
+/* ------------------------------------------- the crowd's speech bubbles --- */
+
+.crowd { position: absolute; inset: 0; z-index: 2; pointer-events: none; overflow: hidden; }
+.crowd-bubble {
+	position: absolute;
+	max-width: 46%; padding: 6px 12px 5px;
+	font-family: var(--craft-font-comic); font-size: 1.2rem; letter-spacing: 0.05em; line-height: 1.1; text-align: center;
+	color: var(--craft-ink); background: var(--craft-sheet);
+	border: 4px solid var(--craft-ink); border-radius: 14px; box-shadow: 3px 3px 0 var(--craft-ink);
+	rotate: var(--tilt, -2deg);
+	animation: crowd-pop 2.4s cubic-bezier(0.2, 1.5, 0.4, 1) forwards;
+}
+.crowd-bubble::after {
+	content: ''; position: absolute; left: 22%; width: 12px; height: 12px; background: var(--craft-sheet);
+	border: 0 solid var(--craft-ink);
+}
+.crowd-bubble.is-tail-down::after { bottom: -9px; border-right-width: 4px; border-bottom-width: 4px; transform: skewX(-20deg) rotate(45deg); }
+.crowd-bubble.is-tail-up::after { top: -9px; border-left-width: 4px; border-top-width: 4px; transform: skewX(-20deg) rotate(45deg); }
+@keyframes crowd-pop {
+	0% { scale: 0.3; opacity: 0; }
+	8% { scale: 1.12; opacity: 1; }
+	14% { scale: 1; }
+	86% { scale: 1; opacity: 1; }
+	100% { scale: 1; opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .crowd-bubble { animation: settle-fade 2.4s linear both; } }
+
+/* ------------------------------ settlement: the result stamp, enlarged --- */
+
+/* Same markup and look as the result screen's stamp (.result-stamp, its
+   rotation and colours), slammed onto the sharp arena, scaled up. */
+.settle .settle-result-stamp {
+	position: absolute; left: 50%; top: 46%; margin: 0;
+	translate: -50% -50%; scale: 1.5;
+	box-shadow: 6px 6px 0 var(--craft-ink);
+	animation: settle-stomp 0.42s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+.settle .settle-result-stamp.is-loss { color: var(--craft-blue); transform: rotate(5deg); }
+.settle .settle-result-stamp .result-title { white-space: nowrap; }
+@keyframes settle-stomp {
+	0% { opacity: 0; scale: 4; }
+	60% { opacity: 1; scale: 1.4; }
+	100% { opacity: 1; scale: 1.5; }
+}
+.arena-stage.is-stomped { animation: stage-shake 0.35s linear; }
+@keyframes stage-shake {
+	0% { translate: 0 0; } 12% { translate: -7px 5px; } 26% { translate: 6px -6px; } 40% { translate: -5px -3px; }
+	54% { translate: 4px 4px; } 70% { translate: -2px 2px; } 85% { translate: 1px -1px; } 100% { translate: 0 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+	.arena-stage.is-stomped { animation: none; }
+	.settle .settle-result-stamp { animation: settle-fade 0.4s ease-out both; }
+}

@@ -382,4 +382,45 @@ test('wands and bows hold their own against melee, no more', () => {
 	}
 });
 
+// Balance guard: each wielder wins 40-60% against the other four with the
+// same weapon (many weapon types and quenches, fixed seeds). The full tables:
+// node tests/onecraft-balance.mjs
+import { runBalance, SCENARIOS, FIGHTERS } from './onecraft-balance.mjs';
+const field = FIGHTERS.filter((f) => f !== 'baseline');
+const balance = runBalance({ duels: 14, fighters: field, seed0: 5000 });
+
+for (const who of field) {
+	test(`wielder ${who} wins 40-60% against the field`, () => {
+		const s = balance[who];
+		const rate = s.w / s.n;
+		assert.ok(rate >= 0.4 && rate <= 0.6, `${who} wins ${(100 * rate).toFixed(1)}% of ${s.n}`);
+	});
+	test(`wielder ${who}: sane fight length and miss rate`, () => {
+		const s = balance[who];
+		const secs = s.time / s.n, miss = s.misses / s.swings;
+		assert.ok(secs > 15 && secs < 60, `${who} fights last ${secs.toFixed(1)} s`);
+		assert.ok(miss < 0.38, `${who} misses ${(100 * miss).toFixed(0)}% of swings`);
+	});
+}
+
+test('no wielder is hopeless or unbeatable on any weapon type', () => {
+	const types = SCENARIOS.filter((sc) => !sc.quench);
+	for (const who of field) for (const sc of types) {
+		const c = balance[who].by[sc.id];
+		const r = c.w / c.n;
+		// Wide enough for sampling noise at this size (full tables: onecraft-balance.mjs).
+		// The mystic leans on a quench and the duelist on tempo: wider band.
+		const [lo, hi] = who === 'mystic' || who === 'duelist' ? [0.2, 0.8] : [0.27, 0.73];
+		assert.ok(r >= lo && r <= hi, `${who} on ${sc.id}: ${(100 * r).toFixed(0)}%`);
+	}
+});
+
+test('every wielder has a fighter that builds and describes', () => {
+	for (const k of Object.keys(R.WIELDERS)) {
+		const d = R.describe(R.WIELDERS[k].fx);
+		assert.ok(d.pros.length + d.cons.length > 0, k);
+		assert.ok(R.makeFighter({ ...R.presetWeapon('sword', R.makeRng(3)), wielder: k }, 0).miss <= 0.4);
+	}
+});
+
 console.log(process.exitCode ? `${passed} passed, some failed` : `${passed} passed`);

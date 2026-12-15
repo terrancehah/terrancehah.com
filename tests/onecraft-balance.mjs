@@ -1,0 +1,80 @@
+/* Balance harness for OneCraft wielders. Runs seeded duels for every wielder
+   against every other (and a no-trait baseline) with the same weapon, on many
+   weapon types and quench levels, and prints win rates.
+
+   Run:  node tests/onecraft-balance.mjs [duelsPerPairing=200]
+   Also exports `runBalance` for the unit tests. */
+import * as R from '../playground/onecraft-rules.js';
+import { PRESETS, PRESET_GRIP } from '../playground/onecraft-presets.js';
+
+const OUTLINE = { sword: 'sword', axe: 'axe', blunt: 'blunt', spear: 'spear', oddity: 'oddity', scythe: 'sword', staff: 'spear', bow: 'sword', gun: 'sword' };
+export const WEAPON_TYPES = Object.keys(OUTLINE);
+export const FIGHTERS = [...Object.keys(R.WIELDERS), 'baseline'];
+
+export function build(type, wielder, quench = null) {
+	const p = PRESETS[OUTLINE[type]];
+	return R.weaponFromOutline(p.outline(), PRESET_GRIP, {
+		type, name: type, colours: p.colours, wielder: wielder === 'baseline' ? null : wielder,
+		trait: quench?.trait || null, strength: quench?.strength ?? null,
+	});
+}
+
+// Weapon scenarios: bare weapons of every type, then quench levels on a sword.
+export const SCENARIOS = [
+	...WEAPON_TYPES.map((t) => ({ id: t, type: t, quench: null })),
+	{ id: 'sword+keen rare', type: 'sword', quench: { trait: 'keen', strength: 1.45 } },
+	{ id: 'sword+frost legend', type: 'sword', quench: { trait: 'frostbite', strength: 2 } },
+	{ id: 'sword+storm legend', type: 'sword', quench: { trait: 'storm', strength: 2 } },
+	{ id: 'axe+heavy rare', type: 'axe', quench: { trait: 'heavy', strength: 1.45 } },
+	// Every quench power on a sword at mid strength (what most real weapons carry).
+	...Object.keys(R.TRAITS).map((t) => ({ id: `q:${t}`, type: 'sword', quench: { trait: t, strength: 1.3 } })),
+];
+
+// Returns stats[fighter] = { w, n, byScenario:{id:{w,n}}, time, swings, misses, hits, dmg } over the field
+// (every other fighter incl. baseline, both sides), plus vsBase.
+export function runBalance({ duels = 200, scenarios = SCENARIOS, fighters = FIGHTERS, seed0 = 1000 } = {}) {
+	const st = {};
+	for (const f of fighters) st[f] = { w: 0, n: 0, wb: 0, nb: 0, by: {}, time: 0, swings: 0, misses: 0, hits: 0, dmg: 0 };
+	for (const sc of scenarios) {
+		for (const a of fighters) for (const b of fighters) {
+			if (a === b) continue;
+			const wa = build(sc.type, a, sc.quench), wb = build(sc.type, b, sc.quench);
+			for (let i = 0; i < duels; i++) {
+				// Same seed, then sides swapped, so neither side is favoured.
+				const r = R.simulate(wa, wb, seed0 + i * 7 + 1);
+				const rec = (who, won, mine) => {
+					const s = st[who];
+					const other = who === a ? b : a;
+					if (who === 'baseline') return;
+					if (other === 'baseline') { s.nb++; s.wb += won ? 1 : 0; return; }
+					s.n++; s.w += won ? 1 : 0;
+					const c = (s.by[sc.id] ||= { w: 0, n: 0 });
+					c.n++; c.w += won ? 1 : 0;
+					s.time += r.time;
+					for (const e of r.log) {
+						if (e.kind === 'miss' && e.by === mine) { s.misses++; s.swings++; }
+						if (e.kind === 'hit' && e.by === mine && !e.counter) { s.hits++; s.swings++; s.dmg += e.dmg; }
+					}
+				};
+				rec(a, r.winner === 0, 0);
+				rec(b, r.winner === 1, 1);
+			}
+		}
+	}
+	return st;
+}
+
+const pc = (x) => (100 * x).toFixed(0).padStart(3) + '%';
+if (import.meta.url === `file://${process.argv[1]}`) {
+	const duels = +process.argv[2] || 200;
+	const st = runBalance({ duels });
+	console.log(`Overall win rate vs the other four wielders (all weapons, ${duels} duels/pairing, both sides)`);
+	console.log('fighter    win   vsBase  avgFight  miss%  dmg/hit');
+	for (const f of FIGHTERS.filter((x) => x !== 'baseline')) {
+		const s = st[f];
+		console.log(`${f.padEnd(9)} ${pc(s.w / s.n)}  ${s.nb ? pc(s.wb / s.nb) : '   -'}   ${(s.time / s.n).toFixed(1).padStart(6)}s  ${pc(s.misses / s.swings)}   ${(s.dmg / s.hits).toFixed(1)}`);
+	}
+	console.log('\nFighter x weapon scenario win rate');
+	console.log('scenario'.padEnd(20) + FIGHTERS.filter((x) => x !== 'baseline').map((f) => f.slice(0, 8).padStart(9)).join(''));
+	for (const sc of SCENARIOS) console.log(sc.id.padEnd(20) + FIGHTERS.filter((x) => x !== 'baseline').map((f) => pc(st[f].by[sc.id].w / st[f].by[sc.id].n).padStart(9)).join(''));
+}

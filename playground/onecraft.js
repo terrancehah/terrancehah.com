@@ -111,7 +111,13 @@ const threeReady = import('./onecraft-3d.js')
 		arenaView = new mod.ArenaView();
 		arenaView.onSound = arenaSound;
 		// A relic's ultimate: the eye cut-in with its name, then the leap.
-		arenaView.onCutIn = ({ name, eyes }) => playCutIn({ root: $('arena-stage'), eyes, name: nm.verb(name), colour: '#ffd36a' });
+		arenaView.onCutIn = ({ name, eyes }) => {
+			// The crowd keeps quiet over the cut-in, then reacts to it.
+			crowd.hold = true;
+			const shown = playCutIn({ root: $('arena-stage'), eyes, name: nm.verb(name), colour: '#ffd36a' });
+			Promise.resolve(shown).then(() => { crowd.hold = false; crowdSay('ultimate', 1, true); });
+			return shown;
+		};
 		carouselView = new mod.CarouselView({ onSwipe: (d) => turnCarousel(d) });
 		preloadRigs = mod.preloadRigs;
 		mod3d = mod;
@@ -142,8 +148,34 @@ async function mount3d(container, view, setup, fallbackEl) {
 const TAB_SCREENS = ['home', 'armory', 'duels', 'smith'];
 let current = 'home';
 
+// The result screen's fanfare and roar are loops that we cut off ourselves
+// (sfx.play has no handle to stop), so leaving the screen can silence them.
+let resultAudioTimer = 0, fanfareTimer = 0;
+function stopResultAudio() {
+	clearTimeout(resultAudioTimer);
+	clearTimeout(fanfareTimer);
+	roarUntil = 0;
+	sfx.stop('music-victory', { fade: 0.25 });
+	sfx.stop('crowd-roar', { fade: 0.25 });
+}
+// A crowd roar that can be cut short: one at a time, `secs` long.
+let roarUntil = 0, roarVol = 0;
+function crowdRoar(volume, secs = 4) {
+	const now = performance.now();
+	if (now < roarUntil && volume <= roarVol) return; // a louder roar is still going
+	roarUntil = now + secs * 1000;
+	roarVol = volume;
+	sfx.stop('crowd-roar', { fade: 0.1 });
+	sfx.loop('crowd-roar', { volume, fade: 0.15 });
+	clearTimeout(resultAudioTimer);
+	resultAudioTimer = setTimeout(() => sfx.stop('crowd-roar', { fade: 1.2 }), secs * 1000);
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) stopResultAudio(); });
+window.addEventListener('pagehide', stopResultAudio);
+
 function show(name) {
 	if (current === 'arena' && name !== 'arena') stopFight();
+	if ((current === 'result' && name !== 'result') || (current === 'arena' && name !== 'arena' && name !== 'result')) stopResultAudio();
 	// The crowd only murmurs while you're in the arena.
 	if (name !== 'arena') sfx.stop('crowd-ambience');
 	// Music: a calm tune in the forge hall, the battle theme in the arena,
@@ -1821,6 +1853,7 @@ function saveDraft() {
 		trait: draft.trait, strength: draft.strength, rarity: draft.rarity, bonus: draft.bonus, blessing: draft.blessing, blesser: draft.blesser || null, wielder: null,
 		oddity: draft.oddity || null,
 		wins: draft.wins || 0, losses: draft.losses || 0, created: draft.created || Date.now(),
+		customName: !!draft.customName, // typed by the player: never translated
 	};
 	draft.id = rec.id;
 	draft.created = rec.created;
@@ -1871,14 +1904,17 @@ async function startDuel(playerRec, foe, wielder = playerRec.wielder) {
 	const opp = foe.weapon;
 	duel = { playerId: playerRec.id, foe, player, opp, wielder };
 	show('arena');
+	resetFx();
+	$('hp-who-0').textContent = WIELDERS[wielder] ? nm.wielder(wielder) : tx('arena.someone');
+	$('hp-who-1').textContent = WIELDERS[foe.wielder] ? nm.wielder(foe.wielder) : tx('arena.challenger');
 	$('hp-name-0').textContent = nm.weapon(player);
-	// The challenger's weapon is sealed until they draw it.
-	$('hp-name-1').textContent = WIELDERS[foe.wielder] ? nm.wielder(foe.wielder) : '???';
+	$('hp-name-1').textContent = nm.weapon(opp);
 	$('log').innerHTML = '';
 	$('bursts').innerHTML = '';
+	crowdReset();
 	stopSettle();
 	const who = (w) => `${WIELDERS[w.wielder] ? nm.role(w.wielder) : tx('arena.someone')}${w.trait ? ` · ${nm.trait(w.trait)}` : ''}`;
-	$('arena-kit').textContent = `${who(player)}  vs  ${WIELDERS[foe.wielder] ? nm.role(foe.wielder) : tx('arena.challenger')} · ?`;
+	$('arena-kit').textContent = `${who(player)}  vs  ${who(opp)}`;
 	fight = createFight(player, opp, Date.now() & 0xffffff);
 	updateHud();
 	sfx.preload([...ARENA_SOUNDS, 'music-victory']);
@@ -1890,10 +1926,9 @@ async function startDuel(playerRec, foe, wielder = playerRec.wielder) {
 	if (!ok) logLine({ icon: '·', text: tx('arena.noGl') }, -1);
 	await reveal(foe);
 	if (current !== 'arena') return;
-	$('hp-name-1').textContent = nm.weapon(opp);
-	$('arena-kit').textContent = `${who(player)}  vs  ${who(opp)}`;
 	await countdown();
 	if (current !== 'arena') return;
+	crowdSay('start', 1, true);
 	runFight();
 }
 
@@ -1945,7 +1980,8 @@ function runFight() {
 			fight = null;
 			// The finishing blow plays out in slow motion.
 			if (stage && !reducedMotion()) stage.timeScale = 0.3;
-			// The ring celebrates the winner; then the stamp slams, then the result.
+			// The stamp slams at once, the ring celebrates (confetti or rubbish),
+			// then the arena blurs straight into the result.
 			startSettle(won, winnerSideOf(f));
 			settle?.timers.push(setTimeout(() => current === 'arena' && endFight(won, f), reducedMotion() ? 1100 : 5000));
 			return;
@@ -1971,13 +2007,13 @@ function arenaSound(kind, { type, shot } = {}) {
 	else if (kind === 'block') sfx.play('clash', { volume: 0.75 });
 	else if (kind === 'parry') {
 		sfx.play('parry', { volume: 0.95 });
-		sfx.play('crowd-roar', { volume: 0.22, delay: 0.1 });
+		crowdRoar(0.22, 2);
 	} else if (kind === 'hit' || kind === 'crit') {
 		const big = kind === 'crit';
 		if (sharp) sfx.play(type === 'axe' ? 'chop' : 'slice', { volume: big ? 0.9 : 0.7 });
 		sfx.play('thud', { volume: sharp ? (big ? 0.6 : 0.35) : big ? 1 : 0.8, rate: type === 'blunt' ? 0.85 : 1 });
-		if (big) sfx.play('crowd-roar', { volume: 0.3 });
-	} else if (kind === 'ko') sfx.play('crowd-roar', { volume: 0.6 });
+		if (big) crowdRoar(0.3, 2.5);
+	} else if (kind === 'ko') crowdRoar(0.6, 4);
 	else if (kind === 'dodge') sfx.play('swing', { volume: 0.35, rate: 1.4 });
 	else if (kind === 'flash') {
 		// A crit: the arena window flashes white for a moment.
@@ -2033,7 +2069,7 @@ function stopSettle() {
 	cancelAnimationFrame(settle.raf);
 	for (const id of settle.timers) clearTimeout(id);
 	settle.el?.remove();
-	document.querySelector('[data-bind="arena-stage"]')?.classList.remove('is-settling');
+	document.querySelector('[data-bind="arena-stage"]')?.classList.remove('is-settling', 'is-stomped');
 	arenaView?.stopCelebrate?.();
 	settle = null;
 }
@@ -2041,9 +2077,17 @@ function stopSettle() {
 function startSettle(won, winnerSide) {
 	stopSettle();
 	settle = { el: null, raf: 0, timers: [] };
+	const calm = reducedMotion();
 	arenaView?.celebrate?.(winnerSide);
-	// Let the finishing blow land, then blur the ring and slam the stamp.
-	settle.timers.push(setTimeout(() => settleStamp(won), reducedMotion() ? 100 : 1300));
+	const later = (fn, ms) => settle.timers.push(setTimeout(() => settle && fn(), ms));
+	// The finishing blow lands (slow motion), then the stamp stomps the sharp ring.
+	later(() => settleStamp(won), calm ? 100 : 450);
+	// Then the confetti or the rubbish, thrown inside the 3D arena.
+	later(() => { if (won) arenaView?.throwConfetti?.(winnerSide); else arenaView?.throwTrash?.(1 - winnerSide); }, calm ? 200 : 1200);
+	// The crowd has its say about it.
+	later(() => crowdSay(won ? 'win' : 'lose', 1, true), calm ? 300 : 1700);
+	// The blur is the transition: it hands the arena over to the result screen.
+	if (!calm) later(() => document.querySelector('[data-bind="arena-stage"]')?.classList.add('is-settling'), 4400);
 }
 
 const SETTLE_INK = '#111';
@@ -2060,20 +2104,29 @@ const CONFETTI = ['#f8f0de', '#d9352c', '#2f5fd0', '#ffd36a', '#9ae56a', '#ff8fb
 function settleStamp(won) {
 	const stageEl = document.querySelector('[data-bind="arena-stage"]');
 	if (!stageEl || !settle) return;
-	stageEl.classList.add('is-settling');
 	const el = document.createElement('div');
 	el.className = 'settle';
 	el.setAttribute('aria-hidden', 'true');
+	// The result screen's own stamp (same markup and classes), scaled up.
 	const stamp = document.createElement('div');
-	stamp.className = `settle-stamp ${won ? 'is-win' : 'is-loss'}`;
-	stamp.textContent = tx(won ? 'result.stampWin' : 'result.stampLoss');
+	stamp.className = `result-stamp settle-result-stamp ${won ? 'is-win' : 'is-loss'}`;
+	const title = document.createElement('div');
+	title.className = 'result-title';
+	title.textContent = tx(won ? 'result.victory' : 'result.defeat');
+	stamp.appendChild(title);
 	el.appendChild(stamp);
 	stageEl.appendChild(el);
 	settle.el = el;
-	sfx.play('thud', { volume: 1, rate: won ? 0.9 : 0.7 });
-	if (won) sfx.play('crowd-roar', { volume: 0.7, delay: 0.15 });
-	if (reducedMotion()) return;
-	settle.timers.push(setTimeout(() => settle && (won ? confetti(el) : throwTrash(el)), 250));
+	// A heavy stomp: camera shake and dust, a shaking window, a low double thud.
+	arenaView?.stomp?.(1);
+	if (!reducedMotion()) {
+		stageEl.classList.remove('is-stomped');
+		void stageEl.offsetWidth;
+		stageEl.classList.add('is-stomped');
+	}
+	sfx.play('thud', { volume: 1, rate: 0.6 });
+	sfx.play('thud', { volume: 0.7, rate: 0.42, delay: 0.07 });
+	if (won) crowdRoar(0.7, 5);
 }
 
 // A piece-by-piece physics loop shared by confetti and trash.
@@ -2145,7 +2198,56 @@ function throwTrash(host) {
 	}, 3.6);
 }
 
+// ---------------------------------------------------- the crowd speaks ---
+
+// Comic speech bubbles from the stands, by context: at most one every ~3 s,
+// never over a cut-in. `force` skips the cooldown (fight start, the ending).
+const crowd = { last: 0, hold: false, miss: [0, 0], nearKo: [false, false] };
+function crowdReset() {
+	crowd.last = 0; crowd.hold = false; crowd.miss = [0, 0]; crowd.nearKo = [false, false];
+	const box = $('crowd');
+	if (box) box.innerHTML = '';
+}
+function crowdSay(key, chance = 1, force = false) {
+	const box = $('crowd');
+	if (!box || crowd.hold || Math.random() >= chance) return;
+	const now = performance.now();
+	if (!force && now - crowd.last < 3000) return;
+	crowd.last = now;
+	const el = document.createElement('div');
+	const left = Math.random() < 0.5;
+	el.className = `crowd-bubble ${Math.random() < 0.5 ? 'is-tail-up' : 'is-tail-down'}`;
+	el.textContent = word(`crowd.${key}`);
+	el.style.setProperty('--tilt', `${(Math.random() * 8 - 4).toFixed(1)}deg`);
+	const x = 4 + Math.random() * 22; // % from its own edge of the window
+	el.style[left ? 'left' : 'right'] = `${x}%`;
+	el.style.top = `${10 + Math.random() * 6}px`;
+	box.appendChild(el);
+	setTimeout(() => el.remove(), 2400);
+}
+
+// What the crowd reacts to in a fight event.
+function crowdReact(e) {
+	const hp = (s) => (fight?.f?.[s] ? fight.f[s].hp / fight.f[s].maxHp : 1);
+	if (e.kind === 'hit') {
+		crowd.miss[e.by] = 0;
+		const target = 1 - e.by;
+		if (!e.blocked && hp(target) < 0.15 && !crowd.nearKo[target] && fight?.f?.[target]?.hp > 0) { crowd.nearKo[target] = true; crowdSay('nearKo', 0.9); }
+		else if (e.crit) crowdSay('crit', 0.5);
+		else if (hp(e.by) < 0.35 && hp(e.by) < hp(target)) crowdSay('comeback', 0.5);
+	} else if (e.kind === 'miss') {
+		if (++crowd.miss[e.by] >= 3) { crowd.miss[e.by] = 0; crowdSay('streak', 0.8); }
+	} else if (e.kind === 'parry') crowdSay('parry', 0.6);
+	else if (e.kind === 'status') {
+		if (e.status === 'burning') crowdSay('burn', 0.7);
+		else if (e.status === 'frozen' || e.status === 'chilled') crowdSay('freeze', 0.5);
+		else if (e.status === 'poisoned') crowdSay('poison', 0.6);
+	} else if (e.kind === 'ko' && !e.timeout) crowdSay('ko', 1, true);
+}
+
 function onFightEvent(e, names) {
+	crowdReact(e);
+	if (e.kind === 'status' && e.status === 'staggered') staggerUntil[e.on] = performance.now() + 900;
 	if (stage?.view === arenaView) arenaView.event(e);
 	const side = e.kind === 'hit' || e.kind === 'poke' ? e.by : e.kind === 'miss' ? (e.dodged ? 1 - e.by : e.by) : e.kind === 'status' || e.kind === 'parry' ? e.on : -1;
 	if (e.kind === 'shot') return; // the arena shows it flying; the hit gets the line
@@ -2219,12 +2321,118 @@ function statusText(f) {
 	return bits.join(' · ');
 }
 
+// ---- status icons under each HUD card: ink-style SVG, a countdown ring and
+// a stack number. Built once per status, then updated every tick.
+const FX_ICON = {
+	burn: '<path d="M16 3c1 6 8 9 8 17a8 8 0 0 1-16 0c0-4 2-6 4-8 0 3 2 4 3 4 0-4-1-8 1-13z" fill="#ff8a2b"/><path d="M16 28a4 4 0 0 1-4-4c0-3 3-4 4-7 1 3 4 4 4 7a4 4 0 0 1-4 4z" fill="#ffd36a" stroke="none"/>',
+	poison: '<path d="M16 3C11 11 7 15 7 20a9 9 0 0 0 18 0c0-5-4-9-9-17z" fill="#6fbf4a"/><path d="M12 20a4 4 0 0 0 3 4" stroke="#f8f0de" stroke-width="2"/>',
+	chill: '<path d="M16 4v24M6 10l20 12M26 10L6 22M12 5l4 3 4-3M12 27l4-3 4 3" stroke="#2f5fd0"/>',
+	frozen: '<path d="M6 8l10-4 10 4v14l-10 6-10-6z" fill="#bfe3ff"/><path d="M6 8l10 5 10-5M16 13v15" stroke-width="1.8"/>',
+	stagger: '<path d="M16 4l2.4 5.6 6 .6-4.5 4 1.4 6-5.3-3.2-5.3 3.2 1.4-6-4.5-4 6-.6z" fill="#ffd36a"/><path d="M5 22l1 2.4 2.6.2-2 1.7.6 2.5-2.2-1.4-2.2 1.4.6-2.5-2-1.7 2.6-.2z" fill="#ffd36a" stroke-width="1.4"/>',
+	cracked: '<path d="M16 2l5 5-1 17h-8L11 7z" fill="#e9e4d6"/><path d="M7 24h18M16 24v6" /><path d="M16 4l-3 7 4 3-3 6" stroke="#d9352c" stroke-width="2.2"/>',
+	thorns: '<path d="M16 3l3 8 8-1-6 6 6 8-9-2-2 7-2-7-9 2 6-8-6-6 8 1z" fill="#6a9a3a"/>',
+	wind: '<path d="M6 22c0-9 8-15 20-16-1 12-7 20-16 20z" fill="#8ee08a"/><path d="M8 24C14 17 18 13 24 9" stroke-width="1.8"/>',
+};
+const FX_LABEL = {
+	burn: () => tx('stat.burning'),
+	poison: (n) => tx('stat.poison', { n }),
+	chill: (n) => tx('status.chill', { n }),
+	frozen: () => tx('stat.frozen'),
+	stagger: () => tx('fx.stagger'),
+	cracked: () => tx('stat.cracked'),
+	thorns: () => tx('fx.thorns'),
+	wind: () => tx('fx.wind'),
+};
+const fxEls = [new Map(), new Map()]; // side -> status -> element
+const fxPeak = [{}, {}]; // the longest a timed status has been seen, to size its ring
+const staggerUntil = [0, 0];
+
+function resetFx() {
+	for (let i = 0; i < 2; i++) {
+		fxEls[i].clear();
+		fxPeak[i] = {};
+		staggerUntil[i] = 0;
+		$(`fx-${i}`).innerHTML = '';
+	}
+}
+
+// What is on a fighter now: [key, share of the ring left (null: no countdown), stack count].
+function fxActive(m, side) {
+	const out = [];
+	const timed = (key, left, max, n) => {
+		fxPeak[side][key] = Math.max(fxPeak[side][key] || 0, left, max || 0);
+		out.push([key, Math.min(1, left / fxPeak[side][key]), n]);
+	};
+	if (m.frozen > 0) timed('frozen', m.frozen);
+	if (m.burn > 0) timed('burn', m.burn, 3);
+	if (m.venomT > 0 && m.venom > 0) timed('poison', m.venomT, 5, m.venom);
+	if (m.frost > 0 && !(m.frozen > 0)) timed('chill', m.slowT, 4, m.frost);
+	const stag = staggerUntil[side] - performance.now();
+	if (stag > 0) out.push(['stagger', stag / 900, 0]);
+	if (m.cracked) out.push(['cracked', null, 0]);
+	if (m.thorns > 0) out.push(['thorns', null, 0]);
+	if (m.secondWind) out.push(['wind', null, 0]);
+	return out;
+}
+
+function syncFx(m, side) {
+	const row = $(`fx-${side}`), els = fxEls[side];
+	const active = fxActive(m, side);
+	const keep = new Set(active.map((a) => a[0]));
+	for (const [key, el] of els) {
+		if (keep.has(key)) continue;
+		el.remove();
+		els.delete(key);
+		fxPeak[side][key] = 0; // the next one sizes its own ring
+	}
+	for (const [key, share, n] of active) {
+		let el = els.get(key);
+		if (!el) {
+			el = document.createElement('span');
+			el.className = `fx is-${key}${share === null ? ' is-static' : ''}`;
+			el.innerHTML = `<svg class="fx-ring" viewBox="0 0 32 32"><circle cx="16" cy="16" r="14" pathLength="100"/></svg><svg class="fx-icon" viewBox="0 0 32 32" fill="none" stroke="#111" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round">${FX_ICON[key]}</svg><b></b>`;
+			els.set(key, el);
+			row.appendChild(el);
+		}
+		if (share !== null) el.style.setProperty('--p', share.toFixed(3));
+		const label = FX_LABEL[key](n);
+		if (el.dataset.label !== label) {
+			el.dataset.label = label;
+			el.title = label;
+			el.querySelector('b').textContent = n > 1 || key === 'chill' ? String(n) : '';
+		}
+	}
+}
+
+// The durability pips: how many of the eight are still lit, and a flash
+// whenever one goes out. 'worn' under a third; 'cracked' when it has gone.
+function syncWear(m, side) {
+	const box = $(`wear-${side}`);
+	const pips = box.querySelectorAll('.wear-pips i');
+	const unbreakable = m.maxIntegrity === Infinity;
+	const share = unbreakable ? 1 : Math.max(0, m.integrity) / (m.maxIntegrity || 1);
+	const lit = unbreakable ? pips.length : m.cracked ? 0 : Math.max(1, Math.ceil(share * pips.length - 1e-6));
+	const state = unbreakable ? 'unbreakable' : m.cracked ? 'cracked' : share <= 1 / 3 ? 'worn' : 'ok';
+	if (box.dataset.state !== state) box.dataset.state = state;
+	if (box.dataset.lit !== String(lit)) {
+		const dropped = box.dataset.lit !== undefined && lit < Number(box.dataset.lit);
+		box.dataset.lit = String(lit);
+		pips.forEach((p, i) => p.classList.toggle('on', i < lit));
+		if (dropped) {
+			box.classList.remove('is-flash');
+			void box.offsetWidth;
+			box.classList.add('is-flash');
+		}
+	}
+}
+
 function updateHud() {
 	const f = (fight || arenaView?.fight)?.f;
 	if (!f) return;
 	for (let i = 0; i < 2; i++) {
 		$(`hp-${i}`).style.width = `${(100 * f[i].hp) / f[i].maxHp}%`;
-		$(`wear-${i}`).style.width = f[i].maxIntegrity === Infinity ? '100%' : `${(100 * f[i].integrity) / (f[i].maxIntegrity || 1)}%`;
+		syncWear(f[i], i);
+		syncFx(f[i], i);
 		$(`status-${i}`).textContent = statusText(f[i]);
 	}
 }
@@ -2233,7 +2441,14 @@ let lastCard = null;
 
 async function endFight(won, f) {
 	if (stage) stage.timeScale = 1;
-	if (won) sfx.play('music-victory', { volume: 0.35, detune: 0, bus: 'music' });
+	if (won) {
+		// A looping handle so leaving the result screen can stop it; it is
+		// cut at the fanfare's own length (about 32 s).
+		sfx.stop('music-victory', { fade: 0.05 });
+		sfx.loop('music-victory', { volume: 0.35, fade: 0.05, bus: 'music' });
+		clearTimeout(fanfareTimer);
+		fanfareTimer = setTimeout(() => sfx.stop('music-victory', { fade: 1.5 }), 31000);
+	}
 	roster = null; // fresh challengers after every duel
 	const rec = store.data.weapons.find((w) => w.id === duel.playerId);
 	if (rec) {
@@ -2359,16 +2574,16 @@ function renderDuels() {
 		list.appendChild(li);
 		return;
 	}
-	// Challengers: the fighter is known, the weapon sealed, grade and all,
-	// so nobody can steer round the hard ones.
+	// Challengers: the fighter and the weapon they carry, in plain sight.
 	for (const c of rosterFor(w)) {
 		const F = WIELDERS[c.wielder];
+		const cw = c.weapon;
 		const li = document.createElement('li');
 		li.className = 'ink-box opponent challenger';
 		li.innerHTML = `
 			<span class="choice-icon challenger-icon" style="--icon-bg:${F.look.body}">${[...nm.role(c.wielder)][0]}</span>
 			<div><p class="weapon-name">${esc(nm.wielder(c.wielder))}</p><p class="weapon-meta">${esc(nm.role(c.wielder))}</p>
-			<p class="sealed"><span class="sealed-thumb" aria-hidden="true">?</span><span>${tx('duels.sealed')}${c.source.armory ? tx('duels.forgedByYou') : ''}</span></p></div>
+			<p class="opp-weapon"><svg class="opp-thumb" viewBox="0 0 100 100" aria-hidden="true"><path d="${outlinePath(cw.outline)}" /></svg><span><b>${esc(nm.weapon(cw))}</b> · ${esc(kindLabel(cw))}${c.source.armory ? esc(tx('duels.forgedByYou')) : ''}</span></p></div>
 			<button class="btn btn-small btn-primary">${tx('duels.fight')}</button>`;
 		li.querySelector('button').addEventListener('click', () => chooseFighter(w, c, 'duels'));
 		list.appendChild(li);
