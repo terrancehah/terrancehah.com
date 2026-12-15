@@ -119,6 +119,15 @@ export function stop(name, { fade = 0.8 } = {}) {
 	l.src.stop(ctx.currentTime + fade + 0.05);
 }
 
+// Background music: one track at a time, crossfaded. null stops it.
+let currentMusic = null;
+export function music(name, { volume = 0.22 } = {}) {
+	if (name === currentMusic) return;
+	if (currentMusic) stop(currentMusic, { fade: 1.2 });
+	currentMusic = name;
+	if (name) loop(name, { volume, fade: 1.6 });
+}
+
 export function isMuted() { return muted; }
 
 export function setMuted(on) {

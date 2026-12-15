@@ -117,6 +117,9 @@ function show(name) {
 	if (current === 'arena' && name !== 'arena') stopFight();
 	// The crowd only murmurs while you're in the arena.
 	if (name !== 'arena') sfx.stop('crowd-ambience');
+	// Music: a calm tune in the forge hall, the battle theme in the arena,
+	// none elsewhere (the result screen plays its own short fanfare).
+	sfx.music(name === 'home' ? 'music-hall' : name === 'arena' ? 'music-battle' : null, { volume: name === 'home' ? 0.16 : 0.2 });
 	current = name;
 	for (const s of document.querySelectorAll('.screen')) s.hidden = s.dataset.screen !== name;
 	const tabs = $('tabs');
@@ -141,6 +144,7 @@ function latestWeapon() {
 const metaLine = (w) => `${TYPES[w.type].label}${w.trait ? ' · ' + TRAITS[w.trait].label : ''}${WIELDERS[w.wielder] ? ' · ' + WIELDERS[w.wielder].role : ''}`;
 
 function renderHome() {
+	sfx.music('music-hall', { volume: 0.16 }); // also on first load, not only on return
 	const weapons = [...store.data.weapons].reverse();
 	// The hall is made once the 3D module is in.
 	threeReady.then((ok) => {
@@ -1747,7 +1751,7 @@ async function startDuel(playerRec, foe, wielder = playerRec.wielder) {
 	$('arena-kit').textContent = `${who(player)}  vs  ${WIELDERS[foe.wielder]?.role || 'Challenger'} · ?`;
 	fight = createFight(player, opp, Date.now() & 0xffffff);
 	updateHud();
-	sfx.preload(ARENA_SOUNDS);
+	sfx.preload([...ARENA_SOUNDS, 'music-victory']);
 	sfx.loop('crowd-ambience', { volume: 0.32 });
 	// A colosseum or a temple courtyard, turn and turn about.
 	arenaTurn = (arenaTurn + 1) % ARENA_KINDS.length;
@@ -1889,8 +1893,7 @@ function onFightEvent(e, names) {
 	};
 	if (e.kind === 'hit') {
 		const target = 1 - e.by;
-		pop(`burst${e.crit ? ' is-crit' : ''}`, e.crit ? `${e.verb.replace('!', '')} CRIT!` : e.blocked ? 'BLOCK!' : e.verb, target, -30);
-		pop('damage', `-${e.dmg}`, target, 40);
+		pop(`burst${e.crit ? ' is-crit' : ''}`, e.crit ? `${e.verb.replace('!', '')}!!` : e.blocked ? 'CLANG!' : e.verb, target, -30);
 	} else if (e.kind === 'parry') {
 		pop('burst is-parry', 'PARRY!', e.on, -30);
 		pop('damage is-status', 'thrown off', e.by, 40);
@@ -1927,6 +1930,7 @@ let lastCard = null;
 
 async function endFight(won, f) {
 	if (stage) stage.timeScale = 1;
+	if (won) sfx.play('music-victory', { volume: 0.35, detune: 0 });
 	roster = null; // fresh challengers after every duel
 	const rec = store.data.weapons.find((w) => w.id === duel.playerId);
 	if (rec) {

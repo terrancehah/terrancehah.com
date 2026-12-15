@@ -33,3 +33,11 @@ crowd-roar     <- same pack, "04 - Strong cheering - II - Short"
 sizzle-1..3 <- "Steam release sounds" by bart, steam hisses Marker #1-3
                https://opengameart.org/content/steam-release-sounds
                License: CC0 1.0 (public domain)
+
+music-battle   <- "Medieval: Battle" by RandomMind (battle_7)
+music-victory  <- "Medieval: Victory Theme" by RandomMind
+music-hall     <- "Medieval: Exploration" by RandomMind
+               https://opengameart.org/content/medieval-battle
+               https://opengameart.org/content/medieval-victory-theme
+               https://opengameart.org/content/medieval-exploration
+               License: CC0 1.0 (public domain). Converted to mono AAC.
