@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import worker, { hydrate, hydrateStats, unpackHydrated, packJson, LIMITS } from '../src/worker.js';
-import { presetWeapon, simulate, makeRng } from '../../playground/onecraft-rules.js';
+import { presetWeapon, WIELDERS, simulate, makeRng } from '../../playground/onecraft-rules.js';
 import { ODDITIES } from '../../playground/onecraft-oddities.js';
 
 // ---- a tiny D1-shaped adapter over node:sqlite ----
@@ -136,6 +136,31 @@ for (let s = 1; s <= 25; s++) {
 }
 assert.equal((await call('POST', '/v1/duel', { key: A.key, body: { championId: aId, opponentId: aRecs[1].id } })).status, 404);
 assert.equal((await call('POST', '/v1/duel', { key: A.key, body: { championId: aId, opponentId: put.json.champions[1].weaponId } })).status, 400, 'own weapon');
+// ---- duel with a chosen wielder: stored entry untouched, server == local simulate ----
+{
+	const wkeys = Object.keys(WIELDERS);
+	const storedW = JSON.parse(rowA.record).wielder;
+	const other = wkeys.find((k) => k !== storedW);
+	const before = JSON.stringify(env.DB.raw.prepare('SELECT record, hydrated FROM weapons WHERE id=?').get(aId));
+	for (let i = 0; i < 25; i++) {
+		env.DB.raw.prepare('UPDATE players SET duels_today = 0 WHERE id = ?').run(A.playerId);
+		const r = await call('POST', '/v1/duel', { key: A.key, body: { championId: aId, opponentId: foeId, wielder: other } });
+		assert.equal(r.status, 200, JSON.stringify(r.json));
+		assert.equal(r.json.challengerWielder, other);
+		const mineRec = { ...JSON.parse(rowA.record), wielder: other };
+		const loc = simulate(hydrate(mineRec), hydrate(JSON.parse(rowB.record)), r.json.seed);
+		assert.equal(loc.winner === 1 ? 1 : 0, r.json.winner, 'server winner equals local simulate with the chosen wielder');
+	}
+	assert.equal(JSON.stringify(env.DB.raw.prepare('SELECT record, hydrated FROM weapons WHERE id=?').get(aId)), before, 'stored entry unchanged');
+	env.DB.raw.prepare('UPDATE players SET duels_today = 0 WHERE id = ?').run(A.playerId);
+	const bad = await call('POST', '/v1/duel', { key: A.key, body: { championId: aId, opponentId: foeId, wielder: 'nobody' } });
+	assert.equal(bad.json.challengerWielder, storedW, 'invalid wielder falls back to stored');
+	// put the ladder back as later checks expect it
+	env.DB.raw.prepare('DELETE FROM duels WHERE id != ?').run(d.json.duelId);
+	env.DB.raw.prepare('UPDATE weapons SET rating = 1000 + ?, wins = ?, losses = ? WHERE id = ?').run(d.json.delta, d.json.winner === 0 ? 1 : 0, d.json.winner === 0 ? 0 : 1, aId);
+	env.DB.raw.prepare('UPDATE weapons SET rating = 1000 - ?, wins = ?, losses = ? WHERE id = ?').run(d.json.delta, d.json.winner === 1 ? 1 : 0, d.json.winner === 1 ? 0 : 1, foeId);
+	env.DB.raw.prepare('UPDATE players SET duels_today = 1 WHERE id = ?').run(A.playerId);
+}
 ok(`duel (winner ${d.json.winner}, delta ${d.json.delta}); server winner equals local simulate`);
 
 // ---- duel uses the stored hydrated subset, not weaponFromOutline ----

@@ -1858,9 +1858,12 @@ const WIELDER_KEYS = Object.keys(WIELDERS);
 // ---- choose a fighter: before every duel, whoever you like carries it ----
 
 let pending = null; // { rec, foe, back }: foe is a challenger, or null for any
-function chooseFighter(rec, foe = null, back = 'armory', entrySlot = null) {
-	const own = entrySlot != null && WIELDERS[rec.wielder] ? rec.wielder : null;
-	pending = { rec, foe, back, entrySlot, key: own || (store.data.lastFighter && WIELDERS[store.data.lastFighter] ? store.data.lastFighter : WIELDER_KEYS[0]) };
+// `ranked`: { slot, opponent } when the chosen fighter will carry a ranked entry into a rated duel.
+function chooseFighter(rec, foe = null, back = 'armory', entrySlot = null, ranked = null) {
+	// const own = entrySlot != null && WIELDERS[rec.wielder] ? rec.wielder : null;
+	// The entry's stored fighter is for when it is attacked; picking for a duel or editing the entry starts from the chooser's normal default.
+	const own = null;
+	pending = { rec, foe, back, entrySlot, ranked, key: own || (store.data.lastFighter && WIELDERS[store.data.lastFighter] ? store.data.lastFighter : WIELDER_KEYS[0]) };
 	show('fighter');
 	fighterSub();
 	renderWielders(true);
@@ -2646,12 +2649,15 @@ async function endFight(won, f) {
 	// The fanfare already played during the settle and ended with the stamp.
 	roster = null; // fresh challengers after every duel
 	// Ranked bouts count on the ladder, not in the practice record.
-	const rec = ranked ? null : store.data.weapons.find((w) => w.id === duel.playerId);
+	// const rec = ranked ? null : store.data.weapons.find((w) => w.id === duel.playerId);
+	// Fights you start count on your armory weapon, ranked ones too (the ladder keeps its own record).
+	const rec = store.data.weapons.find((w) => w.id === (ranked ? ranked.localId : duel.playerId));
 	if (rec) {
 		if (won) rec.wins = (rec.wins || 0) + 1;
 		else rec.losses = (rec.losses || 0) + 1;
 	}
-	if (!ranked) {
+	// if (!ranked) {
+	if (rec || !ranked) {
 		if (won) store.data.wins++;
 		else store.data.losses++;
 		store.save();
@@ -2845,13 +2851,13 @@ function loadDuelOpps(w) {
 
 const duelTag = (cls, text) => `<span class="duel-tag ${cls}">${esc(text)}</span>`;
 
-async function rankedDuelFrom(entry, o) {
+async function rankedDuelFrom(entry, o, wielder = null) {
 	if (duelBusy) return;
 	duelBusy = o.weaponId;
 	duelMsg = '';
 	renderDuels();
 	try {
-		const res = await onlineApi.duel(entry.weaponId, o.weaponId);
+		const res = await onlineApi.duel(entry.weaponId, o.weaponId, wielder);
 		// Both sides exactly as the Worker fought them (sanitised), not our copies.
 		const rec = res.opponent?.record || o.record;
 		const relic = res.opponent?.relic ?? o.relic;
@@ -2863,7 +2869,8 @@ async function rankedDuelFrom(entry, o) {
 		duelBusy = '';
 		rk.stale = true;
 		duelOpps = null;
-		startDuel(mine, foe, mine.wielder, { seed: res.seed, cloaked: isCloaked(relic, rec), result: res, owner });
+		// startDuel(mine, foe, mine.wielder, { seed: res.seed, cloaked: isCloaked(relic, rec), result: res, owner });
+		startDuel(mine, foe, WIELDERS[res.challengerWielder] ? res.challengerWielder : (wielder || mine.wielder), { seed: res.seed, cloaked: isCloaked(relic, rec), result: res, owner, localId: store.data.weapons.find((w) => sameEntry(entry, w))?.id });
 		return;
 	} catch (err) { duelMsg = errText(err); }
 	duelBusy = '';
@@ -2936,7 +2943,9 @@ function renderDuels() {
 				<p class="duel-tags">${duelTag('is-online', tx('online.tagOnline', { owner: o.owner || '?' }))}</p></div>
 				<button class="btn btn-small btn-primary"${duelBusy ? ' disabled' : ''}>${busy ? tx('online.fighting') : tx('duels.fight')}</button>`;
 			// Ranked weapon: a rated duel on the Worker. Otherwise a plain local fight.
-			li.querySelector('button').addEventListener('click', () => (entry ? rankedDuelFrom(entry, o) : chooseFighter(w, it.foe, 'duels')));
+			// li.querySelector('button').addEventListener('click', () => (entry ? rankedDuelFrom(entry, o) : chooseFighter(w, it.foe, 'duels')));
+			// A ranked weapon picks its fighter in the chooser first, like any duel.
+			li.querySelector('button').addEventListener('click', () => (entry ? chooseFighter(w, it.foe, 'duels', null, { entry, o }) : chooseFighter(w, it.foe, 'duels')));
 		}
 		list.appendChild(li);
 	}
@@ -3219,7 +3228,7 @@ async function rankedFind(slot) {
 	renderOnline();
 }
 
-async function rankedFight() {
+async function rankedFight(wielder = null) {
 	const f = rk.found;
 	const c = f && slotChamp(f.slot);
 	if (!c || rk.busy) return;
@@ -3227,7 +3236,7 @@ async function rankedFight() {
 	rk.msg = '';
 	renderOnline();
 	try {
-		const res = await onlineApi.duel(c.weaponId, f.opp.weaponId);
+		const res = await onlineApi.duel(c.weaponId, f.opp.weaponId, wielder);
 		// Both sides exactly as the Worker fought them (sanitised), not our copies.
 		const rec = res.opponent?.record || f.opp.record;
 		const relic = res.opponent?.relic ?? f.opp.relic;
@@ -3240,7 +3249,8 @@ async function rankedFight() {
 		rk.found = null;
 		rk.busy = '';
 		rk.stale = true;
-		startDuel(mine, foe, mine.wielder, { seed: res.seed, cloaked: isCloaked(relic, rec), result: res, owner });
+		// startDuel(mine, foe, mine.wielder, { seed: res.seed, cloaked: isCloaked(relic, rec), result: res, owner });
+		startDuel(mine, foe, WIELDERS[res.challengerWielder] ? res.challengerWielder : (wielder || mine.wielder), { seed: res.seed, cloaked: isCloaked(relic, rec), result: res, owner, localId: store.data.weapons.find((w) => sameEntry(c, w))?.id });
 		return;
 	} catch (err) { rk.msg = errText(err); }
 	rk.busy = '';
@@ -3353,7 +3363,14 @@ const actions = {
 		if (!pending) return;
 		store.data.lastFighter = pending.key;
 		store.save();
-		const { rec, foe, key, entrySlot } = pending;
+		const { rec, foe, key, entrySlot, ranked } = pending;
+		if (ranked) {
+			// A rated duel: the Worker fights this fighter for the entry (its stored one stays).
+			pending = null;
+			if (ranked.o) { duelsView = 'practice'; show('duels'); rankedDuelFrom(ranked.entry, ranked.o, key); }
+			else { duelsView = 'ranked'; show('duels'); rankedFight(key); }
+			return;
+		}
 		if (entrySlot != null) {
 			// Same record id to the same slot: the rating stays, the fighter changes.
 			pending = null;
@@ -3399,7 +3416,14 @@ const actions = {
 	},
 	'ranked-retire': (el) => rankedRetire(Number(el.dataset.slot)),
 	'ranked-find': (el) => rankedFind(Number(el.dataset.slot)),
-	'ranked-fight': () => rankedFight(),
+	// 'ranked-fight': () => rankedFight(),
+	'ranked-fight': () => {
+		const f = rk.found;
+		const c = f && slotChamp(f.slot);
+		if (!c?.record || rk.busy) return;
+		const local = store.data.weapons.find((w) => sameEntry(c, w));
+		chooseFighter({ ...(local || c.record) }, null, 'entries', null, { slot: c.slot });
+	},
 	// 'ranked-back': () => { duelsView = 'ranked'; rk.stale = true; show('duels'); },
 	'ranked-back': () => { duelsView = 'practice'; rk.stale = true; show('duels'); },
 	'inspect-duel': () => {
@@ -3453,10 +3477,13 @@ document.addEventListener('click', (e) => {
 // The language: static text is filled in by data-i18n, and a switch redoes
 // the current screen's own text. The button names the language it switches to.
 function syncLangUi() {
-	const b = $('lang-btn');
-	b.textContent = getLang() === 'zh' ? 'EN' : '中';
-	b.lang = getLang() === 'zh' ? 'en' : 'zh';
-	b.setAttribute('aria-label', tx('lang.aria'));
+	// const b = $('lang-btn');
+	// Every screen's language button (home, Armory, Duels, Smith) stays in step.
+	for (const b of document.querySelectorAll('[data-action="lang"]')) {
+		b.textContent = getLang() === 'zh' ? 'EN' : '中';
+		b.lang = getLang() === 'zh' ? 'en' : 'zh';
+		b.setAttribute('aria-label', tx('lang.aria'));
+	}
 	for (const el of document.querySelectorAll('[data-action="mute"]')) el.setAttribute('aria-label', tx(sfx.isMuted() ? 'audio.unmute' : 'audio.mute'));
 	for (const el of document.querySelectorAll('[data-action="mute-music"]')) el.setAttribute('aria-label', tx(sfx.isMusicMuted() ? 'audio.unmuteMusic' : 'audio.muteMusic'));
 }

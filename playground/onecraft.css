@@ -1153,6 +1153,9 @@ body.craft {
 
 .screen-home .home-header { padding-top: 6px; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: nowrap; }
 .screen-home .home-header .lang-btn { flex: none; }
+/* The same title row (title left, language button right) on Armory, Duels and the Smith. */
+.screen-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: nowrap; }
+.screen-header .lang-btn { flex: none; }
 .screen-home .game-title { font-size: clamp(2rem, 9vw, 2.6rem); }
 .hall-stage { flex: 1; min-height: 300px; }
 

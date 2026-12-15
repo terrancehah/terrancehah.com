@@ -393,7 +393,10 @@ async function duel(req, env, player) {
 	if (foe.player_id === player.id) throw bad('You cannot duel your own weapon');
 	await spend(env, player, 'duels_today', LIMITS.duelsPerDay);
 
-	const a = fighterOf(mine);
+	// The challenger picks its fighter per duel (the stored wielder is for when
+	// the entry is attacked). Override on this fight's copy only; invalid/missing -> stored.
+	const challengerWielder = WIELDERS[body.wielder] ? body.wielder : (WIELDERS[parseRecord(mine).wielder] ? parseRecord(mine).wielder : Object.keys(WIELDERS)[0]);
+	const a = { ...fighterOf(mine), wielder: challengerWielder };
 	const b = fighterOf(foe);
 	const seed = crypto.getRandomValues(new Uint32Array(1))[0];
 	const result = simulate(a, b, seed);
@@ -411,7 +414,7 @@ async function duel(req, env, player) {
 			.bind(duelId, now, mine.id, foe.id, player.id, foe.player_id, a.name, b.name, seed, winner, aDelta, bDelta),
 	]);
 	return json({
-		duelId, seed, winner,
+		duelId, seed, winner, challengerWielder,
 		ratingBefore: round(mine.rating, 1), ratingAfter: round(mine.rating + aDelta, 1), delta: aDelta,
 		champion: { weaponId: mine.id, slot: mine.slot, record: parseRecord(mine), relic: mine.relic || null },
 		opponent: { weaponId: foe.id, record: parseRecord(foe), owner: foe.owner, name: foe.owner, rating: round(foe.rating, 1), relic: foe.relic || null },

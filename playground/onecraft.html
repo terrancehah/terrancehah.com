@@ -322,7 +322,10 @@
 
 			<!-- 9. Armory -->
 			<section class="screen screen-armory" data-screen="armory" aria-labelledby="armory-title" hidden>
-				<h2 class="screen-title" id="armory-title" data-i18n="tab.armory">Armory</h2>
+				<header class="screen-header">
+					<h2 class="screen-title" id="armory-title" data-i18n="tab.armory">Armory</h2>
+					<button class="btn btn-small mute-btn lang-btn" data-action="lang" aria-label="Switch to Chinese" lang="zh">中</button>
+				</header>
 				<p class="screen-sub" data-bind="armory-empty" data-i18n="armory.empty">Nothing forged yet. Every weapon you save hangs here.</p>
 				<p class="screen-sub" data-bind="armory-hint" data-i18n="armory.hint" hidden>Tap a weapon to inspect it in 3D.</p>
 				<!-- Pick mode: reached from the duel card; a tap chooses the duel weapon. -->
@@ -335,7 +338,10 @@
 
 			<!-- Duels -->
 			<section class="screen screen-duels" data-screen="duels" aria-labelledby="duels-title" hidden>
-				<h2 class="screen-title" id="duels-title" data-i18n="tab.duels">Duels</h2>
+				<header class="screen-header">
+					<h2 class="screen-title" id="duels-title" data-i18n="tab.duels">Duels</h2>
+					<button class="btn btn-small mute-btn lang-btn" data-action="lang" aria-label="Switch to Chinese" lang="zh">中</button>
+				</header>
 				<!-- Duel (online + house mix) | Rankings (the leaderboard) | Entries (your ranked weapons, account, history). -->
 				<div class="duels-seg" role="tablist" data-bind="duels-seg">
 					<button role="tab" data-action="duels-view" data-view="practice" data-i18n="online.tabDuel">Duel</button>
@@ -362,7 +368,10 @@
 
 			<!-- Smith -->
 			<section class="screen screen-smith" data-screen="smith" aria-labelledby="smith-title" hidden>
-				<h2 class="screen-title" id="smith-title" data-i18n="smith.title">The Smith</h2>
+				<header class="screen-header">
+					<h2 class="screen-title" id="smith-title" data-i18n="smith.title">The Smith</h2>
+					<button class="btn btn-small mute-btn lang-btn" data-action="lang" aria-label="Switch to Chinese" lang="zh">中</button>
+				</header>
 				<!-- Your record, in the same stat tiles as the weapon page. -->
 				<section class="smith-section" aria-labelledby="smith-record-title">
 					<h3 class="smith-h" id="smith-record-title" data-i18n="smith.hRecord">Your record</h3>
