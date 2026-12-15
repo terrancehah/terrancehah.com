@@ -35,7 +35,7 @@ export const ODDITIES = {
 		// light rays drawn live along the picture's beam (image space, 0 to 1
 		// from the bottom-left: where the beam enters, where it lands, and
 		// its width at each end).
-		scene: { image: 'relic-buster.webp', aspect: 1122 / 1402, rays: { from: [0.25, 1.02], to: [0.62, 0.33], w0: 0.07, w1: 0.2 } },
+		scene: { image: 'relic-buster.webp', aspect: 1122 / 1402, rays: { from: [0.25, 1.02], to: [0.62, 0.33], w0: 0.07, w1: 0.2 }, petals: ['#F4C542', '#FBF6EA'] },
 		signature: { name: 'Braver', verb: 'BRAVER!', every: 5, mul: 1.6 },
 		// How close a drawing must be (lower is closer), the width/length band
 		// its blade must fall in, and how clipped its point must be (an even
