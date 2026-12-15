@@ -255,6 +255,20 @@ export async function drawCard(weapon, snapshot, { result = null } = {}) {
 	}
 	ctx.restore();
 	inkBox(ctx, 40, 40, W - 92, H - 92, 2);
+	// A relic's card gets a glowing gold frame inside the ink one.
+	if (weapon.oddity) {
+		ctx.save();
+		ctx.strokeStyle = '#d9a52e';
+		ctx.shadowColor = 'rgba(255, 205, 90, 0.9)';
+		ctx.shadowBlur = 28;
+		ctx.lineWidth = 10;
+		ctx.strokeRect(62, 62, W - 136, H - 136);
+		ctx.shadowBlur = 0;
+		ctx.lineWidth = 3;
+		ctx.strokeStyle = '#8a5f0c';
+		ctx.strokeRect(76, 76, W - 164, H - 164);
+		ctx.restore();
+	}
 
 	// Header.
 	ctx.fillStyle = C.ink;
@@ -292,10 +306,17 @@ export async function drawCard(weapon, snapshot, { result = null } = {}) {
 	// top-left corner, as on the armory cards, in the same colours.
 	if (trait) {
 		seal(ctx, W - 210, 770, 110, trait.colour, trait.label, '');
-		const grade = weapon.type === 'oddity' || weapon.oddity ? 'unique' : RARITY[weapon.rarity] ? weapon.rarity : 'common';
+		const grade = weapon.oddity ? 'unique' : RARITY[weapon.rarity] ? weapon.rarity : 'common';
 		const label = grade === 'unique' ? '1 of 1' : RARITY[grade].label;
-		const ink = { common: '#6f6356', rare: '#2f4ba0', legendary: '#b07a12', unique: '#6b3fa0' }[grade];
-		stamp(ctx, 220, 230, label.toUpperCase(), ink, 0.55);
+		const ink = { common: '#77736d', rare: '#2f4ba0', legendary: '#6b3fa0', unique: '#b07a12' }[grade];
+		if (grade === 'unique') {
+			// Bigger, and glowing gold.
+			ctx.save();
+			ctx.shadowColor = 'rgba(255, 205, 90, 0.95)';
+			ctx.shadowBlur = 36;
+			stamp(ctx, 250, 250, label.toUpperCase(), ink, 0.85);
+			ctx.restore();
+		} else stamp(ctx, 220, 230, label.toUpperCase(), ink, 0.55);
 	}
 
 	// Name, type and who wields it.
@@ -309,7 +330,7 @@ export async function drawCard(weapon, snapshot, { result = null } = {}) {
 	const wielder = WIELDERS[weapon.wielder];
 	const mats = [...new Set([weapon.colours?.head, weapon.colours?.haft, weapon.colours?.grip])].map((m) => MATERIALS[m]?.label).filter(Boolean).join(' & ');
 	ctx.fillStyle = C.muted;
-	const sub = `${TYPES[weapon.type]?.label || 'Oddity'} of ${mats}${wielder ? ` · wielded by ${wielder.label} the ${wielder.role}` : ''}`;
+	const sub = `${weapon.oddity ? 'Relic' : TYPES[weapon.type]?.label || 'Oddity'} of ${mats}${wielder ? ` · wielded by ${wielder.label} the ${wielder.role}` : ''}`;
 	let subSize = 32;
 	ctx.font = `${subSize}px "Shantell Sans", sans-serif`;
 	while (ctx.measureText(sub).width > W - 190 && subSize > 20) ctx.font = `${(subSize -= 1)}px "Shantell Sans", sans-serif`;

@@ -16,15 +16,16 @@ import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler
 
-# Guns are kept out of the game for now: a firearm drawing is an oddity.
-TYPES = ["sword", "axe", "mace", "spear", "wand", "scythe", "bow", "oddity"]
+# Guns are kept out of the game for now: a firearm drawing is read as a bow
+# (the other ranged weapon). Random scribbles are no longer a type.
+TYPES = ["sword", "axe", "mace", "spear", "wand", "scythe", "bow"]
 # Words the model may use for one of the types, and the game's own names
 # (a mace is "blunt", a magic wand is "staff").
 SYNONYMS = {
     "staff": "wand", "rod": "wand", "crook": "wand", "sceptre": "wand", "scepter": "wand", "stick": "wand",
     "hammer": "mace", "club": "mace", "maul": "mace", "flail": "mace",
     "crossbow": "bow", "longbow": "bow",
-    "gun": "oddity", "pistol": "oddity", "rifle": "oddity", "musket": "oddity", "firearm": "oddity", "blaster": "oddity",
+    "gun": "bow", "pistol": "bow", "rifle": "bow", "musket": "bow", "firearm": "bow", "blaster": "bow",
     "lance": "spear", "trident": "spear", "halberd": "spear", "pike": "spear", "javelin": "spear",
     "sickle": "scythe", "blade": "sword", "dagger": "sword", "knife": "sword", "katana": "sword",
     "hatchet": "axe", "glaive": "axe",
@@ -35,7 +36,7 @@ MAX_BODY = 300_000  # a small drawing is a few tens of KB
 PROMPT = (
     "This is a one-stroke hand drawing of a weapon, with its handle at the bottom. "
     "Reply with exactly one lowercase word from this list and nothing else: "
-    "sword, axe, mace, spear, wand, scythe, bow, oddity.\n"
+    "sword, axe, mace, spear, wand, scythe, bow.\n"
     "- sword: a long straight or curved blade, often with a crossguard.\n"
     "- axe: a handle with a broad blade on one side near the top.\n"
     "- mace: a handle with a big, heavy head: a ball, block, or spiked lump at least three times "
@@ -45,8 +46,8 @@ PROMPT = (
     "twice as wide as the rod (a little knob, gem or star), or a curl or hook like a shepherd's crook.\n"
     "- scythe: a long handle with a long curved blade hanging off to one side.\n"
     "- bow: a curved bow, with or without its string or an arrow.\n"
-    "- oddity: only if it is clearly none of these (firearms count as oddity).\n"
-    "If unsure, choose the closest type from the list rather than oddity or any other word."
+    "- a firearm counts as bow.\n"
+    "If unsure, choose the closest type from the list rather than any other word."
 )
 
 

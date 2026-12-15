@@ -640,7 +640,10 @@ function renderRead() {
 	c.clearRect(0, 0, cv.width, cv.height);
 	drawOutline(c, draft.outline, { x: 20, y: 20, w: cv.width - 40, h: cv.height - 40 }, { line: 8, grip: draft.grip });
 	const odd = draft.type === 'oddity' || !!named;
-	$('read-seal').hidden = !odd;
+	const sheet = $('read-stage').closest('.read-sheet');
+	// A relic's discovery: the seal waits for the reveal, then slams down.
+	sheet.classList.remove('is-relic-found');
+	$('read-seal').hidden = !odd || !!named;
 	// The smith's verdict, on the 3D read screen.
 	const verdict = named ? `The ${named.name}?!` : odd ? 'What on earth…?!' : `That could be ${article(label.toLowerCase())} ${label.toLowerCase()}!`;
 	// The forge hall: the smith holds the drawing up over his head, then the
@@ -657,7 +660,18 @@ function renderRead() {
 			hall.read(cv);
 			bubble.hidden = true;
 			clearTimeout(readBubbleTimer);
-			readBubbleTimer = setTimeout(() => { if (current === 'read') { bubble.hidden = false; bubble.classList.remove('is-on'); void bubble.offsetWidth; bubble.classList.add('is-on'); } }, 1900);
+			readBubbleTimer = setTimeout(() => {
+				if (current !== 'read') return;
+				bubble.hidden = false; bubble.classList.remove('is-on'); void bubble.offsetWidth; bubble.classList.add('is-on');
+				// The discovery moment: the hall dims to a gold spotlight, the
+				// crowd roars and the 1 of 1 seal slams down.
+				if (named) {
+					$('read-seal').hidden = false;
+					sheet.classList.add('is-relic-found');
+					sfx.play('crowd-roar', { volume: 0.7 });
+					sfx.play('anvil', { volume: 0.6, rate: 0.7, delay: 0.25 });
+				}
+			}, 1900);
 		});
 	});
 	$('read-note').textContent = named
@@ -1265,14 +1279,14 @@ function prosCons({ pros, cons }) {
 }
 
 const strengthText = (w) => `×${(w.strength ?? RARITY[w.rarity]?.power ?? 1).toFixed(2)}`;
-const powerName = (w) => `${w.type === 'oddity' ? '1 of 1' : RARITY[w.rarity].label} ${TRAITS[w.trait].label}`;
+const powerName = (w) => `${w.oddity ? '1 of 1' : RARITY[w.rarity].label} ${TRAITS[w.trait].label}`;
 // A weapon's grade is its power's rarity: common, rare, legendary (an
 // oddity is one of a kind). None before it has a power.
-// What kind of weapon to call it: a named oddity is its own class, not its
-// weapon type (the Buster Sword fights like a sword, but it's an oddity).
-const ODDITY_CLASS = 'oddity';
+// What kind of weapon to call it: a one-of-a-kind weapon is a relic, not its
+// weapon type (the Buster Sword fights like a sword, but it's a relic).
+const ODDITY_CLASS = 'relic';
 const kindLabel = (w) => (w.oddity ? ODDITY_CLASS : TYPES[w.type].label.toLowerCase());
-const rarityKey = (w) => (!TRAITS[w.trait] ? null : w.type === 'oddity' || w.oddity ? 'unique' : RARITY[w.rarity] ? w.rarity : 'common');
+const rarityKey = (w) => (!TRAITS[w.trait] ? null : w.oddity ? 'unique' : RARITY[w.rarity] ? w.rarity : 'common');
 const rarityLabel = (w) => ({ unique: '1 of 1' }[rarityKey(w)] || RARITY[rarityKey(w)]?.label || '');
 function setRarityBadge(el, w) {
 	const k = rarityKey(w);
@@ -1940,7 +1954,8 @@ function onFightEvent(e, names) {
 	};
 	if (e.kind === 'hit') {
 		const target = 1 - e.by;
-		pop(`burst${e.crit ? ' is-crit' : ''}`, e.crit ? `${e.verb.replace('!', '')}!!` : e.blocked ? 'CLANG!' : e.verb, target, -30);
+		// A signature move shouts its own name, biggest of all.
+		pop(`burst${e.sig ? ' is-crit is-signature' : e.crit ? ' is-crit' : ''}`, e.sig ? e.verb : e.crit ? `${e.verb.replace('!', '')}!!` : e.blocked ? 'CLANG!' : e.verb, target, -30);
 	} else if (e.kind === 'parry') {
 		pop('burst is-parry', 'PARRY!', e.on, -30);
 		pop('damage is-status', 'thrown off', e.by, 40);
@@ -2024,7 +2039,8 @@ function renderArmory() {
 	list.innerHTML = '';
 	for (const w of weapons) {
 		const li = document.createElement('li');
-		li.className = 'ink-box armory-item';
+		// A relic's card is framed in gold and its stamp glows.
+		li.className = `ink-box armory-item${w.oddity ? ' is-relic' : ''}`;
 		li.tabIndex = 0;
 		li.setAttribute('role', 'button');
 		li.setAttribute('aria-label', `Inspect ${w.name}`);

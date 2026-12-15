@@ -8,6 +8,7 @@ import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { TYPES, analyse, smooth, partBands, partAt, partOf, seamLine, pointInPolygon, pxPerMFor } from './onecraft-shape.js';
 import { MATERIALS, TRAITS, WIELDERS } from './onecraft-rules.js';
 import { swordOutline } from './onecraft-presets.js';
+import { ODDITIES } from './onecraft-oddities.js';
 
 const INK = 0x1b140f;
 const PAPER = 0xf1e6cf;
@@ -252,6 +253,17 @@ export function buildWeapon(record) {
 	const localPx = smooth(a.local.map((q) => ({ x: q.u, y: q.v })), 1);
 	const local = localPx.map((q) => new THREE.Vector2(q.x / P, q.y / P));
 	const shape = new THREE.Shape(local);
+	// A relic's finer model: real holes cut through its blade.
+	const relic = ODDITIES[record.oddity]?.model || null;
+	const blade = (f) => {
+		const t = bands.headStart + f * (1 - bands.headStart);
+		const bin = clamp(Math.floor(t * a.BINS), 0, a.BINS - 1);
+		return { u: a.center[bin], v: a.vMin + t * a.L, w: a.width[bin] };
+	};
+	if (relic?.holes) for (const f of relic.holes) {
+		const h = blade(f);
+		shape.holes.push(new THREE.Path().absarc(h.u / P, h.v / P, (h.w * relic.holeR) / P, 0, Math.PI * 2, true));
+	}
 	const ex = type.blade ? EXTRUDE.blade : EXTRUDE.blunt;
 	let geo = new THREE.ExtrudeGeometry(shape, { ...ex, steps: 1, curveSegments: 1 });
 	geo.translate(0, 0, -ex.depth / 2);
@@ -311,7 +323,30 @@ export function buildWeapon(record) {
 	canvas.width = 128;
 	canvas.height = 1024;
 	const uvMap = { a, P, xMin, xMax };
+	// A relic's bevel: a bright strip along the cutting edge (the side its
+	// point is on), with an ink line where the bevel starts.
+	const tipU = a.local.reduce((m, q) => (q.v > m.v ? q : m), a.local[0]).u;
+	const paintBevel = () => {
+		if (!relic?.bevel) return;
+		const ctx = canvas.getContext('2d');
+		const rows = 256, rh = canvas.height / rows;
+		const toX = (u) => ((u / P - xMin) / (xMax - xMin || 1)) * canvas.width;
+		for (let r = 0; r < rows; r++) {
+			const t = 1 - (r + 0.5) / rows;
+			if (t < bands.headStart + 0.01) continue;
+			const bin = clamp(Math.floor(t * a.BINS), 0, a.BINS - 1);
+			const side = Math.sign(tipU - a.center[bin]) || 1;
+			const edge = a.center[bin] + (side * a.width[bin]) / 2;
+			const inner = edge - side * a.width[bin] * relic.bevel;
+			const [x0, x1] = [toX(edge), toX(inner)].sort((p, q) => p - q);
+			ctx.fillStyle = 'rgba(235, 240, 248, 0.55)';
+			ctx.fillRect(x0, r * rh, x1 - x0, rh + 0.5);
+			ctx.fillStyle = '#1B140F';
+			ctx.fillRect(toX(inner) - 1, r * rh, 2, rh + 0.5);
+		}
+	};
 	paintParts(canvas, record.colours, bands, uvMap);
+	paintBevel();
 	const tex = new THREE.CanvasTexture(canvas);
 	tex.colorSpace = THREE.SRGBColorSpace;
 	tex.anisotropy = 4;
@@ -330,6 +365,7 @@ export function buildWeapon(record) {
 			bands = newBands;
 			group.userData.bands = bands;
 			paintParts(canvas, colours, bands, uvMap);
+			paintBevel();
 			tex.needsUpdate = true;
 		},
 		uvMap,
@@ -1576,6 +1612,9 @@ export const BACKDROPS = {
 	heavy: { sky: ['#CBC2B5', '#ECE5DA'], far: '#9A8E80', near: '#4E453C', fx: '#6E655B', kind: 7, ridge: 0.9, sun: null, land: 10 },
 	vampiric: { sky: ['#7A3342', '#CFA3A8'], far: '#7A3A48', near: '#2E0E16', fx: '#E9C6CC', kind: 8, ridge: 0.7, sun: '#F2D3D3', land: 1, fly: 1 },
 	glass: { sky: ['#C8ECF5', '#F0FAFC'], far: '#9FD3E2', near: '#4E9CB8', fx: '#FFFFFF', kind: 6, ridge: 1, sun: null, land: 11 },
+	// Not a power: behind every relic (a one-of-a-kind weapon), a golden dusk
+	// over jagged peaks, a sword in a stone on the far ridge, glints falling.
+	relic: { sky: ['#E3A93C', '#FBE9B8'], far: '#B4873C', near: '#3E2A12', fx: '#FFE9A0', kind: 6, ridge: 1, sun: '#FFF4C8', land: 17 },
 	// Not powers: the blessing plinth, one scene per blesser.
 	blessing: { sky: ['#F1D7B0', '#FBF1DE'], far: '#D8C2A0', near: '#A98C66', fx: '#FFFFFF', kind: 6, ridge: 0.3, sun: '#FFF3D2' },
 	bless_priest: { sky: ['#F1D7B0', '#FBF1DE'], far: '#C9B38E', near: '#8E7556', fx: '#FFFFFF', kind: 0, ridge: 0.2, sun: '#FFF3D2', land: 2, fly: 3 },
@@ -1943,10 +1982,12 @@ export class WeaponView {
 		if (this.pedestal) {
 			this.pedestal.scale.setScalar(ud.length * 0.9);
 			this.pedestal.position.y = -ud.length * 0.52;
-			this.pedestal.userData.body.material.color.set(TRAITS[record.trait]?.colour || '#C8442A');
-			this.runes.material.color.set(TRAITS[record.trait]?.colour || '#C8442A');
-			this.glow = new THREE.Color(TRAITS[record.trait]?.colour || '#000000');
-			this.painted?.set(record.trait, [0.26, -0.1, ud.length * 6, 0.27]);
+			// A relic stands on a gold ring in its own scene, whatever its power.
+			const ringCol = record.oddity ? '#E2B33C' : TRAITS[record.trait]?.colour || '#C8442A';
+			this.pedestal.userData.body.material.color.set(ringCol);
+			this.runes.material.color.set(ringCol);
+			this.glow = new THREE.Color(record.oddity ? '#E2B33C' : TRAITS[record.trait]?.colour || '#000000');
+			this.painted?.set(record.oddity ? 'relic' : record.trait, [0.26, -0.1, ud.length * 6, 0.27]);
 			if (this.painted) this.painted.dirty = true;
 		}
 		this.frame();
@@ -3399,13 +3440,22 @@ export class ArenaView {
 					this.sprite(body, 'star-04', { n: 10, colour: '#FFD36A', size: 0.45, life: 0.6, rise: 1.2, spread: 0.6 });
 					this.onSound?.('flash');
 				}
+				if (e.sig) {
+					// A signature move: a gold shockwave, a second giant star, gold
+					// flames rising and sparks thrown wide.
+					this.fx.marks.ring(this.warriors[target].position.x, 3);
+					this.sprite(body, 'star-06', { colour: '#FFD36A', size: 5, life: 0.5, rise: 0, spread: 0 });
+					this.sprite(body, 'flame-01', { n: 8, colour: '#FFC24A', size: 0.9, life: 0.7, rise: 1.6, spread: 0.7 });
+					this.sprite(body, 'spark-01', { n: 14, colour: '#FFF1B0', size: 0.5, life: 0.5, rise: 0.4, spread: 1.2 });
+				}
 				this.onSound?.(e.crit ? 'crit' : 'hit', { type: this.types[e.by], at });
 			}
 			if (!calm) {
 				this.shake = e.crit ? 0.22 : heavy ? 0.14 : e.blocked ? 0.06 : 0.08;
 				this.punch = e.crit ? 1.4 : 0.45;
 				this.roll = e.crit ? (Math.random() - 0.5) * 0.14 : 0;
-				this.stop = e.crit ? 0.24 : e.blocked ? 0.07 : 0.055; // hit-stop: the world holds its breath
+				this.stop = e.sig ? 0.45 : e.crit ? 0.24 : e.blocked ? 0.07 : 0.055; // hit-stop: the world holds its breath
+				if (e.sig) { this.shake = 0.34; this.punch = 2; }
 			}
 			this.beat?.(e.crit ? 'crit' : e.blocked ? 'block' : 'hit', target);
 		} else if (e.kind === 'shot') {
