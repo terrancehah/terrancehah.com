@@ -1182,7 +1182,7 @@ const col3 = (hex) => new THREE.Color().setStyle(hex, THREE.LinearSRGBColorSpace
 
 // How each power looks. tones run light → dark.
 const INK_FX = {
-	fiery: { aura: { tones: ['#FFE08A', '#F08A3C', '#C8442A'], band: 0.06, rise: 0.34, speed: 1.6, scale: 11 }, bits: { kind: 'ember', count: 7, tones: ['#FFD36A', '#F08A3C'] } },
+	fiery: { aura: { tones: ['#FFE08A', '#F08A3C', '#C8442A'], band: 0.06, rise: 0.34, speed: 1.6, scale: 11 }, bits: { kind: 'ember', count: 7, tones: ['#FFD36A', '#F08A3C'], tongues: 0.5 } },
 	// Berserk isn't fire: a black-red throb that bristles out on every
 	// beat (no rising flames), with crackling dark slashes round it.
 	berserk: { aura: { tones: ['#FF2E3A', '#7A0A12', '#140306'], band: 0.045, rise: 0.0, speed: 4.2, scale: 24, pulse: true, whole: true }, strokes: { count: 4, tones: ['#FF3B3B', '#6E0A10', '#140306'], mode: 'jag', speed: 4 } },
@@ -1194,7 +1194,7 @@ const INK_FX = {
 	swift: { strokes: { count: 4, tones: ['#FFFFFF', '#9FE0D8', '#2E7A78'], mode: 'whirl', speed: 4.5 } },
 	heavy: { aura: { tones: ['#C9C2BA', '#77706A', '#3A3430'], band: 0.06, rise: -0.12, speed: 0.4, scale: 6, whole: true }, bits: { kind: 'rock', count: 5, tones: ['#9A928A', '#5E5650'] } },
 	vampiric: { aura: { tones: ['#E0607A', '#9E2238', '#3A0812'], band: 0.045, rise: 0.12, speed: 0.6, scale: 7 }, strokes: { count: 3, tones: ['#F08AA0', '#9E2238', '#4A0A18'], mode: 'inward', speed: 1.6 }, bits: { kind: 'drop', count: 3, tones: ['#C8324E', '#6A1424'] } },
-	tempered: { aura: { tones: ['#FFE9A0', '#F08A3C', '#8E2A1A'], band: 0.035, rise: 0.06, speed: 0.8, scale: 10 }, bits: { kind: 'ember', count: 6, tones: ['#FFE9A0', '#F08A3C'] } },
+	tempered: { aura: { tones: ['#FFE9A0', '#F08A3C', '#8E2A1A'], band: 0.035, rise: 0.06, speed: 0.8, scale: 10 }, bits: { kind: 'ember', count: 6, tones: ['#FFE9A0', '#F08A3C'], tongues: 0.4 } },
 	glass: { aura: { tones: ['#FFFFFF', '#CFF0F8', '#3E8FB0'], band: 0.028, rise: 0.02, speed: 0.2, scale: 30 }, bits: { kind: 'crystal', count: 10, tones: ['#E8F8FF', '#A9E3F2'], orbit: true }, strokes: { count: 1, tones: ['#FFFFFF', '#CFF0F8', '#3E8FB0'], mode: 'helix', speed: 0.8 } },
 };
 
@@ -1247,6 +1247,84 @@ function inkBit(kind, tone, S) {
 		glint: () => new THREE.OctahedronGeometry(0.03 * S, 0).scale(1.4, 1.4, 0.2),
 	}[kind]();
 	return inked(geo, kind === 'ember' || kind === 'glint' ? new THREE.MeshBasicMaterial({ color: tone }) : toon({ color: tone }), 0.004 * S);
+}
+
+
+// ---- world-space ink particles for a weapon's power ---------------------
+// The same heavy-ink pieces the arena throws (pieceTexture kinds: fire
+// tongues, ember flecks, chips, goo, streaks), as a small self-contained
+// emitter. Pieces live in WORLD space under the scene root, never under the
+// weapon or the hand, so no bone's scale or turn can bend where they start.
+class InkField {
+	constructor(max = 40) {
+		this.max = max;
+		this.group = new THREE.Group();
+		this.list = [];
+		this.pool = {};
+	}
+	emit(at, kind, o) {
+		if (this.list.length >= this.max) return;
+		const name = pieceName(kind);
+		const mat = this.pool[name]?.pop() || inkSpriteMaterial(name, '#ffffff');
+		mat.color.set(o.tint || '#ffffff');
+		mat.opacity = 0;
+		mat.rotation = o.rot ?? rand(0, TAU);
+		const m = new THREE.Sprite(mat);
+		m.position.copy(at);
+		m.renderOrder = 11;
+		m.scale.setScalar(0.001);
+		this.group.add(m);
+		this.list.push({ m, name, age: 0, life: o.life, size: o.size, v: o.v, spin: o.spin || 0, grav: o.grav || 0, drag: o.drag || 0, s0: o.s0 ?? 1, s1: o.s1 ?? 1, flick: !!o.flick, ph: rand(0, TAU), sway: o.sway || 0 });
+	}
+	step(dt) {
+		this.list = this.list.filter((p) => {
+			p.age += dt;
+			const k = p.age / p.life, m = p.m;
+			if (k >= 1) {
+				m.removeFromParent();
+				const pl = (this.pool[p.name] ||= []);
+				if (pl.length < 12) pl.push(m.material); else m.material.dispose();
+				return false;
+			}
+			if (p.drag) p.v.multiplyScalar(Math.max(0, 1 - p.drag * dt));
+			p.v.y += p.grav * dt;
+			m.position.addScaledVector(p.v, dt);
+			if (p.sway) m.position.x += Math.cos(p.age * 9 + p.ph) * p.sway * dt;
+			m.material.rotation += p.spin * dt;
+			let sc = p.size * lerp(p.s0, p.s1, k);
+			if (p.flick) sc *= 1 + Math.sin(p.age * 38 + p.ph) * 0.12;
+			m.scale.setScalar(sc);
+			m.material.opacity = Math.min(1, p.age / 0.06) * (1 - smoothstep(0.7, 1, k));
+			return true;
+		});
+	}
+	dispose() {
+		this.group.removeFromParent();
+		for (const p of this.list) p.m.material.dispose();
+		for (const l of Object.values(this.pool)) for (const m of l) m.dispose();
+		this.list = [];
+		this.pool = {};
+	}
+}
+
+// How each kind of bit looks as ink pieces. Sizes and speeds are in units
+// of the weapon's world length u; v is [lateral, up-lo, up-hi].
+const BIT_FX = {
+	ember: { piece: 'ember', size: 0.075, life: [0.6, 1.0], lat: 0.05, up: [0.1, 0.16], grav: 0, drag: 0.3, s1: 0.25, spin: 6 },
+	crystal: { piece: 'chip', size: 0.08, life: [1.1, 1.8], lat: 0.04, up: [0, 0.03], grav: -0.12, drag: 0.2, s1: 0.5, spin: 3 },
+	drop: { piece: 'goo', size: 0.065, life: [0.9, 1.4], lat: 0.03, up: [0, 0.02], grav: -0.5, drag: 0, s1: 0.7, spin: 0, norot: true },
+	coin: { piece: 'chip', size: 0.08, life: [1, 1.6], lat: 0.04, up: [0.08, 0.14], grav: 0, drag: 0.2, s1: 0.4, spin: 8 },
+	rock: { piece: 'chip', size: 0.075, life: [0.8, 1.2], lat: 0.12, up: [0, 0.05], grav: -0.9, drag: 0, s1: 0.6, spin: 8 },
+	glint: { piece: 'streak', size: 0.1, life: [0.3, 0.55], lat: 0, up: [0, 0], grav: 0, drag: 0, s0: 0.2, s1: 1, spin: 2 },
+};
+
+// Every live Ambient, for window.__oneCraftFxCheck().
+const LIVE_AMBIENTS = new Set();
+if (typeof window !== 'undefined') {
+	// Per live power: the greatest distance (metres, world space) between any
+	// logged spawn point and the nearest vertex of the weapon's head (or its
+	// whole surface), measured with the mesh matrix the spawn was made with.
+	window.__oneCraftFxCheck = () => [...LIVE_AMBIENTS].map((a) => a.fxCheck());
 }
 
 class Ambient {
@@ -1303,6 +1381,31 @@ class Ambient {
 			// A head anchor off the head part of the mesh is pulled onto it.
 			this.headY = clamp(this.headY, mh.y0, mh.y1);
 		}
+		// Real vertices of the weapon's mesh(es), each with the Mesh object that
+		// owns the geometry, so a spawn is mesh.localToWorld(vertex) at the
+		// moment it is made. head: only the head part; all: the whole surface.
+		this.surf = { head: [], all: [] };
+		const bodyOf = new Map();
+		weapon.traverse((o) => { if (o.isMesh && (ud.geos || []).includes(o.geometry)) bodyOf.set(o.geometry, o); });
+		let hx = 0, hy = 0, hn = 0;
+		for (const g of ud.geos || []) {
+			const mesh = bodyOf.get(g), pos = g.attributes.position;
+			if (!mesh) continue;
+			const stride = Math.max(1, Math.floor(pos.count / 700));
+			for (let v = 0; v < pos.count; v += stride) {
+				const q = new THREE.Vector3(pos.getX(v), pos.getY(v), pos.getZ(v)), e = { mesh, p: q };
+				this.surf.all.push(e);
+				if (partOf(a, bands, q.x * P, q.y * P) === 'head') { this.surf.head.push(e); hx += q.x; hy += q.y; hn++; }
+			}
+		}
+		if (!this.surf.head.length) this.surf.head = this.surf.all;
+		// The head's own centre on the mesh (weapon frame), where x is not 0.
+		this.headC = hn ? new THREE.Vector3(hx / hn, hy / hn, 0) : new THREE.Vector3(0, this.headY, 0);
+		this.whole = !!(this.recipe.aura && this.recipe.aura.whole) || trait === 'lucky' || trait === 'swift';
+		this.field = new InkField(40);
+		this.fxAcc = 0;
+		this.fxTongue = 0;
+		this.spawnLog = [];
 		this.group = new THREE.Group();
 		this.t = 0;
 		this.thump = 0;
@@ -1337,7 +1440,7 @@ class Ambient {
 			const mat = new THREE.ShaderMaterial({
 				uniforms: {
 					uSdf: { value: this.sdfTex }, uBox: { value: new THREE.Vector4(box.x, box.y, box.w, box.h) }, uRange: { value: margin },
-					uTime: { value: 0 }, uSpeed: { value: au.speed }, uScale: { value: au.scale / S }, uRise: { value: au.rise * this.F }, uBand: { value: au.band * S * bandK },
+					uTime: { value: 0 }, uSpeed: { value: au.speed }, uScale: { value: au.scale / S }, uRise: { value: au.rise * this.F * 0.6 }, uBand: { value: au.band * S * bandK },
 					uLine: { value: 0.008 * S }, uHead: { value: au.whole ? -1 : shapeHead },
 					uRight: { value: new THREE.Vector3(1, 0, 0) }, uUpv: { value: new THREE.Vector3(0, 1, 0) }, uCentre: { value: new THREE.Vector3(0, this.headY, 0) },
 					uPulse: { value: 0 }, uFlick: { value: 0 }, uUp: { value: new THREE.Vector2(0, 1) },
@@ -1382,6 +1485,31 @@ class Ambient {
 		}
 		const off = this.check();
 		if (off) console.warn('OneCraft: power not on the weapon head', trait, off);
+		LIVE_AMBIENTS.add(this);
+	}
+
+	// A random point on the weapon's own mesh (head part, or the whole surface
+	// for whole-weapon powers), in WORLD space through the owning mesh's
+	// current matrixWorld. Logged so __oneCraftFxCheck can audit it.
+	anchor(out = new THREE.Vector3()) {
+		const list = this.whole ? this.surf.all : this.surf.head;
+		const e = list[Math.floor(Math.random() * list.length)];
+		e.mesh.localToWorld(out.copy(e.p));
+		const log = { w: out.clone(), mw: e.mesh.matrixWorld.clone() };
+		if (this.spawnLog.length < 64) this.spawnLog.push(log); else this.spawnLog[Math.floor(Math.random() * 64)] = log;
+		return out;
+	}
+
+	fxCheck() {
+		let max = 0;
+		const list = this.whole ? this.surf.all : this.surf.head;
+		const q = new THREE.Vector3();
+		for (const s of this.spawnLog) {
+			let best = Infinity;
+			for (const e of list) best = Math.min(best, q.copy(e.p).applyMatrix4(s.mw).distanceTo(s.w));
+			max = Math.max(max, best);
+		}
+		return { trait: this.trait, scope: this.whole ? 'surface' : 'head', spawns: this.spawnLog.length, maxM: max, verts: list.length, worldScale: this.weapon.matrixWorld.getMaxScaleOnAxis() };
 	}
 
 	resize() {} // nothing here depends on the canvas size
@@ -1465,7 +1593,7 @@ class Ambient {
 		this.t += dt;
 		const S = this.S, r = this.recipe;
 		// "Up" in the weapon's own space, so flames rise and drops fall true.
-		this.weapon.updateWorldMatrix(true, false);
+		this.weapon.updateWorldMatrix(true, true); // the meshes' matrixWorld too: spawns read them
 		const inv = new THREE.Matrix4().copy(this.weapon.matrixWorld).invert();
 		this.up.set(0, 1, 0).transformDirection(inv);
 		if (this.camera) this.eye.copy(this.camera.getWorldPosition(new THREE.Vector3())).applyMatrix4(inv);
@@ -1479,7 +1607,7 @@ class Ambient {
 		}
 
 		// Strokes: each follows its own path round the weapon, born and dried out in a cycle.
-		const centre = new THREE.Vector3(0, this.headY, 0);
+		const centre = this.headC.clone();
 		for (const s of this.strokes) {
 			const mode = r.strokes.mode;
 			const cyc = mode === 'gleam' ? 1.6 : mode === 'whirl' ? 0.9 : 2.4;
@@ -1522,10 +1650,9 @@ class Ambient {
 		for (const b of this.bolts) {
 			b.life -= dt;
 			if (b.life <= 0 && Math.random() < dt * r.bolts.rate) {
-				const e = this.pickEdge();
 				const dir = new THREE.Vector3(rand(-1, 1), rand(-0.6, 1), rand(-0.6, 0.6)).normalize();
 				const pts = [];
-				let p = new THREE.Vector3(e.x, e.y, 0);
+				let p = this.weapon.worldToLocal(this.anchor());
 				for (let i = 0; i < b.n; i++) {
 					pts.push(p.clone());
 					p = p.clone().addScaledVector(dir, 0.028 * S).add(new THREE.Vector3(rand(-1, 1), rand(-1, 1), rand(-1, 1)).multiplyScalar(0.022 * S));
@@ -1568,10 +1695,46 @@ class Ambient {
 			// Grow in, shrink out.
 			m.scale.setScalar(Math.sin(Math.PI * Math.min(1, k * 1.2)) * (kind === 'glint' ? 1.3 * Math.abs(Math.sin(k * Math.PI * 3)) : 1) + 0.001);
 		}
+		this.emitBits(dt);
 		if (r.aura && this.trait === 'heavy') this.thump = Math.max(0, Math.sin(this.t * 3.5)) ** 12;
 	}
 
+	// Ink pieces born on the mesh surface, living in world space.
+	emitBits(dt) {
+		this.field.step(dt);
+		const b = this.recipe.bits;
+		if (!b) return;
+		let root = this.weapon;
+		while (root.parent) root = root.parent;
+		if (root === this.weapon) return; // not in a scene yet
+		if (this.field.group.parent !== root) root.add(this.field.group);
+		const u = this.S * this.weapon.matrixWorld.getMaxScaleOnAxis();
+		const f = BIT_FX[b.kind], V = (x, y, z = 0) => new THREE.Vector3(x, y, z);
+		const grade = this.grade, at = new THREE.Vector3();
+		this.fxAcc += (dt * b.count * grade) / ((f.life[0] + f.life[1]) / 2);
+		for (let n = 0; this.fxAcc >= 1 && n < 6; n++, this.fxAcc--) {
+			this.anchor(at);
+			const up = rand(f.up[0], f.up[1]) * u, life = rand(f.life[0], f.life[1]);
+			this.field.emit(at, f.piece, {
+				size: f.size * u * rand(0.8, 1.2), life, v: V(rand(-f.lat, f.lat) * u, up, rand(-f.lat, f.lat) * u), grav: f.grav * u, drag: f.drag,
+				s0: f.s0 ?? 1, s1: f.s1, spin: rand(-f.spin, f.spin), rot: f.norot ? 0 : undefined, tint: b.tones[Math.floor(Math.random() * b.tones.length)],
+			});
+		}
+		this.fxAcc = Math.min(this.fxAcc, 1);
+		// Small flame tongues: lick up a modest way off the surface and fade.
+		if (b.tongues) {
+			this.fxTongue += dt * b.count * grade * b.tongues * 1.6;
+			for (let n = 0; this.fxTongue >= 1 && n < 4; n++, this.fxTongue--) {
+				this.anchor(at);
+				this.field.emit(at, 'fire', { size: 0.1 * u * rand(0.8, 1.2), life: rand(0.5, 0.8), v: V(rand(-0.03, 0.03) * u, rand(0.14, 0.24) * u, 0), s0: 1, s1: 0.25, flick: true, sway: rand(0.01, 0.03) * u, rot: rand(-0.35, 0.35) });
+			}
+			this.fxTongue = Math.min(this.fxTongue, 1);
+		}
+	}
+
 	dispose() {
+		LIVE_AMBIENTS.delete(this);
+		this.field.dispose();
 		for (const m of this.shells) { m.material.dispose(); m.geometry.dispose(); }
 		this.sdfTex?.dispose();
 		for (const s of [...this.strokes, ...this.bolts]) s.dispose();
