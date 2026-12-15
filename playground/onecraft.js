@@ -3082,7 +3082,7 @@ function renderBoard(msg) {
 			<span class="board-rank">${i + 1}</span>
 			${cloaked ? clothSvg('thumb board-thumb') : outlineSvg(r.outline, 'thumb board-thumb')}
 			<div class="board-body"><p class="weapon-name">${esc(name)}${mine.has(r.weaponId) ? ` <small class="board-you">${tx('online.yours')}</small>` : ''}</p>
-				<p class="armory-type">${esc(type)} · ${tx('online.by', { owner: esc(r.owner || '?') })}</p></div>
+				<p class="armory-type">${getLang() === 'zh' ? `${esc(r.owner || '?')}的${esc(type)}` : `${esc(type)} · ${tx('online.by', { owner: esc(r.owner || '?') })}`}</p></div>
 			<div class="board-score"><b>${Math.round(r.rating ?? 0)}</b><span class="armory-record"><span class="rec-w">${tx('armory.w', { n: r.wins || 0 })}</span> <span class="rec-l">${tx('armory.l', { n: r.losses || 0 })}</span></span></div></li>`;
 	}).join('');
 	const body = rk.boardBusy ? `<p class="screen-sub">${tx('online.loading')}</p>`
