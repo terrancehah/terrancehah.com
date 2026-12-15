@@ -309,6 +309,8 @@
 					<h2 class="result-title" id="result-title" data-bind="result-title"></h2>
 				</div>
 				<p class="margin-note result-note" data-bind="result-note"></p>
+				<!-- Ranked only: the rating change and the rival's weapon. -->
+				<div class="ink-box ranked-result" data-bind="ranked-result" hidden></div>
 				<div class="card-preview ink-box"><img data-bind="card-img" alt="Shareable weapon card" /></div>
 				<div class="screen-actions result-actions">
 					<button class="btn" data-action="rematch" data-i18n="result.rematch">Rematch</button>
@@ -325,7 +327,7 @@
 				<p class="screen-sub" data-bind="armory-hint" data-i18n="armory.hint" hidden>Tap a weapon to inspect it in 3D.</p>
 				<!-- Pick mode: reached from the duel card; a tap chooses the duel weapon. -->
 				<div class="ink-box pick-banner" data-bind="armory-pick" hidden>
-					<span data-i18n="armory.pick">Pick a weapon for your duels</span>
+					<span data-bind="armory-pick-text" data-i18n="armory.pick">Pick a weapon for your duels</span>
 					<button class="btn btn-small" data-action="pick-cancel" data-i18n="armory.pickCancel">Cancel</button>
 				</div>
 				<ul class="armory-grid" data-bind="armory"></ul>
@@ -334,10 +336,20 @@
 			<!-- Duels -->
 			<section class="screen screen-duels" data-screen="duels" aria-labelledby="duels-title" hidden>
 				<h2 class="screen-title" id="duels-title" data-i18n="tab.duels">Duels</h2>
-				<p class="screen-sub" data-i18n="duels.sub2">Pick a challenger and size up what they carry.</p>
-				<!-- The weapon you fight with: a card that swaps it in the armory. -->
-				<div class="ink-box duel-card" data-bind="duel-card" data-action="swap-duel-weapon" role="button" tabindex="0" hidden></div>
-				<ul class="opponents" data-bind="opponents"></ul>
+				<!-- Practice (offline) | Ranked online | the leaderboard. -->
+				<div class="duels-seg" role="tablist" data-bind="duels-seg">
+					<button role="tab" data-action="duels-view" data-view="practice" data-i18n="online.practice">Practice</button>
+					<button role="tab" data-action="duels-view" data-view="ranked" data-i18n="online.ranked">Ranked</button>
+					<button role="tab" data-action="duels-view" data-view="board" data-i18n="online.board">Rankings</button>
+				</div>
+				<div data-bind="duels-practice">
+					<p class="screen-sub" data-i18n="duels.sub2">Pick a challenger and size up what they carry.</p>
+					<!-- The weapon you fight with: a card that swaps it in the armory. -->
+					<div class="ink-box duel-card" data-bind="duel-card" data-action="swap-duel-weapon" role="button" tabindex="0" hidden></div>
+					<ul class="opponents" data-bind="opponents"></ul>
+				</div>
+				<!-- Ranked online: account, champions, opponent, history; and the leaderboard. -->
+				<div class="online" data-bind="online" hidden></div>
 			</section>
 
 			<!-- Smith -->

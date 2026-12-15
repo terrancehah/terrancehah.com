@@ -1,0 +1,8 @@
+# Modules the Worker imports from outside onecraft-online/ (relative to the repo root).
+# Upload them alongside src/worker.js; wrangler's bundler follows the imports on its own.
+onecraft-online/src/worker.js
+onecraft-online/src/filter.js
+playground/onecraft-rules.js
+playground/onecraft-shape.js
+playground/onecraft-presets.js
+playground/onecraft-oddities.js

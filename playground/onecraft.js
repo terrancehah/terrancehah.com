@@ -14,6 +14,7 @@ import { drawOutline, outlinePath, drawCard, shareCanvas } from './onecraft-card
 import * as sfx from './onecraft-audio.js';
 import { playCutIn } from './onecraft-cutin.js';
 import { ODDITIES, matchOddity, oddityScores } from './onecraft-oddities.js';
+import * as onlineApi from './onecraft-online.js';
 // `tx` is the translator (the `t` in many scopes below is a trait).
 import { t as tx, getLang, setLang, onLangChange, applyStatic, nm, word, describeL, describeEventL, pureTextL, randomNameL } from './onecraft-i18n.js';
 
@@ -191,7 +192,8 @@ function show(name) {
 	// Music: a calm tune in the forge hall, the battle theme in the arena,
 	// none elsewhere (the result screen plays its own short fanfare).
 	sfx.music(name === 'home' ? 'music-hall' : name === 'arena' ? 'music-battle' : null, { volume: name === 'home' ? 0.16 : 0.2 });
-	if (name !== 'armory') pickingDuel = false;
+	if (name !== 'armory') { pickingDuel = false; pickSlot = null; }
+	if (name === 'duels' && current !== 'duels') rk.stale = true;
 	current = name;
 	for (const s of document.querySelectorAll('.screen')) s.hidden = s.dataset.screen !== name;
 	const tabs = $('tabs');
@@ -2040,30 +2042,33 @@ function rosterFor(w) {
 	return roster.list;
 }
 
-async function startDuel(playerRec, foe, wielder = playerRec.wielder) {
+// `ranked` (online duels only): { seed, cloaked, result, owner } — the Worker's
+// seed makes this replay the very fight it decided.
+async function startDuel(playerRec, foe, wielder = playerRec.wielder, ranked = null) {
 	foe = foe || pick(rosterFor(playerRec));
 	const player = hydrate({ ...playerRec, wielder });
 	const opp = foe.weapon;
-	duel = { playerId: playerRec.id, foe, player, opp, wielder };
+	duel = { playerId: ranked ? null : playerRec.id, foe, player, opp, wielder, ranked, cloaked: !!ranked?.cloaked };
 	show('arena');
 	resetFx();
 	$('hp-who-0').textContent = WIELDERS[wielder] ? nm.wielder(wielder) : tx('arena.someone');
 	$('hp-who-1').textContent = WIELDERS[foe.wielder] ? nm.wielder(foe.wielder) : tx('arena.challenger');
 	$('hp-name-0').textContent = nm.weapon(player);
-	$('hp-name-1').textContent = nm.weapon(opp);
+	$('hp-name-1').textContent = duel.cloaked ? tx('online.hidden') : nm.weapon(opp);
 	$('log').innerHTML = '';
 	$('bursts').innerHTML = '';
 	crowdReset();
 	stopSettle();
 	const who = (w) => `${WIELDERS[w.wielder] ? nm.role(w.wielder) : tx('arena.someone')}${w.trait ? ` · ${nm.trait(w.trait)}` : ''}`;
-	$('arena-kit').textContent = `${who(player)}  vs  ${who(opp)}`;
-	fight = createFight(player, opp, Date.now() & 0xffffff);
+	$('arena-kit').textContent = `${who(player)}  vs  ${duel.cloaked ? (WIELDERS[opp.wielder] ? nm.role(opp.wielder) : tx('arena.someone')) : who(opp)}`;
+	// Ranked: the Worker's seed, so this plays out the fight it already decided.
+	fight = createFight(player, opp, ranked ? ranked.seed : Date.now() & 0xffffff);
 	updateHud();
 	sfx.preload([...ARENA_SOUNDS, 'music-victory']);
 	sfx.loop('crowd-ambience', { volume: 0.32 });
 	// A colosseum or a temple courtyard, turn and turn about.
 	arenaTurn = (arenaTurn + 1) % ARENA_KINDS.length;
-	const ok = await mount3d($('arena-stage'), arenaView, () => arenaView.setFighters(player, opp, fight, ARENA_KINDS[arenaTurn]));
+	const ok = await mount3d($('arena-stage'), arenaView, () => { arenaView.setFighters(player, opp, fight, ARENA_KINDS[arenaTurn]); arenaView.setCloaked?.(1, duel.cloaked); });
 	if (current !== 'arena') return;
 	if (!ok) logLine({ icon: '·', text: tx('arena.noGl') }, -1);
 	await reveal(foe);
@@ -2082,6 +2087,11 @@ async function reveal(foe) {
 	el.classList.add('is-reveal');
 	el.innerHTML = `<span class="reveal-card"><small>${esc(tx('arena.draws', { name: nm.wielder(foe.wielder) }))}</small><b></b><em>${esc(kindLabel(w))}${w.trait ? ` · ${esc(nm.trait(w.trait))}` : ''}${yours ? tx('arena.yours') : ''}</em></span>`;
 	el.querySelector('b').textContent = nm.weapon(w);
+	if (duel?.cloaked) {
+		// An unowned relic stays under its cloth until it falls.
+		el.querySelector('b').textContent = tx('online.hidden');
+		el.querySelector('em').textContent = tx('kind.relic');
+	}
 	sfx.play('clash', { volume: 0.5, rate: 0.8 });
 	await new Promise((r) => setTimeout(r, reducedMotion() ? 900 : 1700));
 	el.classList.remove('is-reveal');
@@ -2104,7 +2114,7 @@ function runFight() {
 	let last = performance.now();
 	let acc = 0;
 	const STEP = 1 / 60;
-	const names = [nm.weapon(duel.player), nm.weapon(duel.opp)];
+	const names = [nm.weapon(duel.player), duel.cloaked ? tx('online.hidden') : nm.weapon(duel.opp)];
 	const loop = (now) => {
 		if (!fight) return;
 		acc += Math.min(0.1, (now - last) / 1000);
@@ -2120,6 +2130,8 @@ function runFight() {
 			const won = fight.winner === 0;
 			const f = fight;
 			fight = null;
+			// A cloaked relic is unveiled when it falls.
+			if (won && duel.cloaked) arenaView?.revealRelic?.(1);
 			// The finishing blow plays out in slow motion.
 			if (stage && !reducedMotion()) stage.timeScale = 0.3;
 			// The ring celebrates first (orbit, confetti or rubbish, victory music),
@@ -2605,16 +2617,21 @@ let lastCard = null;
 
 async function endFight(won, f) {
 	if (stage) stage.timeScale = 1;
+	const ranked = duel.ranked;
+	if (ranked) won = ranked.result.winner === 0; // the Worker has the last word
 	// The fanfare already played during the settle and ended with the stamp.
 	roster = null; // fresh challengers after every duel
-	const rec = store.data.weapons.find((w) => w.id === duel.playerId);
+	// Ranked bouts count on the ladder, not in the practice record.
+	const rec = ranked ? null : store.data.weapons.find((w) => w.id === duel.playerId);
 	if (rec) {
 		if (won) rec.wins = (rec.wins || 0) + 1;
 		else rec.losses = (rec.losses || 0) + 1;
 	}
-	if (won) store.data.wins++;
-	else store.data.losses++;
-	store.save();
+	if (!ranked) {
+		if (won) store.data.wins++;
+		else store.data.losses++;
+		store.save();
+	}
 	const scr = document.querySelector('[data-screen="result"]');
 	scr.classList.toggle('is-loss', !won);
 	show('result');
@@ -2627,7 +2644,9 @@ async function endFight(won, f) {
 	const hpLeft = Math.round(f.f[0].hp);
 	$('result-note').textContent = won
 		? tx('result.win', { name: nm.weapon(duel.player), hp: hpLeft, s: Math.round(f.time) })
-		: tx('result.loss', { name: nm.weapon(duel.opp), s: Math.round(f.time) });
+		: tx('result.loss', { name: duel.cloaked ? tx('online.hidden') : nm.weapon(duel.opp), s: Math.round(f.time) });
+	document.querySelector('[data-action="rematch"]').hidden = !!ranked;
+	renderRankedResult(won);
 	$('card-img').removeAttribute('src');
 	$('card-img').alt = tx('result.cardAlt');
 	const weapon = { ...duel.player, ...(rec || {}) };
@@ -2646,6 +2665,8 @@ let duelWeaponId = null;
 const setDuelWeapon = (id) => { duelWeaponId = id; store.data.duelWeaponId = id; store.save(); };
 // True while the armory is picking the duel weapon (opened from the duel card).
 let pickingDuel = false;
+// Set when the pick is for a ranked champion slot rather than the practice weapon.
+let pickSlot = null;
 const ARENA_KINDS = ['colosseum', 'temple'];
 let arenaTurn = Math.floor(Math.random() * ARENA_KINDS.length);
 
@@ -2657,6 +2678,7 @@ function renderArmory() {
 	$('armory-empty').hidden = weapons.length > 0;
 	$('armory-hint').hidden = weapons.length === 0 || pickingDuel;
 	$('armory-pick').hidden = !pickingDuel;
+	if (pickingDuel) $('armory-pick-text').textContent = pickSlot != null ? tx('armory.pickSlot', { n: pickSlot + 1 }) : tx('armory.pick');
 	list.innerHTML = '';
 	for (const w of weapons) {
 		const li = document.createElement('li');
@@ -2666,7 +2688,7 @@ function renderArmory() {
 		li.tabIndex = 0;
 		li.setAttribute('role', 'button');
 		li.setAttribute('aria-label', tx(pickingDuel ? 'armory.pickAria' : 'armory.inspect', { name: nm.weapon(w) }));
-		if (pickingDuel && w.id === duelWeapon()?.id) li.classList.add('is-picked');
+		if (pickingDuel && w.id === (pickSlot != null ? slotChamp(pickSlot)?.record?.id : duelWeapon()?.id)) li.classList.add('is-picked');
 		// Grade in the corner; then name, type, power, blessing and record.
 		// Sharing lives on the weapon's own page.
 		const t = TRAITS[w.trait], bl = BLESSINGS[w.blessing];
@@ -2681,7 +2703,12 @@ function renderArmory() {
 		setRarityBadge(li.querySelector('.armory-rarity'), w);
 		// In pick mode a tap chooses the duel weapon and returns to the duels.
 		const open = () => {
-			if (pickingDuel) { setDuelWeapon(w.id); show('duels'); } else inspect(w.id);
+			if (pickingDuel && pickSlot != null) {
+				const slot = pickSlot;
+				duelsView = 'ranked';
+				show('duels');
+				sendChampion(slot, w);
+			} else if (pickingDuel) { setDuelWeapon(w.id); show('duels'); } else inspect(w.id);
 		};
 		li.addEventListener('click', open);
 		li.addEventListener('keydown', (e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), open()));
@@ -2730,6 +2757,8 @@ function duelWeapon() {
 }
 
 function renderDuels() {
+	syncDuelsView();
+	if (duelsView !== 'practice') return renderOnline();
 	const w = duelWeapon();
 	// $('duel-weapon').textContent = w ? nm.weapon(w) : tx('duels.nothing');
 	const card = $('duel-card');
@@ -2770,6 +2799,328 @@ function renderDuels() {
 		list.appendChild(li);
 	}
 }
+
+// ------------------------------------------------------- ranked online ---
+
+// Which duels view is open: practice (offline), ranked (online) or the board.
+let duelsView = 'practice';
+// Everything the ranked view shows. stale = fetch again next time it renders.
+const rk = { stale: true, me: null, loading: false, msg: '', busy: '', restoring: false, found: null, history: null, board: null, boardBusy: false };
+const acct = () => store.data.online || null;
+const slotChamp = (slot) => rk.me?.champions?.find((c) => c.slot === slot) || null;
+
+const ONLINE_ERR = { network: 'online.err.network', limit: 'online.err.limit', auth: 'online.err.auth', bad: 'online.err.bad', server: 'online.err.server' };
+const errText = (err) => tx(ONLINE_ERR[err?.kind] || 'online.err.network');
+
+// A relic under cloth: the weapon's place is kept, its shape is not shown.
+const clothSvg = (cls) => `<svg class="${cls} cloth-thumb" viewBox="0 0 100 100" aria-hidden="true"><path class="cloth" d="M22 92 L30 16 Q50 6 70 16 L78 92 Q64 84 50 92 Q36 84 22 92Z"/><path class="fold" d="M36 28 Q50 38 64 28 M33 50 Q50 60 67 50 M31 72 Q50 82 69 72"/><text x="50" y="60" text-anchor="middle">?</text></svg>`;
+const outlineSvg = (outline, cls) => `<svg class="${cls}" viewBox="0 0 100 100" aria-hidden="true"><path d="${outlinePath(outline)}" /></svg>`;
+// Cloaked = a relic (the Worker names it by key) that you haven't found yourself.
+const relicKey = (relic, rec) => (typeof relic === 'string' ? relic : rec?.oddity || null);
+const isCloaked = (relic, rec) => !!(relic || rec?.oddity) && !ownedRelic(relicKey(relic, rec));
+
+function timeAgo(at) {
+	const secs = Math.max(0, (Date.now() - onlineApi.toMs(at)) / 1000);
+	if (secs < 60) return tx('online.agoNow');
+	if (secs < 3600) return tx('online.agoMin', { n: Math.floor(secs / 60) });
+	if (secs < 86400) return tx('online.agoHour', { n: Math.floor(secs / 3600) });
+	return tx('online.agoDay', { n: Math.floor(secs / 86400) });
+}
+const signed = (n) => (n > 0 ? `+${n}` : n < 0 ? `−${Math.abs(n)}` : '0');
+
+function syncDuelsView() {
+	$('duels-practice').hidden = duelsView !== 'practice';
+	$('online').hidden = duelsView === 'practice';
+	for (const b of $('duels-seg').querySelectorAll('button')) b.setAttribute('aria-selected', String(b.dataset.view === duelsView));
+}
+
+// What to fetch for the view on screen (once per visit).
+function loadOnline() {
+	if (current !== 'duels' || !rk.stale) return;
+	if (duelsView === 'ranked' && acct()?.key && !acct().recovery) {
+		rk.stale = false;
+		rk.loading = true;
+		rk.found = null;
+		Promise.all([
+			onlineApi.me().then((me) => { rk.me = me; rk.msg = ''; }),
+			onlineApi.history().then((h) => { rk.history = h.slice(0, 30); }).catch(() => { rk.history = rk.history || []; }),
+		]).catch((err) => { rk.msg = errText(err); }).finally(() => { rk.loading = false; renderOnline(); });
+	} else if (duelsView === 'board') {
+		rk.stale = false;
+		rk.boardBusy = true;
+		rk.msg = '';
+		const owned = store.data.weapons.map((w) => w.oddity).filter(Boolean);
+		onlineApi.leaderboard(owned)
+			.then((rows) => { rk.board = rows.slice(0, 50); })
+			.catch((err) => { rk.msg = errText(err); })
+			.finally(() => { rk.boardBusy = false; renderOnline(); });
+		// The board also marks your own champions: fetch them if we don't have them.
+		if (acct()?.key && !rk.me) onlineApi.me().then((me) => { rk.me = me; renderOnline(); }).catch(() => {});
+	}
+}
+
+function renderOnline() {
+	if (current !== 'duels' || duelsView === 'practice') return;
+	loadOnline();
+	const box = $('online');
+	const msg = rk.msg ? `<p class="online-msg" role="status">${esc(rk.msg)}</p>` : '';
+	if (duelsView === 'board') {
+		box.innerHTML = renderBoard(msg);
+		return;
+	}
+	if (!acct()?.key) {
+		box.innerHTML = renderJoin(msg);
+		return;
+	}
+	if (acct().recovery) {
+		box.innerHTML = `
+			<div class="ink-box online-recovery">
+				<h3 class="online-h">${tx('online.recoveryTitle')}</h3>
+				<p class="online-code" data-bind="online-code">${esc(acct().recovery)}</p>
+				<p class="screen-sub">${tx('online.recoveryNote')}</p>
+				<div class="btn-row">
+					<button class="btn" data-action="online-copy">${tx('online.copy')}</button>
+					<button class="btn btn-primary" data-action="online-gotit">${tx('online.gotIt')}</button>
+				</div>
+			</div>`;
+		return;
+	}
+	const slots = onlineApi.SLOTS.map((slot) => {
+		const c = slotChamp(slot);
+		if (!c) {
+			return `<li class="ink-box champ-slot is-empty"><div class="champ-body"><p class="armory-type">${tx('online.slot', { n: slot + 1 })} · ${tx('online.slotEmpty')}</p>
+				<button class="btn btn-small btn-primary" data-action="ranked-set" data-slot="${slot}">${tx('online.setChampion')}</button></div></li>`;
+		}
+		const r = c.record || {};
+		const searching = rk.busy === `find${slot}`;
+		return `<li class="ink-box champ-slot">
+			${outlineSvg(r.outline, 'thumb champ-thumb')}
+			<div class="champ-body">
+				<p class="armory-type">${tx('online.slot', { n: slot + 1 })}</p>
+				<p class="weapon-name">${esc(nm.weapon(r))}</p>
+				<p class="armory-type">${esc(kindLabel(r))} · ${tx('online.rating', { n: Math.round(c.rating ?? 0) })}</p>
+				<p class="armory-record"><span class="rec-w">${tx('armory.w', { n: c.wins || 0 })}</span> <span class="rec-l">${tx('armory.l', { n: c.losses || 0 })}</span></p>
+				<div class="btn-row champ-actions">
+					<button class="btn btn-small btn-primary" data-action="ranked-find" data-slot="${slot}"${rk.busy ? ' disabled' : ''}>${searching ? tx('online.searching') : tx('online.find')}</button>
+					<button class="btn btn-small" data-action="ranked-set" data-slot="${slot}">${tx('online.changeChampion')}</button>
+					<button class="btn btn-small" data-action="ranked-retire" data-slot="${slot}"${rk.busy ? ' disabled' : ''}>${tx('online.retire')}</button>
+				</div>
+			</div></li>`;
+	}).join('');
+	let foe = '';
+	if (rk.found) {
+		const o = rk.found.opp, r = o.record || {};
+		const cloaked = isCloaked(o.relic, r);
+		const fighting = rk.busy === 'fight';
+		foe = `<div class="ink-box foe-card${cloaked ? ' is-cloaked' : ''}">
+			<p class="online-h">${tx('online.foeTitle', { owner: esc(o.owner || '?') })}</p>
+			<p class="opp-weapon">${cloaked ? clothSvg('opp-thumb') : outlineSvg(r.outline, 'opp-thumb')}<span><b>${esc(cloaked ? tx('online.hidden') : nm.weapon(r))}</b> · ${esc(cloaked ? tx('online.relicCloth') : kindLabel(r))} · ${tx('online.foeRating', { n: Math.round(o.rating ?? 0) })}</span></p>
+			<div class="btn-row">
+				<button class="btn btn-primary" data-action="ranked-fight"${rk.busy ? ' disabled' : ''}>${fighting ? tx('online.fighting') : tx('online.fight')}</button>
+				<button class="btn btn-small" data-action="ranked-find" data-slot="${rk.found.slot}"${rk.busy ? ' disabled' : ''}>${tx('online.again')}</button>
+			</div></div>`;
+	}
+	const hist = (rk.history || []).map((h) => `<li class="hist-row ${h.won ? 'is-won' : 'is-lost'}">
+			<span class="hist-main">${tx('online.histRow', { you: esc(h.you), foe: esc(h.foe), owner: esc(h.owner) })}</span>
+			<span class="hist-res"><b>${h.won ? tx('online.won') : tx('online.lost')}</b> ${signed(h.delta)}</span>
+			<span class="hist-when">${esc(timeAgo(h.at))}</span></li>`).join('');
+	box.innerHTML = `
+		<p class="online-hello">${tx('online.hello', { name: esc(acct().name || '') })}</p>
+		${msg}
+		${rk.loading && !rk.me ? `<p class="screen-sub">${tx('online.loading')}</p>` : ''}
+		<h3 class="online-h">${tx('online.champions')}</h3>
+		<ul class="opponents champ-slots">${slots}</ul>
+		${foe}
+		<h3 class="online-h">${tx('online.history')}</h3>
+		${hist ? `<ul class="hist-list">${hist}</ul>` : `<p class="screen-sub">${tx('online.historyEmpty')}</p>`}`;
+}
+
+function renderJoin(msg) {
+	const has = rk.restoring;
+	return `<div class="ink-box online-join">
+		<h3 class="online-h">${has ? tx('online.haveCode') : tx('online.joinTitle')}</h3>
+		${has ? '' : `<p class="screen-sub">${tx('online.joinSub')}</p>`}
+		<input class="online-input" type="text" maxlength="${has ? 64 : onlineApi.NAME_MAX}" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${esc(tx(has ? 'online.codePh' : 'online.namePh'))}" aria-label="${esc(tx(has ? 'online.codePh' : 'online.namePh'))}" />
+		${msg}
+		<div class="btn-row">
+			<button class="btn btn-primary" data-action="${has ? 'online-restore' : 'online-join'}"${rk.busy ? ' disabled' : ''}>${has ? tx('online.restore') : tx('online.join')}</button>
+		</div>
+		<button class="link-btn" data-action="online-restore-toggle">${has ? tx('online.noCode') : tx('online.haveCode')}</button>
+	</div>`;
+}
+
+function renderBoard(msg) {
+	const mine = new Set((rk.me?.champions || []).map((c) => c.weaponId));
+	const rows = (rk.board || []).map((r, i) => {
+		const cloaked = !!r.relic && !r.outline;
+		const key = relicKey(r.relic, null);
+		const name = cloaked ? tx('online.hidden') : key ? nm.oddity(key, r.name) : r.name;
+		const type = r.relic ? tx('kind.relic') : nm.type(r.type).toLowerCase();
+		return `<li class="ink-box board-row${mine.has(r.weaponId) ? ' is-mine' : ''}${r.relic ? ' is-relic' : ''}">
+			<span class="board-rank">${i + 1}</span>
+			${cloaked ? clothSvg('thumb board-thumb') : outlineSvg(r.outline, 'thumb board-thumb')}
+			<div class="board-body"><p class="weapon-name">${esc(name)}${mine.has(r.weaponId) ? ` <small class="board-you">${tx('online.yours')}</small>` : ''}</p>
+				<p class="armory-type">${esc(type)} · ${tx('online.by', { owner: esc(r.owner || '?') })}</p></div>
+			<div class="board-score"><b>${Math.round(r.rating ?? 0)}</b><span class="armory-record"><span class="rec-w">${tx('armory.w', { n: r.wins || 0 })}</span> <span class="rec-l">${tx('armory.l', { n: r.losses || 0 })}</span></span></div></li>`;
+	}).join('');
+	const body = rk.boardBusy ? `<p class="screen-sub">${tx('online.loading')}</p>`
+		: rows ? `<ol class="board-list">${rows}</ol>`
+		: rk.msg ? `<button class="btn btn-small" data-action="online-retry">${tx('online.retry')}</button>` : `<p class="screen-sub">${tx('online.boardEmpty')}</p>`;
+	return `<h3 class="online-h">${tx('online.boardTitle')}</h3>${msg}${body}`;
+}
+
+async function onlineJoin() {
+	const input = $('online').querySelector('.online-input');
+	const name = (input?.value || '').trim();
+	if (!name || [...name].length > onlineApi.NAME_MAX) { rk.msg = tx('online.err.name'); renderOnline(); return; }
+	rk.busy = 'join';
+	rk.msg = '';
+	renderOnline();
+	try {
+		const r = await onlineApi.register(name);
+		store.data.online = { playerId: r.playerId, key: r.key, name: r.name || name, recovery: r.recovery };
+		store.save();
+		onlineApi.setKey(r.key);
+		rk.me = null;
+		rk.stale = true;
+	} catch (err) { rk.msg = err?.kind === 'bad' ? tx('online.err.name') : errText(err); }
+	rk.busy = '';
+	renderOnline();
+}
+
+async function onlineRestore() {
+	const code = ($('online').querySelector('.online-input')?.value || '').trim();
+	if (!code) { rk.msg = tx('online.err.code'); renderOnline(); return; }
+	rk.busy = 'restore';
+	rk.msg = '';
+	renderOnline();
+	try {
+		const r = await onlineApi.recover(code);
+		store.data.online = { playerId: r.playerId, key: r.key, name: r.name || '' };
+		store.save();
+		onlineApi.setKey(r.key);
+		rk.restoring = false;
+		rk.me = null;
+		rk.stale = true;
+	} catch (err) { rk.msg = errText(err); }
+	rk.busy = '';
+	renderOnline();
+}
+
+async function onlineCopy(btn) {
+	const code = acct()?.recovery;
+	if (!code) return;
+	try {
+		await navigator.clipboard.writeText(code);
+		btn.textContent = tx('online.copied');
+	} catch {
+		// No clipboard access: select the code so a long-press can copy it.
+		const el = $('online-code');
+		const sel = getSelection();
+		const range = document.createRange();
+		range.selectNodeContents(el);
+		sel.removeAllRanges();
+		sel.addRange(range);
+	}
+}
+
+// What the Worker is sent for a champion: the saved weapon, with the fighter
+// who'll carry it (the last one you chose), and without your practice record.
+function championRecord(w) {
+	const { wins, losses, ...rest } = w;
+	const wielder = WIELDERS[store.data.lastFighter] ? store.data.lastFighter : WIELDER_KEYS[0];
+	return { ...rest, wielder };
+}
+
+async function sendChampion(slot, w) {
+	rk.msg = tx('online.sending');
+	rk.busy = 'send';
+	renderOnline();
+	try {
+		await onlineApi.putChampions([{ slot, record: championRecord(w) }]);
+		rk.me = await onlineApi.me();
+		rk.msg = tx('online.champSet', { name: nm.weapon(w) });
+		rk.found = null;
+	} catch (err) { rk.msg = errText(err); }
+	rk.busy = '';
+	renderOnline();
+}
+
+async function rankedRetire(slot) {
+	rk.busy = 'retire';
+	rk.msg = '';
+	renderOnline();
+	try {
+		await onlineApi.removeChampion(slot);
+		rk.me = await onlineApi.me();
+		if (rk.found?.slot === slot) rk.found = null;
+	} catch (err) { rk.msg = errText(err); }
+	rk.busy = '';
+	renderOnline();
+}
+
+async function rankedFind(slot) {
+	const c = slotChamp(slot);
+	if (!c || rk.busy) return;
+	rk.busy = `find${slot}`;
+	rk.msg = '';
+	renderOnline();
+	try {
+		const res = await onlineApi.findMatch(c.weaponId);
+		if (!res) { rk.found = null; rk.msg = tx('online.noOpponent'); } else rk.found = { slot, opp: res.opponent || res };
+	} catch (err) { rk.found = null; rk.msg = errText(err); }
+	rk.busy = '';
+	renderOnline();
+}
+
+async function rankedFight() {
+	const f = rk.found;
+	const c = f && slotChamp(f.slot);
+	if (!c || rk.busy) return;
+	rk.busy = 'fight';
+	rk.msg = '';
+	renderOnline();
+	try {
+		const res = await onlineApi.duel(c.weaponId, f.opp.weaponId);
+		// Both sides exactly as the Worker fought them (sanitised), not our copies.
+		const rec = res.opponent?.record || f.opp.record;
+		const relic = res.opponent?.relic ?? f.opp.relic;
+		const owner = res.opponent?.owner ?? f.opp.owner ?? '';
+		const mine = res.champion?.record || c.record;
+		const foe = { wielder: rec.wielder, weapon: hydrate(rec), source: {} };
+		// The champion fights as the Worker has it, so the same fight plays.
+		c.rating = res.ratingAfter;
+		if (res.winner === 0) c.wins = (c.wins || 0) + 1; else c.losses = (c.losses || 0) + 1;
+		rk.found = null;
+		rk.busy = '';
+		rk.stale = true;
+		startDuel(mine, foe, mine.wielder, { seed: res.seed, cloaked: isCloaked(relic, rec), result: res, owner });
+		return;
+	} catch (err) { rk.msg = errText(err); }
+	rk.busy = '';
+	renderOnline();
+}
+
+// The result screen's ranked panel: the rating change and the rival's weapon.
+function renderRankedResult(won) {
+	const el = $('ranked-result');
+	const r = duel?.ranked;
+	el.hidden = !r;
+	if (!r) return;
+	const res = r.result;
+	const rec = res.opponent?.record || {};
+	const hide = duel.cloaked && !won;
+	el.className = `ink-box ranked-result ${won ? 'is-win' : 'is-loss'}`;
+	el.innerHTML = `
+		<p class="ranked-delta">${signed(res.delta)}</p>
+		<p class="online-h">${tx('online.ratingChange', { before: Math.round(res.ratingBefore), after: Math.round(res.ratingAfter), delta: signed(res.delta) })}</p>
+		<p class="opp-weapon">${hide ? clothSvg('opp-thumb') : outlineSvg(rec.outline, 'opp-thumb')}<span><b>${esc(hide ? tx('online.hidden') : nm.weapon(rec))}</b> · ${esc(hide ? tx('kind.relic') : kindLabel(rec))} · ${tx('online.by', { owner: esc(r.owner) })}</span></p>
+		<button class="btn btn-small" data-action="ranked-back">${tx('online.backRanked')}</button>`;
+}
+
+$('online').addEventListener('keydown', (e) => {
+	if (e.key === 'Enter' && e.target.classList.contains('online-input')) (rk.restoring ? onlineRestore : onlineJoin)();
+});
 
 // -------------------------------------------------------------- smith ---
 
@@ -2866,6 +3217,23 @@ const actions = {
 		show('armory');
 	},
 	'pick-cancel': () => show('duels'),
+	'duels-view': (el) => { duelsView = el.dataset.view; rk.stale = duelsView === 'board' || (duelsView === 'ranked' && !rk.me); renderDuels(); },
+	'online-join': () => onlineJoin(),
+	'online-restore-toggle': () => { rk.restoring = !rk.restoring; rk.msg = ''; renderOnline(); },
+	'online-restore': () => onlineRestore(),
+	'online-copy': (el) => onlineCopy(el),
+	'online-gotit': () => { delete store.data.online.recovery; store.save(); renderOnline(); loadOnline(); },
+	'online-retry': () => { rk.stale = true; rk.msg = ''; renderOnline(); loadOnline(); },
+	'ranked-set': (el) => {
+		if (!store.data.weapons.length) { rk.msg = tx('online.noWeapons'); renderOnline(); return; }
+		pickingDuel = true;
+		pickSlot = Number(el.dataset.slot);
+		show('armory');
+	},
+	'ranked-retire': (el) => rankedRetire(Number(el.dataset.slot)),
+	'ranked-find': (el) => rankedFind(Number(el.dataset.slot)),
+	'ranked-fight': () => rankedFight(),
+	'ranked-back': () => { duelsView = 'ranked'; rk.stale = true; show('duels'); },
 	'inspect-duel': () => {
 		setDuelWeapon(inspectId);
 		show('duels');
@@ -2874,6 +3242,7 @@ const actions = {
 	mute: () => sfx.setMuted(!sfx.isMuted()),
 	'mute-music': () => sfx.setMusicMuted(!sfx.isMusicMuted()),
 	rematch: () => {
+		if (duel?.ranked) { duelsView = 'ranked'; rk.stale = true; show('duels'); return; }
 		const rec = store.data.weapons.find((w) => w.id === duel?.playerId);
 		if (rec) startDuel(rec, duel.foe, duel.wielder);
 		else show('home');
@@ -2950,6 +3319,7 @@ onLangChange(() => {
 
 store.load();
 duelWeaponId = store.data.duelWeaponId || null; // the saved duel weapon, once the save is read
+onlineApi.setKey(store.data.online?.key);
 applyStatic();
 syncLangUi();
 show('home');
