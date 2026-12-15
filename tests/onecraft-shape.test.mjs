@@ -383,7 +383,7 @@ test('a bow\'s string is found: thin, straight, beside the limb', () => {
 });
 
 test('bow lasso: string points are head-role (string), body points haft, the ring grip', () => {
-	const own = bowParts({ head: [loopAround(246, 120, 280, 540)], grip: [] });
+	const own = bowParts({ head: [loopAround(246, 120, 280, 540)], grip: [loopAround(BOW_GRIP.x - 40, BOW_GRIP.y - 40, BOW_GRIP.x + 40, BOW_GRIP.y + 40)] });
 	assert.equal(own.at(262, 300), 'head');
 	assert.equal(own.nameAt(262, 300), 'string');
 	assert.equal(own.at(120, 330), 'haft');
@@ -407,13 +407,13 @@ test('bow stats see the string as the head part, grip as grip, the rest haft', (
 
 test('a sword with a head lasso: the loop is the head, grip is the ring, the rest haft', () => {
 	const grip = S.findGrip(P.swordOutline(), RING);
-	const r = S.partsFromLassos(P.swordOutline(), grip, { head: [loopAround(150, 90, 240, 300)], grip: [] }, { type: 'sword' });
+	const r = S.partsFromLassos(P.swordOutline(), grip, { head: [loopAround(150, 90, 240, 300)], grip: [loopAround(150, 500, 240, 580)] }, { type: 'sword' });
 	assert.equal(r.at(195, 200), 'head');
 	assert.equal(r.at(195, 380), 'haft');
 	assert.equal(r.at(195, 540), 'grip');
 	assert.equal(r.nameAt(195, 200), 'head');
 	// Priority: a head loop over the hand does not take the grip.
-	const over = S.partsFromLassos(P.swordOutline(), grip, { head: [loopAround(150, 90, 240, 600)], grip: [] }, { type: 'sword' });
+	const over = S.partsFromLassos(P.swordOutline(), grip, { head: [loopAround(150, 90, 240, 600)], grip: [loopAround(150, 500, 240, 580)] }, { type: 'sword' });
 	assert.equal(over.at(195, 520), 'grip');
 	assert.equal(over.at(195, 300), 'head');
 });
@@ -503,6 +503,55 @@ test('bow parts forge to their own depths: string a cord, grip fuller than body'
 	const { analysis: a, bands } = bowParts({ head: [loopAround(150, 120, 280, 540)], grip: [] });
 	const run = S.partRunAt(a, bands, 'head', ...S.sheetToLocal(a, [262, 300]));
 	assert.ok(run && run.w > 0);
+});
+
+test('exact lassoing: a grip loop round the limb\'s middle leaves the tip near the hand as body', () => {
+	const a = S.analyse(P.bowOutline(), BOW_GRIP);
+	const guess = S.defaultLassos(a, S.PX_PER_M, 'bow');
+	assert.deepEqual(guess.auto, { head: true, grip: true });
+	const band = loopAround(100, 300, 200, 400);
+	const r = bowParts({ ...guess, grip: [band], auto: { head: true, grip: false } });
+	assert.equal(r.lassos.auto.grip, false);
+	let inBand = 0;
+	for (const p of P.bowOutline()) {
+		const inside = p.x < 200 && p.y >= 300 && p.y <= 400;
+		const part = r.at(p.x, p.y);
+		if (inside) { inBand++; assert.equal(part, 'grip', `(${p.x},${p.y}) circled`); }
+		else assert.notEqual(part, 'grip', `(${p.x},${p.y}) not circled`);
+	}
+	assert.ok(inBand > 5);
+	assert.equal(r.at(205, 582), 'haft');
+});
+
+test('cleared grip stays empty: no grip area, no NaN, hand numbers sane', () => {
+	const r = bowParts({ head: [], grip: [], auto: { head: false, grip: false } });
+	assert.equal(r.lassos.grip.length, 0);
+	const { bins } = r.profile();
+	assert.equal(bins.filter((b) => b.part === 'grip').reduce((t, b) => t + b.area, 0), 0);
+	assert.ok(Number.isFinite(r.bands.gripEnd) && Number.isFinite(r.bands.headStart));
+	assert.equal(r.at(BOW_GRIP.x, BOW_GRIP.y), 'haft');
+	const sw = S.partsFromLassos(P.swordOutline(), S.findGrip(P.swordOutline(), RING), { head: [], grip: [] }, { type: 'sword' });
+	assert.ok(Number.isFinite(sw.bands.gripEnd) && Number.isFinite(sw.bands.headStart));
+	assert.equal(sw.at(195, 200), 'haft');
+});
+
+test('default loops are a pre-fill: flagged auto, dropped by clean when emptied, old seams are player-made', () => {
+	const a = S.analyse(P.bowOutline(), BOW_GRIP);
+	const guess = S.defaultLassos(a, S.PX_PER_M, 'bow');
+	assert.deepEqual(S.cleanLassos(guess).auto, { head: true, grip: true });
+	// Removing every loop of a part drops its flag.
+	assert.deepEqual(S.cleanLassos({ ...guess, head: [] }).auto, { head: false, grip: true });
+	// A tap/undo can take a default loop off (nothing is locked).
+	const taken = bowParts({ ...guess, grip: [], auto: { head: true, grip: false } });
+	assert.equal(taken.lassos.grip.length, 0);
+	// Player's string loop replaces the default string.
+	const own = [[250, 130], [275, 130], [275, 520], [250, 520]];
+	const mine = bowParts({ head: [own], grip: guess.grip, auto: { head: false, grip: true } });
+	assert.equal(mine.lassos.head.length, 1);
+	// Old seam records count as player-made.
+	const up = S.upgradeBands(S.analyse(P.swordOutline(), S.findGrip(P.swordOutline(), RING)), { gripEnd: 0.2, headStart: 0.7, gripTilt: 0, headTilt: 0 }, S.PX_PER_M, 'sword');
+	assert.deepEqual(up.lassos.auto, { head: false, grip: false });
+	assert.ok(up.lassos.head.length && up.lassos.grip.length);
 });
 
 console.log(process.exitCode ? `${passed} passed, some failed` : `${passed} passed`);

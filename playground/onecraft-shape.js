@@ -776,6 +776,9 @@ export function cleanLassos(l) {
 			if (out[part].length >= MAX_LOOPS * 12) break;
 		}
 	}
+	// auto: the part still holds only the game's own guess (a pre-fill, not
+	// the player's marking). The player's first loop replaces it.
+	out.auto = { head: !!(l?.auto?.head && out.head.length), grip: !!(l?.auto?.grip && out.grip.length) };
 	return out;
 }
 
@@ -920,9 +923,12 @@ export function defaultLassos(a, pxPerM = PX_PER_M, type = null) {
 			const at = (v) => s.c0 + s.c1 * v;
 			out.head.push(boxLoop(a, [[at(s.vA) - s.hw, s.vA], [at(s.vA) + s.hw, s.vA], [at(s.vB) + s.hw, s.vB], [at(s.vB) - s.hw, s.vB]]));
 		}
+		out.auto = { head: out.head.length > 0, grip: out.grip.length > 0 };
 		return out;
 	}
-	return bandsToLassos(a, partBands(a, pxPerM), pxPerM);
+	const guess = bandsToLassos(a, partBands(a, pxPerM), pxPerM);
+	guess.auto = { head: guess.head.length > 0, grip: guess.grip.length > 0 };
+	return guess;
 }
 
 // Old seams become lassos: a straight (maybe leaning) seam is a box over
@@ -988,11 +994,11 @@ export function lassoNumbers(a, lassos) {
 	};
 }
 
-// Bands that carry these lassos (the numbers are read off them). No grip
-// loops: the grip is the one round the hand.
+// Bands that carry these lassos (the numbers are read off them). A part
+// with no loops stays empty: only what the player circled is that part
+// (the game's guesses are just a pre-fill, see defaultLassos).
 export function withLassos(a, lassos, pxPerM = PX_PER_M, type = null) {
 	const l = cleanLassos(lassos);
-	if (!l.grip.length) l.grip = defaultLassos(a, pxPerM, type).grip;
 	const n = lassoNumbers(a, l);
 	return clampBands(a, { gripEnd: n.gripEnd, headStart: n.headStart, gripTilt: 0, headTilt: 0, lassos: l });
 }
@@ -1011,7 +1017,7 @@ export function upgradeBands(a, bands, pxPerM = PX_PER_M, type = null) {
 
 // One call: outline + hand + lassos in, a way to ask "which part is this
 // point?" out (sheet coordinates). lassos null = the game's own guesses;
-// a part left out has no loops; no grip loops = the grip round the hand.
+// a part left out has no loops (an empty grip stays empty).
 export function partsFromLassos(outline, grip, lassos = null, opts = {}) {
 	const a = analyse(outline, grip, { mirror: !!opts.mirror });
 	const pxPerM = opts.pxPerM || PX_PER_M;
