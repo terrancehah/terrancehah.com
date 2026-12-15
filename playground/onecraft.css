@@ -44,13 +44,18 @@
 	--craft-fs-xl: 1.38rem;
 }
 
-/* The title fonts have no Chinese glyphs: in Chinese, a system face follows
-   them in each stack (no web font is loaded). */
+/* Self-hosted Chinese faces (SIL Open Font License 1.1): ZCOOL KuaiLe for
+   shouts and headings, Ma Shan Zheng for body text. */
+@font-face { font-family: 'OneCraft ZH Shout'; src: url('onecraft-fonts/onecraft-zh-shout.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'OneCraft ZH Text'; src: url('onecraft-fonts/onecraft-zh-text.woff2') format('woff2'); font-display: swap; }
+
+/* The title fonts have no Chinese glyphs: in Chinese, the self-hosted faces
+   follow them in each stack, then a system face for any missing character. */
 :root:lang(zh) {
-	--craft-font-title: 'IM Fell English SC', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC', 'Microsoft YaHei', sans-serif;
-	--craft-font-note: 'Caveat', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC', 'Microsoft YaHei', sans-serif;
-	--craft-font-ui: 'Shantell Sans', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif;
-	--craft-font-comic: 'Bangers', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC', 'Microsoft YaHei', sans-serif;
+	--craft-font-title: 'IM Fell English SC', 'OneCraft ZH Shout', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC', 'Microsoft YaHei', sans-serif;
+	--craft-font-note: 'Caveat', 'OneCraft ZH Text', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC', 'Microsoft YaHei', sans-serif;
+	--craft-font-ui: 'Shantell Sans', 'OneCraft ZH Text', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif;
+	--craft-font-comic: 'Bangers', 'OneCraft ZH Shout', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC', 'Microsoft YaHei', sans-serif;
 }
 /* Chinese lettering is thinner than Bangers: set the comic words bold. */
 :root:lang(zh) .burst, :root:lang(zh) .damage, :root:lang(zh) .countdown, :root:lang(zh) .result-title, :root:lang(zh) .quench-hiss { font-weight: 900; letter-spacing: 0.02em; }
@@ -1079,6 +1084,15 @@ body.craft {
 .part-ruler .seam { left: auto; right: 0; width: 64px; cursor: pointer; touch-action: manipulation; }
 .part-ruler .seam span::before { content: none; }
 .is-penning .ruler-note { visibility: hidden; }
+
+/* Lasso marking: a sticker-style bar of chips along the top of the stage. */
+.lasso-bar { position: absolute; z-index: 4; left: 8px; right: 8px; top: 8px; display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; pointer-events: none; }
+.lasso-bar[hidden] { display: none; }
+.lasso-bar .chip { pointer-events: auto; min-height: 36px; padding: 5px 11px; font-size: 0.85rem; box-shadow: 2px 2px 0 var(--craft-ink); touch-action: manipulation; }
+.lasso-bar .chip:active { transform: translate(2px, 2px); box-shadow: none; }
+.lasso-bar [data-lasso-part='head'][aria-pressed='true'] { background: var(--craft-red); color: #fff; }
+.lasso-bar [data-lasso-part='grip'][aria-pressed='true'] { background: var(--craft-blue); color: #fff; }
+.lasso-bar .chip-done { background: var(--craft-ink); color: var(--craft-sheet); }
 
 /* ------------------------------------------- quench: the power seal --- */
 

@@ -3,7 +3,7 @@
 // rules in onecraft-rules.js, and three.js only in onecraft-3d.js
 // (loaded lazily so the 2D game still works if WebGL or the CDN is missing).
 
-import { TYPES, readWeapon, mirrorOutline, closeStroke, rate, dist, physicalStats, pxPerMFor, partBands, clampBands, partAt, partOf, seamLine, seamPaths, partMask } from './onecraft-shape.js';
+import { TYPES, readWeapon, mirrorOutline, closeStroke, rate, dist, physicalStats, pxPerMFor, partBands, clampBands, partAt, partOf, seamLine, seamPaths, partMask, upgradeBands, withLassos, cleanLassos, lassoLoop, loopsAt, loopHitsWeapon, partName, localToSheet, sheetToLocal } from './onecraft-shape.js';
 import {
 	MATERIALS, ASPECTS, PART_ASPECTS, pureOf, pureText, weaponStats, BLOCK, DEFAULT_COLOURS, TRAITS, TRAIT_BLURB, LIQUIDS, RARITY, MAX_REQUENCH, ODDITY_BONUSES, BLESSINGS, WIELDERS, STRENGTH,
 	rollQuench, quenchOdds, offerBlessings, offerBlessers, BLESSERS, rollOddityBonus, randomName, dailyPrompt, weaponFromOutline, presetWeapon,
@@ -64,7 +64,17 @@ const roundPts = (pts) => pts.map((p) => ({ x: Math.round(p.x * 10) / 10, y: Mat
 
 // Saved record → weapon with fresh analysis and stats.
 function hydrate(rec) {
-	const w = weaponFromOutline(rec.outline, rec.grip, rec);
+	let w = weaponFromOutline(rec.outline, rec.grip, rec);
+	// Older weapons: seams become lassos (same parts), and a bow with no
+	// seams of its own gets its string found.
+	const old = rec.bands;
+	if ((old && !old.lassos && isFinite(old.gripEnd) && isFinite(old.headStart)) || (!old && rec.type === 'bow')) {
+		try {
+			const bands = upgradeBands(w.analysis, old, w.pxPerM, rec.type);
+			rec = { ...rec, bands };
+			w = weaponFromOutline(rec.outline, rec.grip, rec);
+		} catch { /* keep the old seams */ }
+	}
 	return { ...rec, stats: w.stats, analysis: w.analysis, pxPerM: w.pxPerM };
 }
 
@@ -834,8 +844,9 @@ function pureLine(key) {
 	return tx('pure.line', { mat: nm.material(key).toLowerCase(), peak, lost: lost.length ? tx('pure.lost', { list: lost.join(tx('sep.item')) }) : '' });
 }
 
-const PART_JOB = new Proxy({}, { get: (_, part) => tx(`job.${part}`) });
-const PART_LABEL = new Proxy({}, { get: (_, part) => tx(`part.${part}`) });
+// A bow's head is its string and its haft its body (see partName).
+const PART_JOB = new Proxy({}, { get: (_, part) => tx(`job.${partName(draft?.type, part)}`) });
+const PART_LABEL = new Proxy({}, { get: (_, part) => tx(`part.${partName(draft?.type, part)}`) });
 
 function selectPart(part) {
 	activePart = part;
@@ -964,7 +975,7 @@ function renderSwatches() {
 		b.className = 'swatch';
 		b.style.setProperty('--swatch', m.base);
 		b.setAttribute('aria-pressed', String(draft.colours[activePart] === key));
-		b.setAttribute('aria-label', tx('forge.useFor', { mat: nm.material(key), part: nm.part(activePart) }));
+		b.setAttribute('aria-label', tx('forge.useFor', { mat: nm.material(key), part: nm.part(activePart, draft.type) }));
 		// Two little bars: how good this material is at this part's two jobs.
 		b.innerHTML = `${materialIcon(key)}<span>${nm.material(key)}</span>`;
 		b.addEventListener('click', () => {
@@ -988,7 +999,7 @@ function renderSwatches() {
 	const pure = pureOf(draft.colours);
 	// How it all works is in the forge's guide (the ⓘ at the top).
 	$('material-note').innerHTML = `
-		<p class="choice-head"><b>${nm.material(key)} ${nm.part(activePart)}</b> <span>${esc(nm.note(key))}</span></p>
+		<p class="choice-head"><b>${nm.material(key)} ${nm.part(activePart, draft.type)}</b> <span>${esc(nm.note(key))}</span></p>
 		${pros.length || cons.length ? prosCons({ pros, cons }) : `<p class="choice-sub">${tx('forge.middle')}</p>`}
 		${pure ? `<p class="pure-line"><span class="pure-found">${tx('pure.found')}</span> ${pureLine(pure)}</p>` : ''}`;
 }
@@ -1002,7 +1013,7 @@ function renderStats(changed = false) {
 	if (!box.children.length) {
 		box.innerHTML = SPEC.map(([k, , by]) => `
 			<div class="spec-row" data-spec="${k}" data-by="${by}">
-				<span class="spec-by">${nm.part(by)}</span><span class="spec-label">${nm.aspect(k)}</span>
+				<span class="spec-by">${nm.part(by, draft.type)}</span><span class="spec-label">${nm.aspect(k)}</span>
 				<span class="stat-bar"><i></i></span><span class="stat-num"></span><span class="spec-delta" aria-hidden="true"></span>
 			</div>`).join('');
 	}
@@ -1014,7 +1025,7 @@ function renderStats(changed = false) {
 		// Rows this part also nudges a little get a lighter mark.
 		const also = CROSS.some((c) => c.part === activePart && c.aspect === k);
 		row.classList.toggle('is-nudged', also);
-		row.querySelector('.spec-by').textContent = nm.part(by);
+		row.querySelector('.spec-by').textContent = nm.part(by, draft.type);
 		const v = n[k];
 		// Material stats fill by level out of 6: a strong mixed build tops out
 		// at 75% (level 4.5), only an extreme build fills the bar. Weight and
@@ -1038,11 +1049,24 @@ function renderStats(changed = false) {
 function goForge() {
 	show('forge');
 	$('forge-type').textContent = nm.type(draft.type).toLowerCase();
+	// Parts are lassos now. A weapon with none gets the game's guesses to
+	// correct (a bow's string found if it can be); older seams are converted.
+	// Guesses made for another type (the model changed its mind) are redone.
+	if (draft.bandsAutoFor && draft.bandsAutoFor !== draft.type) draft.bands = null;
+	if (!draft.bands?.lassos) {
+		const auto = !draft.bands;
+		draft.bands = upgradeBands(draft.analysis, draft.bands, draft.pxPerM, draft.type);
+		draft.bandsAutoFor = auto ? draft.type : null;
+		refreshDraft();
+	}
+	setPartNames();
 	selectPart('head');
 	renderStats();
 	setPen(false);
 	// The part note names what's selected from the start.
-	setTimeout(() => current === 'forge' && showPartTip(activePart, { x: 0, y: $('forge-stage').clientHeight * 0.3 }), 500);
+	// A bow whose string couldn't be found asks for it.
+	const noString = draft.type === 'bow' && !draft.bands.lassos.head.length;
+	setTimeout(() => current === 'forge' && showPartTip(noString ? null : activePart, { x: 0, y: $('forge-stage').clientHeight * 0.3 }, noString ? tx('lasso.noString') : null), 500);
 	mount3d($('forge-stage'), forgeView, () => {
 		if (current !== 'forge') return;
 		forgeView.setWeapon(draft, { fold: true });
@@ -1112,8 +1136,8 @@ function renderRuler() {
 		else if (part === 'head') { side(lines.head, true); c.clip(); }
 		else { side(lines.grip, true); c.clip(); side(lines.head, false); c.clip(); }
 	};
-	if (bands.headPath || bands.gripPath) {
-		// Drawn seams: paint the parts straight from the part grid.
+	if (bands.headPath || bands.gripPath || bands.lassos) {
+		// Drawn seams and lassos: paint the parts straight from the part grid.
 		const m = partMask(a, bands);
 		const img = document.createElement('canvas');
 		img.width = m.W;
@@ -1140,7 +1164,7 @@ function renderRuler() {
 		c.drawImage(img, g.x(m.u0), g.y(vTop), m.W * m.cell * g.s, m.H * m.cell * g.s);
 		c.restore();
 	}
-	for (const part of (bands.headPath || bands.gripPath) ? [] : ['grip', 'haft', 'head']) {
+	for (const part of (bands.headPath || bands.gripPath || bands.lassos) ? [] : ['grip', 'haft', 'head']) {
 		c.save();
 		trace();
 		c.clip();
@@ -1163,7 +1187,7 @@ function renderRuler() {
 	c.setLineDash([4, 3]);
 	c.lineWidth = 2;
 	const paths = seamPaths(a, bands);
-	for (const which of ['grip', 'head']) {
+	for (const which of bands.lassos ? [] : ['grip', 'head']) {
 		const l = lines[which];
 		c.beginPath();
 		if (bands[`${which}Path`]) {
@@ -1180,50 +1204,166 @@ function renderRuler() {
 	for (const el of rulerEl.querySelectorAll('[data-seam]')) {
 		const t = bands[el.dataset.seam];
 		el.style.top = `${g.yOfT(t)}px`;
-		el.classList.toggle('is-armed', pen.on && pen.seam === el.dataset.seam);
+		el.classList.toggle('is-armed', pen.on && pen.part === PEN_PART[el.dataset.seam]);
 	}
 }
 
-// ---- the seam pen: draw a line across the weapon, the nearer seam moves there ----
+// ---- the lasso pen: circle a part with a finger ----
+// Tap a pen on the ruler (or the Head / Grip chip), then draw a loop round
+// what belongs to that part. An open loop closes itself. The weapon inside
+// lights up (red head, blue grip, hatched); more loops add to a part.
+// Tap a lit region to take its last loop off; Undo / Clear do the same.
 
-const pen = { on: false, seam: null, pts: [], el: $('seam-pen') };
-function setPen(seam) {
-	const on = !!seam;
+const PEN_PART = { headStart: 'head', gripEnd: 'grip' };
+const LIT = { head: C.red, grip: C.blue };
+const pen = { on: false, part: null, pts: [], el: $('seam-pen'), raf: 0 };
+const lassoBar = $('lasso-bar');
+
+// Words and chips that name a bow's parts differently (String / Body).
+function setPartNames() {
+	const type = draft?.type;
+	const bow = type === 'bow';
+	for (const b of document.querySelectorAll('.part-picker [data-part]')) {
+		const k = partName(type, b.dataset.part);
+		b.querySelector('span').dataset.i18n = `part.${k}`;
+		b.querySelector('small').dataset.i18n = `job.${k}`;
+	}
+	lassoBar.querySelector('[data-lasso-part="head"] span').dataset.i18n = `part.${partName(type, 'head')}`;
+	for (const el of rulerEl.querySelectorAll('[data-seam]')) {
+		const head = el.dataset.seam === 'headStart';
+		const word = head && bow ? 'string' : head ? 'head' : 'grip';
+		el.querySelector('span').dataset.i18n = `seam.${word}Txt`;
+		el.dataset.i18nAria = `seam.${word}Aria`;
+		el.setAttribute('data-i18n-aria', `seam.${word}Aria`);
+	}
+	const guide = document.querySelectorAll('[data-bind="forge-guide"] li[data-i18n-html]');
+	guide[0]?.setAttribute('data-i18n-html', bow ? 'guide.string' : 'guide.head');
+	guide[1]?.setAttribute('data-i18n-html', bow ? 'guide.body' : 'guide.haft');
+	applyStatic(document.querySelector('[data-screen="forge"]'));
+	applyStatic($('forge-guide'));
+}
+
+function setPen(part) {
+	const on = !!part;
 	pen.on = on;
-	pen.seam = seam || null;
+	pen.part = part || null;
 	pen.pts = [];
-	// Wipe the drawn stroke whenever the pen comes up or goes down.
-	pen.el.getContext('2d').clearRect(0, 0, pen.el.width, pen.el.height);
 	pen.el.hidden = !on;
+	lassoBar.hidden = !on;
 	$('forge-stage').classList.toggle('is-penning', on);
 	if (forgeView) forgeView.faceOn = on;
-	// The hints are icons: turn and tap, or the pen while drawing a seam.
+	// The hints are icons: turn and tap, or the pen while circling a part.
 	const hints = $('forge-note');
 	for (const el of hints.querySelectorAll('[data-hint]')) el.hidden = on ? el.dataset.hint !== 'pen' : el.dataset.hint === 'pen';
-	hints.setAttribute('aria-label', on ? tx(seam === 'headStart' ? 'forge.penHead' : 'forge.penGrip') : tx('forge.turnTap'));
-	for (const el of rulerEl.querySelectorAll('[data-seam]')) el.classList.toggle('is-armed', on && pen.seam === el.dataset.seam);
+	hints.setAttribute('aria-label', on ? tx('lasso.pen', { part: PART_LABEL[part].toLowerCase() }) : tx('forge.turnTap'));
+	for (const el of rulerEl.querySelectorAll('[data-seam]')) el.classList.toggle('is-armed', on && PEN_PART[el.dataset.seam] === part);
+	for (const el of lassoBar.querySelectorAll('[data-lasso-part]')) el.setAttribute('aria-pressed', String(on && el.dataset.lassoPart === part));
+	cancelAnimationFrame(pen.raf);
+	const g = pen.el.getContext('2d');
 	if (on) {
 		const r = $('forge-stage').getBoundingClientRect();
 		pen.el.width = r.width * devicePixelRatio;
 		pen.el.height = r.height * devicePixelRatio;
-		pen.el.getContext('2d').clearRect(0, 0, pen.el.width, pen.el.height);
+		pen.raf = requestAnimationFrame(lassoPaint);
+	} else g.clearRect(0, 0, pen.el.width, pen.el.height);
+}
+
+// Everything the overlay shows, every frame: the lit loops, then the loop
+// being drawn as marching dashes. Screen points come from the 3D view, so
+// it follows the weapon as it turns face-on.
+function lassoPaint(now = 0) {
+	if (!pen.on) return;
+	pen.raf = requestAnimationFrame(lassoPaint);
+	const g = pen.el.getContext('2d');
+	g.setTransform(1, 0, 0, 1, 0, 0);
+	g.clearRect(0, 0, pen.el.width, pen.el.height);
+	const a = draft?.analysis;
+	if (!a || !forgeView?.weapon || !stage?.canvas) return;
+	const rect = stage.canvas.getBoundingClientRect();
+	const own = pen.el.getBoundingClientRect();
+	g.scale(devicePixelRatio, devicePixelRatio);
+	const toScreen = (u, v) => {
+		const p = forgeView.screenOf(u, v, rect);
+		return { x: p.x - own.left, y: p.y - own.top };
+	};
+	g.save();
+	g.beginPath();
+	a.local.forEach((q, i) => { const p = toScreen(q.u, q.v); if (i) g.lineTo(p.x, p.y); else g.moveTo(p.x, p.y); });
+	g.closePath();
+	g.clip();
+	const lassos = currentBands().lassos || { head: [], grip: [] };
+	for (const part of ['grip', 'head']) {
+		g.fillStyle = part === pen.part ? `${LIT[part]}AA` : `${LIT[part]}55`;
+		g.strokeStyle = `${C.ink}99`;
+		g.lineWidth = 1.5;
+		for (const loop of lassos[part]) {
+			g.save();
+			g.beginPath();
+			loop.forEach((q, i) => { const [u, v] = sheetToLocal(a, q); const p = toScreen(u, v); if (i) g.lineTo(p.x, p.y); else g.moveTo(p.x, p.y); });
+			g.closePath();
+			g.fill();
+			g.clip();
+			// Hatch: heavy-ink diagonal lines.
+			const w = own.width, h = own.height;
+			g.beginPath();
+			for (let x = -h; x < w; x += 9) { g.moveTo(x, h); g.lineTo(x + h, 0); }
+			g.stroke();
+			g.restore();
+		}
+	}
+	g.restore();
+	if (pen.pts.length > 1) {
+		g.strokeStyle = C.ink;
+		g.lineWidth = 3.5;
+		g.lineCap = g.lineJoin = 'round';
+		g.setLineDash([9, 6]);
+		g.lineDashOffset = -now / 40;
+		g.beginPath();
+		pen.pts.forEach((p, i) => (i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)));
+		g.stroke();
+		// The loop will close itself: a lighter dash back to the start.
+		g.globalAlpha = 0.45;
+		g.beginPath();
+		g.moveTo(pen.pts[pen.pts.length - 1].x, pen.pts[pen.pts.length - 1].y);
+		g.lineTo(pen.pts[0].x, pen.pts[0].y);
+		g.stroke();
+		g.globalAlpha = 1;
+		g.setLineDash([]);
 	}
 }
-function penDraw() {
-	const g = pen.el.getContext('2d');
-	g.clearRect(0, 0, pen.el.width, pen.el.height);
-	if (pen.pts.length < 2) return;
-	g.save();
-	g.scale(devicePixelRatio, devicePixelRatio);
-	g.strokeStyle = C.red;
-	g.lineWidth = 3.5;
-	g.lineCap = g.lineJoin = 'round';
-	g.setLineDash([9, 6]);
-	g.beginPath();
-	pen.pts.forEach((p, i) => (i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)));
-	g.stroke();
-	g.restore();
+
+// New lassos in, everything that reads parts brought up to date.
+function applyLassos(lassos, partTouched) {
+	draft.bands = withLassos(draft.analysis, lassos, draft.pxPerM, draft.type);
+	draft.bandsAutoFor = null;
+	refreshDraft();
+	renderRuler();
+	renderStats();
+	// Maces, axes and bows change shape with their parts (head swell, a
+	// thin string): rebuild the model. Otherwise just repaint it.
+	if (forgeView?.weapon && (draft.type === 'bow' || (partTouched === 'head' && ['blunt', 'axe'].includes(draft.type)))) {
+		forgeView.setWeapon(draft, { keepView: true });
+		forgeView.faceOn = pen.on;
+		forgeView.highlight(activePart, MATERIALS[draft.colours[activePart]].base);
+	} else forgeView?.setParts(draft);
 }
+
+// The loops as they stand, ready to change.
+const loopsNow = () => cleanLassos(currentBands().lassos || { head: [], grip: [] });
+// The grip's first loop is the hand's own and stays.
+const keepFrom = (part) => (part === 'grip' ? 1 : 0);
+
+function takeOff(part, index, at) {
+	const l = loopsNow();
+	if (index < keepFrom(part) || index >= l[part].length) return false;
+	l[part].splice(index, 1);
+	applyLassos(l, part);
+	showPartTip(null, at, tx('lasso.removed', { part: PART_LABEL[part].toLowerCase() }));
+	return true;
+}
+
+const tipAt = (e) => { const r = $('forge-stage').getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+
 pen.el.addEventListener('pointerdown', (e) => {
 	try { pen.el.setPointerCapture(e.pointerId); } catch { /* not a live pointer */ }
 	const r = pen.el.getBoundingClientRect();
@@ -1232,60 +1372,88 @@ pen.el.addEventListener('pointerdown', (e) => {
 pen.el.addEventListener('pointermove', (e) => {
 	if (!pen.pts.length) return;
 	const r = pen.el.getBoundingClientRect();
+	const last = pen.pts[pen.pts.length - 1];
+	if (Math.hypot(e.clientX - last.cx, e.clientY - last.cy) < 3) return;
 	pen.pts.push({ x: e.clientX - r.left, y: e.clientY - r.top, cx: e.clientX, cy: e.clientY });
-	penDraw();
 });
+pen.el.addEventListener('pointercancel', () => { pen.pts = []; });
 pen.el.addEventListener('pointerup', (e) => {
 	const pts = pen.pts;
-	const seam = pen.seam;
-	if (!forgeView || !stage?.canvas) return setPen(false);
-	// A tap, not a stroke: off the weapon, it puts the pen away; on it, the
-	// pen stays ready.
-	const travel = pts.reduce((t, p, i) => t + (i ? Math.hypot(p.cx - pts[i - 1].cx, p.cy - pts[i - 1].cy) : 0), 0);
-	if (pts.length < 2 || travel < 10) {
-		const onWeapon = forgeView.localAt(e.clientX, e.clientY, stage.canvas.getBoundingClientRect());
-		return setPen(onWeapon ? seam : false);
-	}
-	// Where the line crosses the weapon, in the weapon's own frame.
+	pen.pts = [];
+	const part = pen.part;
+	if (!forgeView || !stage?.canvas || !part || !pts.length) return setPen(false);
 	const rect = stage.canvas.getBoundingClientRect();
-	// Sample every few pixels along the stroke, however fast it was drawn.
-	const dense = [];
-	for (let i = 1; i < pts.length; i++) {
-		const p = pts[i - 1], q = pts[i];
-		const n = Math.max(1, Math.ceil(Math.hypot(q.cx - p.cx, q.cy - p.cy) / 4));
-		for (let j = 0; j < n; j++) dense.push({ cx: p.cx + ((q.cx - p.cx) * j) / n, cy: p.cy + ((q.cy - p.cy) * j) / n });
-	}
-	dense.push(pts[pts.length - 1]);
-	const hits = dense.map((p) => forgeView.localAt(p.cx, p.cy, rect)).filter(Boolean);
-	const mid = pts[pts.length >> 1];
-	if (hits.length < 2) {
-		// A stroke that never crossed the weapon cancels the seam: nobody
-		// is made to keep drawing until it works.
-		showPartTip(null, mid, tx('forge.seamKept'));
+	const a = draft.analysis;
+	const at = tipAt(e);
+	const travel = pts.reduce((t, p, i) => t + (i ? Math.hypot(p.cx - pts[i - 1].cx, p.cy - pts[i - 1].cy) : 0), 0);
+	// A tap: on a lit region it takes that region's last loop off; on the
+	// weapon it does nothing; off the weapon it puts the pen away.
+	if (pts.length < 2 || travel < 14) {
+		const hit = forgeView.planeAt(e.clientX, e.clientY, rect);
+		const onWeapon = forgeView.localAt(e.clientX, e.clientY, rect);
+		if (hit && onWeapon) {
+			const [x, y] = localToSheet(a, hit.u, hit.v);
+			const lassos = loopsNow();
+			for (const p of [part, part === 'head' ? 'grip' : 'head']) {
+				const inside = loopsAt(a, lassos, p, x, y).filter((i) => i >= keepFrom(p));
+				if (inside.length) { takeOff(p, inside[inside.length - 1], at); return; }
+			}
+			return;
+		}
 		return setPen(false);
 	}
-	// A straight line through the hits: v = c + k·u, its lean is the seam's.
-	const n = hits.length;
-	const mu = hits.reduce((t, h) => t + h.u, 0) / n, mv = hits.reduce((t, h) => t + h.v, 0) / n;
-	let su = 0, suv = 0;
-	for (const h of hits) { su += (h.u - mu) ** 2; suv += (h.u - mu) * (h.v - mv); }
-	const k = su > 25 ? suv / su : 0;
-	const a = draft.analysis;
-	// Where it crosses the weapon's middle line there.
-	const bin = Math.max(0, Math.min(a.BINS - 1, Math.floor(((mv - a.vMin) / a.L) * a.BINS)));
-	const vMid = mv + k * (a.center[bin] - mu);
-	// Keep the line as drawn (thinned to every few pixels): curved or
-	// short, it only splits what it actually crosses.
-	const path = [];
-	for (const h of hits) {
-		const last = path[path.length - 1];
-		if (!last || Math.hypot(h.u - last[0], h.v - last[1]) >= 3) path.push([h.u, h.v]);
+	// A stroke: its points on the weapon's plane, then onto the sheet.
+	const sheet = [];
+	for (const p of pts) {
+		const h = forgeView.planeAt(p.cx, p.cy, rect);
+		if (h) sheet.push(localToSheet(a, h.u, h.v));
 	}
-	moveSeam(seam, (vMid - a.vMin) / a.L, Math.atan(k), path.length >= 2 ? path : null);
-	showPartTip(null, mid, tx(seam === 'headStart' ? 'forge.headStarts' : 'forge.gripEnds'));
-	setTimeout(() => setPen(false), 500);
+	const loop = lassoLoop(sheet);
+	if (!loop || !loopHitsWeapon(a, loop)) return showPartTip(null, at, tx('lasso.missed'));
+	const l = loopsNow();
+	l[part].push(loop);
+	applyLassos(l, part);
+	showPartTip(null, at, tx('lasso.added', { part: PART_LABEL[part].toLowerCase() }));
 });
 
+// The toolbar: which part, undo the last loop, clear the part, done.
+for (const el of lassoBar.querySelectorAll('[data-lasso-part]')) el.addEventListener('click', () => setPen(el.dataset.lassoPart));
+for (const el of lassoBar.querySelectorAll('[data-lasso-act]')) {
+	el.addEventListener('click', () => {
+		const part = pen.part;
+		const mid = { x: $('forge-stage').clientWidth / 2, y: $('forge-stage').clientHeight * 0.3 };
+		if (el.dataset.lassoAct === 'done') return setPen(false);
+		const l = loopsNow();
+		if (el.dataset.lassoAct === 'undo') {
+			if (l[part].length > keepFrom(part)) takeOff(part, l[part].length - 1, mid);
+		} else if (l[part].length > keepFrom(part)) {
+			// Clear: a head goes empty, a grip falls back to the hand's own loop.
+			l[part] = l[part].slice(0, keepFrom(part));
+			applyLassos(l, part);
+			showPartTip(null, mid, tx('lasso.cleared', { part: PART_LABEL[part].toLowerCase() }));
+		}
+	});
+}
+
+// Touching anywhere outside the stage (but not a pen or the toolbar, which
+// toggle themselves), or pressing Escape, puts the pen away.
+document.addEventListener('pointerdown', (e) => {
+	if (!pen.on || pen.el.contains(e.target) || e.target.closest?.('[data-seam], .lasso-bar')) return;
+	setPen(false);
+}, true);
+document.addEventListener('keydown', (e) => { if (pen.on && e.key === 'Escape') setPen(false); });
+
+// The pens on the ruler: tap one, then circle that part on the weapon.
+for (const el of rulerEl.querySelectorAll('[data-seam]')) {
+	el.addEventListener('click', (e) => {
+		e.stopPropagation();
+		const part = PEN_PART[el.dataset.seam];
+		setPen(pen.on && pen.part === part ? false : part);
+	});
+}
+
+// Line seams (the old step) are gone from the UI; this stays for anything
+// that still moves a seam by number.
 function moveSeam(seam, t, tilt, path = undefined) {
 	const tiltKey = seam === 'headStart' ? 'headTilt' : 'gripTilt';
 	const pathKey = seam === 'headStart' ? 'headPath' : 'gripPath';
@@ -1306,31 +1474,6 @@ function moveSeam(seam, t, tilt, path = undefined) {
 	} else forgeView?.setParts(draft);
 }
 
-// Touching anywhere outside the stage (but not a seam pen, which toggles
-// itself), or pressing Escape, puts the pen away.
-document.addEventListener('pointerdown', (e) => {
-	if (!pen.on || pen.el.contains(e.target) || e.target.closest?.('[data-seam]')) return;
-	setPen(false);
-}, true);
-document.addEventListener('keydown', (e) => { if (pen.on && e.key === 'Escape') setPen(false); });
-
-// The seam pens on the ruler: tap one, then draw that seam on the weapon.
-// Arrow keys still nudge (up/down) and lean (left/right) it.
-for (const el of rulerEl.querySelectorAll('[data-seam]')) {
-	el.addEventListener('click', (e) => {
-		e.stopPropagation();
-		setPen(pen.on && pen.seam === el.dataset.seam ? false : el.dataset.seam);
-	});
-	el.addEventListener('keydown', (e) => {
-		const seam = el.dataset.seam, tiltKey = seam === 'headStart' ? 'headTilt' : 'gripTilt';
-		const b = currentBands();
-		const d = { ArrowUp: 0.01, ArrowDown: -0.01, PageUp: 0.05, PageDown: -0.05 }[e.key];
-		const lean = { ArrowLeft: -0.08, ArrowRight: 0.08 }[e.key];
-		if (!d && !lean) return;
-		e.preventDefault();
-		moveSeam(seam, b[seam] + (d || 0), (b[tiltKey] || 0) + (lean || 0));
-	});
-}
 // Tap a part on the ruler to pick its material.
 rulerCanvas.addEventListener('click', (e) => {
 	const r = rulerEl.getBoundingClientRect();
@@ -1759,7 +1902,7 @@ function kitChips(w) {
 	if (TRAITS[w.trait]) rows.push([tx('kit.power'), `<span class="kit-chip is-trait" style="--chip:${TRAITS[w.trait].colour}">${nm.trait(w.trait)}</span>`]);
 	if (BLESSINGS[w.blessing]) rows.push([tx('kit.blessing'), `<span class="kit-chip is-mat">${blessingIcon(w.blessing)}${nm.blessing(w.blessing)}${BLESSERS[w.blesser] ? ` <small>${tx('kit.from', { who: nm.blesser(w.blesser).replace(/^The /, 'the ') })}</small>` : ''}</span>`]);
 	if (ODDITY_BONUSES[w.bonus]) rows.push([tx('kit.oddity'), `<span class="kit-chip">✧ ${nm.bonus(w.bonus)}</span>`]);
-	rows.push([tx('kit.made'), ['head', 'haft', 'grip'].map((p) => `<span class="kit-chip is-mat">${materialIcon(w.colours[p])}${MATERIALS[w.colours[p]] ? nm.material(w.colours[p]) : ''} <small>${nm.part(p)}</small></span>`).join('')]);
+	rows.push([tx('kit.made'), ['head', 'haft', 'grip'].map((p) => `<span class="kit-chip is-mat">${materialIcon(w.colours[p])}${MATERIALS[w.colours[p]] ? nm.material(w.colours[p]) : ''} <small>${nm.part(p, w.type)}</small></span>`).join('')]);
 	return rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
 }
 
@@ -1772,7 +1915,7 @@ function kitDetails(w) {
 	if (BLESSINGS[w.blessing]) parts.push(`<h3>${nm.blessing(w.blessing)}</h3>${prosCons(describeL(BLESSINGS[w.blessing].fx))}`);
 	if (ODDITY_BONUSES[w.bonus]) parts.push(`<h3>${nm.bonus(w.bonus)}</h3>${prosCons(describeL(ODDITY_BONUSES[w.bonus].fx))}`);
 	const pure = pureOf(w.colours);
-	parts.push(`<h3>${tx('kit.materials')}</h3><ul class="pros">${['head', 'haft', 'grip'].map((p) => `<li>${nm.material(w.colours[p])} ${nm.part(p)}${tx('sep.colon')}${PART_ROLE[p](MATERIALS[w.colours[p]])}</li>`).join('')}</ul>${pure ? `<p>${pureLine(pure)}</p>` : ''}`);
+	parts.push(`<h3>${tx('kit.materials')}</h3><ul class="pros">${['head', 'haft', 'grip'].map((p) => `<li>${nm.material(w.colours[p])} ${nm.part(p, w.type)}${tx('sep.colon')}${PART_ROLE[p](MATERIALS[w.colours[p]])}</li>`).join('')}</ul>${pure ? `<p>${pureLine(pure)}</p>` : ''}`);
 	return parts.join('');
 }
 

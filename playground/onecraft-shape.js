@@ -475,7 +475,10 @@ export function partBands(a, pxPerM = PX_PER_M, custom = null) {
 	const gripEnd = Math.min(1, (hand - a.vMin) / a.L);
 	let headStart = a.headStartBin >= 0 ? a.headStartT : 0.86;
 	headStart = Math.max(headStart, Math.min(gripEnd + 0.02, 0.95));
-	return { gripEnd: Math.min(gripEnd, headStart), headStart, gripTilt: 0, headTilt: 0 };
+	const base = { gripEnd: Math.min(gripEnd, headStart), headStart, gripTilt: 0, headTilt: 0 };
+	// Lassos without the old numbers: the numbers are read off the lassos.
+	if (custom?.lassos) return withLassos(a, custom.lassos, pxPerM);
+	return base;
 }
 
 export const MIN_PART = 0.03;
@@ -491,6 +494,8 @@ export function clampBands(a, b) {
 	const hp = path(b.headPath), gp = path(b.gripPath);
 	if (hp) out.headPath = hp;
 	if (gp) out.gripPath = gp;
+	// Lassos (the parts as the player circled them) ride along as they are.
+	if (b.lassos) out.lassos = cleanLassos(b.lassos);
 	return out;
 }
 
@@ -533,7 +538,7 @@ export function seamPaths(a, bands) {
 // to its straight line. Cells: 0 outside, 1 grip, 2 haft, 3 head.
 const maskCache = new WeakMap();
 export function partMask(a, bands) {
-	const key = JSON.stringify([bands.gripEnd, bands.headStart, bands.gripTilt, bands.headTilt, bands.headPath, bands.gripPath]);
+	const key = JSON.stringify([bands.gripEnd, bands.headStart, bands.gripTilt, bands.headTilt, bands.headPath, bands.gripPath, bands.lassos]);
 	let per = maskCache.get(a);
 	if (!per) maskCache.set(a, (per = new Map()));
 	if (per.has(key)) return per.get(key);
@@ -549,6 +554,17 @@ export function partMask(a, bands) {
 			// Cells whose centre is inside the run.
 			for (let i = Math.max(0, Math.ceil((r0 - u0) / cell - 0.5)); i <= Math.min(W - 1, Math.floor((r1 - u0) / cell - 0.5)); i++) cells[j * W + i] = 2;
 		}
+	}
+	// Lassos: every solid cell takes the part whose loops hold its centre.
+	if (bands.lassos) {
+		const polys = lassoPolys(a, bands.lassos);
+		for (let j = 0; j < H; j++) {
+			const v = v0 + (j + 0.5) * cell;
+			for (let i = 0; i < W; i++) if (cells[j * W + i]) cells[j * W + i] = lassoCode(polys, u0 + (i + 0.5) * cell, v);
+		}
+		const mask = { W, H, u0, v0, cell, cells };
+		per.set(key, mask);
+		return mask;
 	}
 	const build = (b) => {
 		const paths = seamPaths(a, b);
@@ -626,6 +642,7 @@ export function seamLine(a, bands, which) {
 
 // Which part a point of the weapon (u, v) belongs to, seams and all.
 export function partOf(a, bands, u, v) {
+	if (bands.lassos) return PART_OF_CODE[lassoCode(lassoPolys(a, bands.lassos), u, v)];
 	if (bands.headPath || bands.gripPath) {
 		const m = partMask(a, bands);
 		const i = Math.floor((u - m.u0) / m.cell), j = Math.floor((v - m.v0) / m.cell);
@@ -646,7 +663,18 @@ export function partOf(a, bands, u, v) {
 	return 'haft';
 }
 
-export function partAt(t, bands) {
+export function partAt(t, bands, a = null) {
+	// Lassos have no length bands: ask what most of the weapon at that
+	// slice belongs to (needs the analysis).
+	if (bands.lassos && a) {
+		const v = a.vMin + t * a.L;
+		const w = { grip: 0, haft: 0, head: 0 };
+		for (const [r0, r1] of scanRuns(a.local, v)) {
+			const n = 8;
+			for (let i = 0; i < n; i++) w[partOf(a, bands, r0 + ((i + 0.5) / n) * (r1 - r0), v)] += (r1 - r0) / n;
+		}
+		return w.grip >= w.head && w.grip >= w.haft && w.grip > 0 ? 'grip' : w.head >= w.haft && w.head > 0 ? 'head' : 'haft';
+	}
 	if (t >= bands.headStart) return 'head';
 	if (t <= bands.gripEnd) return 'grip';
 	return 'haft';
@@ -657,8 +685,8 @@ export function partProfile(a, pxPerM = PX_PER_M, custom = null) {
 	const bands = partBands(a, pxPerM, custom);
 	const binLen = a.L / a.BINS;
 	const k = pxPerM * pxPerM;
-	if (bands.headPath || bands.gripPath) {
-		// Drawn seams: read the parts straight off the grid, row by row.
+	if (bands.headPath || bands.gripPath || bands.lassos) {
+		// Drawn seams and lassos: read the parts straight off the grid, row by row.
 		const m = partMask(a, bands);
 		const bins = [];
 		const cellArea = (m.cell * m.cell) / k;
@@ -696,6 +724,353 @@ export function partProfile(a, pxPerM = PX_PER_M, custom = null) {
 	}
 	return { bands, bins };
 }
+// ---------------------------------------------------------- lassos ---
+// A weapon's parts as the player circled them. A lasso is a closed loop in
+// sheet coordinates (open loops close themselves). Each marked part is a
+// list of loops: lassos = { head: [loop, ...], grip: [loop, ...] }, a loop
+// being [[x, y], ...] in whole pixels. Anything of the weapon inside a
+// part's loops belongs to it; priority grip > head > haft (haft is
+// everything left). Old saved seams convert with bandsToLassos.
+
+export const LASSO_PARTS = ['head', 'grip'];
+export const MAX_LOOPS = 12;
+export const MAX_LOOP_PTS = 48;
+const PART_OF_CODE = [null, 'grip', 'haft', 'head'];
+
+// What a part is called for a weapon type. A bow's string is its head (the
+// part that does the hurting), its body the haft (block, durability).
+// Keys stay head / haft / grip everywhere; this is only for words.
+export const PART_NAMES = { bow: { head: 'string', haft: 'body', grip: 'grip' } };
+export const partName = (type, part) => PART_NAMES[type]?.[part] ?? part;
+
+// Sheet point <-> the weapon's own frame (u across, v along, from the hand).
+export function sheetToLocal(a, [x, y]) {
+	const dx = x - a.grip.x, dy = y - a.grip.y;
+	return [dx * -a.axis.y + dy * a.axis.x, dx * a.axis.x + dy * a.axis.y];
+}
+export function localToSheet(a, u, v) {
+	return [a.grip.x + v * a.axis.x - u * a.axis.y, a.grip.y + v * a.axis.y + u * a.axis.x];
+}
+
+// A drawn stroke ([{x, y}] or [[x, y]]) as one tidy loop: closed by joining
+// its end to its start, thinned and rounded to whole pixels. null if it
+// encloses (almost) nothing.
+export function lassoLoop(stroke) {
+	let pts = (stroke || []).map((p) => (Array.isArray(p) ? { x: p[0], y: p[1] } : { x: p.x, y: p.y })).filter((p) => isFinite(p.x) && isFinite(p.y));
+	if (pts.length > 2 && dist(pts[0], pts[pts.length - 1]) < 1e-6) pts = pts.slice(0, -1);
+	if (pts.length < 3 || Math.abs(signedArea(pts)) < 120) return null;
+	if (pts.length > MAX_LOOP_PTS) pts = resample(pts, MAX_LOOP_PTS, true);
+	return pts.map((p) => [Math.round(p.x), Math.round(p.y)]);
+}
+
+// Lassos as they are kept: whole-number loops only, a sane count of them.
+export function cleanLassos(l) {
+	const out = { head: [], grip: [] };
+	for (const part of LASSO_PARTS) {
+		for (const loop of (l && l[part]) || []) {
+			if (!Array.isArray(loop) || loop.length < 3) continue;
+			let pts = loop.filter((p) => Array.isArray(p) && isFinite(p[0]) && isFinite(p[1])).map(([x, y]) => [Math.round(x), Math.round(y)]);
+			if (pts.length < 3) continue;
+			if (pts.length > MAX_LOOP_PTS * 2) { const step = pts.length / (MAX_LOOP_PTS * 2); pts = Array.from({ length: MAX_LOOP_PTS * 2 }, (_, i) => pts[Math.floor(i * step)]); }
+			out[part].push(pts);
+			if (out[part].length >= MAX_LOOPS * 12) break;
+		}
+	}
+	return out;
+}
+
+// The loops in the weapon's frame, each with its bounding box, remembered
+// per analysis.
+const lassoCache = new WeakMap();
+const lassoByObject = new WeakMap();
+function lassoPolys(a, lassos) {
+	// Asked thousands of times with the same object: remember it by identity
+	// first, and by content (JSON) when a fresh copy turns up.
+	let byObj = lassoByObject.get(a);
+	if (!byObj) lassoByObject.set(a, (byObj = new WeakMap()));
+	const hit = byObj.get(lassos);
+	if (hit) return hit;
+	const key = JSON.stringify(lassos);
+	let per = lassoCache.get(a);
+	if (!per) lassoCache.set(a, (per = new Map()));
+	if (per.has(key)) { byObj.set(lassos, per.get(key)); return per.get(key); }
+	const polys = {};
+	for (const part of LASSO_PARTS) {
+		polys[part] = (lassos[part] || []).map((loop) => {
+			const p = loop.map((q) => sheetToLocal(a, q));
+			let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+			for (const [u, v] of p) { x0 = Math.min(x0, u); x1 = Math.max(x1, u); y0 = Math.min(y0, v); y1 = Math.max(y1, v); }
+			return { p, x0, x1, y0, y1 };
+		});
+	}
+	per.set(key, polys);
+	byObj.set(lassos, polys);
+	return polys;
+}
+function insideLoop(poly, u, v) {
+	if (u < poly.x0 || u > poly.x1 || v < poly.y0 || v > poly.y1) return false;
+	let inside = false;
+	const p = poly.p;
+	for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
+		if (p[i][1] > v !== p[j][1] > v && u < ((p[j][0] - p[i][0]) * (v - p[i][1])) / (p[j][1] - p[i][1]) + p[i][0]) inside = !inside;
+	}
+	return inside;
+}
+// 1 grip, 2 haft, 3 head (the part grid's codes).
+function lassoCode(polys, u, v) {
+	if (polys.grip.some((q) => insideLoop(q, u, v))) return 1;
+	if (polys.head.some((q) => insideLoop(q, u, v))) return 3;
+	return 2;
+}
+
+// Which loops of a part hold a sheet point? (Tapping a lit region.)
+export function loopsAt(a, lassos, part, x, y) {
+	const [u, v] = sheetToLocal(a, [x, y]);
+	const polys = lassoPolys(a, lassos);
+	return polys[part].map((q, i) => (insideLoop(q, u, v) ? i : -1)).filter((i) => i >= 0);
+}
+
+// Does a loop (sheet coordinates) hold any of the weapon? Samples the
+// solid rows; a loop in empty air, or a sliver, holds nothing.
+export function loopHitsWeapon(a, loop) {
+	const poly = lassoPolys(a, { head: [loop], grip: [] }).head[0];
+	if (!poly) return false;
+	const rows = 48;
+	for (let i = 0; i < rows; i++) {
+		const v = a.vMin + ((i + 0.5) / rows) * a.L;
+		if (v < poly.y0 || v > poly.y1) continue;
+		for (const [r0, r1] of scanRuns(a.local, v)) {
+			for (let k = 0; k < 5; k++) if (insideLoop(poly, r0 + ((k + 0.5) / 5) * (r1 - r0), v)) return true;
+		}
+	}
+	return false;
+}
+
+// A box (corners in the weapon's frame) as a loop in sheet coordinates.
+const boxLoop = (a, corners) => corners.map(([u, v]) => localToSheet(a, u, v).map(Math.round));
+const frameSpan = (a) => {
+	let uMin = Infinity, uMax = -Infinity;
+	for (const q of a.local) { uMin = Math.min(uMin, q.u); uMax = Math.max(uMax, q.u); }
+	return [uMin, uMax];
+};
+
+// A bow's string: the thin run of the outline that is nearly straight from
+// end to end, beside a thicker limb. Scans the weapon row by row, takes
+// the thinnest run wherever there are two or more, and keeps it only when
+// those runs line up straight over most of the length. null if unsure.
+export function findBowString(a) {
+	const rows = 90;
+	let samples = [];
+	for (let i = 0; i < rows; i++) {
+		const v = a.vMin + ((i + 0.5) / rows) * a.L;
+		const runs = scanRuns(a.local, v);
+		if (runs.length < 2) continue;
+		let thin = runs[0], fat = 0;
+		for (const r of runs) { fat = Math.max(fat, r[1] - r[0]); if (r[1] - r[0] < thin[1] - thin[0]) thin = r; }
+		const w = thin[1] - thin[0];
+		if (w > fat * 0.6 || w > a.L * 0.1) continue;
+		samples.push({ v, c: (thin[0] + thin[1]) / 2, w });
+	}
+	const fit = (s) => {
+		const n = s.length;
+		const mv = s.reduce((t, q) => t + q.v, 0) / n, mc = s.reduce((t, q) => t + q.c, 0) / n;
+		let svv = 0, svc = 0;
+		for (const q of s) { svv += (q.v - mv) ** 2; svc += (q.v - mv) * (q.c - mc); }
+		const c1 = svv > 0 ? svc / svv : 0;
+		return { c0: mc - c1 * mv, c1 };
+	};
+	for (let pass = 0; pass < 2 && samples.length >= 8; pass++) {
+		const f = fit(samples);
+		const res = samples.map((q) => Math.abs(q.c - (f.c0 + f.c1 * q.v)));
+		const rms = Math.sqrt(res.reduce((t, r) => t + r * r, 0) / res.length);
+		const keep = samples.filter((q, i) => res[i] <= Math.max(2.5 * rms, 3));
+		if (keep.length === samples.length) break;
+		samples = keep;
+	}
+	if (samples.length < rows * 0.3) return null;
+	const f = fit(samples);
+	const rms = Math.sqrt(samples.reduce((t, q) => t + (q.c - (f.c0 + f.c1 * q.v)) ** 2, 0) / samples.length);
+	const vA = samples[0].v, vB = samples[samples.length - 1].v;
+	if (rms > a.L * 0.015 || vB - vA < a.L * 0.4) return null;
+	const ws = samples.map((q) => q.w).sort((p, q) => p - q);
+	return { ...f, vA, vB, hw: ws[ws.length >> 1] / 2 + 5 };
+}
+
+// What the game guesses before the player corrects it. Grip: a box round
+// the hand (the whole slice, or for a bow just the limb it holds). Head:
+// the old automatic head band, or for a bow its string (no guess if it
+// can't be sure; the player is asked to circle it).
+export function defaultLassos(a, pxPerM = PX_PER_M, type = null) {
+	if (type === 'bow') {
+		const pad = 30, hand = 0.11 * pxPerM, vBot = a.vMin - pad;
+		// Just the limb the hand is on: the runs at the hand and a bit up.
+		let u0 = Infinity, u1 = -Infinity;
+		for (const v of [0, 0.06 * pxPerM, hand]) {
+			let best = null, bd = Infinity;
+			for (const r of scanRuns(a.local, v)) {
+				const d = r[0] <= 0 && r[1] >= 0 ? 0 : Math.min(Math.abs(r[0]), Math.abs(r[1]));
+				if (d < bd) { bd = d; best = r; }
+			}
+			if (best) { u0 = Math.min(u0, best[0]); u1 = Math.max(u1, best[1]); }
+		}
+		if (!isFinite(u0)) { u0 = -14; u1 = 14; }
+		const out = { head: [], grip: [boxLoop(a, [[u0 - 6, vBot], [u1 + 6, vBot], [u1 + 6, hand], [u0 - 6, hand]])] };
+		const s = findBowString(a);
+		if (s) {
+			const at = (v) => s.c0 + s.c1 * v;
+			out.head.push(boxLoop(a, [[at(s.vA) - s.hw, s.vA], [at(s.vA) + s.hw, s.vA], [at(s.vB) + s.hw, s.vB], [at(s.vB) - s.hw, s.vB]]));
+		}
+		return out;
+	}
+	return bandsToLassos(a, partBands(a, pxPerM), pxPerM);
+}
+
+// Old seams become lassos: a straight (maybe leaning) seam is a box over
+// everything beyond it; a seam drawn freehand is the part it made, as a
+// stack of row boxes read off the old part grid. Same parts, same look.
+export function bandsToLassos(a, bands, pxPerM = PX_PER_M) {
+	const legacy = { ...bands };
+	delete legacy.lassos;
+	const b = partBands(a, pxPerM, legacy);
+	const [uMin, uMax] = frameSpan(a);
+	const uL = uMin - 40, uR = uMax + 40, vTop = a.vMin + a.L + 60, vBot = a.vMin - 60;
+	const out = { head: [], grip: [] };
+	const mask = b.headPath || b.gripPath ? partMask(a, b) : null;
+	for (const part of LASSO_PARTS) {
+		if (mask && b[`${part}Path`]) {
+			out[part] = maskLoops(a, mask, part === 'head' ? 3 : 1);
+			continue;
+		}
+		const l = seamLine(a, b, part);
+		const y = (u) => l.v0 + l.k * (u - l.u0);
+		const edge = part === 'head' ? vTop : vBot;
+		out[part].push(boxLoop(a, [[uL, y(uL)], [uR, y(uR)], [uR, edge], [uL, edge]]));
+	}
+	return out;
+}
+
+// Cells of one part in the part grid as boxes: runs per row, three rows to
+// a box, the edges overlapping a hair so no gap opens between boxes.
+function maskLoops(a, m, code) {
+	const loops = [];
+	const group = 3;
+	for (let j0 = 0; j0 < m.H; j0 += group) {
+		const j = Math.min(m.H - 1, j0 + (group >> 1));
+		const runs = [];
+		for (let i = 0; i < m.W; i++) {
+			if (m.cells[j * m.W + i] !== code) continue;
+			if (runs.length && runs[runs.length - 1][1] === i) runs[runs.length - 1][1] = i + 1;
+			else runs.push([i, i + 1]);
+		}
+		const vLo = m.v0 + j0 * m.cell - 0.5, vHi = m.v0 + Math.min(m.H, j0 + group) * m.cell + 0.5;
+		for (const [i0, i1] of runs) loops.push(boxLoop(a, [[m.u0 + i0 * m.cell - 0.5, vLo], [m.u0 + i1 * m.cell + 0.5, vLo], [m.u0 + i1 * m.cell + 0.5, vHi], [m.u0 + i0 * m.cell - 0.5, vHi]]));
+	}
+	return loops;
+}
+
+// Where the lassos put the head's start and the grip's end along the
+// weapon (0 pommel to 1 tip): the old band numbers, kept meaningful for
+// anything that still thinks in length (the 3D head swell, the heat map).
+export function lassoNumbers(a, lassos) {
+	const m = partMask(a, { lassos });
+	const n = { 1: new Array(m.H).fill(0), 3: new Array(m.H).fill(0) };
+	const tot = { 1: 0, 3: 0 };
+	for (let j = 0; j < m.H; j++) for (let i = 0; i < m.W; i++) { const c = m.cells[j * m.W + i]; if (c === 1 || c === 3) { n[c][j]++; tot[c]++; } }
+	const tAt = (j) => Math.max(0, Math.min(1, (m.v0 + (j + 0.5) * m.cell - a.vMin) / a.L));
+	const pct = (code, frac) => {
+		let acc = 0;
+		for (let j = 0; j < m.H; j++) { acc += n[code][j]; if (acc >= tot[code] * frac) return tAt(j); }
+		return 1;
+	};
+	return {
+		gripEnd: tot[1] ? pct(1, 0.97) : Math.max(0, -a.vMin / a.L),
+		headStart: tot[3] ? pct(3, 0.03) : 1,
+	};
+}
+
+// Bands that carry these lassos (the numbers are read off them). No grip
+// loops: the grip is the one round the hand.
+export function withLassos(a, lassos, pxPerM = PX_PER_M, type = null) {
+	const l = cleanLassos(lassos);
+	if (!l.grip.length) l.grip = defaultLassos(a, pxPerM, type).grip;
+	const n = lassoNumbers(a, l);
+	return clampBands(a, { gripEnd: n.gripEnd, headStart: n.headStart, gripTilt: 0, headTilt: 0, lassos: l });
+}
+
+// Bands that have lassos: old saved seams are converted (their numbers and
+// tilts kept), new weapons get the game's guesses to correct.
+export function upgradeBands(a, bands, pxPerM = PX_PER_M, type = null) {
+	if (bands?.lassos) return bands;
+	if (bands && isFinite(bands.gripEnd) && isFinite(bands.headStart)) {
+		const b = clampBands(a, bands);
+		b.lassos = cleanLassos(bandsToLassos(a, b, pxPerM));
+		return b;
+	}
+	return withLassos(a, defaultLassos(a, pxPerM, type), pxPerM, type);
+}
+
+// One call: outline + hand + lassos in, a way to ask "which part is this
+// point?" out (sheet coordinates). lassos null = the game's own guesses;
+// a part left out has no loops; no grip loops = the grip round the hand.
+export function partsFromLassos(outline, grip, lassos = null, opts = {}) {
+	const a = analyse(outline, grip, { mirror: !!opts.mirror });
+	const pxPerM = opts.pxPerM || PX_PER_M;
+	const bands = withLassos(a, lassos || defaultLassos(a, pxPerM, opts.type), pxPerM, opts.type);
+	const at = (x, y) => { const [u, v] = sheetToLocal(a, [x, y]); return partOf(a, bands, u, v); };
+	return {
+		analysis: a, bands, lassos: bands.lassos,
+		at,
+		// The word for the part there: a bow's head is its string.
+		nameAt: (x, y) => partName(opts.type, at(x, y)),
+		profile: () => partProfile(a, pxPerM, bands),
+	};
+}
+
+
+// ------------------------------------------------- per-part thickness ---
+// How thick each part is forged, metres. Everything but a bow is one
+// thickness for its type. A bow's string is a thin cord, its body the
+// type's usual, its grip a little fuller than the body.
+export const PART_THICKNESS = { bow: { head: 0.003, haft: 0.012, grip: 0.017 } };
+export const partThickness = (type, part) => PART_THICKNESS[type]?.[part] ?? THICKNESS[type] ?? 0.02;
+// The string is drawn this wide (metres) and this deep however wide the
+// player circled it.
+export const BOW_STRING_WIDTH = 0.007;
+export const BOW_STRING_DEPTH = 0.004;
+// How much to scale a part's depth against the body's: the body is 1, the
+// grip its thickness ratio, the string a fixed cord depth whatever the
+// body's depth (bodyDepth, metres) is.
+export function partDepthMul(type, part, bodyDepth = 0.02) {
+	if (type !== 'bow') return 1;
+	if (part === 'head') return Math.min(1, BOW_STRING_DEPTH / (bodyDepth || BOW_STRING_DEPTH));
+	return partThickness(type, part) / partThickness(type, 'haft');
+}
+
+// The run of one part along a row of the weapon (u across) nearest a
+// point: its centre and width in sheet pixels, or null. Used to pull a
+// bow's string in to a thin cord along its own centre line.
+export function partRunAt(a, bands, part, u, v) {
+	const m = partMask(a, bands);
+	const code = { grip: 1, haft: 2, head: 3 }[part];
+	const j0 = Math.floor((v - m.v0) / m.cell);
+	for (const dj of [0, 1, -1, 2, -2]) {
+		const j = j0 + dj;
+		if (j < 0 || j >= m.H) continue;
+		let best = null, bd = Infinity, i = 0;
+		while (i < m.W) {
+			if (m.cells[j * m.W + i] !== code) { i++; continue; }
+			let e = i;
+			while (e < m.W && m.cells[j * m.W + e] === code) e++;
+			const x0 = m.u0 + i * m.cell, x1 = m.u0 + e * m.cell;
+			const d = u >= x0 && u <= x1 ? 0 : Math.min(Math.abs(u - x0), Math.abs(u - x1));
+			if (d < bd) { bd = d; best = { c: (x0 + x1) / 2, w: x1 - x0 }; }
+			i = e;
+		}
+		if (best) return best;
+	}
+	return null;
+}
+
 export function physicalStats(a, type, material = 'iron', pxPerM = PX_PER_M) {
 	const area = Math.abs(signedArea(a.pts)) / (pxPerM * pxPerM); // m²
 	const thick = THICKNESS[type] ?? 0.02;
