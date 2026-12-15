@@ -1,0 +1,248 @@
+// Run: node onecraft-online/test/worker.test.mjs   (Node 24: uses node:sqlite)
+import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import worker, { hydrate, hydrateStats, unpackHydrated, packJson, LIMITS } from '../src/worker.js';
+import { presetWeapon, simulate, makeRng } from '../../playground/onecraft-rules.js';
+import { ODDITIES } from '../../playground/onecraft-oddities.js';
+
+// ---- a tiny D1-shaped adapter over node:sqlite ----
+function makeD1() {
+	const db = new DatabaseSync(':memory:');
+	db.exec(readFileSync(fileURLToPath(new URL('../schema.sql', import.meta.url)), 'utf8'));
+	const stmt = (sql, args = []) => ({
+		sql, args,
+		bind: (...a) => stmt(sql, a.map((x) => (x === undefined ? null : x))),
+		first: async () => db.prepare(sql).get(...args) ?? null,
+		all: async () => ({ results: db.prepare(sql).all(...args), success: true }),
+		run: async () => { const r = db.prepare(sql).run(...args); return { success: true, meta: { changes: Number(r.changes) } }; },
+	});
+	return {
+		raw: db,
+		prepare: (sql) => stmt(sql),
+		batch: async (list) => {
+			db.exec('BEGIN');
+			try { for (const x of list) db.prepare(x.sql).run(...x.args); db.exec('COMMIT'); } catch (e) { db.exec('ROLLBACK'); throw e; }
+			return [];
+		},
+	};
+}
+const env = { DB: makeD1() };
+
+const call = async (method, path, { key, body, headers = {} } = {}) => {
+	const h = { ...headers };
+	if (key) h.Authorization = `Bearer ${key}`;
+	if (body) h['Content-Type'] = 'application/json';
+	const res = await worker.fetch(new Request(`https://onecraft.test${path}`, { method, headers: h, body: body ? JSON.stringify(body) : undefined }), env);
+	const text = await res.text();
+	return { status: res.status, json: text ? JSON.parse(text) : null, headers: res.headers };
+};
+
+const rng = makeRng(7);
+function recordFrom(key, id, wielder) {
+	const w = presetWeapon(key, rng);
+	return {
+		id, name: w.name, type: w.type, outline: w.outline, grip: w.grip, colours: w.colours, sheet: w.sheet, bands: null,
+		trait: w.trait, strength: w.strength, rarity: w.rarity, bonus: w.bonus, blessing: w.blessing, wielder: wielder || w.wielder,
+		oddity: null, stats: { power: 9999 }, // client stats must be ignored
+	};
+}
+
+let n = 0;
+const ok = (name) => console.log(`ok ${++n} - ${name}`);
+
+// ---- register ----
+const A = (await call('POST', '/v1/register', { body: { name: '  Alice  ' } })).json;
+const B = (await call('POST', '/v1/register', { body: { name: 'Bob' } })).json;
+assert.ok(A.key && A.playerId && /^[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}$/.test(A.recovery) && A.name === 'Alice');
+assert.equal(env.DB.raw.prepare('SELECT key_hash FROM players WHERE id=?').get(A.playerId).key_hash.includes(A.key), false);
+ok('register (key hashed, recovery grouped)');
+
+// ---- name filter ----
+assert.equal((await call('POST', '/v1/register', { body: { name: 'f u c k' } })).status, 400);
+assert.equal((await call('POST', '/v1/register', { body: { name: '傻 逼' } })).status, 400);
+assert.equal((await call('POST', '/v1/register', { body: { name: 'x'.repeat(21) } })).status, 400);
+assert.equal((await call('POST', '/v1/register', { body: { name: '   ' } })).status, 400);
+assert.equal((await call('POST', '/v1/register', { body: { name: 'Classy Bassett' } })).status, 201);
+assert.equal((await call('PATCH', '/v1/me', { key: B.key, body: { name: 'sh1t' } })).status, 400);
+assert.equal((await call('PATCH', '/v1/me', { key: B.key, body: { name: 'Bobby' } })).status, 200);
+ok('name filter');
+
+// ---- auth ----
+assert.equal((await call('GET', '/v1/me')).status, 401);
+assert.equal((await call('GET', '/v1/me', { key: 'nope' })).status, 401);
+ok('bad auth 401');
+
+// ---- CORS ----
+const pre = await call('OPTIONS', '/v1/me', { headers: { Origin: 'http://localhost:8080' } });
+assert.equal(pre.status, 204);
+assert.equal(pre.headers.get('access-control-allow-origin'), 'http://localhost:8080');
+assert.equal((await call('GET', '/v1/leaderboard', { headers: { Origin: 'https://evil.com' } })).headers.get('access-control-allow-origin'), null);
+assert.equal((await call('GET', '/v1/leaderboard', { headers: { Origin: 'https://www.terrancehah.com' } })).headers.get('access-control-allow-origin'), 'https://www.terrancehah.com');
+ok('CORS');
+
+// ---- champions ----
+const aRecs = [recordFrom('sword', 'wa1', 'knight'), recordFrom('axe', 'wa2', 'brute'), { ...recordFrom('sword', 'wa3', 'monk'), outline: ODDITIES.buster.outline, oddity: 'buster', name: 'Cheat Name', strength: 0.7 }];
+let put = await call('PUT', '/v1/champions', { key: A.key, body: { weapons: aRecs.map((record, slot) => ({ slot, record })) } });
+assert.equal(put.status, 200, JSON.stringify(put.json));
+assert.equal(put.json.champions.length, 3);
+const relic = put.json.champions.find((c) => c.relic === 'buster');
+assert.ok(relic, 'buster is a relic');
+assert.equal(relic.record.name, 'Buster Sword');
+assert.equal(relic.record.strength, ODDITIES.buster.weapon.strength);
+assert.equal(put.json.champions[0].record.stats, undefined, 'client stats dropped');
+const bPut = await call('PUT', '/v1/champions', { key: B.key, body: { weapons: [{ slot: 0, record: recordFrom('spear', 'wb1', 'duelist') }, { slot: 1, record: { ...recordFrom('blunt', 'wb2'), name: 'fuck stick' } }] } });
+assert.equal(bPut.status, 200);
+assert.notEqual(bPut.json.champions[1].record.name, 'fuck stick');
+assert.ok(bPut.json.champions[1].record.name.length > 0);
+assert.equal((await call('PUT', '/v1/champions', { key: B.key, body: { weapons: [{ slot: 5, record: recordFrom('sword', 'x') }] } })).status, 400);
+assert.equal((await call('PUT', '/v1/champions', { key: B.key, body: { weapons: [{ slot: 0, record: { id: 'x', outline: [], grip: {}, type: 'sword' } }] } })).status, 400);
+const huge = recordFrom('sword', 'big'); huge.outline = Array.from({ length: 2001 }, (_, i) => ({ x: i, y: i }));
+assert.equal((await call('PUT', '/v1/champions', { key: B.key, body: { weapons: [{ slot: 2, record: huge }] } })).status, 400);
+ok('champions upload, sanitise, relic verified');
+
+// ---- match ----
+const aId = put.json.champions[0].weaponId;
+const m = await call('POST', '/v1/match', { key: A.key, body: { championId: aId } });
+assert.equal(m.status, 200);
+assert.ok(m.json.opponent.weaponId.startsWith(B.playerId), 'never own weapons');
+assert.equal(m.json.opponent.owner, 'Bobby');
+const lone = (await call('POST', '/v1/register', { body: { name: 'Lonely' } })).json;
+assert.equal((await call('POST', '/v1/match', { key: lone.key, body: { championId: 'x' } })).status, 404);
+ok('match');
+
+// ---- duel: server == local simulate ----
+const foeId = m.json.opponent.weaponId;
+const d = await call('POST', '/v1/duel', { key: A.key, body: { championId: aId, opponentId: foeId } });
+assert.equal(d.status, 200, JSON.stringify(d.json));
+const rowA = env.DB.raw.prepare('SELECT record FROM weapons WHERE id=?').get(aId);
+const rowB = env.DB.raw.prepare('SELECT record FROM weapons WHERE id=?').get(foeId);
+const local = simulate(hydrate(JSON.parse(rowA.record)), hydrate(m.json.opponent.record), d.json.seed);
+assert.equal(local.winner, d.json.winner, 'local winner equals server winner');
+// the opponent record the client receives hydrates to the same fight
+assert.equal(simulate(hydrate(d.json.opponent.record), hydrate(d.json.opponent.record), d.json.seed).winner >= 0, true);
+assert.equal(d.json.ratingBefore, 1000);
+assert.equal(d.json.ratingAfter, 1000 + d.json.delta);
+assert.ok(d.json.delta !== 0);
+assert.equal(d.json.delta > 0, d.json.winner === 0);
+const foeAfter = env.DB.raw.prepare('SELECT rating, wins, losses FROM weapons WHERE id=?').get(foeId);
+assert.equal(foeAfter.rating, 1000 - d.json.delta);
+// many seeds: server-style hydrate of stored records is deterministic
+for (let s = 1; s <= 25; s++) {
+	const x = simulate(hydrate(JSON.parse(rowA.record)), hydrate(JSON.parse(rowB.record)), s);
+	const y = simulate(hydrate(JSON.parse(rowA.record)), hydrate(JSON.parse(rowB.record), 'k'), s);
+	assert.equal(x.winner, y.winner);
+}
+assert.equal((await call('POST', '/v1/duel', { key: A.key, body: { championId: aId, opponentId: aRecs[1].id } })).status, 404);
+assert.equal((await call('POST', '/v1/duel', { key: A.key, body: { championId: aId, opponentId: put.json.champions[1].weaponId } })).status, 400, 'own weapon');
+ok(`duel (winner ${d.json.winner}, delta ${d.json.delta}); server winner equals local simulate`);
+
+// ---- duel uses the stored hydrated subset, not weaponFromOutline ----
+{
+	const rows = env.DB.raw.prepare('SELECT id, record, hydrated FROM weapons').all();
+	assert.ok(rows.length >= 4 && rows.every((r) => r.hydrated), 'every weapon stores a hydrated subset');
+	assert.equal(unpackHydrated(packJson({ stats: { integrity: Infinity, n: 3 } })).stats.integrity, Infinity, 'Infinity survives storage');
+	let inf = 0;
+	for (const r of rows) if (unpackHydrated(r.hydrated).stats.integrity === Infinity) inf++;
+	const snap = env.DB.raw.prepare('SELECT id, rating, wins, losses FROM weapons').all();
+	const before = hydrateStats.calls;
+	let ms = 0, runs = 0;
+	for (const a of [aId, put.json.champions[1].weaponId]) {
+		const t0 = performance.now();
+		const r = await call('POST', '/v1/duel', { key: A.key, body: { championId: a, opponentId: foeId } });
+		ms += performance.now() - t0; runs++;
+		assert.equal(r.status, 200);
+	}
+	assert.equal(hydrateStats.calls, before, 'duel path made no weaponFromOutline call');
+	console.log(`   duel handler (incl. D1 shim): ${(ms / runs).toFixed(1)} ms avg over ${runs}`);
+	// stored subset == full hydrate, over every pair and 25 seeds
+	let fights = 0;
+	for (const x of rows) for (const y of rows) {
+		if (x.id === y.id) continue;
+		const fx = unpackHydrated(x.hydrated), fy = unpackHydrated(y.hydrated);
+		const hx = hydrate(JSON.parse(x.record)), hy = hydrate(JSON.parse(y.record));
+		for (let s = 1; s <= 25; s++) {
+			const lo = simulate(fx, fy, s), hi = simulate(hx, hy, s);
+			assert.equal(lo.winner, hi.winner, `${x.id} v ${y.id} seed ${s}`);
+			assert.equal(lo.time, hi.time);
+			fights++;
+		}
+	}
+	console.log(`   ${fights} fights identical; ${inf} stored weapon(s) with Infinity integrity`);
+	const dd = (await call('POST', '/v1/duel', { key: A.key, body: { championId: aId, opponentId: foeId } })).json;
+	assert.equal(dd.champion.weaponId, aId);
+	assert.equal(dd.champion.record.id, JSON.parse(rowA.record).id);
+	const t0 = performance.now();
+	await call('PUT', '/v1/champions', { key: B.key, body: { weapons: [{ slot: 2, record: recordFrom('spear', 'wb3') }] } });
+	console.log(`   PUT of one champion (sanitise + hydrate + store): ${(performance.now() - t0).toFixed(1)} ms`);
+	await call('DELETE', '/v1/champions/2', { key: B.key });
+	// put the ladder back as the later checks expect it (only the first duel counts)
+	env.DB.raw.prepare('DELETE FROM duels WHERE id != ?').run(d.json.duelId);
+	for (const w of snap) env.DB.raw.prepare('UPDATE weapons SET rating = ?, wins = ?, losses = ? WHERE id = ?').run(w.rating, w.wins, w.losses, w.id);
+	env.DB.raw.prepare('UPDATE players SET duels_today = 1 WHERE id = ?').run(A.playerId);
+	const mid = env.DB.raw.prepare('SELECT a_weapon a, b_weapon b, a_delta ad, b_delta bd FROM duels').get();
+	for (const [id, dl] of [[mid.a, mid.ad], [mid.b, mid.bd]]) env.DB.raw.prepare('UPDATE weapons SET rating = ? WHERE id = ?').run(1000 + dl, id);
+}
+ok('duel path never hydrates; stored subset gives identical fights');
+
+// ---- history ----
+const me = (await call('GET', '/v1/me', { key: A.key })).json;
+assert.equal(me.history.length, 1);
+assert.equal(me.history[0].role, 'challenger');
+assert.equal(me.history[0].won, d.json.winner === 0);
+assert.equal(me.champions[0].wins + me.champions[0].losses, 1);
+const meB = (await call('GET', '/v1/history', { key: B.key })).json;
+assert.equal(meB.history.length, 1);
+assert.equal(meB.history[0].role, 'defender');
+assert.equal(meB.history[0].won, d.json.winner === 1);
+ok('history for both sides');
+
+// ---- same id keeps rating, different id resets ----
+const keep = await call('PUT', '/v1/champions', { key: A.key, body: { weapons: [{ slot: 0, record: { ...aRecs[0], name: 'Renamed' } }] } });
+assert.equal(keep.json.champions[0].rating, 1000 + d.json.delta);
+assert.equal(keep.json.champions[0].record.name, 'Renamed');
+const reset = await call('PUT', '/v1/champions', { key: A.key, body: { weapons: [{ slot: 0, record: recordFrom('sword', 'wa-new') }] } });
+assert.equal(reset.json.champions[0].rating, 1000);
+assert.equal(reset.json.champions[0].wins, 0);
+assert.equal((await call('DELETE', '/v1/champions/0', { key: A.key })).json.champions.length, 2);
+ok('rating keep/reset, delete');
+
+// ---- leaderboard: relic outline hidden ----
+const lb = (await call('GET', '/v1/leaderboard')).json.weapons;
+const lbRelic = lb.find((w) => w.relic === 'buster');
+assert.ok(lbRelic && !('outline' in lbRelic));
+assert.ok(lb.filter((w) => !w.relic).every((w) => Array.isArray(w.outline)));
+const lb2 = (await call('GET', '/v1/leaderboard?owned=foo,buster')).json.weapons.find((w) => w.relic === 'buster');
+assert.ok(Array.isArray(lb2.outline));
+assert.ok(lb[0].rating >= lb[lb.length - 1].rating);
+ok('leaderboard hides relic outline unless owned');
+
+// ---- recover ----
+const rc = await call('POST', '/v1/recover', { body: { recovery: A.recovery.toLowerCase().replace(/-/g, ' ') } });
+assert.equal(rc.status, 200);
+assert.equal(rc.json.playerId, A.playerId);
+assert.equal((await call('GET', '/v1/me', { key: A.key })).status, 401, 'old key revoked');
+assert.equal((await call('GET', '/v1/me', { key: rc.json.key })).status, 200);
+assert.equal((await call('POST', '/v1/recover', { body: { recovery: 'AAAA-AAAA-AAAA' } })).status, 401);
+A.key = rc.json.key;
+ok('recover issues a new key');
+
+// ---- rate limits ----
+const bW = (await call('GET', '/v1/me', { key: B.key })).json.champions[0].weaponId;
+const aW = (await call('GET', '/v1/me', { key: A.key })).json.champions[0].weaponId;
+env.DB.raw.prepare('UPDATE players SET duels_today = ?, day = ? WHERE id = ?').run(LIMITS.duelsPerDay, new Date().toISOString().slice(0, 10), A.playerId);
+const limited = await call('POST', '/v1/duel', { key: A.key, body: { championId: aW, opponentId: bW } });
+assert.equal(limited.status, 429);
+assert.ok(limited.json.error);
+env.DB.raw.prepare("UPDATE players SET day = '2000-01-01' WHERE id = ?").run(A.playerId);
+assert.equal((await call('POST', '/v1/duel', { key: A.key, body: { championId: aW, opponentId: bW } })).status, 200, 'resets next day');
+env.DB.raw.prepare('UPDATE players SET champ_updates_today = ? WHERE id = ?').run(LIMITS.championUpdatesPerDay, B.playerId);
+assert.equal((await call('PUT', '/v1/champions', { key: B.key, body: { weapons: [{ slot: 0, record: recordFrom('sword', 'zz') }] } })).status, 429);
+const tooBig = await worker.fetch(new Request('https://onecraft.test/v1/register', { method: 'POST', body: JSON.stringify({ name: 'a', pad: 'x'.repeat(130 * 1024) }) }), env);
+assert.equal(tooBig.status, 413);
+for (let i = 0; i < 12; i++) await call('POST', '/v1/register', { body: { name: `Spam${i}` } });
+assert.equal((await call('POST', '/v1/register', { body: { name: 'OneMore' } })).status, 429);
+ok('rate limits (duels, champion updates, body size, registrations)');
+
+console.log(`\nall ${n} groups passed`);

@@ -1,0 +1,446 @@
+// OneCraft online ghost duels: Cloudflare Worker + D1.
+// See README.md for the API. The fight itself is the game's own pure rules
+// (playground/onecraft-rules.js), so the server and the client agree.
+import {
+	weaponFromOutline, simulate, makeRng, randomName, rarityOf, TRAITS, WIELDERS, BLESSINGS, ODDITY_BONUSES, MATERIALS, STRENGTH,
+} from '../../playground/onecraft-rules.js';
+import { TYPES, upgradeBands } from '../../playground/onecraft-shape.js';
+import { SHEET } from '../../playground/onecraft-presets.js';
+import { ODDITIES, matchOddity } from '../../playground/onecraft-oddities.js';
+import { isBlocked } from './filter.js';
+
+export const LIMITS = { duelsPerDay: 60, championUpdatesPerDay: 30, registrationsPerIpPerDay: 10, bodyBytes: 128 * 1024, recordBytes: 64 * 1024, outlinePoints: 2000 };
+const K = 32;
+const START_RATING = 1000;
+
+class HttpError extends Error {
+	constructor(status, message) { super(message); this.status = status; }
+}
+const bad = (msg) => new HttpError(400, msg);
+
+// ------------------------------------------------------------ helpers ---
+
+const enc = new TextEncoder();
+const b64url = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const randomBytes = (n) => crypto.getRandomValues(new Uint8Array(n));
+const sha256 = async (text) => b64url(new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(text))));
+const newId = (prefix) => `${prefix}${b64url(randomBytes(9))}`;
+const today = () => new Date().toISOString().slice(0, 10);
+const round = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
+
+const RECOVERY_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no 0/O/1/I
+function newRecovery() {
+	const bytes = randomBytes(12);
+	const chars = [...bytes].map((b) => RECOVERY_ALPHABET[b % RECOVERY_ALPHABET.length]).join('');
+	return `${chars.slice(0, 4)}-${chars.slice(4, 8)}-${chars.slice(8, 12)}`;
+}
+const normaliseRecovery = (s) => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+function corsHeaders(req) {
+	const origin = req.headers.get('Origin') || '';
+	const ok = /^https:\/\/(www\.)?terrancehah\.com$/.test(origin) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
+	const h = { Vary: 'Origin' };
+	if (ok) {
+		h['Access-Control-Allow-Origin'] = origin;
+		h['Access-Control-Allow-Methods'] = 'GET, POST, PUT, PATCH, DELETE, OPTIONS';
+		h['Access-Control-Allow-Headers'] = 'Authorization, Content-Type';
+		h['Access-Control-Max-Age'] = '86400';
+	}
+	return h;
+}
+
+const json = (data, status = 200, extra = {}) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...extra } });
+
+async function readBody(req) {
+	const len = Number(req.headers.get('Content-Length') || 0);
+	if (len > LIMITS.bodyBytes) throw new HttpError(413, 'Body too large');
+	const text = await req.text();
+	if (enc.encode(text).length > LIMITS.bodyBytes) throw new HttpError(413, 'Body too large');
+	if (!text) return {};
+	try {
+		const v = JSON.parse(text);
+		if (!v || typeof v !== 'object' || Array.isArray(v)) throw 0;
+		return v;
+	} catch { throw bad('Body must be a JSON object'); }
+}
+
+// ------------------------------------------------------------- names ---
+
+export function cleanName(raw, what = 'Name') {
+	const name = String(raw ?? '').replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim();
+	if (name.length < 1 || [...name].length > 20) throw bad(`${what} must be 1 to 20 characters`);
+	if (isBlocked(name)) throw bad(`${what} is not allowed`);
+	return name;
+}
+
+function cleanWeaponName(raw, type, trait) {
+	const name = String(raw ?? '').replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim();
+	if (!name || [...name].length > 24 || isBlocked(name)) return randomName(type, trait);
+	return name;
+}
+
+// ------------------------------------------------------ record hygiene ---
+
+const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+const r1 = (n) => Math.round(n * 10) / 10;
+
+// Keeps only plain data: numbers, booleans, short strings, arrays, objects.
+function cleanJson(v, depth = 0) {
+	if (depth > 6) return null;
+	if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+	if (typeof v === 'boolean') return v;
+	if (typeof v === 'string') return v.slice(0, 60);
+	if (Array.isArray(v)) return v.slice(0, LIMITS.outlinePoints).map((x) => cleanJson(x, depth + 1));
+	if (v && typeof v === 'object') {
+		const out = {};
+		for (const k of Object.keys(v).slice(0, 40)) if (/^[A-Za-z][A-Za-z0-9_]{0,23}$/.test(k)) out[k] = cleanJson(v[k], depth + 1);
+		return out;
+	}
+	return null;
+}
+
+// Whitelists the client's weapon record and recomputes everything derivable.
+// Returns { record, relic }. Throws 400 on a record that can't be a weapon.
+export function sanitiseRecord(rec, weaponId) {
+	if (!rec || typeof rec !== 'object') throw bad('record must be an object');
+	if (!Array.isArray(rec.outline) || rec.outline.length < 8 || rec.outline.length > LIMITS.outlinePoints) throw bad(`outline needs 8 to ${LIMITS.outlinePoints} points`);
+	const outline = rec.outline.map((p) => {
+		const x = num(p?.x), y = num(p?.y);
+		if (x === null || y === null || Math.abs(x) > 5000 || Math.abs(y) > 5000) throw bad('bad outline point');
+		return { x: r1(x), y: r1(y) };
+	});
+	const gx = num(rec.grip?.x), gy = num(rec.grip?.y);
+	if (gx === null || gy === null || Math.abs(gx) > 5000 || Math.abs(gy) > 5000) throw bad('bad grip');
+	if (!TYPES[rec.type]) throw bad('unknown type');
+
+	let out = {
+		id: weaponId,
+		type: rec.type,
+		outline,
+		grip: { x: r1(gx), y: r1(gy) },
+		sheet: { ...SHEET }, // the sheet sets the scale: never the client's
+		mirror: !!rec.mirror,
+		colours: {},
+		bands: null,
+		trait: TRAITS[rec.trait] ? rec.trait : null,
+		strength: num(rec.strength) === null ? null : round(Math.min(STRENGTH.min + STRENGTH.span, Math.max(STRENGTH.min, rec.strength)), 3),
+		bonus: ODDITY_BONUSES[rec.bonus] ? rec.bonus : null,
+		blessing: BLESSINGS[rec.blessing] ? rec.blessing : null,
+		wielder: WIELDERS[rec.wielder] ? rec.wielder : null,
+		oddity: null,
+		customName: !!rec.customName,
+	};
+	for (const part of ['head', 'haft', 'grip']) out.colours[part] = MATERIALS[rec.colours?.[part]] ? rec.colours[part] : { head: 'iron', haft: 'oak', grip: 'bone' }[part];
+	if (rec.bands && typeof rec.bands === 'object') out.bands = cleanJson(rec.bands);
+	const ring = rec.ring;
+	if (ring && num(ring.x) !== null && num(ring.y) !== null && num(ring.r) !== null) out.ring = { x: r1(ring.x), y: r1(ring.y), r: r1(ring.r) };
+
+	// A relic is only a relic if the drawing really is that oddity; its kit is
+	// its own, never the client's.
+	let relic = null;
+	if (typeof rec.oddity === 'string' && ODDITIES[rec.oddity]) {
+		let match = null;
+		try { match = matchOddity(outline); } catch { /* not a match */ }
+		if (match === rec.oddity) {
+			relic = rec.oddity;
+			const o = ODDITIES[relic];
+			out = { ...out, ...o.weapon, colours: { ...o.weapon.colours }, oddity: relic, customName: true, name: o.name, bonus: null };
+		}
+	}
+	if (!out.oddity) out.oddity = null;
+	if (!wielderOk(out)) out.wielder = Object.keys(WIELDERS)[hashCode(weaponId) % Object.keys(WIELDERS).length];
+	if (out.strength !== null) out.rarity = rarityOf(out.strength);
+	else out.rarity = relic ? out.rarity : 'common';
+	out.name = relic ? ODDITIES[relic].name : cleanWeaponName(rec.name, out.type, out.trait);
+	if (!relic && out.type === 'oddity' && !out.bonus) out.bonus = Object.keys(ODDITY_BONUSES)[hashCode(weaponId) % Object.keys(ODDITY_BONUSES).length];
+	if (enc.encode(JSON.stringify(out)).length > LIMITS.recordBytes) throw new HttpError(413, 'Weapon record too large');
+	return { record: out, relic };
+}
+const wielderOk = (r) => !!WIELDERS[r.wielder];
+const hashCode = (s) => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; };
+
+// Saved record → fighter-ready weapon. Mirrors hydrate() in playground/onecraft.js;
+// stats are always recomputed here, never read from the client.
+const hydrateCache = new Map();
+export const hydrateStats = { calls: 0 }; // full weaponFromOutline hydrations (tests watch this)
+export function hydrate(rec, cacheKey = null) {
+	if (cacheKey && hydrateCache.has(cacheKey)) return hydrateCache.get(cacheKey);
+	hydrateStats.calls++;
+	let w = weaponFromOutline(rec.outline, rec.grip, rec);
+	const old = rec.bands;
+	if ((old && !old.lassos && isFinite(old.gripEnd) && isFinite(old.headStart)) || (!old && rec.type === 'bow')) {
+		try {
+			const bands = upgradeBands(w.analysis, old, w.pxPerM, rec.type);
+			rec = { ...rec, bands };
+			w = weaponFromOutline(rec.outline, rec.grip, rec);
+		} catch { /* keep the old seams */ }
+	}
+	const out = { ...rec, stats: w.stats, analysis: w.analysis, pxPerM: w.pxPerM };
+	if (cacheKey) {
+		if (hydrateCache.size > 200) hydrateCache.delete(hydrateCache.keys().next().value);
+		hydrateCache.set(cacheKey, out);
+	}
+	return out;
+}
+
+// What a fight needs from a hydrated weapon (createFight/makeFighter read only
+// these; the outline and analysis are not used by the rules). Stored at upload
+// so /v1/duel skips the ~9 ms hydrate. Infinity (unbreakable) survives JSON.
+export function fightSubset(h) {
+	const { name, type, trait, wielder, oddity, blessing, bonus, strength, rarity, stats } = h;
+	return { name, type, trait, wielder, oddity, blessing, bonus, strength, rarity, stats };
+}
+const INF = { '-1': -Infinity, '1': Infinity };
+export const packJson = (o) => JSON.stringify(o, (k, v) => (typeof v === 'number' && !Number.isFinite(v) ? (Number.isNaN(v) ? null : `__inf${v > 0 ? 1 : -1}`) : v));
+export const packHydrated = (rec) => packJson(fightSubset(hydrate(rec)));
+export const unpackHydrated = (text) => JSON.parse(text, (k, v) => (typeof v === 'string' && v.startsWith('__inf') ? INF[v.slice(5)] : v));
+// A duel side: the stored subset, or (older rows) a fresh hydrate.
+const fighterOf = (row) => (row.hydrated ? unpackHydrated(row.hydrated) : hydrate(parseRecord(row), `${row.id}|${row.updated}`));
+
+// ------------------------------------------------------------- data ---
+
+const parseRecord = (row) => JSON.parse(row.record);
+const publicWeapon = (row) => {
+	const record = parseRecord(row);
+	return { weaponId: row.id, slot: row.slot, record, relic: row.relic || null, rating: round(row.rating, 1), wins: row.wins, losses: row.losses };
+};
+
+async function authenticate(req, env) {
+	const m = /^Bearer\s+(\S+)$/.exec(req.headers.get('Authorization') || '');
+	if (!m) throw new HttpError(401, 'Missing or bad Authorization header');
+	const player = await env.DB.prepare('SELECT * FROM players WHERE key_hash = ?').bind(await sha256(m[1])).first();
+	if (!player) throw new HttpError(401, 'Unknown key');
+	return player;
+}
+
+// Daily counters reset when the UTC day changes.
+async function spend(env, player, column, limit) {
+	const day = today();
+	const used = player.day === day ? player[column] : 0;
+	if (used >= limit) throw new HttpError(429, `Daily limit reached (${limit})`);
+	if (player.day === day) await env.DB.prepare(`UPDATE players SET ${column} = ${column} + 1 WHERE id = ?`).bind(player.id).run();
+	else await env.DB.prepare('UPDATE players SET day = ?, duels_today = ?, champ_updates_today = ? WHERE id = ?').bind(day, column === 'duels_today' ? 1 : 0, column === 'champ_updates_today' ? 1 : 0, player.id).run();
+}
+
+async function championsOf(env, playerId) {
+	const { results } = await env.DB.prepare('SELECT * FROM weapons WHERE player_id = ? ORDER BY slot').bind(playerId).all();
+	return results.map(publicWeapon);
+}
+
+async function historyOf(env, playerId, limit) {
+	const { results } = await env.DB.prepare(
+		`SELECT d.*, pa.name AS a_owner, pb.name AS b_owner FROM duels d
+		 LEFT JOIN players pa ON pa.id = d.a_player LEFT JOIN players pb ON pb.id = d.b_player
+		 WHERE d.a_player = ? OR d.b_player = ? ORDER BY d.at DESC, d.id DESC LIMIT ?`,
+	).bind(playerId, playerId, limit).all();
+	return results.map((d) => {
+		const mine = d.a_player === playerId;
+		return {
+			id: d.id, at: d.at, seed: d.seed,
+			role: mine ? 'challenger' : 'defender',
+			won: (d.winner === 0) === mine,
+			delta: mine ? d.a_delta : d.b_delta,
+			weapon: { id: mine ? d.a_weapon : d.b_weapon, name: mine ? d.a_name : d.b_name },
+			opponent: { id: mine ? d.b_weapon : d.a_weapon, name: mine ? d.b_name : d.a_name, owner: mine ? d.b_owner : d.a_owner },
+		};
+	});
+}
+
+// ----------------------------------------------------------- handlers ---
+
+async function register(req, env) {
+	const body = await readBody(req);
+	const name = cleanName(body.name);
+	const ipHash = await sha256(req.headers.get('CF-Connecting-IP') || 'local');
+	const day = today();
+	const row = await env.DB.prepare('SELECT n FROM reg_limits WHERE ip_hash = ? AND day = ?').bind(ipHash, day).first();
+	if (row && row.n >= LIMITS.registrationsPerIpPerDay) throw new HttpError(429, 'Too many registrations today');
+	await env.DB.prepare('INSERT INTO reg_limits (ip_hash, day, n) VALUES (?, ?, 1) ON CONFLICT (ip_hash, day) DO UPDATE SET n = n + 1').bind(ipHash, day).run();
+	const playerId = newId('p');
+	const key = b64url(randomBytes(32));
+	const recovery = newRecovery();
+	await env.DB.prepare('INSERT INTO players (id, name, key_hash, recovery_hash, created, day) VALUES (?, ?, ?, ?, ?, ?)')
+		.bind(playerId, name, await sha256(key), await sha256(normaliseRecovery(recovery)), Date.now(), day).run();
+	return json({ playerId, key, recovery, name }, 201);
+}
+
+async function recover(req, env) {
+	const body = await readBody(req);
+	const code = normaliseRecovery(body.recovery);
+	if (code.length !== 12) throw new HttpError(401, 'Bad recovery code');
+	const player = await env.DB.prepare('SELECT * FROM players WHERE recovery_hash = ?').bind(await sha256(code)).first();
+	if (!player) throw new HttpError(401, 'Bad recovery code');
+	const key = b64url(randomBytes(32));
+	await env.DB.prepare('UPDATE players SET key_hash = ? WHERE id = ?').bind(await sha256(key), player.id).run();
+	return json({ playerId: player.id, key, name: player.name });
+}
+
+async function getMe(env, player) {
+	return json({ player: { id: player.id, name: player.name }, champions: await championsOf(env, player.id), history: await historyOf(env, player.id, 20) });
+}
+
+async function patchMe(req, env, player) {
+	const body = await readBody(req);
+	const name = cleanName(body.name);
+	await env.DB.prepare('UPDATE players SET name = ? WHERE id = ?').bind(name, player.id).run();
+	return json({ player: { id: player.id, name } });
+}
+
+async function putChampions(req, env, player) {
+	const body = await readBody(req);
+	const list = body.weapons;
+	if (!Array.isArray(list) || list.length < 1 || list.length > 3) throw bad('weapons must be an array of 1 to 3 { slot, record }');
+	const slots = new Set();
+	const clientIds = new Set();
+	const prepared = [];
+	for (const item of list) {
+		const slot = item?.slot;
+		if (!Number.isInteger(slot) || slot < 0 || slot > 2 || slots.has(slot)) throw bad('slot must be a unique integer 0 to 2');
+		slots.add(slot);
+		const cid = String(item.record?.id ?? '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40);
+		if (!cid || clientIds.has(cid)) throw bad('each record needs a unique id');
+		clientIds.add(cid);
+		const weaponId = `${player.id}_${cid}`;
+		prepared.push({ slot, weaponId, ...sanitiseRecord(item.record, weaponId) });
+	}
+	await spend(env, player, 'champ_updates_today', LIMITS.championUpdatesPerDay);
+	const existing = (await env.DB.prepare('SELECT id, slot FROM weapons WHERE player_id = ?').bind(player.id).all()).results;
+	const now = Date.now();
+	const stmts = [];
+	const db = env.DB;
+	for (const p of prepared) {
+		const here = existing.find((w) => w.slot === p.slot);
+		const same = existing.find((w) => w.id === p.weaponId);
+		const text = JSON.stringify(p.record);
+		const hyd = packHydrated(p.record);
+		if (same && same.slot !== p.slot) throw bad('That weapon is already a champion in another slot; delete it first');
+		if (same) {
+			// Same weapon: the drawing is refreshed, the rating stays.
+			stmts.push(db.prepare('UPDATE weapons SET record = ?, hydrated = ?, relic = ?, updated = ? WHERE id = ?').bind(text, hyd, p.relic, now, p.weaponId));
+			continue;
+		}
+		// A different weapon takes the slot: the old one goes, the rating starts over.
+		if (here) stmts.push(db.prepare('DELETE FROM weapons WHERE id = ?').bind(here.id));
+		stmts.push(db.prepare('INSERT INTO weapons (id, player_id, slot, record, hydrated, relic, rating, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+			.bind(p.weaponId, player.id, p.slot, text, hyd, p.relic, START_RATING, now, now));
+	}
+	await db.batch(stmts);
+	return json({ champions: await championsOf(env, player.id) });
+}
+
+async function deleteChampion(env, player, slotText) {
+	const slot = Number(slotText);
+	if (!Number.isInteger(slot) || slot < 0 || slot > 2) throw bad('slot must be 0 to 2');
+	await spend(env, player, 'champ_updates_today', LIMITS.championUpdatesPerDay);
+	await env.DB.prepare('DELETE FROM weapons WHERE player_id = ? AND slot = ?').bind(player.id, slot).run();
+	return json({ champions: await championsOf(env, player.id) });
+}
+
+async function match(req, env, player) {
+	const body = await readBody(req);
+	const mine = await env.DB.prepare('SELECT * FROM weapons WHERE id = ? AND player_id = ?').bind(String(body.championId || ''), player.id).first();
+	if (!mine) throw new HttpError(404, 'Unknown champion');
+	const { results } = await env.DB.prepare(
+		`SELECT w.*, p.name AS owner FROM weapons w JOIN players p ON p.id = w.player_id
+		 WHERE w.player_id != ? ORDER BY ABS(w.rating - ?) LIMIT 10`,
+	).bind(player.id, mine.rating).all();
+	if (!results.length) return new Response(null, { status: 204 });
+	const row = results[Math.floor(Math.random() * results.length)];
+	return json({ opponent: { weaponId: row.id, record: parseRecord(row), owner: row.owner, rating: round(row.rating, 1), relic: row.relic || null } });
+}
+
+async function duel(req, env, player) {
+	const body = await readBody(req);
+	const mine = await env.DB.prepare('SELECT * FROM weapons WHERE id = ? AND player_id = ?').bind(String(body.championId || ''), player.id).first();
+	if (!mine) throw new HttpError(404, 'Unknown champion');
+	const foe = await env.DB.prepare('SELECT w.*, p.name AS owner FROM weapons w JOIN players p ON p.id = w.player_id WHERE w.id = ?').bind(String(body.opponentId || '')).first();
+	if (!foe) throw new HttpError(404, 'Unknown opponent');
+	if (foe.player_id === player.id) throw bad('You cannot duel your own weapon');
+	await spend(env, player, 'duels_today', LIMITS.duelsPerDay);
+
+	const a = fighterOf(mine);
+	const b = fighterOf(foe);
+	const seed = crypto.getRandomValues(new Uint32Array(1))[0];
+	const result = simulate(a, b, seed);
+	const winner = result.winner === 1 ? 1 : 0;
+
+	const expectedA = 1 / (1 + 10 ** ((foe.rating - mine.rating) / 400));
+	const aDelta = round(K * ((winner === 0 ? 1 : 0) - expectedA));
+	const bDelta = -aDelta;
+	const now = Date.now();
+	const duelId = newId('d');
+	await env.DB.batch([
+		env.DB.prepare('UPDATE weapons SET rating = rating + ?, wins = wins + ?, losses = losses + ? WHERE id = ?').bind(aDelta, winner === 0 ? 1 : 0, winner === 0 ? 0 : 1, mine.id),
+		env.DB.prepare('UPDATE weapons SET rating = rating + ?, wins = wins + ?, losses = losses + ? WHERE id = ?').bind(bDelta, winner === 1 ? 1 : 0, winner === 1 ? 0 : 1, foe.id),
+		env.DB.prepare('INSERT INTO duels (id, at, a_weapon, b_weapon, a_player, b_player, a_name, b_name, seed, winner, a_delta, b_delta) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+			.bind(duelId, now, mine.id, foe.id, player.id, foe.player_id, a.name, b.name, seed, winner, aDelta, bDelta),
+	]);
+	return json({
+		duelId, seed, winner,
+		ratingBefore: round(mine.rating, 1), ratingAfter: round(mine.rating + aDelta, 1), delta: aDelta,
+		champion: { weaponId: mine.id, slot: mine.slot, record: parseRecord(mine), relic: mine.relic || null },
+		opponent: { weaponId: foe.id, record: parseRecord(foe), owner: foe.owner, name: foe.owner, rating: round(foe.rating, 1), relic: foe.relic || null },
+	});
+}
+
+async function leaderboard(url, env) {
+	const owned = new Set((url.searchParams.get('owned') || '').split(',').map((s) => s.trim()).filter(Boolean));
+	const { results } = await env.DB.prepare(
+		`SELECT w.*, p.name AS owner FROM weapons w JOIN players p ON p.id = w.player_id ORDER BY w.rating DESC, w.wins DESC LIMIT 50`,
+	).all();
+	return json({
+		weapons: results.map((row) => {
+			const rec = parseRecord(row);
+			const out = {
+				weaponId: row.id, name: rec.name, type: rec.type, trait: rec.trait, rarity: rec.rarity, owner: row.owner,
+				rating: round(row.rating, 1), wins: row.wins, losses: row.losses, relic: row.relic || null,
+			};
+			if (!row.relic || owned.has(row.relic)) out.outline = rec.outline;
+			return out;
+		}),
+	});
+}
+
+async function history(env, player) {
+	return json({ history: await historyOf(env, player.id, 30) });
+}
+
+// ------------------------------------------------------------- router ---
+
+async function route(req, env) {
+	const url = new URL(req.url);
+	const path = url.pathname.replace(/\/+$/, '') || '/';
+	const method = req.method;
+	if (path === '/v1/register' && method === 'POST') return register(req, env);
+	if (path === '/v1/recover' && method === 'POST') return recover(req, env);
+	if (path === '/v1/leaderboard' && method === 'GET') return leaderboard(url, env);
+	if (!path.startsWith('/v1/')) throw new HttpError(404, 'Not found');
+
+	const player = await authenticate(req, env);
+	if (path === '/v1/me' && method === 'GET') return getMe(env, player);
+	if (path === '/v1/me' && method === 'PATCH') return patchMe(req, env, player);
+	if (path === '/v1/champions' && method === 'PUT') return putChampions(req, env, player);
+	const del = /^\/v1\/champions\/(\d+)$/.exec(path);
+	if (del && method === 'DELETE') return deleteChampion(env, player, del[1]);
+	if (path === '/v1/match' && method === 'POST') return match(req, env, player);
+	if (path === '/v1/duel' && method === 'POST') return duel(req, env, player);
+	if (path === '/v1/history' && method === 'GET') return history(env, player);
+	throw new HttpError(404, 'Not found');
+}
+
+export default {
+	async fetch(req, env) {
+		const cors = corsHeaders(req);
+		if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
+		let res;
+		try {
+			res = await route(req, env);
+		} catch (e) {
+			if (e instanceof HttpError) res = json({ error: e.message }, e.status);
+			else { console.error(e); res = json({ error: 'Server error' }, 500); }
+		}
+		const out = new Response(res.body, res);
+		for (const [k, v] of Object.entries(cors)) out.headers.set(k, v);
+		return out;
+	},
+};

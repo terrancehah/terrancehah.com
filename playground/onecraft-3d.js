@@ -4083,6 +4083,130 @@ class Trail {
 	dispose() { this.geo.dispose(); this.mesh.material.dispose(); }
 }
 
+// ------------------------------------------------ cloaked relic cloth -----
+
+const CLOTH_LIGHT = '#CDBF9F', CLOTH_SHADOW = '#8E7F62';
+
+// Diagonal strap ridges, a tileable linen canvas.
+function clothTexture() {
+	const c = document.createElement('canvas');
+	c.width = c.height = 128;
+	const g = c.getContext('2d');
+	g.fillStyle = CLOTH_LIGHT;
+	g.fillRect(0, 0, 128, 128);
+	g.strokeStyle = CLOTH_SHADOW;
+	g.lineCap = 'butt';
+	// Wrap straps: wide diagonal bands, each with an ink edge.
+	for (const off of [-128, 0, 128]) {
+		g.lineWidth = 30;
+		g.beginPath(); g.moveTo(-20 + off, 148); g.lineTo(148 + off, -20); g.stroke();
+	}
+	g.strokeStyle = '#1b140f';
+	g.lineWidth = 3;
+	for (const off of [-128, 0, 128]) for (const s of [-15, 15]) {
+		g.beginPath(); g.moveTo(-20 + off + s, 148 + s); g.lineTo(148 + off + s, -20 + s); g.stroke();
+	}
+	// Weave flecks.
+	g.strokeStyle = 'rgba(142,127,98,0.7)';
+	g.lineWidth = 2;
+	for (let i = 0; i < 26; i++) {
+		const x = rand(0, 128), y = rand(0, 128);
+		g.beginPath(); g.moveTo(x, y); g.lineTo(x + rand(-7, 7), y + rand(-7, 7)); g.stroke();
+	}
+	const t = new THREE.CanvasTexture(c);
+	t.wrapS = t.wrapT = THREE.RepeatWrapping;
+	t.colorSpace = THREE.SRGBColorSpace;
+	return t;
+}
+
+// The weapon's own extrusion, pushed out along smoothed normals and given
+// planar UVs, so the cloth hugs the silhouette.
+function clothGeometry(src, grow) {
+	const geo = src.clone();
+	const pos = geo.attributes.position;
+	if (!geo.attributes.normal) geo.computeVertexNormals();
+	const nor = geo.attributes.normal;
+	const key = (i) => `${Math.round(pos.getX(i) * 4000)},${Math.round(pos.getY(i) * 4000)},${Math.round(pos.getZ(i) * 4000)}`;
+	const sum = new Map();
+	for (let i = 0; i < pos.count; i++) {
+		const k = key(i), s = sum.get(k) || new THREE.Vector3();
+		s.add(new THREE.Vector3(nor.getX(i), nor.getY(i), nor.getZ(i)));
+		sum.set(k, s);
+	}
+	const uv = new Float32Array(pos.count * 2);
+	const v = new THREE.Vector3();
+	for (let i = 0; i < pos.count; i++) {
+		v.copy(sum.get(key(i))).normalize();
+		nor.setXYZ(i, v.x, v.y, v.z);
+		pos.setXYZ(i, pos.getX(i) + v.x * grow, pos.getY(i) + v.y * grow, pos.getZ(i) + v.z * grow);
+		uv[i * 2] = pos.getX(i) * 5;
+		uv[i * 2 + 1] = pos.getY(i) * 5;
+	}
+	geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+	pos.needsUpdate = nor.needsUpdate = true;
+	geo.computeBoundingBox();
+	return geo;
+}
+
+// The cloth: an ink-outlined linen wrap with a tied tail near the grip.
+function buildCloth(weapon) {
+	const ud = weapon.userData;
+	const cloth = new THREE.Group();
+	const mat = toon({ map: clothTexture() });
+	for (const g of ud.geos || []) {
+		if (!g?.attributes?.position) continue;
+		cloth.add(inked(clothGeometry(g, 0.02), mat, 0.012));
+	}
+	// A knot and three tails that sway, tied just below the grip.
+	const tail = new THREE.Group();
+	tail.position.set(0.03, -0.02, 0.03);
+	tail.add(inked(new THREE.SphereGeometry(0.022, 10, 8), toon({ color: CLOTH_SHADOW }), 0.008));
+	const strips = [];
+	for (let i = 0; i < 3; i++) {
+		const hang = new THREE.Group();
+		hang.rotation.z = (i - 1) * 0.35;
+		const s = inked(new THREE.BoxGeometry(0.018, 0.1 + i * 0.02, 0.004), toon({ color: i % 2 ? CLOTH_SHADOW : CLOTH_LIGHT, side: THREE.DoubleSide }), 0.005);
+		s.position.y = -0.05 - i * 0.01;
+		hang.add(s);
+		tail.add(hang);
+		strips.push(hang);
+	}
+	cloth.add(tail);
+	cloth.userData.strips = strips;
+	cloth.userData.base = strips.map((s) => s.rotation.z);
+	cloth.userData.isCloth = true;
+	return cloth;
+}
+
+// Torn linen shreds: small irregular, ink-outlined, drawn once.
+let scrapMats = null;
+function scrapMaterials() {
+	if (scrapMats) return scrapMats;
+	scrapMats = [0, 1, 2, 3].map((n) => {
+		const c = document.createElement('canvas');
+		c.width = c.height = 64;
+		const g = c.getContext('2d');
+		const cx = 32, cy = 32, pts = 5 + (n % 3);
+		g.beginPath();
+		for (let i = 0; i < pts; i++) {
+			const a = (i / pts) * Math.PI * 2 + n, r = (n % 2 ? 11 : 15) + Math.random() * 15;
+			const x = cx + Math.cos(a) * r * (n > 1 ? 1.1 : 0.75), y = cy + Math.sin(a) * r;
+			i ? g.lineTo(x, y) : g.moveTo(x, y);
+		}
+		g.closePath();
+		g.fillStyle = n % 2 ? CLOTH_SHADOW : CLOTH_LIGHT;
+		g.fill();
+		g.lineWidth = 4; g.lineJoin = 'round'; g.strokeStyle = '#1b140f';
+		g.stroke();
+		g.strokeStyle = 'rgba(27,20,15,0.45)'; g.lineWidth = 2;
+		g.beginPath(); g.moveTo(cx - 8, cy - 3); g.lineTo(cx + 9, cy + 4); g.stroke();
+		const t = new THREE.CanvasTexture(c);
+		t.colorSpace = THREE.SRGBColorSpace;
+		return new THREE.MeshBasicMaterial({ map: t, transparent: true, side: THREE.DoubleSide, depthWrite: false });
+	});
+	return scrapMats;
+}
+
 export class ArenaView {
 	constructor() {
 		this.scene = new THREE.Scene();
@@ -4184,6 +4308,10 @@ export class ArenaView {
 			w.userData.wrist.add(weapon);
 			this.scene.add(w);
 		});
+		// A relic still under its cloth keeps it across a rebuild.
+		this.scraps = this.scraps || [];
+		this.cloaked = this.cloaked || [false, false];
+		this.cloaked.forEach((on, i) => { if (on) this.applyCloak(i); });
 		this.fight = fight;
 		this.state = [0, 1].map(() => ({ phase: 'idle', variant: 0, flash: 0, flinch: 0, block: 0, dodge: 0, dodgeDir: 1, dizzy: 0, ko: 0, lastX: 0, walk: 0, spinHit: 0, knock: 0, recoil: 0, recoilV: 0, slideT: -1, slideD: 0, slideOut: 0.12, slideBack: 0.18, slideLean: 0, slideHold: 0.1, slideWait: 0, slide: 0, lean: 0, dodgeT: -1, dodgeMode: 'side', dodgeZ: 0, burnAcc: 0, poisonAcc: 0 }));
 		this.state.forEach((s, i) => { s.lastX = fight.f[i].x; });
@@ -5669,6 +5797,7 @@ export class ArenaView {
 		if (this.cine?.state === 'act') this.stepCine(dt);
 		this.time += dt;
 		this.fx.update(dt, this.camera);
+		this.stepCloth(dt);
 		this.stepShots(dt);
 		this.stepSprites(dt);
 		this.stepArcs(dt);
@@ -5828,6 +5957,118 @@ export class ArenaView {
 		// the weapon's final pose this frame, not last frame's.
 		for (const a of this.ambients || []) a?.update(dt);
 		this.camUpdate(dt);
+	}
+
+	// A cloaked relic: its weapon is wrapped in ink-drawn linen and shows only
+	// a silhouette. Survives setFighters (the flag is kept per side).
+	setCloaked(side, on) {
+		this.cloaked = this.cloaked || [false, false];
+		this.cloaked[side] = !!on;
+		this.applyCloak(side);
+	}
+	applyCloak(side) {
+		const w = this.weapons?.[side];
+		if (!w) return;
+		const on = !!this.cloaked?.[side];
+		let cloth = w.userData.cloth;
+		if (on && !cloth) {
+			cloth = buildCloth(w);
+			w.userData.cloth = cloth;
+			w.add(cloth);
+		}
+		for (const c of w.children) {
+			if (c === cloth) continue;
+			if (on) { if (c.userData.clVis === undefined) c.userData.clVis = c.visible; c.visible = false; }
+			else if (c.userData.clVis !== undefined) { c.visible = c.userData.clVis; delete c.userData.clVis; }
+		}
+		if (cloth) cloth.visible = on;
+		if (this.trails?.[side]) this.trails[side].mesh.visible = !on;
+	}
+	// The KO: the cloth tears away in a burst of ink scraps and the relic shows.
+	// Safe to call when not cloaked.
+	revealRelic(side) {
+		if (!this.cloaked?.[side]) return;
+		const w = this.weapons?.[side];
+		const cloth = w?.userData.cloth;
+		this.cloaked[side] = false;
+		if (!w) return;
+		const at = new THREE.Vector3();
+		w.getWorldPosition(at);
+		if (w.userData.tipY) at.lerp(this.tipOf(side), 0.5);
+		this.applyCloak(side);
+		if (cloth) { cloth.removeFromParent(); disposeTree(cloth); delete w.userData.cloth; }
+		this.onSound?.('reveal');
+		const calm = reducedMotion();
+		if (calm) {
+			this.fx.puff(at.x, at.y, at.z, 0, 0.4, 0, 0.5, 0.5, '#CDBF9F', 0.8);
+			return;
+		}
+		this.scraps = this.scraps || [];
+		const mats = scrapMaterials();
+		const geo = (this.scrapGeo ||= new THREE.PlaneGeometry(1, 1));
+		for (let i = 0; i < 26; i++) {
+			const m = new THREE.Mesh(geo, mats[i % mats.length]);
+			const size = rand(0.07, 0.16);
+			m.scale.set(size, size, 1);
+			m.position.copy(at);
+			m.renderOrder = 7;
+			const v = new THREE.Vector3(rand(-1, 1), rand(-0.2, 1), rand(-1, 1)).normalize().multiplyScalar(rand(1.5, 4));
+			m.rotation.set(rand(0, 6.28), rand(0, 6.28), rand(0, 6.28));
+			this.scene.add(m);
+			this.scraps.push({ m, v, spin: new THREE.Vector3(rand(-9, 9), rand(-9, 9), rand(-9, 9)), t: 0, life: rand(1.1, 1.8), ph: rand(0, 6.28) });
+		}
+		// A short white ink flash ring and a few spark streaks.
+		const ringMat = (c) => new THREE.MeshBasicMaterial({ color: c, transparent: true, side: THREE.DoubleSide, depthWrite: false });
+		const ring = new THREE.Group();
+		const outer = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.08, 40), ringMat(INK));
+		const inner = new THREE.Mesh(new THREE.RingGeometry(0.72, 0.92, 40), ringMat(0xffffff));
+		outer.position.z = -0.001;
+		ring.add(outer, inner);
+		ring.position.copy(at);
+		ring.renderOrder = 8;
+		this.scene.add(ring);
+		this.scraps.push({ ring, t: 0, life: 0.3 });
+		for (let i = 0; i < 8; i++) {
+			const v = new THREE.Vector3(rand(-1, 1), rand(-0.3, 1), rand(-1, 1)).normalize().multiplyScalar(rand(3, 6));
+			this.fx.streaks.add(at, v, { life: rand(0.2, 0.4), width: rand(0.018, 0.03), colour: i % 2 ? '#FFFFFF' : '#FFE9A8', gravity: 5 });
+		}
+		// A beat of slow motion: 0.4 s at 0.3x.
+		(this.hitTL ||= []).push({ dur: 0.4, scale: 0.3 });
+	}
+	// Tassel sway for the cloaked weapons, and the flying scraps.
+	stepCloth(dt) {
+		for (let i = 0; i < 2; i++) {
+			const cl = this.weapons?.[i]?.userData.cloth;
+			if (!cl?.visible) continue;
+			cl.userData.strips.forEach((s, k) => {
+				s.rotation.z = cl.userData.base[k] + Math.sin(this.time * 5 + k * 1.7) * 0.22;
+				s.rotation.x = Math.sin(this.time * 3.4 + k * 2.3) * 0.18;
+			});
+			if (this.trails?.[i]) this.trails[i].mesh.visible = false;
+		}
+		const list = this.scraps;
+		if (!list?.length) return;
+		for (let n = list.length - 1; n >= 0; n--) {
+			const p = list[n];
+			p.t += dt;
+			const k = p.t / p.life;
+			if (p.ring) {
+				p.ring.quaternion.copy(this.camera.quaternion);
+				const sc = 0.12 + 1.1 * Math.min(1, k * 1.2);
+				p.ring.scale.setScalar(sc);
+				for (const c of p.ring.children) c.material.opacity = Math.max(0, 1 - k);
+				if (k >= 1) { p.ring.removeFromParent(); for (const c of p.ring.children) { c.geometry.dispose(); c.material.dispose(); } list.splice(n, 1); }
+				continue;
+			}
+			// Burst outward, then flutter down.
+			p.v.multiplyScalar(Math.exp(-2.2 * dt));
+			p.v.y -= 2.6 * dt;
+			p.m.position.addScaledVector(p.v, dt);
+			p.m.position.x += Math.sin(p.t * 6 + p.ph) * 0.4 * dt;
+			p.m.rotation.x += p.spin.x * dt; p.m.rotation.y += p.spin.y * dt; p.m.rotation.z += p.spin.z * dt;
+			if (p.m.position.y < 0.02) { p.m.position.y = 0.02; p.v.set(0, 0, 0); p.spin.multiplyScalar(0.5); }
+			if (k >= 1) { p.m.removeFromParent(); list.splice(n, 1); }
+		}
 	}
 
 	camUpdate(dt) {

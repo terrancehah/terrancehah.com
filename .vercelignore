@@ -91,3 +91,6 @@ api/index.py
 pyproject.toml
 uv.lock
 
+
+# OneCraft online server (deployed to Cloudflare, not Vercel)
+onecraft-online/
