@@ -1350,13 +1350,14 @@ function applyLassos(lassos, partTouched) {
 
 // The loops as they stand, ready to change.
 const loopsNow = () => cleanLassos(currentBands().lassos || { head: [], grip: [] });
-// The grip's first loop is the hand's own and stays.
-const keepFrom = (part) => (part === 'grip' ? 1 : 0);
+// Every loop can go: the game's own guesses are only a pre-fill.
+const keepFrom = () => 0;
 
 function takeOff(part, index, at) {
 	const l = loopsNow();
 	if (index < keepFrom(part) || index >= l[part].length) return false;
 	l[part].splice(index, 1);
+	if (!l[part].length) l.auto[part] = false;
 	applyLassos(l, part);
 	showPartTip(null, at, tx('lasso.removed', { part: PART_LABEL[part].toLowerCase() }));
 	return true;
@@ -1411,6 +1412,8 @@ pen.el.addEventListener('pointerup', (e) => {
 	const loop = lassoLoop(sheet);
 	if (!loop || !loopHitsWeapon(a, loop)) return showPartTip(null, at, tx('lasso.missed'));
 	const l = loopsNow();
+	// The player's first loop replaces the game's guess for that part.
+	if (l.auto[part]) { l[part] = []; l.auto[part] = false; }
 	l[part].push(loop);
 	applyLassos(l, part);
 	showPartTip(null, at, tx('lasso.added', { part: PART_LABEL[part].toLowerCase() }));
@@ -1427,8 +1430,9 @@ for (const el of lassoBar.querySelectorAll('[data-lasso-act]')) {
 		if (el.dataset.lassoAct === 'undo') {
 			if (l[part].length > keepFrom(part)) takeOff(part, l[part].length - 1, mid);
 		} else if (l[part].length > keepFrom(part)) {
-			// Clear: a head goes empty, a grip falls back to the hand's own loop.
-			l[part] = l[part].slice(0, keepFrom(part));
+			// Clear: the part goes completely empty.
+			l[part] = [];
+			l.auto[part] = false;
 			applyLassos(l, part);
 			showPartTip(null, mid, tx('lasso.cleared', { part: PART_LABEL[part].toLowerCase() }));
 		}
