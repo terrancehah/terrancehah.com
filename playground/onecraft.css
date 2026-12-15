@@ -1492,3 +1492,15 @@ body.craft {
 	40% { box-shadow: 0 0 0 5px #ffd36a, var(--craft-shadow), 0 0 40px 14px rgb(255 205 90 / 0.95); }
 }
 @media (prefers-reduced-motion: reduce) { .armory-item.is-relic.is-found { animation: none; } }
+
+/* The end of a relic's discovery: a gold-white flash fills the scene, and
+   the weapon's page opens out of it. */
+.read-sheet.is-beholding::before {
+	content: ''; position: absolute; inset: 0; z-index: 3; pointer-events: none; border-radius: inherit;
+	background: radial-gradient(circle at 50% 40%, #fffaf0 0%, #ffe9a8 45%, #e2b33c 100%);
+	animation: relic-behold 0.65s ease-in both;
+}
+@keyframes relic-behold { 0% { opacity: 0; scale: 0.6; } 100% { opacity: 1; scale: 1; } }
+.screen-showcase { animation: behold-in 0.5s ease-out; }
+@keyframes behold-in { from { opacity: 0; filter: brightness(1.6); } to { opacity: 1; filter: none; } }
+@media (prefers-reduced-motion: reduce) { .read-sheet.is-beholding::before, .screen-showcase { animation-duration: 0.01s; } }

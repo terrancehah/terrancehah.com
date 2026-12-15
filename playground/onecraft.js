@@ -647,7 +647,7 @@ function renderRead() {
 	sheet.classList.remove('is-relic-found');
 	$('read-seal').hidden = !odd || !!named;
 	// The smith's verdict, on the 3D read screen.
-	const verdict = named ? `The ${named.name}?!` : odd ? 'What on earth…?!' : `That could be ${article(label.toLowerCase())} ${label.toLowerCase()}!`;
+	const verdict = named ? `This is the ${named.name}!` : odd ? 'What on earth…?!' : `It could be ${article(label.toLowerCase())} ${label.toLowerCase()}!`;
 	// The forge hall: the smith holds the drawing up over his head, then the
 	// verdict in a speech bubble (page text, so it's never cut off).
 	const bubble = $('read-bubble');
@@ -659,21 +659,36 @@ function renderRead() {
 			$('read-stage').closest('.read-sheet').classList.add('has-3d');
 			if (readShownFor === draft) return; // a new verdict only changes the words
 			readShownFor = draft;
-			hall.read(cv);
+			sheet.classList.remove('is-beholding');
 			bubble.hidden = true;
-			clearTimeout(readBubbleTimer);
-			readBubbleTimer = setTimeout(() => {
-				if (current !== 'read') return;
+			const shout = () => {
+				if (current !== 'read' || !bubble.hidden) return;
 				bubble.hidden = false; bubble.classList.remove('is-on'); void bubble.offsetWidth; bubble.classList.add('is-on');
-				// The discovery moment: the hall dims to a gold spotlight, the
-				// crowd roars and the 1 of 1 seal slams down.
-				if (named) {
+			};
+			// The smith's story tells us its beats (see HallView.read).
+			hall.onReadBeat = (beat) => {
+				if (current !== 'read' || readShownFor !== draft) return;
+				if (beat === 'eureka') sfx.play('clash', { volume: 0.35, rate: 1.7 });
+				else if (beat === 'shout') shout();
+				else if (beat === 'spotlight') {
+					// The discovery: the seal slams down, the crowd roars.
 					$('read-seal').hidden = false;
 					sheet.classList.add('is-relic-found');
 					sfx.play('crowd-roar', { volume: 0.7 });
-					sfx.play('anvil', { volume: 0.6, rate: 0.7, delay: 0.25 });
+				} else if (beat === 'smithing') {
+					// Hammering in the dark, then the hiss of the quench.
+					[0, 0.55, 1.1, 1.65, 2.2].forEach((d, i) => sfx.play('anvil', { volume: 0.5, rate: 0.85 + (i % 2) * 0.1, delay: d }));
+					sfx.play('sizzle', { volume: 0.6, delay: 2.6 });
+				} else if (beat === 'behold') {
+					// A flash, then the weapon's page (or the armory, if owned).
+					sheet.classList.add('is-beholding');
+					setTimeout(() => { if (current === 'read' && readShownFor === draft) actions.forge(); }, 650);
 				}
-			}, 1900);
+			};
+			hall.read(cv, { relic: !!named });
+			// If the smith isn't there to tell us, shout anyway.
+			clearTimeout(readBubbleTimer);
+			readBubbleTimer = setTimeout(shout, 6000);
 		});
 	});
 	$('read-note').textContent = owned
