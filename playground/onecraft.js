@@ -634,7 +634,9 @@ function renderRead() {
 	const named = ODDITIES[draft.oddity];
 	$('read-type').textContent = named ? `the ${named.name}` : `${article(label)} ${label}`;
 	// An oddity skips the forge and empower: it's ready to take.
-	$('read-go').textContent = named ? 'Take it →' : 'Forge it →';
+	// Found again: the discovery still plays, but it leads to the armory.
+	const owned = named && ownedRelic(draft.oddity);
+	$('read-go').textContent = owned ? 'To your armory →' : named ? 'Take it →' : 'Forge it →';
 	const cv = $('read-canvas');
 	const c = cv.getContext('2d');
 	c.clearRect(0, 0, cv.width, cv.height);
@@ -674,7 +676,9 @@ function renderRead() {
 			}, 1900);
 		});
 	});
-	$('read-note').textContent = named
+	$('read-note').textContent = owned
+		? 'already yours: one of a kind, it waits in your armory'
+		: named
 		? 'a legend, forged and ready'
 		: odd
 		? `never seen anything like it. bonus: ${ODDITY_BONUSES[draft.bonus]?.label.toLowerCase() || 'a surprise'}!`
@@ -1286,6 +1290,8 @@ const powerName = (w) => `${w.oddity ? '1 of 1' : RARITY[w.rarity].label} ${TRAI
 // weapon type (the Buster Sword fights like a sword, but it's a relic).
 const ODDITY_CLASS = 'relic';
 const kindLabel = (w) => (w.oddity ? ODDITY_CLASS : TYPES[w.type].label.toLowerCase());
+// A relic is one of a kind: the player's copy, if they've already found it.
+const ownedRelic = (key) => (key ? store.data.weapons.find((w) => w.oddity === key) || null : null);
 const rarityKey = (w) => (!TRAITS[w.trait] ? null : w.oddity ? 'unique' : RARITY[w.rarity] ? w.rarity : 'common');
 const rarityLabel = (w) => ({ unique: '1 of 1' }[rarityKey(w)] || RARITY[rarityKey(w)]?.label || '');
 function setRarityBadge(el, w) {
@@ -1727,6 +1733,9 @@ $('name').addEventListener('input', (e) => {
 });
 
 function saveDraft() {
+	// Never a second copy of a relic: the one already owned stands.
+	const have = draft.oddity && ownedRelic(draft.oddity);
+	if (have && have.id !== draft.id) return have;
 	draft.name = draft.oddity ? ODDITIES[draft.oddity].name : ($('name').value || '').trim() || randomName(draft.type, draft.trait);
 	const rec = {
 		id: draft.id || `w${Date.now().toString(36)}${Math.floor(Math.random() * 1e4).toString(36)}`,
@@ -2031,6 +2040,8 @@ let duelWeaponId = null;
 const ARENA_KINDS = ['colosseum', 'temple'];
 let arenaTurn = Math.floor(Math.random() * ARENA_KINDS.length);
 
+// The relic a repeat discovery led to: its card is scrolled to and flashed.
+let armoryFocus = null;
 function renderArmory() {
 	const list = $('armory');
 	const weapons = [...store.data.weapons].reverse();
@@ -2041,6 +2052,7 @@ function renderArmory() {
 		const li = document.createElement('li');
 		// A relic's card is framed in gold and its stamp glows.
 		li.className = `ink-box armory-item${w.oddity ? ' is-relic' : ''}`;
+		if (w.oddity && w.oddity === armoryFocus) li.classList.add('is-found');
 		li.tabIndex = 0;
 		li.setAttribute('role', 'button');
 		li.setAttribute('aria-label', `Inspect ${w.name}`);
@@ -2154,7 +2166,13 @@ const actions = {
 	draw: () => show('draw'),
 	redraw: () => resetStroke(),
 	read: () => goRead(),
-	forge: () => (draft?.oddity ? goShowcase() : goForge()),
+	forge: () => {
+		if (!ownedRelic(draft?.oddity)) return draft?.oddity ? goShowcase() : goForge();
+		armoryFocus = draft.oddity;
+		show('armory');
+		requestAnimationFrame(() => document.querySelector('.armory-item.is-found')?.scrollIntoView({ block: 'center', behavior: 'smooth' }));
+		setTimeout(() => (armoryFocus = null), 0);
+	},
 	'back-read': () => { renderRead(); show('read'); },
 	'draw-info': () => toggleInfo(),
 	empower: () => goEmpower('quench'),
