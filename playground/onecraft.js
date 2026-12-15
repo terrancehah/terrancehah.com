@@ -1268,6 +1268,10 @@ const strengthText = (w) => `×${(w.strength ?? RARITY[w.rarity]?.power ?? 1).to
 const powerName = (w) => `${w.type === 'oddity' ? '1 of 1' : RARITY[w.rarity].label} ${TRAITS[w.trait].label}`;
 // A weapon's grade is its power's rarity: common, rare, legendary (an
 // oddity is one of a kind). None before it has a power.
+// What kind of weapon to call it: a named oddity is its own class, not its
+// weapon type (the Buster Sword fights like a sword, but it's an oddity).
+const ODDITY_CLASS = 'oddity';
+const kindLabel = (w) => (w.oddity ? ODDITY_CLASS : TYPES[w.type].label.toLowerCase());
 const rarityKey = (w) => (!TRAITS[w.trait] ? null : w.type === 'oddity' || w.oddity ? 'unique' : RARITY[w.rarity] ? w.rarity : 'common');
 const rarityLabel = (w) => ({ unique: '1 of 1' }[rarityKey(w)] || RARITY[rarityKey(w)]?.label || '');
 function setRarityBadge(el, w) {
@@ -1672,7 +1676,7 @@ function renderShowcase(w) {
 	// Inspecting: just the back arrow up top; the name says what this is.
 	$('showcase-title').textContent = isNew ? 'Behold' : '';
 	$('showcase-title').hidden = !isNew;
-	$('showcase-type').textContent = TYPES[w.type].label.toLowerCase();
+	$('showcase-type').textContent = kindLabel(w);
 	setRarityBadge($('showcase-rarity'), w);
 	// An oddity's name is its own: shown, never edited.
 	$('name-field').hidden = !isNew || !!w.oddity;
@@ -1798,7 +1802,7 @@ async function reveal(foe) {
 	const w = foe.weapon;
 	const yours = !!foe.source.armory;
 	el.classList.add('is-reveal');
-	el.innerHTML = `<span class="reveal-card"><small>${esc(WIELDERS[foe.wielder].label)} draws</small><b></b><em>${esc(TYPES[w.type].label.toLowerCase())}${w.trait ? ` · ${esc(TRAITS[w.trait].label)}` : ''}${yours ? ' · one of yours!' : ''}</em></span>`;
+	el.innerHTML = `<span class="reveal-card"><small>${esc(WIELDERS[foe.wielder].label)} draws</small><b></b><em>${esc(kindLabel(w))}${w.trait ? ` · ${esc(TRAITS[w.trait].label)}` : ''}${yours ? ' · one of yours!' : ''}</em></span>`;
 	el.querySelector('b').textContent = w.name;
 	sfx.play('clash', { volume: 0.5, rate: 0.8 });
 	await new Promise((r) => setTimeout(r, reducedMotion() ? 900 : 1700));
@@ -2031,7 +2035,7 @@ function renderArmory() {
 			<span class="rarity-badge armory-rarity" hidden></span>
 			<svg class="thumb" viewBox="0 0 100 100" aria-hidden="true"><path d="${outlinePath(w.outline)}" /></svg>
 			<p class="weapon-name"></p>
-			<p class="armory-type">${esc(TYPES[w.type].label.toLowerCase())}</p>
+			<p class="armory-type">${esc(kindLabel(w))}</p>
 			<p class="armory-kit">${t ? `<span class="armory-power" style="--chip:${t.colour}">${esc(t.label)}</span>` : '<span class="armory-none">No power</span>'}${bl ? `<span class="armory-bless">${blessingIcon(w.blessing)}${esc(bl.label)}</span>` : ''}</p>
 			<p class="armory-record"><span class="rec-w">${w.wins || 0}W</span> <span class="rec-l">${w.losses || 0}L</span></p>`;
 		li.querySelector('.weapon-name').textContent = w.name;
