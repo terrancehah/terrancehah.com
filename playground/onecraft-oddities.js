@@ -108,7 +108,8 @@ function clipOf(pts) {
 	return best;
 }
 
-// How much of the length is broad (at least 70% of the widest part): a long
+// How much of the length is broad (at least 55% of the widest part, which is
+// often a big guard): a long
 // slab of blade, not a short head on a pole.
 function broadOf(pts) {
 	let minY = Infinity, maxY = -Infinity;
@@ -120,7 +121,7 @@ function broadOf(pts) {
 	}
 	for (let k = 0; k < bins; k++) w[k] = isFinite(lo[k]) ? hi[k] - lo[k] : 0;
 	const top = Math.max(...w);
-	return w.filter((v) => v >= top * 0.7).length / bins;
+	return w.filter((v) => v >= top * 0.55).length / bins;
 }
 
 // $P greedy cloud distance, both match directions, a few start points.
