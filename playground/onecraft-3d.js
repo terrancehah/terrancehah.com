@@ -3286,6 +3286,9 @@ export class ArenaView {
 		this.colours = recs.map((r) => TRAITS[r.trait]?.colour || null);
 		this.types = recs.map((r) => r.type);
 		this.ranged = recs.map((r) => !!TYPES[r.type]?.ranged);
+		this.powers = recs.map((r) => r.trait || null);
+		for (const p of this.sprites || []) { p.m.removeFromParent(); p.m.material.dispose(); }
+		this.sprites = [];
 		for (const s of this.shots || []) { s.m.removeFromParent(); s.m.material.dispose(); }
 		this.shots = [];
 		this.warriors.forEach((w, i) => {
@@ -3385,15 +3388,22 @@ export class ArenaView {
 				this.fx.hit(at, { crit: e.crit, blocked: false, heavy, colour: this.colours[e.by], dir });
 				const body = this.warriors[target].position.clone().setY(1.0);
 				body.z += 0.25;
-				this.fx.marks.slash(body, this.camera, e.crit ? '#FFD36A' : this.colours[e.by] || '#FFFFFF', e.crit ? 1.5 : 1.1);
-				if (heavy) this.fx.marks.ring(this.warriors[target].position.x, e.crit ? 1.3 : 0.9);
+				this.fx.marks.slash(body, this.camera, e.crit ? '#FFD36A' : this.colours[e.by] || '#FFFFFF', e.crit ? 2.3 : 1.1);
+				if (heavy || e.crit) this.fx.marks.ring(this.warriors[target].position.x, e.crit ? 1.8 : 0.9);
+				this.elementBurst(this.powers?.[e.by], body);
+				if (e.crit) {
+					// A crit: a big white star, gold sparks everywhere, and the page flashes.
+					this.sprite(body, 'star-06', { colour: '#FFF6C0', size: 3.2, life: 0.35, rise: 0, spread: 0 });
+					this.sprite(body, 'star-04', { n: 10, colour: '#FFD36A', size: 0.45, life: 0.6, rise: 1.2, spread: 0.6 });
+					this.onSound?.('flash');
+				}
 				this.onSound?.(e.crit ? 'crit' : 'hit', { type: this.types[e.by], at });
 			}
 			if (!calm) {
 				this.shake = e.crit ? 0.22 : heavy ? 0.14 : e.blocked ? 0.06 : 0.08;
-				this.punch = e.crit ? 1 : 0.45;
-				this.roll = e.crit ? (Math.random() - 0.5) * 0.08 : 0;
-				this.stop = e.crit ? 0.14 : e.blocked ? 0.07 : 0.055; // hit-stop: the world holds its breath
+				this.punch = e.crit ? 1.4 : 0.45;
+				this.roll = e.crit ? (Math.random() - 0.5) * 0.14 : 0;
+				this.stop = e.crit ? 0.24 : e.blocked ? 0.07 : 0.055; // hit-stop: the world holds its breath
 			}
 			this.beat?.(e.crit ? 'crit' : e.blocked ? 'block' : 'hit', target);
 		} else if (e.kind === 'shot') {
@@ -3404,6 +3414,9 @@ export class ArenaView {
 		} else if (e.kind === 'miss' && e.dodged) {
 			const s = st[1 - e.by];
 			s.dodge = 1;
+			const where = this.warriors[1 - e.by].position.clone().setY(0.6);
+			this.sprite(where, 'smoke-04', { n: 4, colour: '#E8DCC8', size: 0.8, life: 0.7, rise: 0.5, add: false });
+			this.onSound?.('dodge');
 			s.dodgeDir = Math.random() < 0.5 ? -1 : 1;
 			this.rigs?.[1 - e.by]?.react(s.dodgeDir < 0 ? 'Dodge_Left' : 'Dodge_Right');
 		} else if (e.kind === 'status' && e.status === 'staggered') st[e.on].dizzy = 1.2;
@@ -3423,6 +3436,43 @@ export class ArenaView {
 			else this.cue('crane', attacker, 2.2);
 		} else if (kind === 'parry') this.cue('ots', 1 - side, 1.1);
 		else if (kind === 'ko') this.shot = { kind: 'wide', t: 0, dur: Infinity, side, cut: false };
+	}
+
+	// Big, readable effects from Kenney's sprites: a burst of n sprites at
+	// `at`, each drifting out and up, growing and fading.
+	sprite(at, tex, { n = 1, colour = '#ffffff', size = 0.5, life = 0.6, rise = 0.6, spread = 0.25, add = true, spin = 0 } = {}) {
+		for (let i = 0; i < n; i++) {
+			const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: fxTex(tex), color: colour, transparent: true, depthWrite: false, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending }));
+			m.position.copy(at).add(new THREE.Vector3(rand(-spread, spread), rand(-spread, spread) * 0.6, rand(-spread, spread) * 0.5));
+			m.material.rotation = rand(0, Math.PI * 2);
+			m.renderOrder = 11;
+			this.scene.add(m);
+			(this.sprites ||= []).push({ m, age: 0, life: life * rand(0.8, 1.2), size: size * rand(0.8, 1.2), v: new THREE.Vector3(rand(-0.4, 0.4), rise * rand(0.7, 1.3), rand(-0.2, 0.2)), spin: spin * rand(0.6, 1.4) });
+		}
+	}
+	stepSprites(dt) {
+		this.sprites = (this.sprites || []).filter((p) => {
+			p.age += dt;
+			const k = p.age / p.life;
+			if (k >= 1) { p.m.removeFromParent(); p.m.material.dispose(); return false; }
+			p.m.position.addScaledVector(p.v, dt);
+			p.m.material.rotation += p.spin * dt;
+			p.m.scale.setScalar(p.size * (0.5 + k * 0.9));
+			p.m.material.opacity = Math.min(1, k * 6) * (1 - smoothstep(0.5, 1, k));
+			return true;
+		});
+	}
+	// A power's own burst where a blow lands.
+	elementBurst(power, at) {
+		const big = { n: 1 };
+		switch (power) {
+			case 'fiery': this.sprite(at, 'flame-01', { n: 6, colour: '#FF9A3C', size: 0.7, life: 0.7, rise: 1.4 }); this.sprite(at, 'smoke-04', { n: 2, colour: '#6E5A4A', size: 0.8, life: 1.1, rise: 0.9, add: false }); break;
+			case 'frostbite': this.sprite(at, 'twirl-01', { n: 2, colour: '#9FD8FF', size: 1.2, life: 0.7, rise: 0.2, spin: 6 }); this.sprite(at, 'star-04', { n: 7, colour: '#DFF3FF', size: 0.35, life: 0.6, rise: 0.4, spread: 0.45 }); break;
+			case 'venom': this.sprite(at, 'smoke-04', { n: 5, colour: '#7FC24A', size: 0.7, life: 1.1, rise: 0.7, add: false }); this.sprite(at, 'circle-01', { n: 4, colour: '#B6F07A', size: 0.25, life: 0.9, rise: 0.9, spread: 0.35 }); break;
+			case 'storm': this.sprite(at, 'spark-01', { n: 3, colour: '#C9C2FF', size: 1.6, life: 0.35, rise: 0, spread: 0.15 }); this.sprite(at, 'star-06', { ...big, colour: '#FFFFFF', size: 1.8, life: 0.25, rise: 0 }); break;
+			case 'vampiric': this.sprite(at, 'twirl-01', { n: 2, colour: '#E0304A', size: 1.1, life: 0.8, rise: 0.3, spin: -5 }); break;
+			default: break;
+		}
 	}
 
 	// A shot leaves the weapon's tip and flies at the foe for its flight
@@ -3535,6 +3585,21 @@ export class ArenaView {
 		this.time += dt;
 		this.fx.update(dt, this.camera);
 		this.stepShots(dt);
+		this.stepSprites(dt);
+		// Lasting statuses keep showing on the fighter.
+		if (this.fight && !this.fight.over) {
+			this.statusT = (this.statusT || 0) + dt;
+			if (this.statusT > 0.14) {
+				this.statusT = 0;
+				this.fight.f.forEach((fi, i) => {
+					const at = this.warriors[i]?.position.clone().setY(0.9);
+					if (!at) return;
+					if (fi.burn > 0) this.sprite(at, 'flame-01', { colour: '#FF9A3C', size: 0.5, life: 0.5, rise: 1.4, spread: 0.3 });
+					if (fi.venom > 0 && Math.random() < 0.5) this.sprite(at, 'smoke-04', { colour: '#7FC24A', size: 0.45, life: 0.9, rise: 0.6, spread: 0.3, add: false });
+					if (fi.frozen > 0 && Math.random() < 0.6) this.sprite(at, 'star-04', { colour: '#DFF3FF', size: 0.3, life: 0.5, rise: 0.1, spread: 0.4 });
+				});
+			}
+		}
 		this.env?.update(rawDt);
 		for (const a of this.ambients || []) a?.update(dt);
 		for (const [i, f] of (this.flags || []).entries()) f.rotation.y = Math.sin(this.time * 3 + i) * 0.35;
@@ -3579,7 +3644,7 @@ export class ArenaView {
 				rig.drive({ type: fi.type, phase: over ? 'idle' : fi.phase, t, variant: s.variant, moving: speed, dying: over && !won, won }, frozen ? 0 : dt);
 				const lunge = ['windup', 'swing', 'recover'].includes(fi.phase) && !over && !fi.ranged ? pose(fi.type, fi.phase, clamp(t, 0, 1), s.variant).lunge * 0.6 : 0;
 				place(lunge);
-				rig.model.position.z = s.dodge ? Math.sin(s.dodge * Math.PI) * 0.3 * s.dodgeDir : 0;
+				rig.model.position.z = s.dodge ? Math.sin(s.dodge * Math.PI) * 0.75 * s.dodgeDir : 0;
 				if (Math.abs(moved) > 0.004 && Math.random() < 0.15) this.fx.dust(fi.x);
 				const swinging = !over && (fi.phase === 'swing' || (fi.phase === 'windup' && t > 0.85));
 				const tip = this.tipOf(i), mid = this.tipOf(i, 0.45);

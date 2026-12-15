@@ -12,7 +12,7 @@ import {
 import { PRESETS, PRESET_GRIP, SHEET, swordOutline } from './onecraft-presets.js';
 import { drawOutline, outlinePath, drawCard, shareCanvas } from './onecraft-card.js';
 import * as sfx from './onecraft-audio.js';
-import { ODDITIES, matchOddity } from './onecraft-oddities.js';
+import { ODDITIES, matchOddity, oddityScores } from './onecraft-oddities.js';
 
 const $ = (name) => document.querySelector(`[data-bind="${name}"]`);
 const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -576,6 +576,8 @@ function goRead() {
 	if (draft.type === 'oddity') draft.bonus = rollOddityBonus();
 	// A named oddity, drawn closely enough: it comes ready-made.
 	const oddKey = matchOddity(draw.outline);
+	// For tuning: how close this drawing came to each oddity (see the console).
+	try { console.info('OneCraft oddity check', oddKey, oddityScores(draw.outline)); } catch { /* never block the read */ }
 	if (oddKey) makeOddity(oddKey);
 	refreshDraft();
 	renderRead();
@@ -1865,9 +1867,24 @@ function arenaSound(kind, { type, shot } = {}) {
 		sfx.play('thud', { volume: sharp ? (big ? 0.6 : 0.35) : big ? 1 : 0.8, rate: type === 'blunt' ? 0.85 : 1 });
 		if (big) sfx.play('crowd-roar', { volume: 0.3 });
 	} else if (kind === 'ko') sfx.play('crowd-roar', { volume: 0.6 });
+	else if (kind === 'dodge') sfx.play('swing', { volume: 0.35, rate: 1.4 });
+	else if (kind === 'flash') {
+		// A crit: the arena window flashes white for a moment.
+		const st = $('arena-stage');
+		st.classList.remove('is-flash');
+		void st.offsetWidth;
+		st.classList.add('is-flash');
+	}
 }
 
-// One mute for the whole game, remembered; every mute button shows it.
+// Music has its own mute, remembered too.
+sfx.onMusicMuteChange((muted) => {
+	for (const b of document.querySelectorAll('[data-action="mute-music"]')) {
+		b.setAttribute('aria-pressed', String(muted));
+		b.setAttribute('aria-label', muted ? 'Turn music on' : 'Mute music');
+	}
+});
+// One mute for the game's sounds, remembered; every sound button shows it.
 sfx.onMuteChange((muted) => {
 	for (const b of document.querySelectorAll('[data-action="mute"]')) {
 		b.setAttribute('aria-pressed', String(muted));
@@ -1905,10 +1922,13 @@ function onFightEvent(e, names) {
 		const el = document.createElement('div');
 		el.className = cls;
 		el.textContent = text;
-		el.style.left = `${p.x}px`;
-		el.style.top = `${p.y + dy}px`;
-		el.style.setProperty('--tilt', `${(Math.random() * 16 - 8).toFixed(1)}deg`);
+		// Inside the arena window: big comic words near an edge are pulled in
+		// so they're never cut off (they're centred on their point).
 		box.appendChild(el);
+		const hw = el.offsetWidth / 2 + 6, hh = el.offsetHeight / 2 + 6;
+		el.style.left = `${Math.min(r.width - hw, Math.max(hw, p.x))}px`;
+		el.style.top = `${Math.min(r.height - hh, Math.max(hh, p.y + dy))}px`;
+		el.style.setProperty('--tilt', `${(Math.random() * 16 - 8).toFixed(1)}deg`);
 		setTimeout(() => el.remove(), 1000);
 	};
 	if (e.kind === 'hit') {
@@ -1950,7 +1970,7 @@ let lastCard = null;
 
 async function endFight(won, f) {
 	if (stage) stage.timeScale = 1;
-	if (won) sfx.play('music-victory', { volume: 0.35, detune: 0 });
+	if (won) sfx.play('music-victory', { volume: 0.35, detune: 0, bus: 'music' });
 	roster = null; // fresh challengers after every duel
 	const rec = store.data.weapons.find((w) => w.id === duel.playerId);
 	if (rec) {
@@ -2176,6 +2196,7 @@ const actions = {
 	},
 	forfeit: () => show('home'),
 	mute: () => sfx.setMuted(!sfx.isMuted()),
+	'mute-music': () => sfx.setMusicMuted(!sfx.isMusicMuted()),
 	rematch: () => {
 		const rec = store.data.weapons.find((w) => w.id === duel?.playerId);
 		if (rec) startDuel(rec, duel.foe, duel.wielder);

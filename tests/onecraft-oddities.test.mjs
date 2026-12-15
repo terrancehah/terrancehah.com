@@ -51,4 +51,16 @@ test('the Buster Sword comes ready: a sword with its fixed kit that can fight', 
 	assert.ok(r.time > 0 && r.winner >= 0);
 });
 
+test('rough, hand-drawn-style Busters still unlock it', () => {
+	const buster = ({ w = 34, clip = 50, guard = 6, grip = 14, gripLen = 90, len = 380 }) => {
+		const top = 60, bladeEnd = top + len, gEnd = bladeEnd + guard, gripEnd = gEnd + gripLen;
+		return P.profile(200, [
+			{ y: gripEnd, l: grip }, { y: gEnd, l: grip }, { y: gEnd - 0.1, l: w + 6 }, { y: bladeEnd, l: w + 6 }, { y: bladeEnd - 0.1, l: w },
+			{ y: top + clip, l: w }, { y: top, l: w, r: -w + 8 },
+		]);
+	};
+	for (const v of [{}, { w: 44 }, { w: 26 }, { clip: 25 }, { clip: 90 }, { grip: 22 }, { gripLen: 150 }, { len: 280 }, { guard: 14 }])
+		assert.equal(matchOddity(rot(buster(v), 25)), 'buster', JSON.stringify(v));
+});
+
 console.log(process.exitCode ? `${passed} passed, some failed` : `${passed} passed`);

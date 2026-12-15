@@ -5,7 +5,8 @@
 // The mute choice is remembered.
 
 const BASE = new URL('./onecraft-sounds/', import.meta.url);
-const MUTE_KEY = 'oneCraft.muted';
+const MUTE_KEY = 'oneCraft.muted'; // sound effects (and the crowd)
+const MUSIC_MUTE_KEY = 'oneCraft.musicMuted';
 
 // Groups: a name plays one of its files at random, a little detuned, so
 // repeats don't sound mechanical.
@@ -22,12 +23,13 @@ const GROUPS = {
 	'crowd-roar': ['crowd-roar'],
 };
 
-let ctx = null, master = null;
+let ctx = null, master = null, musicBus = null;
 const buffers = new Map(); // file → AudioBuffer, or a Promise while loading
 const loops = new Map(); // name → { src, gain }
 let muted = false;
-try { muted = localStorage.getItem(MUTE_KEY) === '1'; } catch { /* private mode */ }
-const listeners = new Set();
+let musicMuted = false;
+try { muted = localStorage.getItem(MUTE_KEY) === '1'; musicMuted = localStorage.getItem(MUSIC_MUTE_KEY) === '1'; } catch { /* private mode */ }
+const listeners = new Set(), musicListeners = new Set();
 
 function context() {
 	if (ctx) return ctx;
@@ -37,6 +39,10 @@ function context() {
 	master = ctx.createGain();
 	master.gain.value = muted ? 0 : 1;
 	master.connect(ctx.destination);
+	// Music has its own channel, so it can be muted apart from the effects.
+	musicBus = ctx.createGain();
+	musicBus.gain.value = musicMuted ? 0 : 1;
+	musicBus.connect(ctx.destination);
 	return ctx;
 }
 
@@ -66,11 +72,11 @@ export function preload(names) {
 }
 
 // Play one sound from a group. volume 0..1, rate around 1, pan -1..1.
-export function play(name, { volume = 1, rate = 1, pan = 0, detune = 0.06, delay = 0 } = {}) {
+export function play(name, { volume = 1, rate = 1, pan = 0, detune = 0.06, delay = 0, bus = 'sfx' } = {}) {
 	const c = context();
 	// Until the first tap the context is suspended: sounds started now would
 	// all burst out at once when it wakes, so skip them.
-	if (!c || muted || c.state !== 'running') return;
+	if (!c || (bus === 'music' ? musicMuted : muted) || c.state !== 'running') return;
 	const files = GROUPS[name] || [name];
 	const file = files[Math.floor(Math.random() * files.length)];
 	const buf = buffers.get(file);
@@ -86,12 +92,12 @@ export function play(name, { volume = 1, rate = 1, pan = 0, detune = 0.06, delay
 		p.pan.value = Math.max(-1, Math.min(1, pan));
 		node = node.connect(p);
 	}
-	node.connect(master);
+	node.connect(bus === 'music' ? musicBus : master);
 	src.start(c.currentTime + delay);
 }
 
 // A looping bed (the crowd), faded in; stop() fades it out.
-export async function loop(name, { volume = 0.4, fade = 1.2 } = {}) {
+export async function loop(name, { volume = 0.4, fade = 1.2, bus = 'sfx' } = {}) {
 	if (loops.has(name)) return;
 	const c = context();
 	if (!c) return;
@@ -104,8 +110,8 @@ export async function loop(name, { volume = 0.4, fade = 1.2 } = {}) {
 	const gain = c.createGain();
 	gain.gain.setValueAtTime(0, c.currentTime);
 	gain.gain.linearRampToValueAtTime(volume, c.currentTime + fade);
-	src.connect(gain).connect(master);
-	src.start(0, Math.random() * buf.duration);
+	src.connect(gain).connect(bus === 'music' ? musicBus : master);
+	src.start(0, bus === 'music' ? 0 : Math.random() * buf.duration);
 	loops.set(name, { src, gain });
 }
 
@@ -125,7 +131,7 @@ export function music(name, { volume = 0.22 } = {}) {
 	if (name === currentMusic) return;
 	if (currentMusic) stop(currentMusic, { fade: 1.2 });
 	currentMusic = name;
-	if (name) loop(name, { volume, fade: 1.6 });
+	if (name) loop(name, { volume, fade: 1.6, bus: 'music' });
 }
 
 export function isMuted() { return muted; }
@@ -141,3 +147,15 @@ export function setMuted(on) {
 }
 
 export function onMuteChange(fn) { listeners.add(fn); fn(muted); }
+
+export function isMusicMuted() { return musicMuted; }
+export function setMusicMuted(on) {
+	musicMuted = !!on;
+	try { localStorage.setItem(MUSIC_MUTE_KEY, musicMuted ? '1' : '0'); } catch { /* private mode */ }
+	if (musicBus && ctx) {
+		musicBus.gain.cancelScheduledValues(ctx.currentTime);
+		musicBus.gain.setTargetAtTime(musicMuted ? 0 : 1, ctx.currentTime, 0.05);
+	}
+	for (const fn of musicListeners) fn(musicMuted);
+}
+export function onMusicMuteChange(fn) { musicListeners.add(fn); fn(musicMuted); }

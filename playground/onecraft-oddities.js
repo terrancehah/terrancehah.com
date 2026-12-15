@@ -25,11 +25,13 @@ export const ODDITIES = {
 		// How close a drawing must be (lower is closer), the width/length band
 		// its blade must fall in, and how clipped its point must be (an even
 		// point or a square end is near 0). Tuned by
-		// tests/onecraft-oddities.test.mjs: shaky copies score up to ~0.005,
-		// a broad pointed sword 0.007 but with no clip, other weapons 0.02+.
-		maxScore: 0.015,
-		widthBand: [0.12, 0.24],
-		clipBand: [0.35, 1.5],
+		// tests/onecraft-oddities.test.mjs: hand-drawn-style copies score up to
+		// ~0.012 with the tip 0.56+ to an edge; a broad pointed sword or a
+		// cleaver has its tip near the middle; ordinary weapons aren't broad.
+		maxScore: 0.025,
+		widthBand: [0.1, 0.28],
+		clipBand: [0.4, 1.5],
+		minBroad: 0.5,
 	},
 };
 
@@ -42,7 +44,7 @@ function pathLength(p) {
 }
 
 // N points evenly along the closed outline.
-function resample(pts) {
+function resample(pts, N = 64) {
 	const p = [...pts, pts[0]].map((q) => ({ x: q.x, y: q.y }));
 	const step = pathLength(p) / (N - 1);
 	const out = [{ ...p[0] }];
@@ -76,12 +78,13 @@ function normalise(pts) {
 	for (const q of r) { minX = Math.min(minX, q.x); maxX = Math.max(maxX, q.x); minY = Math.min(minY, q.y); maxY = Math.max(maxY, q.y); }
 	const size = Math.max(maxX - minX, maxY - minY) || 1;
 	const pts2 = r.map((q) => ({ x: q.x / size, y: q.y / size }));
-	return { pts: pts2, width: (maxX - minX) / size, length: (maxY - minY) / size, clip: clipOf(pts2) };
+	return { pts: pts2, width: (maxX - minX) / size, length: (maxY - minY) / size, clip: clipOf(pts2), broad: broadOf(pts2) };
 }
 
-// The clipped point: at one end of the weapon, one edge runs straight to the
-// tip while the other cuts in (0 = an even point or a square end, near 1 =
-// clipped hard to one side). The biggest of the two ends.
+// The clipped point: where the very tip sits across the blade. A Buster's
+// tip is at one edge (one edge runs straight to it, the other cuts in), a
+// pointed sword's is in the middle, and a square end averages to the
+// middle. 0 = centred, about 1 = at an edge; the larger of the two ends.
 function clipOf(pts) {
 	let minY = Infinity, maxY = -Infinity;
 	for (const q of pts) { minY = Math.min(minY, q.y); maxY = Math.max(maxY, q.y); }
@@ -91,14 +94,33 @@ function clipOf(pts) {
 		for (const q of pts) if (q.y >= minY + lo * len && q.y <= minY + hi * len) { a = Math.min(a, q.x); b = Math.max(b, q.x); }
 		return [a, b];
 	};
+	const tipX = (lo, hi) => {
+		let sum = 0, n = 0;
+		for (const q of pts) if (q.y >= minY + lo * len && q.y <= minY + hi * len) { sum += q.x; n++; }
+		return n ? sum / n : NaN;
+	};
 	let best = 0;
-	for (const [end, mid] of [[[0, 0.04], [0.25, 0.4]], [[0.96, 1], [0.6, 0.75]]]) {
-		const [L, R] = across(...mid), [a, b] = across(...end);
-		if (!isFinite(L) || !isFinite(a) || R - L < 1e-6) continue;
-		const dl = (a - L) / (R - L), dr = (R - b) / (R - L);
-		best = Math.max(best, Math.abs(dl - dr));
+	for (const [end, mid] of [[[0, 0.02], [0.25, 0.4]], [[0.98, 1], [0.6, 0.75]]]) {
+		const [L, R] = across(...mid), t = tipX(...end);
+		if (!isFinite(L) || !isFinite(t) || R - L < 1e-6) continue;
+		best = Math.max(best, Math.abs((t - (L + R) / 2) / ((R - L) / 2)));
 	}
 	return best;
+}
+
+// How much of the length is broad (at least 70% of the widest part): a long
+// slab of blade, not a short head on a pole.
+function broadOf(pts) {
+	let minY = Infinity, maxY = -Infinity;
+	for (const q of pts) { minY = Math.min(minY, q.y); maxY = Math.max(maxY, q.y); }
+	const bins = 20, w = new Array(bins).fill(0), lo = new Array(bins).fill(Infinity), hi = new Array(bins).fill(-Infinity);
+	for (const q of pts) {
+		const k = Math.min(bins - 1, Math.floor(((q.y - minY) / (maxY - minY || 1)) * bins));
+		lo[k] = Math.min(lo[k], q.x); hi[k] = Math.max(hi[k], q.x);
+	}
+	for (let k = 0; k < bins; k++) w[k] = isFinite(lo[k]) ? hi[k] - lo[k] : 0;
+	const top = Math.max(...w);
+	return w.filter((v) => v >= top * 0.7).length / bins;
 }
 
 // $P greedy cloud distance, both match directions, a few start points.
@@ -132,10 +154,14 @@ const prepared = Object.fromEntries(Object.entries(ODDITIES).map(([k, o]) => [k,
 // How close an outline is to each oddity: { key: { score, ratio } }.
 export function oddityScores(outline) {
 	const me = normalise(resample(outline));
+	// The tip and broadness need more points than the match does.
+	const dense = normalise(resample(outline, 240));
+	me.clip = dense.clip;
+	me.broad = dense.broad;
 	const ratio = me.width / (me.length || 1);
 	const out = {};
 	for (const [k, t] of Object.entries(prepared)) {
-		out[k] = { score: Math.min(...variants(me.pts).map((v) => greedy(v, t.pts))), ratio, clip: me.clip };
+		out[k] = { score: Math.min(...variants(me.pts).map((v) => greedy(v, t.pts))), ratio, clip: me.clip, broad: me.broad };
 	}
 	return out;
 }
@@ -146,7 +172,7 @@ export function matchOddity(outline) {
 	const scores = oddityScores(outline);
 	for (const [k, o] of Object.entries(ODDITIES)) {
 		const s = scores[k];
-		if (s.score <= o.maxScore && s.ratio >= o.widthBand[0] && s.ratio <= o.widthBand[1] && s.clip >= o.clipBand[0] && s.clip <= o.clipBand[1]) return k;
+		if (s.score <= o.maxScore && s.ratio >= o.widthBand[0] && s.ratio <= o.widthBand[1] && s.clip >= o.clipBand[0] && s.clip <= o.clipBand[1] && s.broad >= o.minBroad) return k;
 	}
 	return null;
 }

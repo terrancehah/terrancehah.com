@@ -1,7 +1,7 @@
 OneCraft fight effects
 ======================
 
-star-06, star-04, circle-01, smoke-04, slash-01, spark-01, trace-01,
+star-06, star-04, circle-01, smoke-04, slash-01, spark-01, trace-01, flame-01, twirl-01,
 magic-04, muzzle-01  <-  "Particle Pack" by Kenney (www.kenney.nl)
 https://opengameart.org/content/particle-pack-80-sprites
 License: CC0 1.0 (public domain)
