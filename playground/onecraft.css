@@ -1397,7 +1397,9 @@ body.craft {
    parries blue, cracks white. Status words use the same lettering, small. */
 :root { --craft-font-comic: 'Bangers', 'Impact', 'Arial Black', sans-serif; }
 .burst, .burst.is-crit, .burst.is-crack, .burst.is-parry {
-	background: none; border: 0; box-shadow: none; padding: 0;
+	/* No box, so no star clip either: the old bubble's clip-path cut the
+	   words' edges off. A little padding keeps the ink stroke inside. */
+	background: none; border: 0; box-shadow: none; padding: 6px 10px; clip-path: none;
 	font-family: var(--craft-font-comic); font-weight: 400; letter-spacing: 0.04em; line-height: 1;
 	font-size: 2.3rem; color: var(--craft-bubble);
 	-webkit-text-stroke: 7px var(--craft-ink); paint-order: stroke fill;
