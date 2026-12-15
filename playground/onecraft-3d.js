@@ -1922,8 +1922,11 @@ vec2 cover(vec2 uv, float a, float img) {
 }
 void main(){
 	vec3 col = texture2D(uTex, cover(vUv, uAspect, uImg)).rgb;
+	// Brightened and lifted toward the cream paper, so the scene sits light
+	// behind the dark weapon; only a faint darkening at the far corners.
+	col = mix(col * 1.25, vec3(0.98, 0.95, 0.88), 0.18);
 	float v = length((vUv - 0.5) * vec2(1.0, 1.2));
-	col = mix(col, col * 0.85, smoothstep(0.45, 0.85, v));
+	col = mix(col, col * 0.94, smoothstep(0.6, 0.95, v));
 	gl_FragColor = vec4(col, 1.0);
 }`;
 const RELIC_RAYS_FRAG = `
@@ -2087,7 +2090,9 @@ export class WeaponView {
 			const ringCol = record.oddity ? '#E2B33C' : TRAITS[record.trait]?.colour || '#C8442A';
 			this.pedestal.userData.body.material.color.set(ringCol);
 			this.runes.material.color.set(ringCol);
-			this.glow = new THREE.Color(record.oddity ? '#E2B33C' : TRAITS[record.trait]?.colour || '#000000');
+			// No pulsing glow on a relic: its scene and rays do the work.
+			this.glow = record.oddity ? null : new THREE.Color(TRAITS[record.trait]?.colour || '#000000');
+			if (record.oddity) this.weapon.userData.mat.emissive.set(0x000000);
 			this.painted?.set(record.oddity ? 'relic' : record.trait, [0.26, -0.1, ud.length * 6, 0.27]);
 			if (this.painted) this.painted.dirty = true;
 			// Its own scene, once the picture has loaded; the golden scene until then
