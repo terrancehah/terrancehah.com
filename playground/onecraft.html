@@ -142,19 +142,11 @@
 				<div class="stage ink-box" data-bind="forge-stage">
 					<div class="part-ruler" data-bind="ruler">
 						<canvas data-bind="ruler-canvas" aria-hidden="true"></canvas>
-						<button class="seam" data-seam="headStart" aria-label="Circle the head" data-i18n-aria="seam.headAria"><span data-i18n="seam.headTxt">◌ head</span></button>
-						<button class="seam" data-seam="gripEnd" aria-label="Circle the grip" data-i18n-aria="seam.gripAria"><span data-i18n="seam.gripTxt">◌ grip</span></button>
+						<button class="seam" data-seam="headStart" aria-label="Circle the head" data-i18n-aria="seam.headAria"><span data-i18n="seam.headTxt">✎ head</span></button>
+						<button class="seam" data-seam="gripEnd" aria-label="Circle the grip" data-i18n-aria="seam.gripAria"><span data-i18n="seam.gripTxt">✎ grip</span></button>
 					</div>
 					<p class="stage-hints" data-bind="forge-note" aria-label=""><span data-hint="pen" title="Circle a part with your finger" data-i18n-title="hint.pen" hidden><svg class="hint-icon" viewBox="0 0 24 24"><path d="M4 20l1-4L16 5l3 3L8 19z"/><path d="M14 7l3 3"/><path d="M3 21h7" stroke-dasharray="2 2"/></svg></span></p>
 					<canvas class="seam-pen" data-bind="seam-pen" aria-hidden="true" hidden></canvas>
-					<!-- Lasso marking: which part, undo, clear, done. -->
-					<div class="lasso-bar" data-bind="lasso-bar" role="toolbar" aria-label="Mark the parts" data-i18n-aria="lasso.bar" hidden>
-						<button class="chip" data-lasso-part="head" aria-pressed="true"><span data-i18n="part.head">Head</span></button>
-						<button class="chip" data-lasso-part="grip" aria-pressed="false"><span data-i18n="part.grip">Grip</span></button>
-						<button class="chip" data-lasso-act="undo"><span data-i18n="lasso.undo">Undo</span></button>
-						<button class="chip" data-lasso-act="clear"><span data-i18n="lasso.clear">Clear</span></button>
-						<button class="chip chip-done" data-lasso-act="done"><span data-i18n="lasso.done">Done</span></button>
-					</div>
 					<p class="part-tip" data-bind="part-tip" role="status" hidden></p>
 					<p class="no-webgl" data-bind="forge-fallback" data-i18n="fallback.forge" hidden>3D isn't available on this device, but your weapon still works.</p>
 				</div>

@@ -1217,7 +1217,6 @@ function renderRuler() {
 const PEN_PART = { headStart: 'head', gripEnd: 'grip' };
 const LIT = { head: C.red, grip: C.blue };
 const pen = { on: false, part: null, pts: [], el: $('seam-pen'), raf: 0 };
-const lassoBar = $('lasso-bar');
 
 // Words and chips that name a bow's parts differently (String / Body).
 function setPartNames() {
@@ -1228,7 +1227,6 @@ function setPartNames() {
 		b.querySelector('span').dataset.i18n = `part.${k}`;
 		b.querySelector('small').dataset.i18n = `job.${k}`;
 	}
-	lassoBar.querySelector('[data-lasso-part="head"] span').dataset.i18n = `part.${partName(type, 'head')}`;
 	for (const el of rulerEl.querySelectorAll('[data-seam]')) {
 		const head = el.dataset.seam === 'headStart';
 		const word = head && bow ? 'string' : head ? 'head' : 'grip';
@@ -1249,7 +1247,6 @@ function setPen(part) {
 	pen.part = part || null;
 	pen.pts = [];
 	pen.el.hidden = !on;
-	lassoBar.hidden = !on;
 	$('forge-stage').classList.toggle('is-penning', on);
 	if (forgeView) forgeView.faceOn = on;
 	// The hints are icons: turn and tap, or the pen while circling a part.
@@ -1257,7 +1254,6 @@ function setPen(part) {
 	for (const el of hints.querySelectorAll('[data-hint]')) el.hidden = on ? el.dataset.hint !== 'pen' : el.dataset.hint === 'pen';
 	hints.setAttribute('aria-label', on ? tx('lasso.pen', { part: PART_LABEL[part].toLowerCase() }) : tx('forge.turnTap'));
 	for (const el of rulerEl.querySelectorAll('[data-seam]')) el.classList.toggle('is-armed', on && PEN_PART[el.dataset.seam] === part);
-	for (const el of lassoBar.querySelectorAll('[data-lasso-part]')) el.setAttribute('aria-pressed', String(on && el.dataset.lassoPart === part));
 	cancelAnimationFrame(pen.raf);
 	const g = pen.el.getContext('2d');
 	if (on) {
@@ -1419,30 +1415,10 @@ pen.el.addEventListener('pointerup', (e) => {
 	showPartTip(null, at, tx('lasso.added', { part: PART_LABEL[part].toLowerCase() }));
 });
 
-// The toolbar: which part, undo the last loop, clear the part, done.
-for (const el of lassoBar.querySelectorAll('[data-lasso-part]')) el.addEventListener('click', () => setPen(el.dataset.lassoPart));
-for (const el of lassoBar.querySelectorAll('[data-lasso-act]')) {
-	el.addEventListener('click', () => {
-		const part = pen.part;
-		const mid = { x: $('forge-stage').clientWidth / 2, y: $('forge-stage').clientHeight * 0.3 };
-		if (el.dataset.lassoAct === 'done') return setPen(false);
-		const l = loopsNow();
-		if (el.dataset.lassoAct === 'undo') {
-			if (l[part].length > keepFrom(part)) takeOff(part, l[part].length - 1, mid);
-		} else if (l[part].length > keepFrom(part)) {
-			// Clear: the part goes completely empty.
-			l[part] = [];
-			l.auto[part] = false;
-			applyLassos(l, part);
-			showPartTip(null, mid, tx('lasso.cleared', { part: PART_LABEL[part].toLowerCase() }));
-		}
-	});
-}
-
-// Touching anywhere outside the stage (but not a pen or the toolbar, which
-// toggle themselves), or pressing Escape, puts the pen away.
+// Touching anywhere outside the stage (but not a ruler pen, which
+// switches itself), or pressing Escape, puts the pen away.
 document.addEventListener('pointerdown', (e) => {
-	if (!pen.on || pen.el.contains(e.target) || e.target.closest?.('[data-seam], .lasso-bar')) return;
+	if (!pen.on || pen.el.contains(e.target) || e.target.closest?.('[data-seam]')) return;
 	setPen(false);
 }, true);
 document.addEventListener('keydown', (e) => { if (pen.on && e.key === 'Escape') setPen(false); });
