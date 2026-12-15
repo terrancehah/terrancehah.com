@@ -44,6 +44,17 @@
 	--craft-fs-xl: 1.38rem;
 }
 
+/* The title fonts have no Chinese glyphs: in Chinese, a system face follows
+   them in each stack (no web font is loaded). */
+:root:lang(zh) {
+	--craft-font-title: 'IM Fell English SC', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC', 'Microsoft YaHei', sans-serif;
+	--craft-font-note: 'Caveat', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC', 'Microsoft YaHei', sans-serif;
+	--craft-font-ui: 'Shantell Sans', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif;
+	--craft-font-comic: 'Bangers', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC', 'Microsoft YaHei', sans-serif;
+}
+/* Chinese lettering is thinner than Bangers: set the comic words bold. */
+:root:lang(zh) .burst, :root:lang(zh) .damage, :root:lang(zh) .countdown, :root:lang(zh) .result-title, :root:lang(zh) .quench-hiss { font-weight: 900; letter-spacing: 0.02em; }
+
 * { box-sizing: border-box; }
 
 html, body { margin: 0; height: 100%; }
@@ -197,8 +208,6 @@ body.craft {
 /* ------------------------------------------------------------- home --- */
 
 .home-header { position: relative; padding-top: 18px; }
-.back-link { position: absolute; top: 0; right: 0; color: var(--craft-muted); font-size: var(--craft-fs-sm); text-decoration: none; }
-.back-link:hover { text-decoration: underline; }
 .home-tagline { transform: rotate(-2deg); margin-top: 6px; }
 .prompt-text { margin: 0; font-family: var(--craft-font-title); font-size: var(--craft-fs-xl); line-height: 1.2; }
 .latest-card { display: flex; gap: 14px; align-items: center; }
@@ -1505,26 +1514,17 @@ body.craft {
 @keyframes behold-in { from { opacity: 0; filter: brightness(1.6); } to { opacity: 1; filter: none; } }
 @media (prefers-reduced-motion: reduce) { .read-sheet.is-beholding::before, .screen-showcase { animation-duration: 0.01s; } }
 
-/* The barn doors between a relic's discovery and its page: two wooden doors
-   in ink, planked and cross-braced, slam shut from the sides and swing open. */
-.barn-doors { position: fixed; inset: 0; z-index: 100; pointer-events: none; display: flex; }
-.barn-door {
-	flex: 1; height: 100%;
-	background:
-		linear-gradient(135deg, transparent 47%, var(--craft-ink) 47%, var(--craft-ink) 49%, #8a5a34 49%, #8a5a34 51%, var(--craft-ink) 51%, var(--craft-ink) 53%, transparent 53%),
-		repeating-linear-gradient(90deg, #a06a3c 0 46px, var(--craft-ink) 46px 49px),
-		#a06a3c;
-	border: 5px solid var(--craft-ink);
-	box-shadow: inset 0 0 0 10px #7a4c28, inset 0 0 0 13px var(--craft-ink);
-	transition: transform 0.52s cubic-bezier(0.55, 0, 0.9, 0.6);
+/* The wipe between a relic's discovery and its page: two solid black bars,
+   like letterbox bars, slide in from the top and bottom edges to meet in the
+   middle, hold, then slide back out. */
+.letterbox-wipe { position: fixed; inset: 0; z-index: 100; pointer-events: none; }
+.letterbox-bar {
+	position: absolute; left: 0; right: 0; height: 50.5%;
+	background: var(--craft-ink);
+	transition: transform 0.45s ease-in;
 }
-.barn-door.is-left { transform: translateX(-101%); }
-.barn-door.is-right { transform: translateX(101%); }
-.barn-doors.is-shut .barn-door { transform: none; }
-.barn-doors.is-open .barn-door { transition: transform 0.7s cubic-bezier(0.2, 0.8, 0.3, 1); transform-origin: left center; }
-.barn-doors.is-open .barn-door.is-right { transform-origin: right center; }
-.barn-doors.is-open .barn-door.is-left { transform: perspective(900px) rotateY(80deg) translateX(-20%); }
-.barn-doors.is-open .barn-door.is-right { transform: perspective(900px) rotateY(-80deg) translateX(20%); }
-.barn-doors.is-shut { animation: doors-thud 0.25s 0.5s ease-out; }
-@keyframes doors-thud { 0%, 100% { translate: 0; } 30% { translate: -4px 2px; } 60% { translate: 3px -2px; } }
-@media (prefers-reduced-motion: reduce) { .barn-door, .barn-doors.is-open .barn-door { transition-duration: 0.05s; } .barn-doors.is-shut { animation: none; } }
+.letterbox-bar.is-top { top: 0; transform: translateY(-101%); }
+.letterbox-bar.is-bottom { bottom: 0; transform: translateY(101%); }
+.letterbox-wipe.is-shut .letterbox-bar { transform: none; }
+.letterbox-wipe.is-open .letterbox-bar { transition: transform 0.5s ease-out; }
+@media (prefers-reduced-motion: reduce) { .letterbox-bar, .letterbox-wipe.is-open .letterbox-bar { transition-duration: 0.05s; } }

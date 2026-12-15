@@ -12,7 +12,10 @@ import {
 import { PRESETS, PRESET_GRIP, SHEET, swordOutline } from './onecraft-presets.js';
 import { drawOutline, outlinePath, drawCard, shareCanvas } from './onecraft-card.js';
 import * as sfx from './onecraft-audio.js';
+import { playCutIn } from './onecraft-cutin.js';
 import { ODDITIES, matchOddity, oddityScores } from './onecraft-oddities.js';
+// `tx` is the translator (the `t` in many scopes below is a trait).
+import { t as tx, getLang, setLang, onLangChange, applyStatic, nm, describeL, describeEventL, pureTextL, randomNameL } from './onecraft-i18n.js';
 
 const $ = (name) => document.querySelector(`[data-bind="${name}"]`);
 const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -76,25 +79,27 @@ let quenchView = null; // the smithy, made when the quench step first opens
 let blessView = null; // the plinth where blessers perform
 let readShownFor = null, readBubbleTimer = 0; // the read scene's current drawing
 let readReveal = () => {}; // shows the verdict in the page, once he's said it
+let readRelang = () => {}; // redoes the read screen's words in the current language
 
-// A full-page barn-door wipe: two inked wooden doors slam shut (a thud),
-// then the next page is put behind them (then()) and they swing open.
+// A full-page cinematic wipe: two solid black bars slide in from the top and
+// bottom edges until they meet in the middle (a thud), hold for a beat, the
+// next page is put behind them (then()), and they slide back out.
 function barnDoors(then) {
 	const wrap = document.createElement('div');
-	wrap.className = 'barn-doors';
-	wrap.innerHTML = '<span class="barn-door is-left"></span><span class="barn-door is-right"></span>';
+	wrap.className = 'letterbox-wipe';
+	wrap.innerHTML = '<span class="letterbox-bar is-top"></span><span class="letterbox-bar is-bottom"></span>';
 	document.body.appendChild(wrap);
 	const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 	requestAnimationFrame(() => wrap.classList.add('is-shut'));
 	setTimeout(() => {
 		sfx.play('thud', { volume: 0.7, rate: 0.8 });
-		then();
 		setTimeout(() => {
+			then();
 			wrap.classList.remove('is-shut');
 			wrap.classList.add('is-open');
-			setTimeout(() => wrap.remove(), 800);
-		}, calm ? 50 : 450);
-	}, calm ? 50 : 520);
+			setTimeout(() => wrap.remove(), calm ? 100 : 600);
+		}, calm ? 50 : 250);
+	}, calm ? 50 : 450);
 }
 let mod3d = null;
 let preloadRigs = null; // fetches the rigged fighters (about 1.8 MB) when they'll be needed
@@ -105,6 +110,8 @@ const threeReady = import('./onecraft-3d.js')
 		showcaseView = new mod.WeaponView({ ambient: true, pedestal: true });
 		arenaView = new mod.ArenaView();
 		arenaView.onSound = arenaSound;
+		// A relic's ultimate: the eye cut-in with its name, then the leap.
+		arenaView.onCutIn = ({ name, eyes }) => playCutIn({ root: $('arena-stage'), eyes, name: nm.verb(name), colour: '#ffd36a' });
 		carouselView = new mod.CarouselView({ onSwipe: (d) => turnCarousel(d) });
 		preloadRigs = mod.preloadRigs;
 		mod3d = mod;
@@ -163,7 +170,7 @@ function latestWeapon() {
 	return w.length ? w[w.length - 1] : null;
 }
 
-const metaLine = (w) => `${TYPES[w.type].label}${w.trait ? ' · ' + TRAITS[w.trait].label : ''}${WIELDERS[w.wielder] ? ' · ' + WIELDERS[w.wielder].role : ''}`;
+const metaLine = (w) => `${nm.type(w.type)}${w.trait ? ' · ' + nm.trait(w.trait) : ''}${WIELDERS[w.wielder] ? ' · ' + nm.role(w.wielder) : ''}`;
 
 function renderHome() {
 	sfx.music('music-hall', { volume: 0.16 }); // also on first load, not only on return
@@ -439,14 +446,14 @@ function liveGuess() {
 	const outline = draw.mirror ? mirrorOutline(draw.stroke, draw.w / 2) : draw.stroke;
 	const r = readWeapon(outline, draw.ring, { mirror: draw.mirror });
 	if (r.error) {
-		$('guess').textContent = r.error === 'grip' ? 'through the hand…' : 'hmm…';
+		$('guess').textContent = r.error === 'grip' ? tx('draw.throughHand') : tx('draw.hmm');
 		return;
 	}
 	draw.liveAxis = r.analysis.axis;
 	const s = draw.stroke;
 	const sure = draw.mirror || dist(s[0], s[s.length - 1]) < maxGap();
 	// The type is only told on the next screen; here, just whether it closes.
-	$('guess').textContent = sure ? '' : 'hmm…';
+	$('guess').textContent = sure ? '' : tx('draw.hmm');
 	showDots(r);
 }
 
@@ -464,20 +471,20 @@ function hint(text, actions) {
 	$('hint').hidden = false;
 }
 
-const redrawAction = ['Redraw', () => resetStroke(), true];
+const redrawAction = () => [tx('draw.redraw'), () => resetStroke(), true];
 
 function finishStroke() {
 	const s = draw.stroke;
 	if (s.length < 8) {
 		resetStroke();
-		hint('Keep going! One stroke, all the way round the outline.', [redrawAction]);
+		hint(tx('draw.h.short'), [redrawAction()]);
 		return;
 	}
 	const outline = draw.mirror ? mirrorOutline(s, draw.w / 2) : closeStroke(s, maxGap());
 	if (!outline) {
 		draw.outline = null;
-		hint('So close! Finish near where you started so the smith can seal it.', [redrawAction]);
-		$('guess').textContent = 'almost…';
+		hint(tx('draw.h.open'), [redrawAction()]);
+		$('guess').textContent = tx('draw.almost');
 		return;
 	}
 	draw.outline = outline;
@@ -491,11 +498,11 @@ function evaluate() {
 	document.querySelector('[data-action="read"]').disabled = !!r.error;
 	ringEl.classList.toggle('is-missed', r.error === 'grip');
 	if (r.error === 'grip') {
-		hint("The hand can't reach it! Draw through the dashed ring.", [redrawAction]);
+		hint(tx('draw.h.grip'), [redrawAction()]);
 	} else if (r.error === 'tangled') {
-		hint('Too tangled for the anvil. Try a cleaner outline with fewer crossings.', [redrawAction]);
+		hint(tx('draw.h.tangled'), [redrawAction()]);
 	} else if (r.error) {
-		hint('A bit small to hold. Draw it bigger!', [redrawAction]);
+		hint(tx('draw.h.small'), [redrawAction()]);
 	} else {
 		$('hint').hidden = true;
 		$('guess').textContent = '';
@@ -651,33 +658,41 @@ function refreshDraft() {
 }
 
 function renderRead() {
-	const label = TYPES[draft.type].label;
 	const named = ODDITIES[draft.oddity];
-	// Nothing gives the verdict away before the smith says it: the title,
-	// the note and the button wait for his shout.
-	const reveal = {
-		type: named ? `the ${named.name}` : `${article(label)} ${label}`,
-		go: null, note: null,
-	};
-	$('read-lead').textContent = 'What could it be…?';
-	$('read-type').textContent = '';
+	const odd = draft.type === 'oddity' || !!named;
 	// An oddity skips the forge and empower: it's ready to take.
 	// Found again: the discovery still plays, but it leads to the armory.
 	const owned = named && ownedRelic(draft.oddity);
-	reveal.go = owned ? 'To your armory →' : named ? 'Take it →' : 'Forge it →';
-	$('read-go').textContent = 'The smith is thinking…';
+	// Nothing gives the verdict away before the smith says it: the title,
+	// the note and the button wait for his shout. The words are made on
+	// demand so a language switch can redo them.
+	const words = () => ({
+		lead: named ? tx('read.leadNamed') : tx('read.leadType'),
+		type: named ? tx('read.named', { name: nm.oddity(draft.oddity, named.name) }) : nm.typeA(draft.type),
+		verdict: named ? tx('read.verdictNamed', { name: nm.oddity(draft.oddity, named.name) }) : odd ? tx('read.verdictOdd') : tx('read.verdict', { type: nm.typeA(draft.type, true) }),
+		go: owned ? tx('read.goOwned') : named ? tx('read.goNamed') : tx('read.goForge'),
+		note: owned
+			? tx('read.noteOwned')
+			: named
+			? tx('read.noteNamed')
+			: odd
+			? tx('read.noteOdd', { bonus: ODDITY_BONUSES[draft.bonus] ? nm.bonus(draft.bonus).toLowerCase() : tx('read.surprise') })
+			: nm.typeStyle(draft.type).toLowerCase(), // numbers stay hidden until it's finished
+	});
+	$('read-lead').textContent = tx('read.lead');
+	$('read-type').textContent = '';
+	$('read-go').textContent = tx('read.thinking');
 	$('read-go').disabled = true;
 	const cv = $('read-canvas');
 	const c = cv.getContext('2d');
 	c.clearRect(0, 0, cv.width, cv.height);
 	drawOutline(c, draft.outline, { x: 20, y: 20, w: cv.width - 40, h: cv.height - 40 }, { line: 8, grip: draft.grip });
-	const odd = draft.type === 'oddity' || !!named;
 	const sheet = $('read-stage').closest('.read-sheet');
 	// A relic's discovery: the seal waits for the reveal, then slams down.
 	sheet.classList.remove('is-relic-found');
 	$('read-seal').hidden = !odd || !!named;
 	// The smith's verdict, on the 3D read screen.
-	const verdict = named ? `This is the ${named.name}!` : odd ? 'What on earth…?!' : `It could be ${article(label.toLowerCase())} ${label.toLowerCase()}!`;
+	const verdict = words().verdict;
 	// The forge hall: the smith holds the drawing up over his head, then the
 	// verdict in a speech bubble (page text, so it's never cut off).
 	const bubble = $('read-bubble');
@@ -722,20 +737,21 @@ function renderRead() {
 			readBubbleTimer = setTimeout(shout, 6000);
 		});
 	});
-	reveal.note = owned
-		? 'already yours: one of a kind, it waits in your armory'
-		: named
-		? 'a legend, forged and ready'
-		: odd
-		? `never seen anything like it. bonus: ${ODDITY_BONUSES[draft.bonus]?.label.toLowerCase() || 'a surprise'}!`
-		: TYPES[draft.type].style.toLowerCase(); // numbers stay hidden until it's finished
 	$('read-note').textContent = '';
 	readReveal = () => {
-		$('read-lead').textContent = named ? "It's" : 'It could be';
-		$('read-type').textContent = reveal.type;
-		$('read-note').textContent = reveal.note;
-		$('read-go').textContent = reveal.go;
+		const w = words();
+		$('read-lead').textContent = w.lead;
+		$('read-type').textContent = w.type;
+		$('read-note').textContent = w.note;
+		$('read-go').textContent = w.go;
 		$('read-go').disabled = false;
+	};
+	// A language switch mid-read: the bubble and, once told, the title and button.
+	readRelang = () => {
+		bubble.textContent = words().verdict;
+		if (!$('read-go').disabled) { readReveal(); return; }
+		$('read-lead').textContent = tx('read.lead');
+		$('read-go').textContent = tx('read.thinking');
 	};
 	// Without 3D there's no smith to wait for.
 	threeReady.then((ok) => { if (!ok && current === 'read') readReveal(); });
@@ -749,7 +765,7 @@ let activePart = 'head';
 const dotsFor = (n) => '●'.repeat(Math.max(0, Math.min(5, n))) + '○'.repeat(Math.max(0, 5 - n));
 const PART_ROLE = Object.fromEntries(Object.entries(PART_ASPECTS).map(([part, aspects]) => [
 	part,
-	(m) => `${aspects.map((k) => `${ASPECTS[k].label.toLowerCase()} ${dotsFor(m.rating[k])}`).join(', ')}, weight ×${m.density.toFixed(2)}`,
+	(m) => `${aspects.map((k) => `${nm.aspect(k).toLowerCase()} ${dotsFor(m.rating[k])}`).join(tx('sep.clause'))}${tx('sep.clause')}${tx('forge.weightX', { d: m.density.toFixed(2) })}`,
 ]));
 
 // A pure build found: a big card over the screen for a moment, which then
@@ -759,7 +775,7 @@ function showDiscovery(key) {
 	const pop = $('discovery');
 	const m = MATERIALS[key];
 	pop.style.setProperty('--mat', m.base);
-	pop.innerHTML = `<span class="discovery-icon">${materialIcon(key)}</span><span class="pure-found">Discovered!</span><span class="discovery-text">${pureLine(key)}</span>`;
+	pop.innerHTML = `<span class="discovery-icon">${materialIcon(key)}</span><span class="pure-found">${tx('pure.found')}</span><span class="discovery-text">${pureLine(key)}</span>`;
 	pop.hidden = false;
 	pop.getAnimations().forEach((a) => a.cancel());
 	clearTimeout(discoveryTimer);
@@ -781,18 +797,17 @@ function showDiscovery(key) {
 }
 
 function pureLine(key) {
-	const m = MATERIALS[key];
-	const { peak, lost } = pureText(key);
-	return `<b>Pure ${m.label.toLowerCase()}</b>: ${peak}${lost.length ? `, but ${lost.join(', ')} sink lower` : ''}.`;
+	const { peak, lost } = pureTextL(key);
+	return tx('pure.line', { mat: nm.material(key).toLowerCase(), peak, lost: lost.length ? tx('pure.lost', { list: lost.join(tx('sep.item')) }) : '' });
 }
 
-const PART_JOB = { head: 'power & crit', haft: 'durability & block', grip: 'speed & magic' };
-const PART_LABEL = { head: 'Head', haft: 'Haft', grip: 'Grip' };
+const PART_JOB = new Proxy({}, { get: (_, part) => tx(`job.${part}`) });
+const PART_LABEL = new Proxy({}, { get: (_, part) => tx(`part.${part}`) });
 
 function selectPart(part) {
 	activePart = part;
 	for (const b of document.querySelectorAll('[data-part]')) b.setAttribute('aria-pressed', String(b.dataset.part === part));
-	$('part-now').innerHTML = `<b>${PART_LABEL[part]}</b> <span>${PART_JOB[part]}</span> · pick its material <small>(tap the weapon for another part)</small>`;
+	$('part-now').innerHTML = tx('forge.partNow', { part: PART_LABEL[part], job: PART_JOB[part] });
 	if (draft?.colours) forgeView?.highlight(part, MATERIALS[draft.colours[part]].base);
 	renderSwatches();
 	renderRuler();
@@ -803,7 +818,7 @@ function selectPart(part) {
 let tipTimer = 0;
 function showPartTip(part, at, text = null) {
 	const tip = $('part-tip');
-	tip.innerHTML = text ?? `<b>${PART_LABEL[part]}</b> · ${PART_JOB[part]}<br><small>pick its material below ↓</small>`;
+	tip.innerHTML = text ?? tx('forge.partTip', { part: PART_LABEL[part], job: PART_JOB[part] });
 	tip.hidden = false;
 	// To the right of the weapon (it stands in the middle), level with the
 	// tap, so the note never covers the part it names.
@@ -870,9 +885,9 @@ function numbersFor(colours) {
 
 const SPEC = [
 	// key, label, decided by, bar range, format
-	['power', 'Power', 'head', [7, 22], (v) => `${v.toFixed(0)}/hit`],
+	['power', 'Power', 'head', [7, 22], (v) => tx('fmt.hit', { v: v.toFixed(0) })],
 	['crit', 'Crit', 'head', [0.04, 0.3], (v) => pct(Math.min(1, v))],
-	['durability', 'Durability', 'haft', [4, 36], (v) => (v === Infinity ? 'unbreakable' : `${v} blows`)],
+	['durability', 'Durability', 'haft', [4, 36], (v) => (v === Infinity ? tx('fmt.unbreakable') : tx('fmt.blows', { v }))],
 	['block', 'Block', 'haft', [0, 0.25], (v) => pct(Math.max(0, v))],
 	['speed', 'Speed', 'grip', [0.9, 4], (v) => v.toFixed(1)],
 	['magic', 'Magic', 'grip', [0.5, 3], (v) => `×${v.toFixed(2)}`],
@@ -899,11 +914,11 @@ function verdict(part, key) {
 	const fx = effectsOf(part, key);
 	const pros = [], cons = [];
 	// Names only: the numbers stay hidden until the weapon is finished.
-	for (const [k, label] of SPEC) {
+	for (const [k] of SPEC) {
 		if (k === 'reach' || k === 'weight' || !fx[k]) continue;
-		(fx[k] > 0 ? pros : cons).push(label);
+		(fx[k] > 0 ? pros : cons).push(nm.aspect(k));
 	}
-	if (fx.weight) (fx.weight > 0 ? cons : pros).push(fx.weight > 0 ? 'Heavier' : 'Lighter');
+	if (fx.weight) (fx.weight > 0 ? cons : pros).push(fx.weight > 0 ? tx('forge.heavier') : tx('forge.lighter'));
 	return { pros, cons };
 }
 
@@ -916,9 +931,9 @@ function renderSwatches() {
 		b.className = 'swatch';
 		b.style.setProperty('--swatch', m.base);
 		b.setAttribute('aria-pressed', String(draft.colours[activePart] === key));
-		b.setAttribute('aria-label', `Use ${m.label} for the ${activePart}`);
+		b.setAttribute('aria-label', tx('forge.useFor', { mat: nm.material(key), part: nm.part(activePart) }));
 		// Two little bars: how good this material is at this part's two jobs.
-		b.innerHTML = `${materialIcon(key)}<span>${m.label}</span>`;
+		b.innerHTML = `${materialIcon(key)}<span>${nm.material(key)}</span>`;
 		b.addEventListener('click', () => {
 			if (draft.colours[activePart] === key) return;
 			const wasPure = pureOf(draft.colours);
@@ -940,9 +955,9 @@ function renderSwatches() {
 	const pure = pureOf(draft.colours);
 	// How it all works is in the forge's guide (the ⓘ at the top).
 	$('material-note').innerHTML = `
-		<p class="choice-head"><b>${m.label} ${activePart}</b> <span>${esc(m.note)}</span></p>
-		${pros.length || cons.length ? prosCons({ pros, cons }) : '<p class="choice-sub">Middle of the pack on everything.</p>'}
-		${pure ? `<p class="pure-line"><span class="pure-found">Discovered!</span> ${pureLine(pure)}</p>` : ''}`;
+		<p class="choice-head"><b>${nm.material(key)} ${nm.part(activePart)}</b> <span>${esc(nm.note(key))}</span></p>
+		${pros.length || cons.length ? prosCons({ pros, cons }) : `<p class="choice-sub">${tx('forge.middle')}</p>`}
+		${pure ? `<p class="pure-line"><span class="pure-found">${tx('pure.found')}</span> ${pureLine(pure)}</p>` : ''}`;
 }
 
 // One spec sheet. Rows are built once so bars glide when a choice changes
@@ -952,9 +967,9 @@ function renderStats(changed = false) {
 	const n = numbersFor(draft.colours);
 	const box = $('forge-stats');
 	if (!box.children.length) {
-		box.innerHTML = SPEC.map(([k, label, by]) => `
+		box.innerHTML = SPEC.map(([k, , by]) => `
 			<div class="spec-row" data-spec="${k}" data-by="${by}">
-				<span class="spec-by">${by}</span><span class="spec-label">${label}</span>
+				<span class="spec-by">${nm.part(by)}</span><span class="spec-label">${nm.aspect(k)}</span>
 				<span class="stat-bar"><i></i></span><span class="stat-num"></span><span class="spec-delta" aria-hidden="true"></span>
 			</div>`).join('');
 	}
@@ -966,7 +981,7 @@ function renderStats(changed = false) {
 		// Rows this part also nudges a little get a lighter mark.
 		const also = CROSS.some((c) => c.part === activePart && c.aspect === k);
 		row.classList.toggle('is-nudged', also);
-		row.querySelector('.spec-by').textContent = by;
+		row.querySelector('.spec-by').textContent = nm.part(by);
 		const v = n[k];
 		// Material stats fill by level out of 6: a strong mixed build tops out
 		// at 75% (level 4.5), only an extreme build fills the bar. Weight and
@@ -975,7 +990,7 @@ function renderStats(changed = false) {
 		const w = lvl != null ? Math.max(4, Math.min(100, (100 * lvl) / 6)) : v === Infinity ? 100 : Math.max(4, Math.min(100, (100 * (v - lo)) / (hi - lo)));
 		row.querySelector('i').style.width = `${w}%`;
 		row.querySelector('.stat-num').textContent = fmt(v);
-		row.setAttribute('aria-label', `${row.querySelector('.spec-label').textContent}: ${Math.round(w / 20)} of 5`);
+		row.setAttribute('aria-label', tx('forge.rowAria', { label: row.querySelector('.spec-label').textContent, n: Math.round(w / 20) }));
 		// The arrow stays: what this part's material does to this stat, against
 		// the fixed baseline (see effectsOf). Heavier is the bad way for weight.
 		const d = row.querySelector('.spec-delta');
@@ -989,7 +1004,7 @@ function renderStats(changed = false) {
 
 function goForge() {
 	show('forge');
-	$('forge-type').textContent = TYPES[draft.type].label.toLowerCase();
+	$('forge-type').textContent = nm.type(draft.type).toLowerCase();
 	selectPart('head');
 	renderStats();
 	setPen(false);
@@ -1152,7 +1167,7 @@ function setPen(seam) {
 	// The hints are icons: turn and tap, or the pen while drawing a seam.
 	const hints = $('forge-note');
 	for (const el of hints.querySelectorAll('[data-hint]')) el.hidden = on ? el.dataset.hint !== 'pen' : el.dataset.hint === 'pen';
-	hints.setAttribute('aria-label', on ? `Draw where the ${seam === 'headStart' ? 'head starts' : 'grip ends'}, across the weapon` : 'Drag to turn, tap a part');
+	hints.setAttribute('aria-label', on ? tx(seam === 'headStart' ? 'forge.penHead' : 'forge.penGrip') : tx('forge.turnTap'));
 	for (const el of rulerEl.querySelectorAll('[data-seam]')) el.classList.toggle('is-armed', on && pen.seam === el.dataset.seam);
 	if (on) {
 		const r = $('forge-stage').getBoundingClientRect();
@@ -1213,7 +1228,7 @@ pen.el.addEventListener('pointerup', (e) => {
 	if (hits.length < 2) {
 		// A stroke that never crossed the weapon cancels the seam: nobody
 		// is made to keep drawing until it works.
-		showPartTip(null, mid, 'Seam left as it was.');
+		showPartTip(null, mid, tx('forge.seamKept'));
 		return setPen(false);
 	}
 	// A straight line through the hits: v = c + k·u, its lean is the seam's.
@@ -1234,7 +1249,7 @@ pen.el.addEventListener('pointerup', (e) => {
 		if (!last || Math.hypot(h.u - last[0], h.v - last[1]) >= 3) path.push([h.u, h.v]);
 	}
 	moveSeam(seam, (vMid - a.vMin) / a.L, Math.atan(k), path.length >= 2 ? path : null);
-	showPartTip(null, mid, seam === 'headStart' ? 'The <b>head</b> starts here.' : 'The <b>grip</b> ends here.');
+	showPartTip(null, mid, tx(seam === 'headStart' ? 'forge.headStarts' : 'forge.gripEnds'));
 	setTimeout(() => setPen(false), 500);
 });
 
@@ -1308,7 +1323,7 @@ function goEmpower(step = draft.step || 'quench') {
 	// Offers are three visitors, each with a blessing (older drafts: keys).
 	if (!draft.offers || typeof draft.offers[0] === 'string') draft.offers = offerBlessers();
 	show('empower');
-	$('empower-name').textContent = TYPES[draft.type].label.toLowerCase();
+	$('empower-name').textContent = nm.type(draft.type).toLowerCase();
 	renderEmpower();
 }
 
@@ -1319,7 +1334,7 @@ function renderEmpower(fresh = false) {
 	if (draft.step !== 'blessing' && stage?.view === blessView && blessView) stage.unmount();
 	const i = STEPS.indexOf(draft.step);
 	// Where you are, in one line (the step tabs are hidden to save room).
-	$('empower-step').textContent = `Step ${i + 1} of ${STEPS.length} · ${draft.step === 'quench' ? 'Quench' : 'Blessing'}`;
+	$('empower-step').textContent = tx('empower.step', { i: i + 1, n: STEPS.length, name: tx(draft.step === 'quench' ? 'empower.quench' : 'empower.blessing') });
 	for (const li of $('stepper').children) {
 		const k = STEPS.indexOf(li.dataset.step);
 		li.classList.toggle('is-current', k === i);
@@ -1330,7 +1345,7 @@ function renderEmpower(fresh = false) {
 	for (const p of document.querySelectorAll('[data-panel]')) p.hidden = p.dataset.panel !== draft.step;
 	const next = $('step-next');
 	next.disabled = !stepDone(draft.step);
-	next.textContent = draft.step === STEPS[STEPS.length - 1] ? 'Finish →' : 'Next →';
+	next.textContent = draft.step === STEPS[STEPS.length - 1] ? tx('empower.finish') : tx('empower.next');
 	({ quench: () => renderQuench(fresh), blessing: renderBlessings })[draft.step]?.();
 }
 
@@ -1339,17 +1354,17 @@ function prosCons({ pros, cons }) {
 }
 
 const strengthText = (w) => `×${(w.strength ?? RARITY[w.rarity]?.power ?? 1).toFixed(2)}`;
-const powerName = (w) => `${w.oddity ? '1 of 1' : RARITY[w.rarity].label} ${TRAITS[w.trait].label}`;
+const powerName = (w) => `${w.oddity ? nm.rarity('unique') : nm.rarity(w.rarity)} ${nm.trait(w.trait)}`;
 // A weapon's grade is its power's rarity: common, rare, legendary (an
 // oddity is one of a kind). None before it has a power.
 // What kind of weapon to call it: a one-of-a-kind weapon is a relic, not its
 // weapon type (the Buster Sword fights like a sword, but it's a relic).
 const ODDITY_CLASS = 'relic';
-const kindLabel = (w) => (w.oddity ? ODDITY_CLASS : TYPES[w.type].label.toLowerCase());
+const kindLabel = (w) => (w.oddity ? tx('kind.relic') : nm.type(w.type).toLowerCase());
 // A relic is one of a kind: the player's copy, if they've already found it.
 const ownedRelic = (key) => (key ? store.data.weapons.find((w) => w.oddity === key) || null : null);
 const rarityKey = (w) => (!TRAITS[w.trait] ? null : w.oddity ? 'unique' : RARITY[w.rarity] ? w.rarity : 'common');
-const rarityLabel = (w) => ({ unique: '1 of 1' }[rarityKey(w)] || RARITY[rarityKey(w)]?.label || '');
+const rarityLabel = (w) => (rarityKey(w) ? nm.rarity(rarityKey(w)) : '');
 function setRarityBadge(el, w) {
 	const k = rarityKey(w);
 	el.hidden = !k;
@@ -1370,7 +1385,7 @@ function renderQuench(fresh) {
 	const total = 1 + MAX_REQUENCH;
 	const flask = (full) => `<svg class="flask-icon${full ? ' is-full' : ''}" viewBox="0 0 20 28" aria-hidden="true"><path class="glass" d="M7 2h6v7l5 11a4 4 0 0 1-3.6 6H5.6A4 4 0 0 1 2 20l5-11z"/><path class="fill" d="M4.2 17h11.6l1.7 3.6a2.2 2.2 0 0 1-2 3.4H4.5a2.2 2.2 0 0 1-2-3.4z"/></svg>`;
 	$('quench-counter').innerHTML = Array.from({ length: total }, (_, k) => flask(k < left)).join('');
-	$('quench-counter').setAttribute('aria-label', left > 0 ? `${left} of ${total} quenches left` : 'No quenches left');
+	$('quench-counter').setAttribute('aria-label', left > 0 ? tx('quench.flasks', { left, total }) : tx('quench.none'));
 	const box = $('liquids');
 	box.innerHTML = '';
 	for (const [key, l] of Object.entries(LIQUIDS)) {
@@ -1382,8 +1397,8 @@ function renderQuench(fresh) {
 		b.setAttribute('aria-checked', String(benchLiquid === key));
 		b.style.setProperty('--power', t.colour);
 		b.style.setProperty('--liquid', l.tint);
-		b.innerHTML = `<span class="drop" aria-hidden="true"></span><span class="liquid-name">${l.label}</span><span class="liquid-power">${t.label}${loves ? ' <b title="Your grip loves this power">★</b>' : ''}</span>`;
-		b.setAttribute('aria-label', `${l.label}: grants ${t.label}${loves ? ', your grip loves it' : ''}`);
+		b.innerHTML = `<span class="drop" aria-hidden="true"></span><span class="liquid-name">${nm.liquid(key)}</span><span class="liquid-power">${nm.trait(l.grants)}${loves ? ` <b title="${tx('liquid.loves')}">★</b>` : ''}</span>`;
+		b.setAttribute('aria-label', tx('liquid.aria', { liquid: nm.liquid(key), power: nm.trait(l.grants), love: loves ? tx('liquid.ariaLove') : '' }));
 		b.addEventListener('click', () => {
 			benchLiquid = key;
 			quenchView?.setLiquid(l.tint);
@@ -1392,7 +1407,7 @@ function renderQuench(fresh) {
 		box.appendChild(b);
 	}
 	renderLiquidCard(left);
-	$('quench-help').innerHTML = `A smith quenches hot steel by plunging it into a tub of liquid to harden it. Here, the liquid also gives the weapon its power: each one always grants the power written on it, and luck decides how strong. Strength runs from <b>×${STRENGTH.min.toFixed(2)}</b> to <b>×${(STRENGTH.min + STRENGTH.span).toFixed(2)}</b>; from ×${RARITY.rare.from.toFixed(2)} it's called rare, from ×${RARITY.legendary.from.toFixed(2)} legendary. Your grip's magic (×${draft.stats.magic.toFixed(2)}) pushes rolls upward, and ★ marks powers your grip's material adds 20% to.`;
+	$('quench-help').innerHTML = tx('quench.help', { min: STRENGTH.min.toFixed(2), max: (STRENGTH.min + STRENGTH.span).toFixed(2), rare: RARITY.rare.from.toFixed(2), leg: RARITY.legendary.from.toFixed(2), magic: draft.stats.magic.toFixed(2) });
 	// The power lives on the smithy as a seal, top left; tap to see it.
 	$('trait-card').hidden = true;
 	renderPowerBadge();
@@ -1426,22 +1441,23 @@ function renderLiquidCard(left) {
 	const odds = quenchOdds(key, draft.stats, draft.used[key] || 0);
 	const common = 1 - odds.rare, rare = odds.rare - odds.legendary, legendary = odds.legendary;
 	const seg = (k, v, label) => `<span class="odds-seg is-${k}" style="flex-grow:${Math.max(0.001, v)}" title="${label} ${pct(v)}"></span>`;
-	const gripMat = MATERIALS[draft.colours.grip]?.label.toLowerCase() || 'grip';
+	const lb = { common: nm.rarity('common'), rare: nm.rarity('rare'), legendary: nm.rarity('legendary') };
+	const gripMat = MATERIALS[draft.colours.grip] ? nm.material(draft.colours.grip).toLowerCase() : tx('part.grip').toLowerCase();
 	const same = draft.trait && draft.liquid === key;
 	const steeped = draft.used[key] || 0;
-	const what = !draft.trait ? '' : same ? `Same liquid: keeps ${t.label} and rolls its strength again (now ${strengthText(draft)}). It has soaked in ${steeped === 1 ? 'once' : `${steeped} times`}, so the odds lean higher.` : `Replaces your ${powerName(draft)} ${strengthText(draft)}.${steeped ? ' This tub knows it already: better odds.' : ''}`;
+	const what = !draft.trait ? '' : same ? tx('liquid.same', { power: nm.trait(l.grants), now: strengthText(draft), times: steeped === 1 ? tx('liquid.once') : tx('liquid.times', { n: steeped }) }) : tx('liquid.replaces', { cur: `${powerName(draft)} ${strengthText(draft)}`, knows: steeped ? tx('liquid.knows') : '' });
 	$('liquid-card').style.setProperty('--power', t.colour);
 	$('liquid-card').style.setProperty('--liquid', l.tint);
 	$('liquid-card').innerHTML = `
-		<p class="liquid-head"><span class="drop" aria-hidden="true"></span><b>${l.label}</b> <span class="arrow">gives</span> <span class="power-chip">${t.label}</span></p>
-		<p class="liquid-blurb">${esc(TRAIT_BLURB[l.grants] || '')}</p>
-		<div class="odds" aria-label="Chance: common ${pct(common)}, rare ${pct(rare)}, legendary ${pct(legendary)}">
-			<span class="odds-bar">${seg('common', common, 'Common')}${seg('rare', rare, 'Rare')}${seg('legendary', legendary, 'Legendary')}</span>
-			<span class="odds-key"><span>Common ${pct(common)}</span><span>Rare ${pct(rare)}</span><span>Legendary ${pct(legendary)}</span></span>
+		<p class="liquid-head"><span class="drop" aria-hidden="true"></span><b>${nm.liquid(key)}</b> <span class="arrow">${tx('liquid.gives')}</span> <span class="power-chip">${nm.trait(l.grants)}</span></p>
+		<p class="liquid-blurb">${esc(nm.blurb(l.grants))}</p>
+		<div class="odds" aria-label="${tx('liquid.odds', { c: pct(common), r: pct(rare), l: pct(legendary) })}">
+			<span class="odds-bar">${seg('common', common, lb.common)}${seg('rare', rare, lb.rare)}${seg('legendary', legendary, lb.legendary)}</span>
+			<span class="odds-key"><span>${lb.common} ${pct(common)}</span><span>${lb.rare} ${pct(rare)}</span><span>${lb.legendary} ${pct(legendary)}</span></span>
 		</div>
-		${odds.bonus > 1.005 ? `<p class="liquid-love">★ Your ${gripMat} grip loves ${t.label.toLowerCase()}: it comes out ${pct(odds.bonus - 1)} stronger.</p>` : ''}
+		${odds.bonus > 1.005 ? `<p class="liquid-love">${tx('liquid.love', { mat: gripMat, power: nm.trait(l.grants).toLowerCase(), pct: pct(odds.bonus - 1) })}</p>` : ''}
 		${what ? `<p class="liquid-what">${esc(what)}</p>` : ''}
-		<button class="btn btn-primary quench-go" data-action="quench-go" ${left <= 0 || quenchView?.busy ? 'disabled' : ''}>${left <= 0 ? 'No quenches left' : `${draft.trait ? 'Re-quench' : 'Quench'} in ${l.label}`}</button>`;
+		<button class="btn btn-primary quench-go" data-action="quench-go" ${left <= 0 || quenchView?.busy ? 'disabled' : ''}>${left <= 0 ? tx('quench.none') : tx(draft.trait ? 'liquid.rebtn' : 'liquid.btn', { liquid: nm.liquid(key) })}</button>`;
 }
 
 // The power card: seal, name, strength bar (with rare and legendary marks)
@@ -1452,18 +1468,18 @@ function powerCardHtml(w, shown = null) {
 	const t = TRAITS[w.trait];
 	const { fx, potency } = traitFx(w);
 	const st = w.strength ?? RARITY[w.rarity].power;
-	const r = w.type === 'oddity' ? '1 of 1' : RARITY[w.rarity].label;
+	const r = w.type === 'oddity' ? nm.rarity('unique') : nm.rarity(w.rarity);
 	const bar = shown ?? st;
 	// The seal is the headline: power and rarity. No title repeating it.
 	return `
-		<div class="wax-seal is-hero" style="--seal:${t.colour}">${t.label}<small>${r}</small></div>
-		<p class="power-kind">${t.kind} power · from ${LIQUIDS[w.liquid]?.label || 'the tub'}</p>
-		<div class="strength" role="meter" aria-valuemin="${STRENGTH.min}" aria-valuemax="${STRENGTH.min + STRENGTH.span * 1.2}" aria-valuenow="${st}" aria-label="Strength ${strengthText(w)}">
-			<span class="strength-bar"><i style="width:${strengthAt(bar)}"></i><b style="left:${strengthAt(RARITY.rare.from)}" title="Rare"></b><b style="left:${strengthAt(RARITY.legendary.from)}" title="Legendary"></b></span>
+		<div class="wax-seal is-hero" style="--seal:${t.colour}">${nm.trait(w.trait)}<small>${r}</small></div>
+		<p class="power-kind">${tx('power.kind', { kind: nm.traitKind(w.trait), from: LIQUIDS[w.liquid] ? nm.liquid(w.liquid) : tx('power.tub') })}</p>
+		<div class="strength" role="meter" aria-valuemin="${STRENGTH.min}" aria-valuemax="${STRENGTH.min + STRENGTH.span * 1.2}" aria-valuenow="${st}" aria-label="${tx('power.strength', { n: strengthText(w) })}">
+			<span class="strength-bar"><i style="width:${strengthAt(bar)}"></i><b style="left:${strengthAt(RARITY.rare.from)}" title="${nm.rarity('rare')}"></b><b style="left:${strengthAt(RARITY.legendary.from)}" title="${nm.rarity('legendary')}"></b></span>
 			<span class="strength-num">×${bar.toFixed(2)}</span>
 		</div>
-		${prosCons(describe(fx, potency))}
-		<p class="power-help">${w.prevTrait ? `Replaced ${esc(w.prevTrait)}. ` : ''}${Math.abs(potency - st) > 0.005 ? `Your grip's magic${WIELDERS[w.wielder] ? ' and fighter make' : ' makes'} it ×${potency.toFixed(2)} in the arena. ` : ''}Numbers above are at that strength.</p>`;
+		${prosCons(describeL(fx, potency))}
+		<p class="power-help">${w.prevTrait ? tx('power.replaced', { what: esc(w.prevTrait) }) : ''}${Math.abs(potency - st) > 0.005 ? tx(WIELDERS[w.wielder] ? 'power.arenaFighter' : 'power.arenaGrip', { p: potency.toFixed(2) }) : ''}${tx('power.numbers')}</p>`;
 }
 
 // ---- the quench result: a card that says what the liquid gave ----
@@ -1475,10 +1491,10 @@ function renderPowerBadge() {
 	b.hidden = !draft.trait || quenchModal.open;
 	if (!draft.trait) return;
 	const t = TRAITS[draft.trait];
-	const r = draft.type === 'oddity' ? '1 of 1' : RARITY[draft.rarity].label;
+	const r = draft.type === 'oddity' ? nm.rarity('unique') : nm.rarity(draft.rarity);
 	b.style.setProperty('--seal', t.colour);
-	b.innerHTML = `<span class="wax-seal">${t.label}<small>${r}</small></span><span class="power-badge-num">${strengthText(draft)}</span>`;
-	b.setAttribute('aria-label', `Your weapon's power: ${r} ${t.label} ${strengthText(draft)}. Show details.`);
+	b.innerHTML = `<span class="wax-seal">${nm.trait(draft.trait)}<small>${r}</small></span><span class="power-badge-num">${strengthText(draft)}</span>`;
+	b.setAttribute('aria-label', tx('power.badge', { r, power: nm.trait(draft.trait), s: strengthText(draft) }));
 }
 
 // The card grows out of the badge and shrinks back into it.
@@ -1500,7 +1516,7 @@ function badgeMorph(card, opening) {
 
 function openQuenchModal() {
 	const st = draft.strength ?? 1;
-	$('quench-modal-title').textContent = draft.prevTrait ? 'Re-quenched' : 'Quenched';
+	$('quench-modal-title').textContent = draft.prevTrait ? tx('quench.retitle') : tx('quench.title');
 	quenchModal.style.setProperty('--power', TRAITS[draft.trait].colour);
 	const result = $('quench-result');
 	result.innerHTML = powerCardHtml(draft, STRENGTH.min);
@@ -1591,11 +1607,11 @@ function renderBlessings() {
 		el.innerHTML = `
 			<span class="blesser-face">${pic ? `<img src="${pic}" alt="">` : `<span class="blesser-glyph">${blessingIcon(o.blessing)}</span>`}</span>
 			<span class="blesser-text">
-				<span class="blesser-name">${who.label}</span>
-				<span class="blesser-gift">${blessingIcon(o.blessing)} ${b.label}</span>
-				${prosCons(describe(b.fx))}
+				<span class="blesser-name">${nm.blesser(o.blesser)}</span>
+				<span class="blesser-gift">${blessingIcon(o.blessing)} ${nm.blessing(o.blessing)}</span>
+				${prosCons(describeL(b.fx))}
 			</span>`;
-		el.setAttribute('aria-label', `${who.label}: ${b.label}`);
+		el.setAttribute('aria-label', tx('bless.aria', { who: nm.blesser(o.blesser), gift: nm.blessing(o.blessing) }));
 		el.addEventListener('click', () => chooseBlesser(o));
 		box.appendChild(el);
 	}
@@ -1604,7 +1620,7 @@ function renderBlessings() {
 	// While the rite plays, its name sits in the middle of the scene.
 	const rite = blessView?.rig?.script;
 	$('bless-note').hidden = !rite;
-	if (rite) $('bless-note').textContent = `${BLESSERS[draft.blesser]?.label || 'Someone'} blesses it…`;
+	if (rite) $('bless-note').textContent = tx('bless.note', { who: BLESSERS[draft.blesser] ? nm.blesser(draft.blesser) : tx('bless.someone') });
 	mount3d($('bless-stage'), ensureBlessView(), () => {
 		if (current !== 'empower' || draft.step !== 'blessing') return;
 		if (blessView.record !== draft) {
@@ -1644,10 +1660,10 @@ function chooseBlesser(o) {
 let toastTimer = 0;
 function blessToast(o) {
 	const who = BLESSERS[o.blesser], b = BLESSINGS[o.blessing];
-	const { pros, cons } = describe(b.fx);
+	const { pros, cons } = describeL(b.fx);
 	const t = $('bless-toast');
 	t.style.setProperty('--glow', who.glow);
-	t.innerHTML = `<span class="toast-icon" aria-hidden="true">${blessingIcon(o.blessing)}</span><span class="toast-text"><b>${esc(b.label)}</b><small>${esc(who.label)} blessed it. ${esc([...pros, ...cons].join('. '))}.</small></span>`;
+	t.innerHTML = `<span class="toast-icon" aria-hidden="true">${blessingIcon(o.blessing)}</span><span class="toast-text"><b>${esc(nm.blessing(o.blessing))}</b><small>${esc(tx('bless.toast', { who: nm.blesser(o.blesser), list: [...pros, ...cons].join(tx('sep.list')) }))}</small></span>`;
 	t.hidden = false;
 	t.classList.remove('is-on');
 	void t.offsetWidth;
@@ -1666,9 +1682,14 @@ let pending = null; // { rec, foe, back }: foe is a challenger, or null for any
 function chooseFighter(rec, foe = null, back = 'armory') {
 	pending = { rec, foe, back, key: store.data.lastFighter && WIELDERS[store.data.lastFighter] ? store.data.lastFighter : WIELDER_KEYS[0] };
 	show('fighter');
-	const against = foe ? ` against ${WIELDERS[foe.wielder].label}` : '';
-	$('fighter-sub').textContent = `Who carries ${rec.name} into the arena${against}? Turn the plinth to meet them.`;
+	fighterSub();
 	renderWielders(true);
+}
+
+function fighterSub() {
+	if (!pending) return;
+	const against = pending.foe ? tx('fighter.against', { foe: nm.wielder(pending.foe.wielder) }) : '';
+	$('fighter-sub').textContent = tx('fighter.sub', { name: nm.weapon(pending.rec), against });
 }
 
 function renderWielders(fresh = false) {
@@ -1677,10 +1698,10 @@ function renderWielders(fresh = false) {
 	const w = WIELDERS[pending.key];
 	$('carousel-dots').innerHTML = WIELDER_KEYS.map((k, j) => `<span class="${j === i ? 'on' : ''}" style="--dot:${WIELDERS[k].look.body}"></span>`).join('');
 	$('wielder-card').innerHTML = `
-		<span class="choice-icon" style="--icon-bg:${w.look.body}">${w.role[0]}</span>
-		<p class="choice-title">${w.label}</p><p class="choice-sub">${w.role} · ${i + 1} of ${WIELDER_KEYS.length}</p>
-		${prosCons(describe(w.fx))}`;
-	$('fighter-go').textContent = `Fight with ${w.label} →`;
+		<span class="choice-icon" style="--icon-bg:${w.look.body}">${[...nm.role(pending.key)][0]}</span>
+		<p class="choice-title">${nm.wielder(pending.key)}</p><p class="choice-sub">${tx('fighter.of', { role: nm.role(pending.key), i: i + 1, n: WIELDER_KEYS.length })}</p>
+		${prosCons(describeL(w.fx))}`;
+	$('fighter-go').textContent = tx('fighter.go', { name: nm.wielder(pending.key) });
 	if (!fresh && stage?.view === carouselView) carouselView.select(i);
 	else mount3d($('carousel-stage'), carouselView, () => current === 'fighter' && carouselView.setWielders(WIELDER_KEYS, hydrate(pending.rec), i), $('carousel-fallback'));
 }
@@ -1702,10 +1723,10 @@ let inspectId = null;
 function kitChips(w) {
 	const rows = [];
 	// The power by name only; its rarity is the badge on the stage.
-	if (TRAITS[w.trait]) rows.push(['Power', `<span class="kit-chip is-trait" style="--chip:${TRAITS[w.trait].colour}">${TRAITS[w.trait].label}</span>`]);
-	if (BLESSINGS[w.blessing]) rows.push(['Blessing', `<span class="kit-chip is-mat">${blessingIcon(w.blessing)}${BLESSINGS[w.blessing].label}${BLESSERS[w.blesser] ? ` <small>from ${BLESSERS[w.blesser].label.replace(/^The /, 'the ')}</small>` : ''}</span>`]);
-	if (ODDITY_BONUSES[w.bonus]) rows.push(['Oddity', `<span class="kit-chip">✧ ${ODDITY_BONUSES[w.bonus].label}</span>`]);
-	rows.push(['Made of', ['head', 'haft', 'grip'].map((p) => `<span class="kit-chip is-mat">${materialIcon(w.colours[p])}${MATERIALS[w.colours[p]]?.label || ''} <small>${p}</small></span>`).join('')]);
+	if (TRAITS[w.trait]) rows.push([tx('kit.power'), `<span class="kit-chip is-trait" style="--chip:${TRAITS[w.trait].colour}">${nm.trait(w.trait)}</span>`]);
+	if (BLESSINGS[w.blessing]) rows.push([tx('kit.blessing'), `<span class="kit-chip is-mat">${blessingIcon(w.blessing)}${nm.blessing(w.blessing)}${BLESSERS[w.blesser] ? ` <small>${tx('kit.from', { who: nm.blesser(w.blesser).replace(/^The /, 'the ') })}</small>` : ''}</span>`]);
+	if (ODDITY_BONUSES[w.bonus]) rows.push([tx('kit.oddity'), `<span class="kit-chip">✧ ${nm.bonus(w.bonus)}</span>`]);
+	rows.push([tx('kit.made'), ['head', 'haft', 'grip'].map((p) => `<span class="kit-chip is-mat">${materialIcon(w.colours[p])}${MATERIALS[w.colours[p]] ? nm.material(w.colours[p]) : ''} <small>${nm.part(p)}</small></span>`).join('')]);
 	return rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
 }
 
@@ -1713,12 +1734,12 @@ function kitDetails(w) {
 	const parts = [];
 	if (TRAITS[w.trait]) {
 		const { fx, potency } = traitFx(w);
-		parts.push(`<h3>${powerName(w)} ${strengthText(w)}</h3>${prosCons(describe(fx, potency))}`);
+		parts.push(`<h3>${powerName(w)} ${strengthText(w)}</h3>${prosCons(describeL(fx, potency))}`);
 	}
-	if (BLESSINGS[w.blessing]) parts.push(`<h3>${BLESSINGS[w.blessing].label}</h3>${prosCons(describe(BLESSINGS[w.blessing].fx))}`);
-	if (ODDITY_BONUSES[w.bonus]) parts.push(`<h3>${ODDITY_BONUSES[w.bonus].label}</h3>${prosCons(describe(ODDITY_BONUSES[w.bonus].fx))}`);
+	if (BLESSINGS[w.blessing]) parts.push(`<h3>${nm.blessing(w.blessing)}</h3>${prosCons(describeL(BLESSINGS[w.blessing].fx))}`);
+	if (ODDITY_BONUSES[w.bonus]) parts.push(`<h3>${nm.bonus(w.bonus)}</h3>${prosCons(describeL(ODDITY_BONUSES[w.bonus].fx))}`);
 	const pure = pureOf(w.colours);
-	parts.push(`<h3>Materials</h3><ul class="pros">${['head', 'haft', 'grip'].map((p) => `<li>${MATERIALS[w.colours[p]].label} ${p}: ${PART_ROLE[p](MATERIALS[w.colours[p]])}</li>`).join('')}</ul>${pure ? `<p>${pureLine(pure)}</p>` : ''}`);
+	parts.push(`<h3>${tx('kit.materials')}</h3><ul class="pros">${['head', 'haft', 'grip'].map((p) => `<li>${nm.material(w.colours[p])} ${nm.part(p)}${tx('sep.colon')}${PART_ROLE[p](MATERIALS[w.colours[p]])}</li>`).join('')}</ul>${pure ? `<p>${pureLine(pure)}</p>` : ''}`);
 	return parts.join('');
 }
 
@@ -1726,19 +1747,19 @@ function fightNumbers(w) {
 	// The weapon's own numbers, before any fighter's knack.
 	const s = fightSummary({ ...w, wielder: null });
 	const rows = [
-		['Damage', s.damage.toFixed(0)],
-		['Swings/s', s.perSecond.toFixed(2)],
-		['Health', Math.round(s.hp)],
-		['Crit', pct(s.crit)],
-		['Block', pct(s.block)],
-		['Reach', `${s.reach.toFixed(1)} m`],
-		['Lasts', s.integrity === Infinity ? '∞' : `${s.integrity} blows`],
-		['Dodge', pct(s.dodge)],
+		[tx('num.damage'), s.damage.toFixed(0)],
+		[tx('num.swings'), s.perSecond.toFixed(2)],
+		[tx('num.health'), Math.round(s.hp)],
+		[nm.aspect('crit'), pct(s.crit)],
+		[nm.aspect('block'), pct(s.block)],
+		[nm.aspect('reach'), `${s.reach.toFixed(1)} m`],
+		[tx('num.lasts'), s.integrity === Infinity ? '∞' : tx('fmt.blows', { v: s.integrity })],
+		[tx('num.dodge'), pct(s.dodge)],
 	];
 	return rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
 }
 
-function renderShowcase(w) {
+function renderShowcase(w, remount = true) {
 	const isNew = showcaseMode === 'new';
 	$('showcase-back').hidden = isNew;
 	const rec = $('record-line');
@@ -1746,29 +1767,29 @@ function renderShowcase(w) {
 	if (!isNew) {
 		const wins = w.wins || 0, losses = w.losses || 0;
 		rec.innerHTML = wins + losses
-			? `<span class="rec-w">${wins} ${wins === 1 ? 'win' : 'wins'}</span><span class="rec-l">${losses} ${losses === 1 ? 'loss' : 'losses'}</span><span class="rec-rate">${Math.round((100 * wins) / (wins + losses))}% won</span>`
-			: '<span class="rec-none">No duels yet</span>';
+			? `<span class="rec-w">${tx(wins === 1 ? 'rec.win.one' : 'rec.win.other', { n: wins })}</span><span class="rec-l">${tx(losses === 1 ? 'rec.loss.one' : 'rec.loss.other', { n: losses })}</span><span class="rec-rate">${tx('rec.rate', { p: Math.round((100 * wins) / (wins + losses)) })}</span>`
+			: `<span class="rec-none">${tx('rec.none')}</span>`;
 	}
 	// Inspecting: just the back arrow up top; the name says what this is.
-	$('showcase-title').textContent = isNew ? 'Behold' : '';
+	$('showcase-title').textContent = isNew ? tx('show.behold') : '';
 	$('showcase-title').hidden = !isNew;
 	$('showcase-type').textContent = kindLabel(w);
 	setRarityBadge($('showcase-rarity'), w);
 	// An oddity's name is its own: shown, never edited.
 	$('name-field').hidden = !isNew || !!w.oddity;
 	$('showcase-name').hidden = isNew && !w.oddity;
-	$('showcase-name').textContent = w.name;
+	$('showcase-name').textContent = nm.weapon(w);
 	$('showcase-new').hidden = !isNew;
 	$('showcase-inspect').hidden = isNew;
 	$('kit').innerHTML = kitChips(w);
 	$('fight-numbers').innerHTML = fightNumbers(w);
-	$('kit-details').innerHTML = kitDetails(w) + (isNew ? '' : `<h3>Record</h3><p>${w.wins || 0} wins, ${w.losses || 0} losses</p>`);
-	mount3d($('showcase-stage'), showcaseView, () => current === 'showcase' && showcaseView.setWeapon(w), $('showcase-fallback'));
+	$('kit-details').innerHTML = kitDetails(w) + (isNew ? '' : `<h3>${tx('kit.record')}</h3><p>${tx('kit.winsLosses', { w: w.wins || 0, l: w.losses || 0 })}</p>`);
+	if (remount) mount3d($('showcase-stage'), showcaseView, () => current === 'showcase' && showcaseView.setWeapon(w), $('showcase-fallback'));
 }
 
 function goShowcase() {
 	showcaseMode = 'new';
-	if (!draft.name) draft.name = randomName(draft.type, draft.trait);
+	if (!draft.name) draft.name = randomNameL(draft.type, draft.trait);
 	show('showcase');
 	$('name').value = draft.name;
 	renderShowcase(draft);
@@ -1792,7 +1813,7 @@ function saveDraft() {
 	// Never a second copy of a relic: the one already owned stands.
 	const have = draft.oddity && ownedRelic(draft.oddity);
 	if (have && have.id !== draft.id) return have;
-	draft.name = draft.oddity ? ODDITIES[draft.oddity].name : ($('name').value || '').trim() || randomName(draft.type, draft.trait);
+	draft.name = draft.oddity ? ODDITIES[draft.oddity].name : ($('name').value || '').trim() || randomNameL(draft.type, draft.trait);
 	const rec = {
 		id: draft.id || `w${Date.now().toString(36)}${Math.floor(Math.random() * 1e4).toString(36)}`,
 		name: draft.name, type: draft.type, outline: draft.outline, grip: draft.grip,
@@ -1850,13 +1871,13 @@ async function startDuel(playerRec, foe, wielder = playerRec.wielder) {
 	const opp = foe.weapon;
 	duel = { playerId: playerRec.id, foe, player, opp, wielder };
 	show('arena');
-	$('hp-name-0').textContent = player.name;
+	$('hp-name-0').textContent = nm.weapon(player);
 	// The challenger's weapon is sealed until they draw it.
-	$('hp-name-1').textContent = WIELDERS[foe.wielder]?.label || '???';
+	$('hp-name-1').textContent = WIELDERS[foe.wielder] ? nm.wielder(foe.wielder) : '???';
 	$('log').innerHTML = '';
 	$('bursts').innerHTML = '';
-	const who = (w) => `${WIELDERS[w.wielder]?.role || 'Someone'}${w.trait ? ` · ${TRAITS[w.trait].label}` : ''}`;
-	$('arena-kit').textContent = `${who(player)}  vs  ${WIELDERS[foe.wielder]?.role || 'Challenger'} · ?`;
+	const who = (w) => `${WIELDERS[w.wielder] ? nm.role(w.wielder) : tx('arena.someone')}${w.trait ? ` · ${nm.trait(w.trait)}` : ''}`;
+	$('arena-kit').textContent = `${who(player)}  vs  ${WIELDERS[foe.wielder] ? nm.role(foe.wielder) : tx('arena.challenger')} · ?`;
 	fight = createFight(player, opp, Date.now() & 0xffffff);
 	updateHud();
 	sfx.preload([...ARENA_SOUNDS, 'music-victory']);
@@ -1865,10 +1886,10 @@ async function startDuel(playerRec, foe, wielder = playerRec.wielder) {
 	arenaTurn = (arenaTurn + 1) % ARENA_KINDS.length;
 	const ok = await mount3d($('arena-stage'), arenaView, () => arenaView.setFighters(player, opp, fight, ARENA_KINDS[arenaTurn]));
 	if (current !== 'arena') return;
-	if (!ok) logLine({ icon: '·', text: '3D unavailable: following the fight by ear' }, -1);
+	if (!ok) logLine({ icon: '·', text: tx('arena.noGl') }, -1);
 	await reveal(foe);
 	if (current !== 'arena') return;
-	$('hp-name-1').textContent = opp.name;
+	$('hp-name-1').textContent = nm.weapon(opp);
 	$('arena-kit').textContent = `${who(player)}  vs  ${who(opp)}`;
 	await countdown();
 	if (current !== 'arena') return;
@@ -1881,8 +1902,8 @@ async function reveal(foe) {
 	const w = foe.weapon;
 	const yours = !!foe.source.armory;
 	el.classList.add('is-reveal');
-	el.innerHTML = `<span class="reveal-card"><small>${esc(WIELDERS[foe.wielder].label)} draws</small><b></b><em>${esc(kindLabel(w))}${w.trait ? ` · ${esc(TRAITS[w.trait].label)}` : ''}${yours ? ' · one of yours!' : ''}</em></span>`;
-	el.querySelector('b').textContent = w.name;
+	el.innerHTML = `<span class="reveal-card"><small>${esc(tx('arena.draws', { name: nm.wielder(foe.wielder) }))}</small><b></b><em>${esc(kindLabel(w))}${w.trait ? ` · ${esc(nm.trait(w.trait))}` : ''}${yours ? tx('arena.yours') : ''}</em></span>`;
+	el.querySelector('b').textContent = nm.weapon(w);
 	sfx.play('clash', { volume: 0.5, rate: 0.8 });
 	await new Promise((r) => setTimeout(r, reducedMotion() ? 900 : 1700));
 	el.classList.remove('is-reveal');
@@ -1891,11 +1912,12 @@ async function reveal(foe) {
 
 async function countdown() {
 	const el = $('countdown');
-	const steps = reducedMotion() ? ['Fight!'] : ['3', '2', '1', 'Fight!'];
+	const go = tx('arena.fight');
+	const steps = reducedMotion() ? [go] : ['3', '2', '1', go];
 	for (const s of steps) {
 		if (current !== 'arena') return;
 		el.textContent = s;
-		await new Promise((r) => setTimeout(r, s === 'Fight!' ? 500 : 600));
+		await new Promise((r) => setTimeout(r, s === go ? 500 : 600));
 	}
 	el.textContent = '';
 }
@@ -1904,7 +1926,7 @@ function runFight() {
 	let last = performance.now();
 	let acc = 0;
 	const STEP = 1 / 60;
-	const names = [duel.player.name, duel.opp.name];
+	const names = [nm.weapon(duel.player), nm.weapon(duel.opp)];
 	const loop = (now) => {
 		if (!fight) return;
 		acc += Math.min(0.1, (now - last) / 1000);
@@ -1967,14 +1989,14 @@ function arenaSound(kind, { type, shot } = {}) {
 sfx.onMusicMuteChange((muted) => {
 	for (const b of document.querySelectorAll('[data-action="mute-music"]')) {
 		b.setAttribute('aria-pressed', String(muted));
-		b.setAttribute('aria-label', muted ? 'Turn music on' : 'Mute music');
+		b.setAttribute('aria-label', muted ? tx('audio.unmuteMusic') : tx('audio.muteMusic'));
 	}
 });
 // One mute for the game's sounds, remembered; every sound button shows it.
 sfx.onMuteChange((muted) => {
 	for (const b of document.querySelectorAll('[data-action="mute"]')) {
 		b.setAttribute('aria-pressed', String(muted));
-		b.setAttribute('aria-label', muted ? 'Turn sound on' : 'Mute sound');
+		b.setAttribute('aria-label', muted ? tx('audio.unmute') : tx('audio.mute'));
 	}
 });
 
@@ -1999,7 +2021,7 @@ function onFightEvent(e, names) {
 	if (stage?.view === arenaView) arenaView.event(e);
 	const side = e.kind === 'hit' || e.kind === 'poke' ? e.by : e.kind === 'miss' ? (e.dodged ? 1 - e.by : e.by) : e.kind === 'status' || e.kind === 'parry' ? e.on : -1;
 	if (e.kind === 'shot') return; // the arena shows it flying; the hit gets the line
-	if (e.kind !== 'miss' || Math.random() < 0.5) logLine(describeEvent(e, names), side, e.kind === 'hit' && e.crit);
+	if (e.kind !== 'miss' || Math.random() < 0.5) logLine(describeEventL(e, names), side, e.kind === 'hit' && e.crit);
 	const box = $('bursts');
 	const r = box.getBoundingClientRect();
 	const at = (s) => (arenaView && stage?.view === arenaView ? arenaView.project(s, r.width, r.height) : { x: r.width * (s ? 0.72 : 0.28), y: r.height * 0.35 });
@@ -2020,26 +2042,28 @@ function onFightEvent(e, names) {
 	if (e.kind === 'hit') {
 		const target = 1 - e.by;
 		// A signature move shouts its own name, biggest of all.
-		pop(`burst${e.sig ? ' is-crit is-signature' : e.crit ? ' is-crit' : ''}`, e.sig ? e.verb : e.crit ? `${e.verb.replace('!', '')}!!` : e.blocked ? 'CLANG!' : e.verb, target, -30);
+		// An ultimate shouts its name in the cut-in instead, not here.
+		if (e.sig && !e.cin && !matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+		pop(`burst${e.sig ? ' is-crit is-signature' : e.crit ? ' is-crit' : ''}`, e.sig ? nm.verb(e.verb) : e.crit ? tx('fight.crit', { verb: e.verb.replace('!', '') }) : e.blocked ? tx('fight.clang') : nm.verb(e.verb), target, -30);
 	} else if (e.kind === 'parry') {
-		pop('burst is-parry', 'PARRY!', e.on, -30);
-		pop('damage is-status', 'thrown off', e.by, 40);
+		pop('burst is-parry', tx('fight.parry'), e.on, -30);
+		pop('damage is-status', tx('fight.thrown'), e.by, 40);
 	} else if (e.kind === 'status' && e.status === 'cracked') {
-		pop('burst is-crack', 'CRACK!', e.on, -10);
+		pop('burst is-crack', tx('fight.crack'), e.on, -10);
 		arenaView?.crack(e.on);
 	} else if (e.kind === 'status') {
-		pop('damage is-status', e.status === 'chilled' ? `chill ${e.stacks}/3` : e.status, e.on, 70);
+		pop('damage is-status', e.status === 'chilled' ? tx('status.chill', { n: e.stacks }) : nm.status(e.status), e.on, 70);
 	} else if (e.kind === 'miss') {
-		pop('damage is-status', e.dodged ? 'dodge' : 'whiff', 1 - e.by, 20);
+		pop('damage is-status', e.dodged ? tx('fight.dodge') : tx('fight.whiff'), 1 - e.by, 20);
 	}
 }
 
 function statusText(f) {
-	if (f.frozen > 0) return 'frozen!';
-	const bits = f.cracked ? ['cracked'] : [];
-	if (f.burn > 0) bits.push('burning');
-	if (f.venom > 0) bits.push(`poison ×${f.venom}`);
-	if (f.frost > 0) bits.push(`chill ${f.frost}/3`);
+	if (f.frozen > 0) return tx('stat.frozen');
+	const bits = f.cracked ? [tx('stat.cracked')] : [];
+	if (f.burn > 0) bits.push(tx('stat.burning'));
+	if (f.venom > 0) bits.push(tx('stat.poison', { n: f.venom }));
+	if (f.frost > 0) bits.push(tx('status.chill', { n: f.frost }));
 	return bits.join(' · ');
 }
 
@@ -2075,12 +2099,13 @@ async function endFight(won, f) {
 	stampEl.style.animation = 'none';
 	void stampEl.getBoundingClientRect();
 	stampEl.style.animation = '';
-	$('result-title').textContent = won ? 'Victory' : 'Defeated';
+	$('result-title').textContent = won ? tx('result.victory') : tx('result.defeat');
 	const hpLeft = Math.round(f.f[0].hp);
 	$('result-note').textContent = won
-		? `${duel.player.name} wins with ${hpLeft} hp to spare in ${Math.round(f.time)} s.`
-		: `${duel.opp.name} got you this time. ${Math.round(f.time)} s of bravery.`;
+		? tx('result.win', { name: nm.weapon(duel.player), hp: hpLeft, s: Math.round(f.time) })
+		: tx('result.loss', { name: nm.weapon(duel.opp), s: Math.round(f.time) });
 	$('card-img').removeAttribute('src');
+	$('card-img').alt = tx('result.cardAlt');
 	const weapon = { ...duel.player, ...(rec || {}) };
 	let snap = null;
 	if (await threeReady) {
@@ -2111,7 +2136,7 @@ function renderArmory() {
 		if (w.oddity && w.oddity === armoryFocus) li.classList.add('is-found');
 		li.tabIndex = 0;
 		li.setAttribute('role', 'button');
-		li.setAttribute('aria-label', `Inspect ${w.name}`);
+		li.setAttribute('aria-label', tx('armory.inspect', { name: nm.weapon(w) }));
 		// Grade in the corner; then name, type, power, blessing and record.
 		// Sharing lives on the weapon's own page.
 		const t = TRAITS[w.trait], bl = BLESSINGS[w.blessing];
@@ -2120,9 +2145,9 @@ function renderArmory() {
 			<svg class="thumb" viewBox="0 0 100 100" aria-hidden="true"><path d="${outlinePath(w.outline)}" /></svg>
 			<p class="weapon-name"></p>
 			<p class="armory-type">${esc(kindLabel(w))}</p>
-			<p class="armory-kit">${t ? `<span class="armory-power" style="--chip:${t.colour}">${esc(t.label)}</span>` : '<span class="armory-none">No power</span>'}${bl ? `<span class="armory-bless">${blessingIcon(w.blessing)}${esc(bl.label)}</span>` : ''}</p>
-			<p class="armory-record"><span class="rec-w">${w.wins || 0}W</span> <span class="rec-l">${w.losses || 0}L</span></p>`;
-		li.querySelector('.weapon-name').textContent = w.name;
+			<p class="armory-kit">${t ? `<span class="armory-power" style="--chip:${t.colour}">${esc(nm.trait(w.trait))}</span>` : `<span class="armory-none">${tx('armory.noPower')}</span>`}${bl ? `<span class="armory-bless">${blessingIcon(w.blessing)}${esc(nm.blessing(w.blessing))}</span>` : ''}</p>
+			<p class="armory-record"><span class="rec-w">${tx('armory.w', { n: w.wins || 0 })}</span> <span class="rec-l">${tx('armory.l', { n: w.losses || 0 })}</span></p>`;
+		li.querySelector('.weapon-name').textContent = nm.weapon(w);
 		setRarityBadge(li.querySelector('.armory-rarity'), w);
 		li.addEventListener('click', () => inspect(w.id));
 		li.addEventListener('keydown', (e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), inspect(w.id)));
@@ -2137,6 +2162,7 @@ async function openShare(rec) {
 	const dlg = $('share-modal');
 	const w = hydrate(rec);
 	shareName = w.name || 'weapon';
+	const shownName = nm.weapon(w) || shareName;
 	$('share-img').removeAttribute('src');
 	dlg.showModal();
 	let snap = null;
@@ -2145,13 +2171,13 @@ async function openShare(rec) {
 	}
 	shareCard = await drawCard(w, snap);
 	$('share-img').src = shareCard.toDataURL('image/png');
-	$('share-img').alt = `The card for ${shareName}`;
+	$('share-img').alt = tx('share.alt', { name: shownName });
 }
 $('share-modal').addEventListener('click', (e) => { if (e.target === $('share-modal')) $('share-modal').close(); });
 
 function confirmDelete(w, after) {
 	const dlg = $('confirm');
-	$('confirm-text').textContent = `Melt down “${w.name}”? Its record goes with it. This can't be undone.`;
+	$('confirm-text').textContent = tx('confirm.text', { name: nm.weapon(w) });
 	dlg.returnValue = '';
 	dlg.onclose = () => {
 		if (dlg.returnValue !== 'ok') return;
@@ -2171,12 +2197,12 @@ function duelWeapon() {
 
 function renderDuels() {
 	const w = duelWeapon();
-	$('duel-weapon').textContent = w ? w.name : 'nothing yet';
+	$('duel-weapon').textContent = w ? nm.weapon(w) : tx('duels.nothing');
 	const list = $('opponents');
 	list.innerHTML = '';
 	if (!w) {
 		const li = document.createElement('li');
-		li.innerHTML = '<button class="btn btn-primary btn-big">Draw your first weapon</button>';
+		li.innerHTML = `<button class="btn btn-primary btn-big">${tx('duels.first')}</button>`;
 		li.querySelector('button').addEventListener('click', () => show('draw'));
 		list.appendChild(li);
 		return;
@@ -2188,10 +2214,10 @@ function renderDuels() {
 		const li = document.createElement('li');
 		li.className = 'ink-box opponent challenger';
 		li.innerHTML = `
-			<span class="choice-icon challenger-icon" style="--icon-bg:${F.look.body}">${F.role[0]}</span>
-			<div><p class="weapon-name">${esc(F.label)}</p><p class="weapon-meta">${esc(F.role)}</p>
-			<p class="sealed"><span class="sealed-thumb" aria-hidden="true">?</span><span>weapon sealed${c.source.armory ? ' · forged by you' : ''}</span></p></div>
-			<button class="btn btn-small btn-primary">Fight</button>`;
+			<span class="choice-icon challenger-icon" style="--icon-bg:${F.look.body}">${[...nm.role(c.wielder)][0]}</span>
+			<div><p class="weapon-name">${esc(nm.wielder(c.wielder))}</p><p class="weapon-meta">${esc(nm.role(c.wielder))}</p>
+			<p class="sealed"><span class="sealed-thumb" aria-hidden="true">?</span><span>${tx('duels.sealed')}${c.source.armory ? tx('duels.forgedByYou') : ''}</span></p></div>
+			<button class="btn btn-small btn-primary">${tx('duels.fight')}</button>`;
 		li.querySelector('button').addEventListener('click', () => chooseFighter(w, c, 'duels'));
 		list.appendChild(li);
 	}
@@ -2205,10 +2231,10 @@ function renderSmith() {
 	for (const w of d.weapons) counts[w.type] = (counts[w.type] || 0) + 1;
 	const fav = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
 	const rows = [
-		['Forged', d.weapons.length],
-		['Favourite', fav ? TYPES[fav[0]].label : '—'],
-		['Duels won', d.wins || 0],
-		['Duels lost', d.losses || 0],
+		[tx('smith.forged'), d.weapons.length],
+		[tx('smith.fav'), fav ? nm.type(fav[0]) : '—'],
+		[tx('smith.won'), d.wins || 0],
+		[tx('smith.lost'), d.losses || 0],
 	];
 	// The same stat tiles as the weapon page.
 	$('smith-stats').innerHTML = rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(String(v))}</dd></div>`).join('');
@@ -2255,7 +2281,7 @@ const actions = {
 	'wielder-prev': () => turnCarousel(-1),
 	'wielder-next': () => turnCarousel(1),
 	dice: () => {
-		draft.name = randomName(draft.type, draft.trait);
+		draft.name = randomNameL(draft.type, draft.trait);
 		draft.customName = false;
 		$('name').value = draft.name;
 	},
@@ -2303,6 +2329,7 @@ const actions = {
 		const rec = store.data.weapons.find((w) => w.id === inspectId);
 		if (rec) openShare(rec);
 	},
+	lang: () => setLang(getLang() === 'zh' ? 'en' : 'zh'),
 	'share-close': () => $('share-modal').close(),
 	'share-card': async () => {
 		if (!shareCard) return;
@@ -2330,5 +2357,42 @@ document.addEventListener('click', (e) => {
 
 // --------------------------------------------------------------- boot ---
 
+// The language: static text is filled in by data-i18n, and a switch redoes
+// the current screen's own text. The button names the language it switches to.
+function syncLangUi() {
+	const b = $('lang-btn');
+	b.textContent = getLang() === 'zh' ? 'EN' : '中';
+	b.lang = getLang() === 'zh' ? 'en' : 'zh';
+	b.setAttribute('aria-label', tx('lang.aria'));
+	for (const el of document.querySelectorAll('[data-action="mute"]')) el.setAttribute('aria-label', tx(sfx.isMuted() ? 'audio.unmute' : 'audio.mute'));
+	for (const el of document.querySelectorAll('[data-action="mute-music"]')) el.setAttribute('aria-label', tx(sfx.isMusicMuted() ? 'audio.unmuteMusic' : 'audio.muteMusic'));
+}
+
+function rerenderScreen() {
+	if (current === 'armory') renderArmory();
+	else if (current === 'duels') renderDuels();
+	else if (current === 'smith') renderSmith();
+	else if (current === 'read') readRelang();
+	else if (current === 'forge' && draft) {
+		$('part-tip').hidden = true;
+		$('forge-stats').innerHTML = '';
+		$('forge-type').textContent = nm.type(draft.type).toLowerCase();
+		setPen(false);
+		selectPart(activePart);
+	} else if (current === 'empower' && draft) {
+		$('empower-name').textContent = nm.type(draft.type).toLowerCase();
+		if (quenchModal.open) { $('quench-result').innerHTML = powerCardHtml(draft); $('quench-modal-title').textContent = draft.prevTrait ? tx('quench.retitle') : tx('quench.title'); }
+		renderEmpower();
+	} else if (current === 'showcase' && draft) renderShowcase(showcaseMode === 'new' ? draft : hydrate(store.data.weapons.find((w) => w.id === inspectId) || draft), false);
+	else if (current === 'fighter') { fighterSub(); renderWielders(); }
+}
+
+onLangChange(() => {
+	syncLangUi();
+	rerenderScreen();
+});
+
 store.load();
+applyStatic();
+syncLangUi();
 show('home');
