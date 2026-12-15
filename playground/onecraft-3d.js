@@ -597,6 +597,29 @@ function fitDistance(size, cam) {
 }
 
 const easeOutBack = (t) => 1 + 2.70158 * Math.pow(t - 1, 3) + 1.70158 * Math.pow(t - 1, 2);
+// A hit's escape/knockback shape, 0..1..0: very fast sharp ease-out, a short hold
+// (a slight wobble if asked), then a slower ease-in-out return. Returns -1 when over.
+const slideCurve = (t, out, hold, back, wobble = 0) => {
+	if (t < out) return 1 - (1 - t / out) ** 3;
+	if (t < out + hold) return 1 + wobble * Math.sin((t - out) * 45) * (1 - (t - out) / hold);
+	const u = (t - out - hold) / back;
+	if (u >= 1) return -1;
+	return 1 - (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
+};
+// How each weapon feels on a clean hit. tl: hit-stop stages ({dur, scale}, real
+// seconds, played one after the other); shake with an x/y bias; punch is the
+// camera push; shove is the target's slide in metres (negative pulls it in);
+// delay holds the slide until the freeze is over.
+const HIT_FEEL = {
+	sword: { tl: [{ dur: 0.04, scale: 0.04 }, { dur: 0.06, scale: 0.3 }], shake: 0.09, bias: [1.6, 0.4], punch: 0.45, shove: 0.16, delay: 0.1 },
+	scythe: { tl: [{ dur: 0.05, scale: 0.04 }, { dur: 0.1, scale: 0.25 }, { dur: 0.03, scale: 0.04 }], shake: 0.1, bias: [1.5, 0.5], punch: 0.5, shove: -0.2, delay: 0.18 },
+	axe: { tl: [{ dur: 0.12, scale: 0.04 }], shake: 0.17, bias: [0.35, 1.6], punch: 0.7, shove: 0.55, delay: 0.12 },
+	blunt: { tl: [{ dur: 0.15, scale: 0.04 }], shake: 0.19, bias: [0.25, 1.7], punch: 0.7, shove: 0.45, delay: 0.15, dizzy: 1 },
+	spear: { tl: [{ dur: 0.05, scale: 0.04 }], shake: 0.03, bias: [1, 1], punch: 1.1, shove: 0.45, delay: 0.05 },
+	wand: { tl: [{ dur: 0.12, scale: 0.5 }], shake: 0.05, bias: [1, 1], punch: 0.3, shove: 0, delay: 0 },
+	bow: { tl: [{ dur: 0.03, scale: 0.04 }], shake: 0.03, bias: [1, 1], punch: 0.3, shove: 0, delay: 0, recoil: -0.5 },
+	gun: { tl: [{ dur: 0.03, scale: 0.04 }], shake: 0.035, bias: [1, 1], punch: 0.3, shove: 0, delay: 0, recoil: -0.6 },
+};
 
 // ------------------------------------------------- ambient particles -----
 
@@ -4141,12 +4164,14 @@ export class ArenaView {
 			this.scene.add(w);
 		});
 		this.fight = fight;
-		this.state = [0, 1].map(() => ({ phase: 'idle', variant: 0, flash: 0, flinch: 0, block: 0, dodge: 0, dodgeDir: 1, dizzy: 0, ko: 0, lastX: 0, walk: 0, spinHit: 0, knock: 0, recoil: 0, recoilV: 0, slideT: -1, slideD: 0, slideOut: 0.12, slideBack: 0.18, slideLean: 0, slide: 0, lean: 0, burnAcc: 0, poisonAcc: 0 }));
+		this.state = [0, 1].map(() => ({ phase: 'idle', variant: 0, flash: 0, flinch: 0, block: 0, dodge: 0, dodgeDir: 1, dizzy: 0, ko: 0, lastX: 0, walk: 0, spinHit: 0, knock: 0, recoil: 0, recoilV: 0, slideT: -1, slideD: 0, slideOut: 0.12, slideBack: 0.18, slideLean: 0, slideHold: 0.1, slideWait: 0, slide: 0, lean: 0, dodgeT: -1, dodgeMode: 'side', dodgeZ: 0, burnAcc: 0, poisonAcc: 0 }));
 		this.state.forEach((s, i) => { s.lastX = fight.f[i].x; });
 		this.camMid = 0;
 		this.punch = 0;
 		this.roll = 0;
 		this.shake = 0;
+		this.shakeBias = [1, 1];
+		this.hitTL = [];
 		this.stompShake = null;
 		this.intro = reducedMotion() ? 1 : 0;
 		this.orbit = 0;
@@ -4267,7 +4292,7 @@ export class ArenaView {
 			st[on].block = 0.6;
 			st[by].dizzy = 0.7;
 			st[by].knock += (by === 0 ? -1 : 1) * 0.22;
-			this.shove(by, 0.5, { out: 0.14, back: 0.5, lean: 0.3 }); // thrown off: leans back and reels
+			this.shove(by, 0.5, { out: 0.09, hold: 0.12, back: 0.4, lean: 0.3, wobble: 0.05 }); // thrown off: leans back and reels
 			this.kick(by, -0.9);
 			this.kick(on, 0.45);
 			const m = this.bladesMeet(by, on);
@@ -4280,6 +4305,7 @@ export class ArenaView {
 				this.shake = 0.18;
 				this.punch = 0.8;
 				this.stop = 0.16;
+				this.shakeBias = [1, 1];
 			}
 			this.beat?.('parry', on);
 		} else if (e.kind === 'hit') {
@@ -4313,7 +4339,22 @@ export class ArenaView {
 				const body = this.warriors[target].position.clone().setY(1.0);
 				body.z += 0.25;
 				this.fx.marks.slash(body, this.camera, e.crit ? '#FFD36A' : this.colours[e.by] || '#FFFFFF', e.crit ? 2.3 : 1.1);
-				if (heavy || e.crit) this.fx.marks.ring(this.warriors[target].position.x, e.crit ? 1.8 : 0.9);
+				const F = HIT_FEEL[this.types[e.by]] || HIT_FEEL.sword;
+				const tx = this.warriors[target].position.x;
+				if (heavy || e.crit) this.fx.marks.ring(tx, Math.max(e.crit ? 1.8 : 0.9, this.types[e.by] === 'blunt' ? 1.7 : 0));
+				if (this.types[e.by] === 'blunt') {
+					// The floor takes the blow: an ink dust ring and puffs thrown out.
+					for (let k = 0; k < 4; k++) this.fx.dust(tx);
+					this.sprite(this.warriors[target].position.clone().setY(0.1), 'smoke-04', { n: 6, colour: '#D8C8A8', size: 0.7, life: 0.6, rise: 0.3, spread: 0.55, add: false });
+					s.dizzy = Math.max(s.dizzy, F.dizzy * (e.crit ? 1.3 : 1)); // longer dizzy stars
+				}
+				if (this.types[e.by] === 'wand') {
+					// A ring of light round the target.
+					this.fx.marks.ring(tx, 1.3);
+					this.sprite(body, 'spark-01', { n: 10, colour: '#CFE9FF', size: 0.45, life: 0.45, rise: 0.2, spread: 0.5 });
+				}
+				if (F.recoil) this.kick(e.by, F.recoil); // the shooter's weapon jolts
+				if (F.shove && !e.crit) this.shove(target, F.shove, { out: 0.09, hold: 0.1, back: 0.35, delay: F.delay, wobble: 0.04 });
 				this.elementBurst(this.powers?.[e.by], body);
 				// A life-stealing blow: red motes stream from the foe to the striker.
 				if (this.fight.f[e.by]?.lifesteal > 0) {
@@ -4338,10 +4379,17 @@ export class ArenaView {
 				this.onSound?.(e.crit ? 'crit' : 'hit', { type: this.types[e.by], at });
 			}
 			if (!calm) {
-				this.shake = e.crit ? 0.22 : heavy ? 0.14 : e.blocked ? 0.06 : 0.08;
-				this.punch = e.crit ? 1.4 : 0.45;
+				const F = HIT_FEEL[this.types[e.by]] || HIT_FEEL.sword;
+				const mk = this.massK(e.by);
+				this.shake = e.crit ? 0.22 : e.blocked ? 0.06 : F.shake * mk;
+				this.shakeBias = e.blocked || e.crit ? [1, 1] : F.bias;
+				this.punch = e.crit ? 1.4 : e.blocked ? 0.45 : F.punch;
 				this.roll = e.crit ? (Math.random() - 0.5) * 0.14 : 0;
-				this.stop = e.cin ? 0.6 : e.sig ? 0.45 : e.crit ? 0.24 : e.blocked ? 0.07 : 0.055; // hit-stop: the world holds its breath
+				// hit-stop: the world holds its breath. A plain hit plays the weapon's
+				// own stages (frozen, then dragging, then snapping back); a crit or
+				// signature keeps its long single freeze.
+				if (e.cin || e.sig || e.crit || e.blocked) this.stop = e.cin ? 0.6 : e.sig ? 0.45 : e.crit ? 0.24 : 0.07;
+				else this.hitTL = F.tl.map((g) => ({ ...g }));
 				if (e.sig) { this.shake = e.cin ? 0.42 : 0.34; this.punch = 2; }
 			}
 			this.beat?.(e.crit ? 'crit' : e.blocked ? 'block' : 'hit', target);
@@ -4360,26 +4408,41 @@ export class ArenaView {
 			this.sprite(where.clone().setY(1.0), 'trace-01', { n: 3, colour: '#FFFFFF', size: 1.2, life: 0.28, rise: 0, spread: 0.3, rot: Math.PI / 2 });
 			this.onSound?.('dodge');
 			s.dodgeDir = Math.random() < 0.5 ? -1 : 1;
-			this.shove(1 - e.by, 0.7, { out: 0.12, back: 0.18, lean: 0.12 }); // a quick hop back, then snap in
+			// A big, very fast escape (1.2 m in 0.08 s), a held beat, then a slow
+			// return: sideways or straight back, picked at random.
+			s.dodgeMode = Math.random() < 0.5 ? 'side' : 'back';
+			s.dodgeT = 0;
+			if (s.dodgeMode === 'back') this.shove(1 - e.by, 1.2, { out: 0.08, hold: 0.1, back: 0.35, lean: 0.12 });
+			// (Was: this.shove(1 - e.by, 0.7, { out: 0.12, back: 0.18, lean: 0.12 }); with a symmetric sin sideways.)
 			this.rigs?.[1 - e.by]?.react(s.dodgeDir < 0 ? 'Dodge_Left' : 'Dodge_Right');
 		} else if (e.kind === 'status') this.statusFx(e);
 	}
 	// A visual-only reaction on top of the sim: the fighter slides back `d`
 	// metres (quick out, slower and slightly overshooting back) and leans back;
 	// both return to zero. Sim positions are never touched.
-	shove(side, d, { out = 0.12, back = 0.18, lean = 0 } = {}) {
+	// Now: fast out, a short hold (with a wobble), a slower ease-in-out return.
+	// delay waits that long (e.g. for the hit-stop) before moving.
+	shove(side, d, { out = 0.09, back = 0.35, lean = 0, hold = 0.08, delay = 0, wobble = 0 } = {}) {
 		const s = this.state?.[side];
 		if (!s) return;
-		Object.assign(s, { slideT: 0, slideD: d, slideOut: out, slideBack: back, slideLean: lean });
+		Object.assign(s, { slideT: 0, slideD: d, slideOut: out, slideBack: back, slideHold: hold, slideWait: delay, slideLean: lean, slideWobble: wobble });
+	}
+	// A mass proxy for the striker's weapon (head width x length), as a shake
+	// multiplier kept between 0.7 and 1.5.
+	massK(side) {
+		const ud = this.weapons?.[side]?.userData, sc = this.weapons?.[side]?.scale?.x || 1;
+		const hw = (ud?.analysis?.headW || 0) / (ud?.P || 1), len = ud?.length || 0;
+		const m = hw * len * sc * sc;
+		return Number.isFinite(m) && m > 0 ? clamp(m / 0.4, 0.7, 1.5) : 1;
 	}
 	stepShove(s, dt) {
 		if (s.slideT < 0) { s.slide = 0; s.lean = 0; return; }
+		if (s.slideWait > 0) { s.slideWait -= dt; return; }
 		s.slideT += dt;
 		const t = s.slideT;
-		let v;
-		if (t < s.slideOut) v = 1 - (1 - t / s.slideOut) ** 2;
-		else if (t < s.slideOut + s.slideBack) v = 1 - easeOutBack((t - s.slideOut) / s.slideBack);
-		else { v = 0; s.slideT = -1; }
+		// (Was: quadratic out, then easeOutBack home with an overshoot.)
+		let v = slideCurve(t, s.slideOut, s.slideHold ?? 0.08, s.slideBack, s.slideWobble || 0);
+		if (v < 0) { v = 0; s.slideT = -1; }
 		s.slide = s.slideD * v;
 		s.lean = s.slideLean * v;
 	}
@@ -4475,7 +4538,7 @@ export class ArenaView {
 		switch (e.status) {
 			case 'staggered':
 				this.state[on].dizzy = 1.2;
-				this.shove(on, 0.5, { out: 0.14, back: 0.5, lean: 0.3 });
+				this.shove(on, 0.5, { out: 0.09, hold: 0.12, back: 0.4, lean: 0.3, wobble: 0.05 });
 				this.sprite(body.clone().setY(1.9), 'star-04', { n: 3, colour: '#FFE27A', size: 0.35, life: 0.5, rise: 0.5, spread: 0.3 });
 				break;
 			case 'burning':
@@ -5173,6 +5236,7 @@ export class ArenaView {
 			this.sprite(foe.position.clone().setY(0.1), 'spark-01', { n: 16, colour: '#FFE08A', size: 0.55, life: 0.55, rise: 1.2, spread: 1.4 });
 			this.state[1 - c.by].knock += dir * 0.5; // thrown back hard
 			this.state[1 - c.by].flinch = 1;
+			this.shakeBias = [1, 1];
 			this.shake = 0.6; // a big shake: the shot is wide, so it must be
 			this.roll = (Math.random() < 0.5 ? -1 : 1) * 0.07;
 		}
@@ -5207,6 +5271,7 @@ export class ArenaView {
 			this.cine = null;
 		}
 		this.stop = 0;
+		this.hitTL = [];
 		this.shot = { kind: 'wide', t: 0, dur: Infinity, side: 0, cut: false };
 		this.celeb = { side: winnerSide === 0 || winnerSide === 1 ? winnerSide : -1, t: 0, a0: null };
 	}
@@ -5516,7 +5581,7 @@ export class ArenaView {
 		w.userData.mat.color.setHex(0x8f857a);
 		w.rotation.z += side === 0 ? 0.28 : -0.28;
 		w.scale.y *= 0.82;
-		if (!reducedMotion()) this.shake = 0.2;
+		if (!reducedMotion()) { this.shake = 0.2; this.shakeBias = [1, 1]; }
 		this.fx.hit(this.tipOf(side), { crit: false, blocked: true, heavy: false, colour: '#8f857a', dir: 0 });
 	}
 
@@ -5549,7 +5614,14 @@ export class ArenaView {
 	update(dt, rawDt = dt) {
 		this.rawDt = rawDt;
 		if (this.celeb) this.celeb.t += rawDt;
-		if (this.stop > 0) { this.stop -= rawDt; dt *= 0.04; }
+		let tsc = 1;
+		if (this.stop > 0) { this.stop -= rawDt; tsc = 0.04; }
+		if (this.hitTL?.length) {
+			// The hit-stop timeline: stages play in real time, each at its own speed.
+			if (reducedMotion()) this.hitTL.length = 0;
+			else { const g = this.hitTL[0]; g.dur -= rawDt; tsc = Math.min(tsc, g.scale); if (g.dur <= 0) this.hitTL.shift(); }
+		}
+		dt *= tsc;
 		// The ultimate runs at full speed, ahead of the hit-stop it ends with.
 		if (this.cine?.state === 'act') this.stepCine(dt);
 		this.time += dt;
@@ -5609,6 +5681,11 @@ export class ArenaView {
 			}
 			for (const k of ['flinch', 'block', 'dizzy']) s[k] = Math.max(0, s[k] - dt * (k === 'dizzy' ? 0.8 : 3));
 			s.dodge = Math.max(0, s.dodge - dt * 3.5);
+			if (s.dodgeT >= 0) {
+				s.dodgeT += dt;
+				const dv = slideCurve(s.dodgeT, 0.08, 0.1, 0.35);
+				if (dv < 0) { s.dodgeT = -1; s.dodgeZ = 0; } else s.dodgeZ = s.dodgeMode === 'side' ? dv * 1.2 * s.dodgeDir : 0;
+			}
 			// Knockback eases off; the weapon's jolt is a damped spring.
 			s.knock *= Math.max(0, 1 - dt * 5);
 			this.stepShove(s, dt);
@@ -5640,7 +5717,7 @@ export class ArenaView {
 				const lunge = ['windup', 'swing', 'recover'].includes(fi.phase) && !over && !fi.ranged ? pose(fi.type, fi.phase, clamp(t, 0, 1), s.variant).lunge * 0.6 : 0;
 				place(lunge);
 				if (mine && cine.state === 'act') { war.position.x += fx * cine.adv; war.position.z += fz * cine.adv; war.position.y = cine.y; }
-				rig.model.position.z = s.dodge ? Math.sin(s.dodge * Math.PI) * 0.75 * s.dodgeDir : 0;
+				rig.model.position.z = s.dodgeZ; // (Was: s.dodge ? Math.sin(s.dodge * Math.PI) * 0.75 * s.dodgeDir : 0)
 				war.rotation.z = over ? 0 : s.lean;
 				if (Math.abs(moved) > 0.004 && Math.random() < 0.15) this.fx.dust(fi.x);
 				const swinging = !over && (fi.phase === 'swing' || (fi.phase === 'windup' && t > 0.85));
@@ -5730,8 +5807,9 @@ export class ArenaView {
 		this.punch = Math.max(0, this.punch - dt * 3);
 		d *= 1 - this.punch * 0.12;
 		this.shake = Math.max(0, this.shake - dt);
-		const sx = this.shake ? (Math.random() - 0.5) * this.shake : 0;
-		const sy = this.shake ? (Math.random() - 0.5) * this.shake : 0;
+		const sx = this.shake ? (Math.random() - 0.5) * this.shake * this.shakeBias[0] : 0;
+		const sy = this.shake ? (Math.random() - 0.5) * this.shake * this.shakeBias[1] : 0;
+		if (!this.shake) this.shakeBias = [1, 1];
 		this.roll *= Math.max(0, 1 - dt * 6);
 		// Intro: swoop in from high and wide. KO: orbit the winner.
 		// (Kept close: the fighters fill the frame from the first second, the
