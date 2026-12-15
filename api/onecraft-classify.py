@@ -12,6 +12,7 @@ Response: {"type": "sword"}  or  {"type": null, "error": "..."}
 
 import json
 import os
+import re
 import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler
@@ -100,13 +101,33 @@ def classify(image):
     return found
 
 
+# Local development only: a page served from localhost may call the live API.
+LOCAL_ORIGIN = re.compile(r"^http://(localhost|127\.0\.0\.1)(:\d+)?$")
+
+
 class handler(BaseHTTPRequestHandler):
+    def cors(self):
+        origin = self.headers.get("Origin") or ""
+        if LOCAL_ORIGIN.match(origin):
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Vary", "Origin")
+            self.send_header("Access-Control-Allow-Methods", "POST, OPTIONS")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type")
+            self.send_header("Access-Control-Max-Age", "600")
+
+    def do_OPTIONS(self):
+        self.send_response(204)
+        self.cors()
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
     def reply(self, status, data):
         out = json.dumps(data).encode()
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
         self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", str(len(out)))
+        self.cors()
         self.end_headers()
         self.wfile.write(out)
 
