@@ -229,8 +229,12 @@ async function championsOf(env, playerId) {
 
 async function historyOf(env, playerId, limit) {
 	const { results } = await env.DB.prepare(
-		`SELECT d.*, pa.name AS a_owner, pb.name AS b_owner FROM duels d
+		`SELECT d.*, pa.name AS a_owner, pb.name AS b_owner,
+		        json_extract(wa.record, '$.customName') AS a_custom, wa.relic AS a_relic,
+		        json_extract(wb.record, '$.customName') AS b_custom, wb.relic AS b_relic
+		 FROM duels d
 		 LEFT JOIN players pa ON pa.id = d.a_player LEFT JOIN players pb ON pb.id = d.b_player
+		 LEFT JOIN weapons wa ON wa.id = d.a_weapon LEFT JOIN weapons wb ON wb.id = d.b_weapon
 		 WHERE d.a_player = ? OR d.b_player = ? ORDER BY d.at DESC, d.id DESC LIMIT ?`,
 	).bind(playerId, playerId, limit).all();
 	return results.map((d) => {
@@ -240,8 +244,9 @@ async function historyOf(env, playerId, limit) {
 			role: mine ? 'challenger' : 'defender',
 			won: (d.winner === 0) === mine,
 			delta: mine ? d.a_delta : d.b_delta,
-			weapon: { id: mine ? d.a_weapon : d.b_weapon, name: mine ? d.a_name : d.b_name },
-			opponent: { id: mine ? d.b_weapon : d.a_weapon, name: mine ? d.b_name : d.a_name, owner: mine ? d.b_owner : d.a_owner },
+			// customName / oddity let the client translate generated names per viewer.
+			weapon: { id: mine ? d.a_weapon : d.b_weapon, name: mine ? d.a_name : d.b_name, customName: !!(mine ? d.a_custom : d.b_custom), oddity: (mine ? d.a_relic : d.b_relic) || null },
+			opponent: { id: mine ? d.b_weapon : d.a_weapon, name: mine ? d.b_name : d.a_name, owner: mine ? d.b_owner : d.a_owner, customName: !!(mine ? d.b_custom : d.a_custom), oddity: (mine ? d.b_relic : d.a_relic) || null },
 		};
 	});
 }
@@ -349,6 +354,36 @@ async function match(req, env, player) {
 	return json({ opponent: { weaponId: row.id, record: parseRecord(row), owner: row.owner, rating: round(row.rating, 1), relic: row.relic || null } });
 }
 
+// GET /v1/opponents?for=<weaponId>&n=6 — other players' weapons, no auth needed.
+// With `for`, the ones nearest in rating to that weapon; else a random sample.
+// Never your own (when a valid key is sent) nor the owner of `for`.
+async function opponents(url, req, env) {
+	const n = Math.min(12, Math.max(1, Math.floor(Number(url.searchParams.get('n'))) || 6));
+	const forId = (url.searchParams.get('for') || '').slice(0, 80);
+	const exclude = new Set();
+	if (/^Bearer\s+\S+$/.test(req.headers.get('Authorization') || '')) {
+		try { exclude.add((await authenticate(req, env)).id); } catch { /* a bad key just means nothing to exclude */ }
+	}
+	let anchor = null;
+	if (forId) {
+		anchor = await env.DB.prepare('SELECT rating, player_id FROM weapons WHERE id = ?').bind(forId).first();
+		if (anchor) exclude.add(anchor.player_id);
+	}
+	const skip = [...exclude];
+	const notMine = skip.length ? `WHERE w.player_id NOT IN (${skip.map(() => '?').join(',')})` : '';
+	const sql = `SELECT w.*, p.name AS owner FROM weapons w JOIN players p ON p.id = w.player_id ${notMine}`;
+	let rows;
+	if (anchor) {
+		// Nearest 2n by rating, then n of them at random so the list varies.
+		rows = (await env.DB.prepare(`${sql} ORDER BY ABS(w.rating - ?) LIMIT ?`).bind(...skip, anchor.rating, n * 2).all()).results;
+		for (let i = rows.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [rows[i], rows[j]] = [rows[j], rows[i]]; }
+		rows = rows.slice(0, n);
+	} else {
+		rows = (await env.DB.prepare(`${sql} ORDER BY RANDOM() LIMIT ?`).bind(...skip, n).all()).results;
+	}
+	return json({ opponents: rows.map((row) => ({ weaponId: row.id, record: parseRecord(row), owner: row.owner, rating: round(row.rating, 1), relic: row.relic || null })) });
+}
+
 async function duel(req, env, player) {
 	const body = await readBody(req);
 	const mine = await env.DB.prepare('SELECT * FROM weapons WHERE id = ? AND player_id = ?').bind(String(body.championId || ''), player.id).first();
@@ -392,7 +427,7 @@ async function leaderboard(url, env) {
 		weapons: results.map((row) => {
 			const rec = parseRecord(row);
 			const out = {
-				weaponId: row.id, name: rec.name, type: rec.type, trait: rec.trait, rarity: rec.rarity, owner: row.owner,
+				weaponId: row.id, name: rec.name, customName: !!rec.customName, oddity: row.relic || null, type: rec.type, trait: rec.trait, rarity: rec.rarity, owner: row.owner,
 				rating: round(row.rating, 1), wins: row.wins, losses: row.losses, relic: row.relic || null,
 			};
 			if (!row.relic || owned.has(row.relic)) out.outline = rec.outline;
@@ -414,6 +449,7 @@ async function route(req, env) {
 	if (path === '/v1/register' && method === 'POST') return register(req, env);
 	if (path === '/v1/recover' && method === 'POST') return recover(req, env);
 	if (path === '/v1/leaderboard' && method === 'GET') return leaderboard(url, env);
+	if (path === '/v1/opponents' && method === 'GET') return opponents(url, req, env);
 	if (!path.startsWith('/v1/')) throw new HttpError(404, 'Not found');
 
 	const player = await authenticate(req, env);

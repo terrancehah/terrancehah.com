@@ -13,6 +13,7 @@ import { PRESETS, PRESET_GRIP, SHEET, swordOutline } from './onecraft-presets.js
 import { drawOutline, outlinePath, drawCard, shareCanvas } from './onecraft-card.js';
 import * as sfx from './onecraft-audio.js';
 import { playCutIn } from './onecraft-cutin.js';
+import { finishOf, fightSummary as summaryOf } from './onecraft-summary.js';
 import { ODDITIES, matchOddity, oddityScores } from './onecraft-oddities.js';
 import * as onlineApi from './onecraft-online.js';
 // `tx` is the translator (the `t` in many scopes below is a trait).
@@ -123,6 +124,8 @@ const threeReady = import('./onecraft-3d.js')
 		arenaView.onSound = arenaSound;
 		// A relic's ultimate: the eye cut-in with its name, then the leap.
 		arenaView.onCutIn = ({ name, eyes }) => {
+			// The cin hit itself stays inside the 3D view; mark the ultimate for the result summary.
+			duelEvents.push({ kind: 'cutin', cin: true, time: fight?.time ?? 0 });
 			// The crowd keeps quiet over the cut-in, then reacts to it.
 			crowd.hold = true;
 			const shown = playCutIn({ root: $('arena-stage'), eyes, name: nm.verb(name), colour: '#ffd36a' });
@@ -193,7 +196,7 @@ function show(name) {
 	// none elsewhere (the result screen plays its own short fanfare).
 	sfx.music(name === 'home' ? 'music-hall' : name === 'arena' ? 'music-battle' : null, { volume: name === 'home' ? 0.16 : 0.2 });
 	if (name !== 'armory') { pickingDuel = false; pickSlot = null; }
-	if (name === 'duels' && current !== 'duels') rk.stale = true;
+	if (name === 'duels' && current !== 'duels') { rk.stale = true; duelOpps = null; }
 	current = name;
 	for (const s of document.querySelectorAll('.screen')) s.hidden = s.dataset.screen !== name;
 	const tabs = $('tabs');
@@ -2048,7 +2051,7 @@ async function startDuel(playerRec, foe, wielder = playerRec.wielder, ranked = n
 	foe = foe || pick(rosterFor(playerRec));
 	const player = hydrate({ ...playerRec, wielder });
 	const opp = foe.weapon;
-	duel = { playerId: ranked ? null : playerRec.id, foe, player, opp, wielder, ranked, cloaked: !!ranked?.cloaked };
+	duel = { playerId: ranked ? null : playerRec.id, foe, player, opp, wielder, ranked, cloaked: !!(ranked?.cloaked || foe.cloaked) };
 	show('arena');
 	resetFx();
 	$('hp-who-0').textContent = WIELDERS[wielder] ? nm.wielder(wielder) : tx('arena.someone');
@@ -2062,7 +2065,9 @@ async function startDuel(playerRec, foe, wielder = playerRec.wielder, ranked = n
 	const who = (w) => `${WIELDERS[w.wielder] ? nm.role(w.wielder) : tx('arena.someone')}${w.trait ? ` · ${nm.trait(w.trait)}` : ''}`;
 	$('arena-kit').textContent = `${who(player)}  vs  ${duel.cloaked ? (WIELDERS[opp.wielder] ? nm.role(opp.wielder) : tx('arena.someone')) : who(opp)}`;
 	// Ranked: the Worker's seed, so this plays out the fight it already decided.
-	fight = createFight(player, opp, ranked ? ranked.seed : Date.now() & 0xffffff);
+	duelEvents = [];
+	duelRng = ranked ? ranked.seed : Date.now() & 0xffffff;
+	fight = createFight(player, opp, duelRng);
 	updateHud();
 	sfx.preload([...ARENA_SOUNDS, 'music-victory']);
 	sfx.loop('crowd-ambience', { volume: 0.32 });
@@ -2123,7 +2128,7 @@ function runFight() {
 		if (arenaView?.frozen()) acc = 0;
 		while (acc >= STEP && !fight.over && !arenaView?.frozen()) {
 			acc -= STEP;
-			for (const e of stepFight(fight, STEP)) onFightEvent(e, names);
+			for (const e of stepFight(fight, STEP)) { duelEvents.push(e); onFightEvent(e, names); }
 		}
 		updateHud();
 		if (fight.over) {
@@ -2614,6 +2619,9 @@ function updateHud() {
 }
 
 let lastCard = null;
+// Every event of the current duel, in order (fight.events only keeps the last step); feeds the result summary.
+let duelEvents = [];
+let duelRng = 1;
 
 async function endFight(won, f) {
 	if (stage) stage.timeScale = 1;
@@ -2642,9 +2650,27 @@ async function endFight(won, f) {
 	stampEl.style.animation = '';
 	$('result-title').textContent = won ? tx('result.victory') : tx('result.defeat');
 	const hpLeft = Math.round(f.f[0].hp);
-	$('result-note').textContent = won
-		? tx('result.win', { name: nm.weapon(duel.player), hp: hpLeft, s: Math.round(f.time) })
-		: tx('result.loss', { name: duel.cloaked ? tx('online.hidden') : nm.weapon(duel.opp), s: Math.round(f.time) });
+	// $('result-note').textContent = won
+	// 	? tx('result.win', { name: nm.weapon(duel.player), hp: hpLeft, s: Math.round(f.time) })
+	// 	: tx('result.loss', { name: duel.cloaked ? tx('online.hidden') : nm.weapon(duel.opp), s: Math.round(f.time) });
+	{
+		const lang = getLang();
+		const winner = f.f[won ? 0 : 1];
+		const summary = summaryOf({
+			lang, won,
+			weapon: nm.weapon(duel.player),
+			foeWeapon: duel.cloaked ? tx('online.hidden') : nm.weapon(duel.opp),
+			fighter: WIELDERS[duel.wielder] ? nm.wielder(duel.wielder) : '',
+			foeFighter: WIELDERS[duel.foe?.wielder] ? nm.wielder(duel.foe.wielder) : '',
+			time: Math.round(f.time),
+			hp: Math.round(winner.hp),
+			maxHp: Math.round(winner.maxHp),
+			finish: finishOf(f, duelEvents),
+			events: duelEvents,
+			rng: duelRng,
+		});
+		$('result-note').textContent = summary.headline + (summary.line ? (lang === 'zh' ? '' : ' ') + summary.line : '');
+	}
 	document.querySelector('[data-action="rematch"]').hidden = !!ranked;
 	renderRankedResult(won);
 	$('card-img').removeAttribute('src');
@@ -2688,7 +2714,8 @@ function renderArmory() {
 		li.tabIndex = 0;
 		li.setAttribute('role', 'button');
 		li.setAttribute('aria-label', tx(pickingDuel ? 'armory.pickAria' : 'armory.inspect', { name: nm.weapon(w) }));
-		if (pickingDuel && w.id === (pickSlot != null ? slotChamp(pickSlot)?.record?.id : duelWeapon()?.id)) li.classList.add('is-picked');
+		// if (pickingDuel && w.id === (pickSlot != null ? slotChamp(pickSlot)?.record?.id : duelWeapon()?.id)) li.classList.add('is-picked');
+		if (pickingDuel && (pickSlot != null ? (slotChamp(pickSlot) && sameEntry(slotChamp(pickSlot), w)) : w.id === duelWeapon()?.id)) li.classList.add('is-picked');
 		// Grade in the corner; then name, type, power, blessing and record.
 		// Sharing lives on the weapon's own page.
 		const t = TRAITS[w.trait], bl = BLESSINGS[w.blessing];
@@ -2756,10 +2783,80 @@ function duelWeapon() {
 	return store.data.weapons.find((w) => w.id === duelWeaponId) || latestWeapon();
 }
 
+// ---- the Duel tab: online players' weapons and the house's, mixed ----
+// duelOpps: { forId, pending, list } for the duel weapon on screen. list holds
+// { house, c } (a house fighter from the roster) and { online, o, foe } (another
+// player's weapon). Refetched each visit; offline it is the house alone.
+let duelOpps = null;
+let duelBusy = '', duelMsg = '';
+const shuffled = (a) => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
+// The Worker keeps the local id (cleaned) after your player id.
+const cidOf = (id) => String(id ?? '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40);
+const sameEntry = (c, w) => c.weaponId === `${acct()?.playerId}_${cidOf(w.id)}` || c.record?.id === w.id;
+// Your ranked entry for a local weapon, if it is one.
+const entryOf = (w) => (w && (rk.me?.champions || []).find((c) => sameEntry(c, w))) || null;
+
+function loadDuelOpps(w) {
+	if (duelOpps?.forId === w.id) return;
+	const mark = duelOpps = { forId: w.id, pending: true, list: null };
+	(async () => {
+		// Who you are (for the Ranked tag and rating-near matching), when you have an account.
+		if (acct()?.key && !rk.me) { try { rk.me = await onlineApi.me(); } catch { /* unranked */ } }
+		try { return await onlineApi.opponents(entryOf(w)?.weaponId || null, 6); } catch { return []; }
+	})().then((rows) => {
+		if (duelOpps !== mark) return;
+		const house = rosterFor(w).map((c) => ({ house: true, c }));
+		const mine = acct()?.playerId;
+		const online = [];
+		for (const o of rows || []) {
+			if (online.length >= house.length) break;
+			if (!o?.weaponId || !o.record?.outline || (mine && o.weaponId.startsWith(`${mine}_`))) continue;
+			try {
+				const rec = o.record;
+				online.push({ online: true, o, foe: { wielder: WIELDERS[rec.wielder] ? rec.wielder : WIELDER_KEYS[0], weapon: hydrate(rec), source: { online: true }, cloaked: isCloaked(o.relic, rec) } });
+			} catch { /* a record we can't read: skip it */ }
+		}
+		mark.pending = false;
+		mark.list = shuffled([...online, ...house.slice(0, Math.max(0, house.length - online.length))]);
+		if (current === 'duels' && duelsView === 'practice') renderDuels();
+	});
+}
+
+const duelTag = (cls, text) => `<span class="duel-tag ${cls}">${esc(text)}</span>`;
+
+async function rankedDuelFrom(entry, o) {
+	if (duelBusy) return;
+	duelBusy = o.weaponId;
+	duelMsg = '';
+	renderDuels();
+	try {
+		const res = await onlineApi.duel(entry.weaponId, o.weaponId);
+		// Both sides exactly as the Worker fought them (sanitised), not our copies.
+		const rec = res.opponent?.record || o.record;
+		const relic = res.opponent?.relic ?? o.relic;
+		const owner = res.opponent?.owner ?? o.owner ?? '';
+		const mine = res.champion?.record || entry.record;
+		const foe = { wielder: rec.wielder, weapon: hydrate(rec), source: {} };
+		entry.rating = res.ratingAfter;
+		if (res.winner === 0) entry.wins = (entry.wins || 0) + 1; else entry.losses = (entry.losses || 0) + 1;
+		duelBusy = '';
+		rk.stale = true;
+		duelOpps = null;
+		startDuel(mine, foe, mine.wielder, { seed: res.seed, cloaked: isCloaked(relic, rec), result: res, owner });
+		return;
+	} catch (err) { duelMsg = errText(err); }
+	duelBusy = '';
+	renderDuels();
+}
+
 function renderDuels() {
 	syncDuelsView();
 	if (duelsView !== 'practice') return renderOnline();
 	const w = duelWeapon();
+	if (w) loadDuelOpps(w);
+	const entry = entryOf(w);
+	// Until we know whether you have an account's entries, don't flash "Unranked".
+	const known = !acct()?.key || !!rk.me || !duelOpps?.pending;
 	// $('duel-weapon').textContent = w ? nm.weapon(w) : tx('duels.nothing');
 	const card = $('duel-card');
 	card.hidden = !w;
@@ -2771,10 +2868,14 @@ function renderDuels() {
 			<div class="duel-card-body">
 				<p class="weapon-name"></p>
 				<p class="armory-type">${esc(kindLabel(w))}${t ? ` · ${esc(nm.trait(w.trait))}` : ''}</p>
+				${known ? `<p class="duel-tags">${entry ? duelTag('is-ranked', tx('online.tagRanked')) : duelTag('is-friendly', tx('online.tagUnranked'))}</p>` : ''}
 				<button class="btn btn-small" data-action="swap-duel-weapon">${tx('duels.swap')}</button>
 			</div>`;
 		card.querySelector('.weapon-name').textContent = nm.weapon(w);
 	}
+	const msgEl = $('duel-msg');
+	msgEl.hidden = !duelMsg;
+	msgEl.textContent = duelMsg;
 	const list = $('opponents');
 	list.innerHTML = '';
 	if (!w) {
@@ -2785,17 +2886,37 @@ function renderDuels() {
 		return;
 	}
 	// Challengers: the fighter and the weapon they carry, in plain sight.
-	for (const c of rosterFor(w)) {
-		const F = WIELDERS[c.wielder];
-		const cw = c.weapon;
+	// Until the online list arrives (or if it never does) it is the house's.
+	// for (const c of rosterFor(w)) {
+	const items = duelOpps?.list || rosterFor(w).map((c) => ({ house: true, c }));
+	for (const it of items) {
 		const li = document.createElement('li');
 		li.className = 'ink-box opponent challenger';
-		li.innerHTML = `
-			<span class="choice-icon challenger-icon" style="--icon-bg:${F.look.body}">${[...nm.role(c.wielder)][0]}</span>
-			<div><p class="weapon-name">${esc(nm.wielder(c.wielder))}</p><p class="weapon-meta">${esc(nm.role(c.wielder))}</p>
-			<p class="opp-weapon"><svg class="opp-thumb" viewBox="0 0 100 100" aria-hidden="true"><path d="${outlinePath(cw.outline)}" /></svg><span><b>${esc(nm.weapon(cw))}</b> · ${esc(kindLabel(cw))}${c.source.armory ? esc(tx('duels.forgedByYou')) : ''}</span></p></div>
-			<button class="btn btn-small btn-primary">${tx('duels.fight')}</button>`;
-		li.querySelector('button').addEventListener('click', () => chooseFighter(w, c, 'duels'));
+		if (it.house) {
+			const c = it.c;
+			const F = WIELDERS[c.wielder];
+			const cw = c.weapon;
+			li.innerHTML = `
+				<span class="choice-icon challenger-icon" style="--icon-bg:${F.look.body}">${[...nm.role(c.wielder)][0]}</span>
+				<div><p class="weapon-name">${esc(nm.wielder(c.wielder))}</p><p class="weapon-meta">${esc(nm.role(c.wielder))}</p>
+				<p class="opp-weapon"><svg class="opp-thumb" viewBox="0 0 100 100" aria-hidden="true"><path d="${outlinePath(cw.outline)}" /></svg><span><b>${esc(nm.weapon(cw))}</b> · ${esc(kindLabel(cw))}${c.source.armory ? esc(tx('duels.forgedByYou')) : ''}</span></p>
+				<p class="duel-tags">${duelTag('is-house', tx('online.tagHouse'))}</p></div>
+				<button class="btn btn-small btn-primary">${tx('duels.fight')}</button>`;
+			li.querySelector('button').addEventListener('click', () => chooseFighter(w, c, 'duels'));
+		} else {
+			const o = it.o, r = o.record, F = WIELDERS[it.foe.wielder];
+			const cloaked = it.foe.cloaked;
+			const busy = duelBusy === o.weaponId;
+			li.classList.toggle('is-cloaked', cloaked);
+			li.innerHTML = `
+				<span class="choice-icon challenger-icon" style="--icon-bg:${F.look.body}">${[...nm.role(it.foe.wielder)][0]}</span>
+				<div><p class="weapon-name">${esc(nm.wielder(it.foe.wielder))}</p><p class="weapon-meta">${esc(nm.role(it.foe.wielder))}</p>
+				<p class="opp-weapon">${cloaked ? clothSvg('opp-thumb') : outlineSvg(r.outline, 'opp-thumb')}<span><b>${esc(cloaked ? tx('online.hidden') : nm.weapon(r))}</b> · ${esc(cloaked ? tx('online.relicCloth') : kindLabel(r))}${entry ? ` · ${esc(tx('online.foeRating', { n: Math.round(o.rating ?? 0) }))}` : ''}</span></p>
+				<p class="duel-tags">${duelTag('is-online', tx('online.tagOnline', { owner: o.owner || '?' }))}</p></div>
+				<button class="btn btn-small btn-primary"${duelBusy ? ' disabled' : ''}>${busy ? tx('online.fighting') : tx('duels.fight')}</button>`;
+			// Ranked weapon: a rated duel on the Worker. Otherwise a plain local fight.
+			li.querySelector('button').addEventListener('click', () => (entry ? rankedDuelFrom(entry, o) : chooseFighter(w, it.foe, 'duels')));
+		}
 		list.appendChild(li);
 	}
 }
@@ -2901,7 +3022,7 @@ function renderOnline() {
 				<p class="armory-type">${esc(kindLabel(r))} · ${tx('online.rating', { n: Math.round(c.rating ?? 0) })}</p>
 				<p class="armory-record"><span class="rec-w">${tx('armory.w', { n: c.wins || 0 })}</span> <span class="rec-l">${tx('armory.l', { n: c.losses || 0 })}</span></p>
 				<div class="btn-row champ-actions">
-					<button class="btn btn-small btn-primary" data-action="ranked-find" data-slot="${slot}"${rk.busy ? ' disabled' : ''}>${searching ? tx('online.searching') : tx('online.find')}</button>
+					<!-- <button class="btn btn-small btn-primary" data-action="ranked-find" data-slot="${slot}"${rk.busy ? ' disabled' : ''}>${searching ? tx('online.searching') : tx('online.find')}</button> -->
 					<button class="btn btn-small" data-action="ranked-set" data-slot="${slot}">${tx('online.changeChampion')}</button>
 					<button class="btn btn-small" data-action="ranked-retire" data-slot="${slot}"${rk.busy ? ' disabled' : ''}>${tx('online.retire')}</button>
 				</div>
@@ -2921,7 +3042,7 @@ function renderOnline() {
 			</div></div>`;
 	}
 	const hist = (rk.history || []).map((h) => `<li class="hist-row ${h.won ? 'is-won' : 'is-lost'}">
-			<span class="hist-main">${tx('online.histRow', { you: esc(h.you), foe: esc(h.foe), owner: esc(h.owner) })}</span>
+			<span class="hist-main">${tx('online.histRow', { you: esc(nm.weapon({ name: h.you, customName: h.youCustom, oddity: h.youOddity })), foe: esc(nm.weapon({ name: h.foe, customName: h.foeCustom, oddity: h.foeOddity })), owner: esc(h.owner) })}</span>
 			<span class="hist-res"><b>${h.won ? tx('online.won') : tx('online.lost')}</b> ${signed(h.delta)}</span>
 			<span class="hist-when">${esc(timeAgo(h.at))}</span></li>`).join('');
 	box.innerHTML = `
@@ -2954,7 +3075,8 @@ function renderBoard(msg) {
 	const rows = (rk.board || []).map((r, i) => {
 		const cloaked = !!r.relic && !r.outline;
 		const key = relicKey(r.relic, null);
-		const name = cloaked ? tx('online.hidden') : key ? nm.oddity(key, r.name) : r.name;
+		// const name = cloaked ? tx('online.hidden') : key ? nm.oddity(key, r.name) : r.name;
+		const name = cloaked ? tx('online.hidden') : nm.weapon({ name: r.name, customName: r.customName, oddity: key });
 		const type = r.relic ? tx('kind.relic') : nm.type(r.type).toLowerCase();
 		return `<li class="ink-box board-row${mine.has(r.weaponId) ? ' is-mine' : ''}${r.relic ? ' is-relic' : ''}">
 			<span class="board-rank">${i + 1}</span>
@@ -3217,7 +3339,7 @@ const actions = {
 		show('armory');
 	},
 	'pick-cancel': () => show('duels'),
-	'duels-view': (el) => { duelsView = el.dataset.view; rk.stale = duelsView === 'board' || (duelsView === 'ranked' && !rk.me); renderDuels(); },
+	'duels-view': (el) => { duelsView = el.dataset.view; rk.stale = duelsView === 'board' || (duelsView === 'ranked' && (!rk.me || !rk.history)); renderDuels(); },
 	'online-join': () => onlineJoin(),
 	'online-restore-toggle': () => { rk.restoring = !rk.restoring; rk.msg = ''; renderOnline(); },
 	'online-restore': () => onlineRestore(),
@@ -3233,7 +3355,8 @@ const actions = {
 	'ranked-retire': (el) => rankedRetire(Number(el.dataset.slot)),
 	'ranked-find': (el) => rankedFind(Number(el.dataset.slot)),
 	'ranked-fight': () => rankedFight(),
-	'ranked-back': () => { duelsView = 'ranked'; rk.stale = true; show('duels'); },
+	// 'ranked-back': () => { duelsView = 'ranked'; rk.stale = true; show('duels'); },
+	'ranked-back': () => { duelsView = 'practice'; rk.stale = true; show('duels'); },
 	'inspect-duel': () => {
 		setDuelWeapon(inspectId);
 		show('duels');
@@ -3242,7 +3365,7 @@ const actions = {
 	mute: () => sfx.setMuted(!sfx.isMuted()),
 	'mute-music': () => sfx.setMusicMuted(!sfx.isMusicMuted()),
 	rematch: () => {
-		if (duel?.ranked) { duelsView = 'ranked'; rk.stale = true; show('duels'); return; }
+		if (duel?.ranked) { duelsView = 'practice'; rk.stale = true; show('duels'); return; }
 		const rec = store.data.weapons.find((w) => w.id === duel?.playerId);
 		if (rec) startDuel(rec, duel.foe, duel.wielder);
 		else show('home');
