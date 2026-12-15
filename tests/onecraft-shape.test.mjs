@@ -345,4 +345,26 @@ test('taper: spear heads narrow to the tip, mace heads stay full', () => {
 const fatCrook = () => [[500, 1415], [445, 1400], [410, 1150], [370, 880], [330, 780], [285, 775], [270, 650], [200, 610], [155, 520], [165, 430], [230, 370], [320, 360], [410, 385], [465, 440], [470, 500], [440, 525], [405, 430], [360, 420], [300, 440], [265, 500], [275, 560], [330, 575], [350, 560], [345, 520], [315, 505], [300, 515], [300, 470], [330, 465], [370, 500], [360, 580], [300, 605], [350, 640], [355, 700], [400, 860], [440, 1100], [475, 1300]].map(([x, y]) => ({ x: x * 0.42, y: y * 0.42 }));
 test('a fat shepherd’s crook reads as a wand, not a mace', () => assert.equal(typeOf(fatCrook(), { x: 470 * 0.42, y: 1310 * 0.42, r: 34 }), 'staff'));
 
+// Mace needs mass: a thin curl, spiral or ring of ribbon on a rod is a wand
+// however wide it is; a solid ball, block or spiked head is a mace.
+const MASS = {
+	'spiral-curl wand': ['staff', P.spiralWandOutline],
+	'ring-topped wand': ['staff', P.ringWandOutline],
+	'knob staff': ['staff', P.knobStaffOutline],
+	'heavy mace': ['blunt', P.maceOutline],
+	'hammer block': ['blunt', P.hammerOutline],
+	'spiked-ball mace': ['blunt', P.spikedMaceOutline],
+};
+for (const [name, [want, make]] of Object.entries(MASS)) {
+	test(`${name} reads as ${want}`, () => assert.equal(typeOf(make()), want));
+	test(`${name} survives a 15° tilt`, () => assert.equal(typeOf(rotate(make(), 15)), want));
+	test(`${name} survives being drawn small`, () => assert.equal(typeOf(scale(make(), 0.7)), want));
+	test(`${name} survives a shaky hand`, () => assert.equal(typeOf(wobble(make(), 1.5)), want));
+}
+test('headSolidity: curls and rings are thin ribbon, balls and blocks are solid', () => {
+	const hs = (o) => S.analyse(o, S.findGrip(o, RING)).headSolidity;
+	assert.ok(hs(P.spiralWandOutline()) < 0.45 && hs(P.ringWandOutline()) < 0.45);
+	assert.ok(hs(P.maceOutline()) > 0.62 && hs(P.hammerOutline()) > 0.62 && hs(P.spikedMaceOutline()) > 0.62);
+});
+
 console.log(process.exitCode ? `${passed} passed, some failed` : `${passed} passed`);

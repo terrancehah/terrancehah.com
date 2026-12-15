@@ -1091,7 +1091,8 @@ body.craft {
 
 /* ------------------------------------------------- home: the forge hall --- */
 
-.screen-home .home-header { padding-top: 6px; display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap-reverse; }
+.screen-home .home-header { padding-top: 6px; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: nowrap; }
+.screen-home .home-header .lang-btn { flex: none; }
 .screen-home .game-title { font-size: clamp(2rem, 9vw, 2.6rem); }
 .hall-stage { flex: 1; min-height: 300px; }
 
@@ -1528,3 +1529,87 @@ body.craft {
 .letterbox-wipe.is-shut .letterbox-bar { transform: none; }
 .letterbox-wipe.is-open .letterbox-bar { transition: transform 0.5s ease-out; }
 @media (prefers-reduced-motion: reduce) { .letterbox-bar, .letterbox-wipe.is-open .letterbox-bar { transition-duration: 0.05s; } }
+
+/* ---------------------------------------- fight words: colours & bubbles --- */
+
+/* Each weapon type's hit word has its own colour (ink outline stays). */
+.burst.is-t-sword { color: #cfe6ff; }
+.burst.is-t-axe { color: #ffb36b; }
+.burst.is-t-blunt { color: #ff8f8f; }
+.burst.is-t-spear { color: #b9f0a8; }
+.burst.is-t-scythe { color: #d9b8ff; }
+.burst.is-t-staff { color: #8ff3ff; }
+.burst.is-t-bow { color: #ffe27a; }
+.burst.is-t-gun { color: #ffffff; }
+.burst.is-block { color: #c9ced6; font-size: 2.6rem; }
+.burst.is-ko { color: var(--craft-red); font-size: 4.4rem; -webkit-text-stroke-width: 10px; }
+.burst.is-time { color: #c9ced6; font-size: 3rem; }
+.burst.is-poke { color: #ffe27a; font-size: 1.9rem; }
+
+/* Status and evasion words are speech-bubble bursts: ink outline, a small
+   tail, tilted, one colour per status. */
+.bubble {
+	position: absolute;
+	transform: translate(-50%, -50%) rotate(var(--tilt, -4deg));
+	font-family: var(--craft-font-comic); font-size: 1.5rem; letter-spacing: 0.05em; line-height: 1;
+	white-space: nowrap;
+	padding: 7px 14px 6px;
+	color: var(--craft-ink);
+	background: var(--bub, var(--craft-sheet));
+	border: 4px solid var(--craft-ink);
+	border-radius: 16px;
+	box-shadow: 3px 3px 0 var(--craft-ink);
+	animation: bubble-pop 0.95s cubic-bezier(0.2, 1.5, 0.4, 1) forwards;
+}
+.bubble::after {
+	content: ''; position: absolute; left: 24%; bottom: -11px; width: 14px; height: 14px;
+	background: var(--bub, var(--craft-sheet));
+	border: 0 solid var(--craft-ink); border-right-width: 4px; border-bottom-width: 4px;
+	transform: skewX(-20deg) rotate(45deg);
+}
+.bubble.is-burn { --bub: #ffa24a; }
+.bubble.is-poison { --bub: #9ae56a; }
+.bubble.is-frost { --bub: #c7e8ff; }
+.bubble.is-stun { --bub: #ffe45c; }
+.bubble.is-lightning { --bub: #c3a2ff; }
+.bubble.is-thorns { --bub: #ff7b6b; }
+.bubble.is-lifesteal { --bub: #d6334f; color: var(--craft-sheet); }
+.bubble.is-wind { --bub: #cfe66a; }
+.bubble.is-miss { --bub: var(--craft-sheet); font-size: 1.3rem; }
+.bubble.is-dodge { --bub: #e6f1ff; }
+.bubble.is-thrown { --bub: var(--craft-sheet); font-size: 1.1rem; }
+@keyframes bubble-pop {
+	0% { scale: 0.3; opacity: 0; translate: 0 8px; }
+	18% { scale: 1.15; opacity: 1; }
+	35% { scale: 1; }
+	80% { scale: 1; opacity: 1; translate: 0 -14px; }
+	100% { scale: 1; opacity: 0; translate: 0 -24px; }
+}
+@media (prefers-reduced-motion: reduce) { .bubble { animation: burst 0.9s linear forwards; } }
+
+/* ------------------------------------------------ settlement: the stamp --- */
+
+.arena-stage canvas { transition: filter 0.6s ease; }
+.arena-stage.is-settling canvas { filter: blur(5px) brightness(0.62) saturate(0.85); }
+.settle { position: absolute; inset: 0; z-index: 5; pointer-events: none; overflow: hidden; }
+.settle-stamp {
+	position: absolute; left: 50%; top: 46%;
+	translate: -50% -50%; rotate: -9deg;
+	padding: 8px 26px 4px;
+	font-family: var(--craft-font-comic); font-size: clamp(3rem, 15vw, 5rem); letter-spacing: 0.08em; line-height: 1; white-space: nowrap;
+	color: var(--craft-red);
+	border: 7px solid currentColor; outline: 3px solid currentColor; outline-offset: -15px; border-radius: 8px;
+	background: rgb(248 240 222 / 0.78);
+	text-shadow: 3px 3px 0 rgb(17 17 17 / 0.25);
+	box-shadow: 6px 6px 0 var(--craft-ink);
+	animation: stamp-down 0.42s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+.settle-stamp.is-win { color: var(--craft-red); background: #ffe9a8cc; }
+.settle-stamp.is-loss { color: var(--craft-blue); rotate: 6deg; background: rgb(214 220 230 / 0.82); }
+.settle-bit { position: absolute; left: 0; top: 0; will-change: transform; }
+.settle-bit svg { display: block; overflow: visible; }
+@media (prefers-reduced-motion: reduce) {
+	.arena-stage canvas { transition: none; }
+	.settle-stamp { animation: settle-fade 0.4s ease-out both; }
+}
+@keyframes settle-fade { from { opacity: 0; } to { opacity: 1; } }

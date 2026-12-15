@@ -293,6 +293,8 @@ const STRINGS = {
 	'fight.dodge': ['dodge', '闪开'],
 	'fight.whiff': ['whiff', '挥空'],
 	'status.chill': ['chill {n}/3', '寒意 {n}/3'],
+	'result.stampWin': ['VICTORY!', '胜利！'],
+	'result.stampLoss': ['DEFEAT...', '败北…'],
 	'stat.frozen': ['frozen!', '冻住了！'],
 	'stat.cracked': ['cracked', '裂了'],
 	'stat.burning': ['burning', '着火'],
@@ -417,6 +419,44 @@ export function t(key, vars = {}) {
 	// Chinese, else English (static keys have no English here: the HTML has it).
 	const s = (lang === 'zh' ? row[1] : row[0]) ?? row[0] ?? row[1];
 	return s.replace(/\{(\w+)\}/g, (m, k) => (vars[k] ?? m));
+}
+
+// Comic sound words for the arena: several per kind, one picked at random
+// (never the same twice in a row) so repeats feel fresh. [English, Chinese].
+const WORDS = {
+	'hit.sword': [['SLASH!', 'SHING!', 'SWISH!'], ['唰！', '嚓！', '嗖嗖！']],
+	'hit.axe': [['CHOP!', 'THWACK!', 'CRUNCH!'], ['咔嚓！', '劈！', '咔！']],
+	'hit.blunt': [['SMASH!', 'BONK!', 'WHAM!', 'KRAK!'], ['轰！', '咚！', '砰！', '哐！']],
+	'hit.spear': [['THRUST!', 'STAB!', 'POKE!'], ['嗖！', '扎！', '戳！']],
+	'hit.scythe': [['REAP!', 'HOOK!', 'SWOOSH!'], ['割！', '勾！', '呼——']],
+	'hit.staff': [['ZAP!', 'FWOOM!', 'KAPOW!'], ['啪！', '轰！', '嘭！']],
+	'hit.bow': [['TWANG!', 'THWIP!', 'FWIP!'], ['嘣！', '嗖！', '啪！']],
+	'hit.gun': [['BANG!', 'POW!', 'PEW!'], ['砰！', '啪！', '碰！']],
+	crit: [['KRAKOOM!!', 'CRITICAL!!'], ['暴击！！', '会心一击！！']],
+	block: [['CLANG!', 'TONK!'], ['铛！', '当！']],
+	parry: [['PARRY!', 'DEFLECT!'], ['招架！', '格开！']],
+	thrown: [['thrown off', 'shoved back'], ['被震开', '被推开']],
+	miss: [['WHIFF!', 'MISS!'], ['落空！', '挥空！']],
+	dodge: [['DODGE!', 'EVADED!'], ['闪！', '躲开啦！']],
+	stagger: [['STAGGER!', 'STUNNED!'], ['踉跄！', '晕了！']],
+	frozen: [['FROZEN!', 'STUNNED!'], ['冻住了！', '冻成冰棍！']],
+	poison: [['POISONED!', 'YUCK!'], ['中毒！', '毒到了！']],
+	burn: [['BURN!', 'FLAMBE!'], ['着火啦！', '烫烫烫！']],
+	lightning: [['ZZZAP!', 'BZZT!'], ['电到了！', '滋啦！']],
+	thorns: [['OUCH! THORNS!', 'OUCH!'], ['扎手！', '哎哟！扎手！']],
+	wind: [['SECOND WIND!'], ['回光返照！']],
+	lifesteal: [['SLURP!', 'GULP!'], ['吸血！', '咕嘟！']],
+	crack: [['CRACK!', 'KRRK!'], ['裂了！', '咔啦！']],
+	ko: [['K.O.!!'], ['K.O.！！']],
+	time: [['TIME UP!'], ['时间到！']],
+	poke: [['POKE!', 'BOP!'], ['戳！', '敲！']],
+};
+const lastWord = {};
+export function word(key) {
+	const list = WORDS[key]?.[lang === 'zh' ? 1 : 0] || WORDS[key]?.[0] || [key];
+	let w = list[Math.floor(Math.random() * list.length)];
+	if (list.length > 1 && w === lastWord[key]) w = list[(list.indexOf(w) + 1) % list.length];
+	return (lastWord[key] = w);
 }
 
 // English from the rules file, or the Chinese here.

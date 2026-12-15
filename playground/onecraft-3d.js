@@ -392,6 +392,19 @@ export function buildWeapon(record) {
 	return group;
 }
 
+// Live fight sprites: past `soft` the ambient trickles stop, past `hard`
+// nothing more is added. Lower on phones.
+const SPRITE_CAP = (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) || (navigator?.hardwareConcurrency || 8) <= 4 ? { soft: 50, hard: 90 } : { soft: 110, hard: 180 };
+
+// A powered weapon's light trail while it swings: [sprite, options].
+const POWER_TRAIL = {
+	fiery: ['flame-01', { colour: '#FF9A3C', size: 0.38, life: 0.35, rise: 0.6, spread: 0.05 }],
+	frostbite: ['star-04', { colour: '#DFF3FF', size: 0.26, life: 0.45, rise: -0.1, spread: 0.08 }],
+	venom: ['circle-01', { colour: '#9BD46A', size: 0.2, life: 0.6, rise: -0.5, spread: 0.05 }],
+	storm: ['spark-01', { colour: '#C9C2FF', size: 0.55, life: 0.2, rise: 0, spread: 0.1 }],
+	vampiric: ['circle-01', { colour: '#E0304A', size: 0.2, life: 0.55, rise: -0.3, spread: 0.05 }],
+};
+
 // --------------------------------------------------------- renderer -----
 
 export class Stage {
@@ -2939,7 +2952,7 @@ class Rig {
 		const idle = RIG_TWO_HANDED.has(o.type) ? '2H_Melee_Idle' : 'Idle';
 		let scrub = null;
 		if (o.dying) target.Death_A = 1;
-		else if (o.won) target.Cheer = 1;
+		else if (o.won) target[this.clips.Cheer ? 'Cheer' : idle] = 1;
 		// A named clip scrubbed to a time of our choosing (the ultimate's leap).
 		else if (o.clip && this.clips[o.clip]) { target[o.clip] = 1; scrub = [o.clip, o.clipTime || 0]; }
 		else if (['windup', 'swing', 'recover'].includes(o.phase)) {
@@ -3525,6 +3538,10 @@ export class ArenaView {
 		this.powers = recs.map((r) => r.trait || null);
 		for (const p of this.sprites || []) { p.m.removeFromParent(); p.m.material.dispose(); }
 		this.sprites = [];
+		this.timed = [];
+		this.stopCelebrate();
+		for (const arr of this.dizzy || []) for (const m of arr) { m.removeFromParent(); m.material.dispose(); }
+		this.dizzy = null;
 		for (const s of this.shots || []) { s.m.removeFromParent(); s.m.material.dispose(); }
 		this.shots = [];
 		this.warriors.forEach((w, i) => {
@@ -3599,6 +3616,9 @@ export class ArenaView {
 			this.kick(on, 0.45);
 			const m = this.bladesMeet(by, on);
 			this.fx.clash(m.point, m.along1, m.along2, { parry: true });
+			// White sparks fly where the blades meet.
+			this.sprite(m.point, 'spark-01', { n: 8, colour: '#FFFFFF', size: 0.45, life: 0.4, rise: 0.3, spread: 0.35 });
+			this.sprite(m.point, 'star-06', { colour: '#FFFFFF', size: 1.3, life: 0.18, rise: 0, spread: 0 });
 			this.onSound?.('parry', { type: this.types[by], at: m.point });
 			if (!calm) {
 				this.shake = 0.18;
@@ -3636,6 +3656,8 @@ export class ArenaView {
 				this.fx.marks.slash(body, this.camera, e.crit ? '#FFD36A' : this.colours[e.by] || '#FFFFFF', e.crit ? 2.3 : 1.1);
 				if (heavy || e.crit) this.fx.marks.ring(this.warriors[target].position.x, e.crit ? 1.8 : 0.9);
 				this.elementBurst(this.powers?.[e.by], body);
+				// A life-stealing blow: red motes stream from the foe to the striker.
+				if (this.fight.f[e.by]?.lifesteal > 0) (this.timed ||= []).push({ kind: 'drain', from: target, to: e.by, t: 0, dur: 0.55, acc: 0 });
 				if (e.crit) {
 					// A crit: a big white star, gold sparks everywhere, and the page flashes.
 					this.sprite(body, 'star-06', { colour: '#FFF6C0', size: 3.2, life: 0.35, rise: 0, spread: 0 });
@@ -3670,10 +3692,128 @@ export class ArenaView {
 			s.dodge = 1;
 			const where = this.warriors[1 - e.by].position.clone().setY(0.6);
 			this.sprite(where, 'smoke-04', { n: 4, colour: '#E8DCC8', size: 0.8, life: 0.7, rise: 0.5, add: false });
+			// Afterimage puffs and a streak where he was.
+			this.sprite(where.clone().setY(1.0), 'smoke-04', { n: 3, colour: '#CFE3FF', size: 1.0, life: 0.5, rise: 0.1, spread: 0.5, add: false });
+			this.sprite(where.clone().setY(1.0), 'trace-01', { n: 3, colour: '#FFFFFF', size: 1.2, life: 0.28, rise: 0, spread: 0.3, rot: Math.PI / 2 });
 			this.onSound?.('dodge');
 			s.dodgeDir = Math.random() < 0.5 ? -1 : 1;
 			this.rigs?.[1 - e.by]?.react(s.dodgeDir < 0 ? 'Dodge_Left' : 'Dodge_Right');
-		} else if (e.kind === 'status' && e.status === 'staggered') st[e.on].dizzy = 1.2;
+		} else if (e.kind === 'status') this.statusFx(e);
+	}
+	// What a status looks like when it lands: on the one it lands on, and on
+	// the other's weapon where that fits. The lasting ones (burn, venom,
+	// frost) keep going from update(); the dizzy stars from stepDizzy().
+	statusFx(e) {
+		const on = e.on, by = 1 - on;
+		const body = this.warriors[on]?.position.clone().setY(1.0);
+		if (!body) return;
+		const tip = (side) => (this.weapons[side] ? this.tipOf(side) : body);
+		switch (e.status) {
+			case 'staggered':
+				this.state[on].dizzy = 1.2;
+				this.sprite(body.clone().setY(1.9), 'star-04', { n: 3, colour: '#FFE27A', size: 0.35, life: 0.5, rise: 0.5, spread: 0.3 });
+				break;
+			case 'burning':
+				this.sprite(body, 'flame-01', { n: 5, colour: '#FF9A3C', size: 0.6, life: 0.6, rise: 1.5, spread: 0.35 });
+				this.sprite(body, 'spark-01', { n: 6, colour: '#FFD27A', size: 0.3, life: 0.7, rise: 1.8, spread: 0.4 });
+				this.sprite(tip(by), 'flame-01', { n: 3, colour: '#FF9A3C', size: 0.35, life: 0.4, rise: 0.8, spread: 0.1 });
+				break;
+			case 'poisoned':
+				this.sprite(body, 'circle-01', { n: 6, colour: '#B6F07A', size: 0.22, life: 1, rise: 0.9, spread: 0.35 });
+				this.sprite(body, 'smoke-04', { n: 3, colour: '#7FC24A', size: 0.6, life: 1.1, rise: 0.6, spread: 0.3, add: false });
+				this.sprite(tip(by), 'circle-01', { n: 3, colour: '#9BD46A', size: 0.18, life: 0.6, rise: -0.8, spread: 0.1 });
+				break;
+			case 'chilled':
+				this.sprite(body, 'star-04', { n: 6, colour: '#DFF3FF', size: 0.35, life: 0.6, rise: 0.3, spread: 0.45 });
+				this.sprite(body, 'twirl-01', { colour: '#9FD8FF', size: 0.9, life: 0.6, rise: 0.1, spin: 5 });
+				this.sprite(tip(by), 'star-04', { n: 3, colour: '#DFF3FF', size: 0.25, life: 0.5, rise: 0.1, spread: 0.1 });
+				break;
+			case 'frozen': // the pale blue tint itself is in update()
+				this.sprite(body, 'twirl-01', { n: 2, colour: '#BFE4FF', size: 1.5, life: 0.7, rise: 0.1, spin: 4 });
+				this.sprite(body, 'star-04', { n: 10, colour: '#DFF3FF', size: 0.4, life: 0.7, rise: 0.4, spread: 0.55 });
+				this.sprite(body, 'star-06', { colour: '#DFF3FF', size: 2.2, life: 0.3, rise: 0, spread: 0 });
+				break;
+			case 'struck by lightning':
+				this.sprite(body, 'spark-01', { n: 8, colour: '#C9C2FF', size: 1.0, life: 0.25, rise: 0, spread: 0.5 });
+				this.sprite(body, 'star-06', { colour: '#FFFFFF', size: 1.6, life: 0.2, rise: 0, spread: 0 });
+				(this.timed ||= []).push({ kind: 'zap', side: on, t: 0, dur: 0.6, acc: 0 });
+				break;
+			case 'thorns': // thrown back at the striker
+				this.sprite(body, 'spark-01', { n: 10, colour: '#FF5A4A', size: 0.5, life: 0.5, rise: 0.8, spread: 0.8 });
+				this.sprite(body, 'star-04', { n: 4, colour: '#FF8A7A', size: 0.4, life: 0.5, rise: 0.6, spread: 0.5 });
+				break;
+			case 'second wind':
+				this.sprite(body, 'circle-01', { n: 12, colour: '#9AE56A', size: 0.25, life: 1.1, rise: 1.6, spread: 0.5 });
+				this.sprite(body, 'star-04', { n: 10, colour: '#FFD36A', size: 0.4, life: 1.1, rise: 1.8, spread: 0.5 });
+				break;
+			case 'cracked': // dark shards fall off the weapon
+				this.sprite(this.tipOf(on, 0.6), 'trace-01', { n: 6, colour: '#3B342C', size: 0.3, life: 0.8, rise: -1.2, spread: 0.2, add: false });
+				this.sprite(this.tipOf(on, 0.6), 'smoke-04', { n: 2, colour: '#8f857a', size: 0.4, life: 0.6, rise: 0.1, spread: 0.1, add: false });
+				break;
+			default: break;
+		}
+	}
+	// Short-lived emitters that run for a moment after their event: the
+	// crackle of a lightning strike, life streaming from foe to striker.
+	stepTimed(dt) {
+		if (!this.timed?.length) return;
+		this.timed = this.timed.filter((x) => {
+			x.t += dt;
+			x.acc += dt;
+			if (x.acc >= 0.05) {
+				x.acc = 0;
+				if (x.kind === 'zap') {
+					const at = this.warriors[x.side]?.position.clone().setY(rand(0.4, 1.6));
+					if (at) this.sprite(at, 'spark-01', { n: 2, colour: '#C9C2FF', size: 0.6, life: 0.18, rise: 0, spread: 0.45, soft: true });
+				} else if (x.kind === 'drain') {
+					const a = this.warriors[x.from]?.position, b = this.warriors[x.to]?.position;
+					if (a && b) {
+						const from = a.clone().setY(1.0), life = 0.5;
+						this.sprite(from, 'circle-01', { colour: '#E0304A', size: 0.22, life, spread: 0.3, vel: b.clone().setY(1.0).sub(from).divideScalar(life), soft: true });
+					}
+				}
+			}
+			return x.t < x.dur;
+		});
+	}
+	// A weapon with a power sheds a little of it as it swings.
+	weaponTrail(i, tip, swinging, dt) {
+		const look = POWER_TRAIL[this.powers?.[i]];
+		if (!look || !swinging || reducedMotion()) return;
+		this.trailT ||= [0, 0];
+		this.trailT[i] += dt;
+		if (this.trailT[i] < 0.045) return;
+		this.trailT[i] = 0;
+		this.sprite(tip, look[0], { ...look[1], soft: true });
+	}
+	// Cartoon dizzy stars circling the head of whoever is staggered.
+	stepDizzy(dt) {
+		if (!this.fight) return;
+		const over = this.fight.over;
+		this.dizzy ||= [0, 1].map(() => []);
+		for (let i = 0; i < 2; i++) {
+			const s = this.state[i], war = this.warriors[i], fi = this.fight.f[i];
+			const on = !!war && s.dizzy > 0.05 && !(over && this.fight.winner !== i) && !(fi.frozen > 0);
+			const stars = this.dizzy[i];
+			if (on && !stars.length) {
+				for (let k = 0; k < 3; k++) {
+					const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: fxTex('star-04'), color: '#FFE27A', transparent: true, depthWrite: false }));
+					m.renderOrder = 11;
+					this.scene.add(m);
+					stars.push(m);
+				}
+			}
+			stars.forEach((m, k) => {
+				m.visible = on;
+				if (!on) return;
+				const a = this.time * 8 + (k * Math.PI * 2) / 3;
+				m.position.set(war.position.x + Math.cos(a) * 0.36, 1.9 + Math.sin(a * 2) * 0.03, war.position.z + Math.sin(a) * 0.2);
+				m.scale.setScalar(0.3 + Math.sin(a * 3) * 0.04);
+				m.material.rotation = a;
+				m.material.opacity = Math.min(1, s.dizzy * 3);
+			});
+		}
+		void dt;
 	}
 	// The director's cues. A shot holds for dur seconds, then it's back to
 	// the wide side view. 'low' and 'ots' cut in hard; the crane glides.
@@ -3699,14 +3839,21 @@ export class ArenaView {
 
 	// Big, readable effects from Kenney's sprites: a burst of n sprites at
 	// `at`, each drifting out and up, growing and fading.
-	sprite(at, tex, { n = 1, colour = '#ffffff', size = 0.5, life = 0.6, rise = 0.6, spread = 0.25, add = true, spin = 0 } = {}) {
+	// soft: ambient trickles that give way when the screen is busy (the cap is
+	// lower on phones); rot: a fixed turn instead of a random one; vel: a
+	// fixed drift (a Vector3) instead of the upward one.
+	sprite(at, tex, { n = 1, colour = '#ffffff', size = 0.5, life = 0.6, rise = 0.6, spread = 0.25, add = true, spin = 0, soft = false, rot = null, vel = null } = {}) {
+		const live = this.sprites?.length || 0;
+		if (live >= SPRITE_CAP.hard) return;
+		if (soft && live >= SPRITE_CAP.soft) return;
 		for (let i = 0; i < n; i++) {
 			const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: fxTex(tex), color: colour, transparent: true, depthWrite: false, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending }));
 			m.position.copy(at).add(new THREE.Vector3(rand(-spread, spread), rand(-spread, spread) * 0.6, rand(-spread, spread) * 0.5));
-			m.material.rotation = rand(0, Math.PI * 2);
+			m.material.rotation = rot ?? rand(0, Math.PI * 2);
 			m.renderOrder = 11;
 			this.scene.add(m);
-			(this.sprites ||= []).push({ m, age: 0, life: life * rand(0.8, 1.2), size: size * rand(0.8, 1.2), v: new THREE.Vector3(rand(-0.4, 0.4), rise * rand(0.7, 1.3), rand(-0.2, 0.2)), spin: spin * rand(0.6, 1.4) });
+			const v = vel ? vel.clone().add(new THREE.Vector3(rand(-0.15, 0.15), rand(-0.15, 0.15), rand(-0.1, 0.1))) : new THREE.Vector3(rand(-0.4, 0.4), rise * rand(0.7, 1.3), rand(-0.2, 0.2));
+			(this.sprites ||= []).push({ m, age: 0, life: life * rand(0.8, 1.2), size: size * rand(0.8, 1.2), v, spin: spin * rand(0.6, 1.4) });
 		}
 	}
 	stepSprites(dt) {
@@ -3806,14 +3953,19 @@ export class ArenaView {
 	}
 	// The ultimate's timeline, in seconds after the cut-in: rise, hang, dive,
 	// the blow lands, the aftermath.
-	static CINE = { dive: 0.6, hit: 0.75, end: 1.05, peak: 1.8 };
+	static CINE = { dive: 0.85, hit: 1.0, end: 1.35, peak: 1.8, rise: 0.5 };
 
-	// A tight, close crop of a fighter's eyes, framed on the head bone, as a
+	// A wide letterbox crop of a fighter's face, centred on the eyes, as a
 	// canvas (for the cut-in). Renders from its own camera with the shared
-	// renderer and puts the size back. Null if the rig or renderer is missing.
-	// Call it where a render is due next (render() does), so the canvas is
-	// redrawn before it's shown.
-	snapshotEyes(side, renderer = this.renderer, w = 720, h = 220) {
+	// renderer, copies the frame out in the same task (the GL buffer is only
+	// good until the next draw) and puts the size back. Null if the rig or
+	// renderer is missing. The last frame is also at window.__oneCraftEyes
+	// (a data URL) for inspecting it.
+	// Why the first version showed no eyes: the head bone sits at the neck, and
+	// these big-headed models carry the eyes about 0.3 m above it (not 0.1),
+	// so the crop was looking at the chin. The eye line and the face's width
+	// now come from the head mesh itself.
+	snapshotEyes(side, renderer = this.renderer, w = 1200, h = 364) {
 		const rig = this.rigs?.[side];
 		const head = rig?.model.getObjectByName('head');
 		if (!renderer || !head) return null;
@@ -3822,32 +3974,75 @@ export class ArenaView {
 		// Which way he faces on the floor (the group's +X), and across it.
 		const face = new THREE.Vector3(1, 0, 0).applyQuaternion(rig.group.getWorldQuaternion(new THREE.Quaternion())).setY(0).normalize();
 		const across = new THREE.Vector3(-face.z, 0, face.x);
-		// The eyes sit a little above the head bone's origin.
-		const at = hp.clone().add(new THREE.Vector3(0, 0.1, 0)).addScaledVector(face, 0.08);
-		const cam = new THREE.PerspectiveCamera(14, w / h, 0.05, 20);
-		// About 0.42 m of face across the frame, a touch off-axis.
-		const dist = 0.21 / (Math.tan((14 * Math.PI) / 360) * (w / h));
-		cam.position.copy(at).addScaledVector(face, dist).addScaledVector(across, 0.07);
-		cam.position.y += 0.015;
+		// The head mesh (not the hat or helmet), measured as it is posed right
+		// now (precise: skinning included): the eye point is its centre across
+		// and front-to-back and 0.72 of the way up, the face's width is its
+		// extent across the view, and its front is where the near plane goes.
+		let at = hp.clone().add(new THREE.Vector3(0, 0.45, 0)), wide = 0.75, front = 0.2;
+		const skull = rig.meshes.find((m) => m.isSkinnedMesh && /head/i.test(m.name) && !/hat|helm/i.test(m.name));
+		if (skull) {
+			try {
+				skull.updateMatrixWorld(true);
+				const box = new THREE.Box3().setFromObject(skull, true);
+				if (!box.isEmpty()) {
+					const c = box.getCenter(new THREE.Vector3());
+					at = new THREE.Vector3(c.x, box.min.y + 0.72 * (box.max.y - box.min.y), c.z);
+					let lo = Infinity, hi = -Infinity, fLo = Infinity, fHi = -Infinity;
+					for (let i = 0; i < 8; i++) {
+						const q = new THREE.Vector3(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z);
+						const x = q.dot(across), f = q.dot(face);
+						lo = Math.min(lo, x); hi = Math.max(hi, x); fLo = Math.min(fLo, f); fHi = Math.max(fHi, f);
+					}
+					wide = clamp((hi - lo) * 1.35, 0.3, 1.9);
+					// The face is a little behind the brim and fringe: 10 % of the depth.
+					front = Math.max(0.02, fHi - 0.1 * (fHi - fLo) - at.dot(face));
+				}
+			} catch { /* the fallbacks stand */ }
+		}
+		// A telephoto from 2.5 m, its field of view just wide enough for the
+		// face; the near plane sits 2.5 cm in front of the face so a hood's
+		// brim, a fringe or a visor in front of it is clipped away.
+		const aspect = w / h, dist = 2.5;
+		const fov = (2 * Math.atan(wide / 2 / dist / aspect) * 180) / Math.PI;
+		const near = clamp(dist - front - 0.025, 0.05, dist - 0.05);
+		const cam = new THREE.PerspectiveCamera(fov, aspect, near, dist + 2);
+		cam.position.copy(at).addScaledVector(face, dist);
 		cam.lookAt(at);
-		const was = { bg: this.scene.background, env: this.env?.group.visible, plain: this.plain.visible, ratio: renderer.getPixelRatio() };
+		cam.updateMatrixWorld(true);
+		// A light riding with the camera: the scene's sun may be behind him.
+		const key = new THREE.DirectionalLight(0xffffff, 1.6);
+		key.position.copy(cam.position);
+		key.target.position.copy(at);
+		this.scene.add(key, key.target);
+		const was = { bg: this.scene.background, fog: this.scene.fog, env: this.env?.group.visible, plain: this.plain.visible, ratio: renderer.getPixelRatio() };
 		const prev = new THREE.Vector2();
 		renderer.getSize(prev);
 		this.scene.background = new THREE.Color(0xe9dcc0);
+		this.scene.fog = null;
 		if (this.env) this.env.group.visible = false;
 		this.plain.visible = false;
-		renderer.setPixelRatio(1);
-		renderer.setSize(w, h, false);
-		renderer.render(this.scene, cam);
+		const foe = this.warriors[1 - side], foeWas = foe?.visible; // he stands in the line of sight
+		if (foe) foe.visible = false;
 		const out = document.createElement('canvas');
 		out.width = w;
 		out.height = h;
-		out.getContext('2d').drawImage(renderer.domElement, 0, 0, w, h);
-		this.scene.background = was.bg;
-		if (this.env) this.env.group.visible = was.env;
-		this.plain.visible = was.plain;
-		renderer.setPixelRatio(was.ratio);
-		renderer.setSize(prev.x, prev.y, false);
+		try {
+			renderer.setPixelRatio(1);
+			renderer.setSize(w, h, false);
+			renderer.render(this.scene, cam);
+			out.getContext('2d').drawImage(renderer.domElement, 0, 0, w, h);
+		} finally {
+			this.scene.remove(key, key.target);
+			key.dispose?.();
+			this.scene.background = was.bg;
+			this.scene.fog = was.fog;
+			if (this.env) this.env.group.visible = was.env;
+			this.plain.visible = was.plain;
+			if (foe) foe.visible = foeWas;
+			renderer.setPixelRatio(was.ratio);
+			renderer.setSize(prev.x, prev.y, false);
+		}
+		try { window.__oneCraftEyes = out.toDataURL('image/png'); } catch { /* tainted or unavailable */ }
 		return out;
 	}
 
@@ -3873,7 +4068,7 @@ export class ArenaView {
 		const c = this.cine, T = ArenaView.CINE;
 		c.t += dt;
 		const t = c.t;
-		const lift = t < T.dive ? ease(t / 0.4) * T.peak + (t > 0.4 ? Math.sin((t - 0.4) * 9) * 0.06 : 0) : t < T.hit ? T.peak * (1 - easeIn((t - T.dive) / (T.hit - T.dive))) : 0;
+		const lift = t < T.dive ? ease(Math.min(1, t / T.rise)) * T.peak + (t > T.rise ? Math.sin((t - T.rise) * 9) * 0.06 : 0) : t < T.hit ? T.peak * (1 - easeIn((t - T.dive) / (T.hit - T.dive))) : 0;
 		c.y = lift;
 		c.adv = ease(Math.min(1, t / T.hit)) * 0.5;
 		const war = this.warriors[c.by], foe = this.warriors[1 - c.by];
@@ -3892,8 +4087,8 @@ export class ArenaView {
 			this.sprite(foe.position.clone().setY(0.1), 'spark-01', { n: 16, colour: '#FFE08A', size: 0.55, life: 0.55, rise: 1.2, spread: 1.4 });
 			this.state[1 - c.by].knock += dir * 0.5; // thrown back hard
 			this.state[1 - c.by].flinch = 1;
-			this.shake = 0.42;
-			this.roll = (Math.random() < 0.5 ? -1 : 1) * 0.1;
+			this.shake = 0.6; // a big shake: the shot is wide, so it must be
+			this.roll = (Math.random() < 0.5 ? -1 : 1) * 0.07;
 		}
 		if (c.hit && !c.ring && t >= T.hit + 0.06) { c.ring = true; this.fx.marks.ring(foe.position.x, 7); }
 		if (t >= T.end) {
@@ -3914,6 +4109,22 @@ export class ArenaView {
 		if (c.t < T.hit) return { ...drv, phase: 'swing', t: (c.t - T.dive) / (T.hit - T.dive), variant: v };
 		return { ...drv, phase: 'recover', t: clamp((c.t - T.hit) / (T.end - T.hit), 0, 1), variant: v };
 	}
+	// After a KO: the camera slowly circles the winner (one turn in
+	// ArenaView.CELEBRATE_TURN seconds), who cheers while the loser stays
+	// down. winnerSide: 0 or 1; -1 (a draw) circles the pair. The stage keeps
+	// rendering; stopCelebrate() (or the next setFighters) ends it.
+	static CELEBRATE_TURN = 8;
+	celebrate(winnerSide = -1) {
+		if (this.cine) {
+			// Never leave the leaper in the air or the world held.
+			if (this.warriors[this.cine.by]) this.warriors[this.cine.by].position.y = 0;
+			this.cine = null;
+		}
+		this.stop = 0;
+		this.shot = { kind: 'wide', t: 0, dur: Infinity, side: 0, cut: false };
+		this.celeb = { side: winnerSide === 0 || winnerSide === 1 ? winnerSide : -1, t: 0, a0: null };
+	}
+	stopCelebrate() { this.celeb = null; }
 	// Kept for older callers.
 	hit(side) { this.event({ kind: 'hit', by: 1 - side, crit: false, blocked: false }); }
 	frozen() { return this.stop > 0 || !!this.cine; }
@@ -3950,6 +4161,8 @@ export class ArenaView {
 	}
 
 	update(dt, rawDt = dt) {
+		this.rawDt = rawDt;
+		if (this.celeb) this.celeb.t += rawDt;
 		if (this.stop > 0) { this.stop -= rawDt; dt *= 0.04; }
 		// The ultimate runs at full speed, ahead of the hit-stop it ends with.
 		if (this.cine?.state === 'act') this.stepCine(dt);
@@ -3957,6 +4170,8 @@ export class ArenaView {
 		this.fx.update(dt, this.camera);
 		this.stepShots(dt);
 		this.stepSprites(dt);
+		this.stepTimed(dt);
+		this.stepDizzy(dt);
 		// Lasting statuses keep showing on the fighter.
 		if (this.fight && !this.fight.over) {
 			this.statusT = (this.statusT || 0) + dt;
@@ -3965,9 +4180,15 @@ export class ArenaView {
 				this.fight.f.forEach((fi, i) => {
 					const at = this.warriors[i]?.position.clone().setY(0.9);
 					if (!at) return;
-					if (fi.burn > 0) this.sprite(at, 'flame-01', { colour: '#FF9A3C', size: 0.5, life: 0.5, rise: 1.4, spread: 0.3 });
-					if (fi.venom > 0 && Math.random() < 0.5) this.sprite(at, 'smoke-04', { colour: '#7FC24A', size: 0.45, life: 0.9, rise: 0.6, spread: 0.3, add: false });
-					if (fi.frozen > 0 && Math.random() < 0.6) this.sprite(at, 'star-04', { colour: '#DFF3FF', size: 0.3, life: 0.5, rise: 0.1, spread: 0.4 });
+					if (fi.burn > 0) {
+						this.sprite(at, 'flame-01', { colour: '#FF9A3C', size: 0.5, life: 0.5, rise: 1.4, spread: 0.3, soft: true });
+						if (Math.random() < 0.5) this.sprite(at, 'spark-01', { colour: '#FFD27A', size: 0.22, life: 0.8, rise: 1.9, spread: 0.35, soft: true });
+					}
+					if (fi.venom > 0 && Math.random() < 0.5) this.sprite(at, 'smoke-04', { colour: '#7FC24A', size: 0.45, life: 0.9, rise: 0.6, spread: 0.3, add: false, soft: true });
+					if (fi.venom > 0 && Math.random() < 0.6) this.sprite(at, 'circle-01', { colour: '#B6F07A', size: 0.18, life: 1, rise: 0.9, spread: 0.3, soft: true });
+					if (fi.frozen > 0 && Math.random() < 0.6) this.sprite(at, 'star-04', { colour: '#DFF3FF', size: 0.3, life: 0.5, rise: 0.1, spread: 0.4, soft: true });
+					if (fi.frozen > 0 && Math.random() < 0.25) this.sprite(at, 'twirl-01', { colour: '#BFE4FF', size: 0.7, life: 0.6, rise: 0.1, spread: 0.2, spin: 3, soft: true });
+					else if (fi.frost > 0 && Math.random() < 0.3) this.sprite(at, 'star-04', { colour: '#DFF3FF', size: 0.22, life: 0.5, rise: 0.1, spread: 0.4, soft: true });
 				});
 			}
 		}
@@ -4030,6 +4251,7 @@ export class ArenaView {
 				const tip = this.tipOf(i), mid = this.tipOf(i, 0.45);
 				this.trails[i].push(tip, mid, swinging);
 				if (swinging && this.colours[i] && Math.random() < 0.7) this.fx.shed(tip, this.colours[i]);
+				this.weaponTrail(i, tip, swinging, dt);
 				let tint = null, amount = 0;
 				if (frozen) [tint, amount] = [new THREE.Color(0x9fc4ff), 0.7];
 				else if (fi.burn > 0) [tint, amount] = [new THREE.Color(0xff8a3c), 0.3 + 0.2 * Math.sin(this.time * 20)];
@@ -4065,6 +4287,7 @@ export class ArenaView {
 				const tip = this.tipOf(i), mid = this.tipOf(i, 0.45);
 				this.trails[i].push(tip, mid, swinging);
 				if (swinging && this.colours[i] && Math.random() < 0.7) this.fx.shed(tip, this.colours[i]);
+				this.weaponTrail(i, tip, swinging, dt);
 			} else this.trails[i].push(null, null, false);
 			// Status tint.
 			const c = ud.base.clone();
@@ -4159,28 +4382,54 @@ export class ArenaView {
 				look.set(cx, 0.95 + tall + e * 1.6, -e * 3);
 			}
 		}
-		// The ultimate: crane up with the leap, then whip down onto the cut.
+		// The victory orbit: once the fight is won, the camera circles the winner
+		// (a mid-shot from a little below, a full turn in 8 s). A draw circles
+		// the pair, wider.
+		const cel = this.celeb;
+		if (cel) {
+			const w = cel.side >= 0 ? this.warriors[cel.side] : null;
+			const ox = w ? w.position.x : this.camMid, oz = w ? w.position.z : this.camMidZ;
+			// Start from wherever the camera already is, so there is no jump.
+			if (cel.a0 === null) cel.a0 = this.camPos ? Math.atan2(this.camPos.x - ox, this.camPos.z - oz) : 0;
+			const a = cel.a0 + (cel.t / ArenaView.CELEBRATE_TURN) * Math.PI * 2;
+			const rad = (w ? 3.4 : 6.4) * narrow;
+			pos.set(ox + Math.sin(a) * rad, w ? 0.85 : 2.4, oz + Math.cos(a) * rad);
+			look.set(ox, w ? 1.3 : 1.0, oz);
+			shot.cut = false;
+		}
+		// The ultimate: after the cut-in, a hard cut to one wide, high three-
+		// quarter shot that holds both fighters, the leap and the shockwave. It
+		// cranes up slowly as he rises, hangs wide at the apex, and on the cut
+		// punches in a few percent with a big shake. Never a close-up.
 		const cin = this.cine?.state === 'act' ? this.cine : null;
 		if (cin) {
 			const T = ArenaView.CINE;
 			const me = this.warriors[cin.by]?.position.x ?? cx;
 			const foe = this.warriors[1 - cin.by]?.position.x ?? cx;
-			if (cin.t < T.dive) {
-				pos.y += (cin.y / T.peak) * 2.4;
-				pos.z += (cin.y / T.peak) * 0.6;
-				look.set((me + cx) / 2, 0.95 + cin.y * 0.85, this.camMidZ);
-			} else {
-				const k = clamp((cin.t - T.dive) / (T.end - T.dive), 0, 1);
-				pos.set((me + foe) / 2, 0.55, this.camMidZ + (3 - 0.5 * k) * narrow);
-				look.set(foe, 1.05, this.camMidZ);
-			}
+			const mx = (me + foe) / 2;
+			// Room for the pair, a margin, and the ring's sweep (it runs far
+			// wider than any phone can show: the near part is what reads).
+			const span = Math.abs(foe - me) + 5.2;
+			const dw = clamp(span / 2 / Math.tan(hFov / 2), 6.5, 15);
+			// And enough height for the apex: his head at 1.7 m + the leap.
+			const dh = (T.peak + 1.7 + 1.2) / 2 / Math.tan(vFov / 2) * 0.55;
+			const dd = Math.max(dw, Math.min(dh, 15));
+			const rise = ease(clamp(cin.t / T.rise, 0, 1));
+			const sinceHit = cin.hit ? cin.t - T.hit : -1;
+			// The punch-in: at most 10 %, over in a quarter second.
+			const punchIn = sinceHit >= 0 ? 0.1 * Math.max(0, 1 - sinceHit / 0.3) : 0;
+			const back = dd * (1 + 0.12 * rise) * (1 - punchIn);
+			pos.set(mx + back * 0.3, 2.3 + back * 0.3 + 1.1 * rise, this.camMidZ + back * 0.92);
+			look.set(mx, 1.1 + (cin.y / T.peak) * 0.9, this.camMidZ);
+			if (!cin.cut) { cin.cut = true; shot.cut = true; } // the hard cut from the cut-in
 		}
 		if (!this.camPos || shot.cut) {
 			this.camPos = pos.clone();
 			this.camLook = look.clone();
 			shot.cut = false;
 		} else {
-			const r = Math.min(1, dt * (cin ? (cin.t < ArenaView.CINE.dive ? 4.5 : 16) : shot.kind === 'crane' ? 2.2 : 3.5));
+			// (The victory orbit runs on real time, through the slow-motion KO.)
+			const r = cin ? 1 : this.celeb ? Math.min(1, (this.rawDt || dt) * (2 + 5 * ease(clamp(this.celeb.t / 1.5, 0, 1)))) : Math.min(1, dt * (shot.kind === 'crane' ? 2.2 : 3.5));
 			this.camPos.lerp(pos, r);
 			this.camLook.lerp(look, r);
 		}

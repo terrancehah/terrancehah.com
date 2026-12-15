@@ -102,6 +102,67 @@ export function squiggleOutline() {
 	return ribbon(line, 9);
 }
 
+// ---- Reading tests: thin curls and rings on a rod (wands) against solid
+// heads (maces). Added to pin down "a Mace needs real mass".
+
+// A thin rod topped by a loose spiral curl: a ribbon that winds in to a small
+// loop, several times the shaft's width but hollow (thin ribbon, no mass).
+export function spiralWandOutline() {
+	const shaft = range(14, (t) => ({ x: 195, y: 580 - t * 260 }));
+	const R = 24.7, turns = 1.17, rend = 7.7, top = 331;
+	const spiral = range(40, (t) => {
+		const ang = -Math.PI / 2 + t * Math.PI * 2 * turns;
+		const r = R + (rend - R) * t;
+		return { x: 195 + r * Math.cos(ang), y: top - R + r * Math.sin(ang) };
+	}).slice(1);
+	const line = [...shaft, ...spiral];
+	const nShaft = shaft.length / line.length;
+	return ribbon(line, (t) => (t < nShaft ? 4.7 : Math.max(0.6, 4.4 * (1 - 0.85 * ((t - nShaft) / (1 - nShaft))))));
+}
+
+// A thin rod topped by an open ring of ribbon (a loop, hollow in the middle).
+export function ringWandOutline() {
+	const shaft = range(14, (t) => ({ x: 195, y: 580 - t * 260 }));
+	const R = 21, top = 320;
+	const ring = range(30, (t) => {
+		const ang = Math.PI / 2 + t * Math.PI * 2;
+		return { x: 195 + R * Math.cos(ang), y: top - R - R * Math.sin(ang) };
+	}).slice(1);
+	const line = [...shaft, ...ring];
+	const nShaft = shaft.length / line.length;
+	return ribbon(line, (t) => (t < nShaft ? 4.7 : 3));
+}
+
+// A rod with a small solid knob (a wand's orb): not a mace.
+export function knobStaffOutline() {
+	const orb = range(15, (t) => {
+		const y = 158 - 28 + (1 - t) * 56;
+		return { y, l: Math.max(9, Math.sqrt(Math.max(0, 28 * 28 - (y - 128) ** 2))) };
+	});
+	return profile(195, [{ y: 590, l: 9 }, { y: 158, l: 9 }, ...orb, { y: 98, l: 0 }]);
+}
+
+// A hammer: a solid rectangular block, wide on both sides of the handle.
+export function hammerOutline() {
+	return profile(195, [
+		{ y: 578, l: 9 }, { y: 250, l: 9 }, { y: 246, l: 48 }, { y: 150, l: 48 }, { y: 146, l: 0 },
+	]);
+}
+
+// A spiked ball on a thin rod: a modest head (~3.5x the shaft) but solid.
+export function spikedMaceOutline() {
+	const rows = [{ y: 578, l: 7 }, { y: 262, l: 7 }];
+	const cy = 215, rad = 25;
+	for (let i = 0; i <= 14; i++) {
+		const y = cy + rad - (i / 14) * 2 * rad;
+		const base = Math.sqrt(Math.max(0, rad * rad - (y - cy) ** 2));
+		// Short spikes stud the surface.
+		rows.push({ y, l: Math.max(7, base + (i % 3 === 1 ? 3 : 0)) });
+	}
+	rows.push({ y: cy - rad - 3, l: 0 });
+	return profile(195, rows);
+}
+
 export const PRESETS = {
 	sword: { name: 'Old Reliable', type: 'sword', outline: swordOutline, colours: { head: 'iron', haft: 'iron', grip: 'bone' } },
 	axe: { name: 'Woodsman’s Regret', type: 'axe', outline: axeOutline, colours: { head: 'iron', haft: 'bronze', grip: 'bone' } },

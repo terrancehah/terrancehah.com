@@ -15,7 +15,7 @@ import * as sfx from './onecraft-audio.js';
 import { playCutIn } from './onecraft-cutin.js';
 import { ODDITIES, matchOddity, oddityScores } from './onecraft-oddities.js';
 // `tx` is the translator (the `t` in many scopes below is a trait).
-import { t as tx, getLang, setLang, onLangChange, applyStatic, nm, describeL, describeEventL, pureTextL, randomNameL } from './onecraft-i18n.js';
+import { t as tx, getLang, setLang, onLangChange, applyStatic, nm, word, describeL, describeEventL, pureTextL, randomNameL } from './onecraft-i18n.js';
 
 const $ = (name) => document.querySelector(`[data-bind="${name}"]`);
 const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -1876,6 +1876,7 @@ async function startDuel(playerRec, foe, wielder = playerRec.wielder) {
 	$('hp-name-1').textContent = WIELDERS[foe.wielder] ? nm.wielder(foe.wielder) : '???';
 	$('log').innerHTML = '';
 	$('bursts').innerHTML = '';
+	stopSettle();
 	const who = (w) => `${WIELDERS[w.wielder] ? nm.role(w.wielder) : tx('arena.someone')}${w.trait ? ` · ${nm.trait(w.trait)}` : ''}`;
 	$('arena-kit').textContent = `${who(player)}  vs  ${WIELDERS[foe.wielder] ? nm.role(foe.wielder) : tx('arena.challenger')} · ?`;
 	fight = createFight(player, opp, Date.now() & 0xffffff);
@@ -1944,7 +1945,9 @@ function runFight() {
 			fight = null;
 			// The finishing blow plays out in slow motion.
 			if (stage && !reducedMotion()) stage.timeScale = 0.3;
-			setTimeout(() => current === 'arena' && endFight(won, f), reducedMotion() ? 500 : 1900);
+			// The ring celebrates the winner; then the stamp slams, then the result.
+			startSettle(won, winnerSideOf(f));
+			settle?.timers.push(setTimeout(() => current === 'arena' && endFight(won, f), reducedMotion() ? 1100 : 5000));
 			return;
 		}
 		fightRaf = requestAnimationFrame(loop);
@@ -2002,6 +2005,7 @@ sfx.onMuteChange((muted) => {
 
 function stopFight() {
 	cancelAnimationFrame(fightRaf);
+	stopSettle();
 	fight = null;
 	if (stage) stage.timeScale = 1;
 }
@@ -2015,6 +2019,130 @@ function logLine({ icon, text }, side, crit = false) {
 	const log = $('log');
 	log.appendChild(li);
 	while (log.children.length > 5) log.firstChild.remove();
+}
+
+// ---------------------------------------------------------- settlement ---
+
+// The side that won (0 = you, 1 = the challenger) from a finished fight.
+const winnerSideOf = (f) => (f.winner === 0 || f.winner === 1 ? f.winner : 0);
+
+let settle = null; // { el, raf, timers } while a finished fight is being settled
+
+function stopSettle() {
+	if (!settle) return;
+	cancelAnimationFrame(settle.raf);
+	for (const id of settle.timers) clearTimeout(id);
+	settle.el?.remove();
+	document.querySelector('[data-bind="arena-stage"]')?.classList.remove('is-settling');
+	arenaView?.stopCelebrate?.();
+	settle = null;
+}
+
+function startSettle(won, winnerSide) {
+	stopSettle();
+	settle = { el: null, raf: 0, timers: [] };
+	arenaView?.celebrate?.(winnerSide);
+	// Let the finishing blow land, then blur the ring and slam the stamp.
+	settle.timers.push(setTimeout(() => settleStamp(won), reducedMotion() ? 100 : 1300));
+}
+
+const SETTLE_INK = '#111';
+const settleSvg = (body) => `<svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true" fill="none" stroke="${SETTLE_INK}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">${body}</svg>`;
+// Cartoon rubbish, no emoji: a tomato, a fish bone, an old boot, a paper ball.
+const TRASH = [
+	settleSvg('<circle cx="16" cy="18" r="11" fill="#e03a2f"/><path d="M9 10l7 4 7-4-4-1-3 2-3-2z" fill="#4caf50"/>'),
+	settleSvg('<path d="M3 16h20M9 16l-2-7M9 16l-2 7M14 16l-2-6M14 16l-2 6M19 16l-1-4M19 16l-1 4" stroke-width="5"/><path d="M3 16h20M9 16l-2-7M9 16l-2 7M14 16l-2-6M14 16l-2 6M19 16l-1-4M19 16l-1 4" stroke="#f8f0de" stroke-width="2"/><circle cx="26" cy="16" r="4" fill="#f8f0de"/>'),
+	settleSvg('<path d="M9 5h9v11l9 4v7H5V5z" fill="#8a5a33"/><path d="M5 24h22" stroke-width="2"/>'),
+	settleSvg('<path d="M6 14l4-7 8-2 8 5 1 9-6 7-9 1-6-6z" fill="#f8f0de"/><path d="M10 12l6 3 5-3M12 22l5-6" stroke-width="1.5"/>'),
+];
+const CONFETTI = ['#f8f0de', '#d9352c', '#2f5fd0', '#ffd36a', '#9ae56a', '#ff8fb3'];
+
+function settleStamp(won) {
+	const stageEl = document.querySelector('[data-bind="arena-stage"]');
+	if (!stageEl || !settle) return;
+	stageEl.classList.add('is-settling');
+	const el = document.createElement('div');
+	el.className = 'settle';
+	el.setAttribute('aria-hidden', 'true');
+	const stamp = document.createElement('div');
+	stamp.className = `settle-stamp ${won ? 'is-win' : 'is-loss'}`;
+	stamp.textContent = tx(won ? 'result.stampWin' : 'result.stampLoss');
+	el.appendChild(stamp);
+	stageEl.appendChild(el);
+	settle.el = el;
+	sfx.play('thud', { volume: 1, rate: won ? 0.9 : 0.7 });
+	if (won) sfx.play('crowd-roar', { volume: 0.7, delay: 0.15 });
+	if (reducedMotion()) return;
+	settle.timers.push(setTimeout(() => settle && (won ? confetti(el) : throwTrash(el)), 250));
+}
+
+// A piece-by-piece physics loop shared by confetti and trash.
+function settleParticles(host, pieces, step, duration) {
+	const w = host.clientWidth, h = host.clientHeight;
+	for (const p of pieces) host.appendChild(p.el);
+	const t0 = performance.now();
+	let last = t0;
+	const tick = (now) => {
+		if (!settle || settle.el !== host) return;
+		const dt = Math.min(0.05, (now - last) / 1000);
+		last = now;
+		const t = (now - t0) / 1000;
+		for (const p of pieces) {
+			if (t < p.delay) { p.el.style.opacity = '0'; continue; }
+			p.el.style.opacity = String(Math.max(0, Math.min(1, (duration - t) / 0.5)));
+			step(p, dt, t, w, h);
+			p.el.style.transform = `translate3d(${p.x.toFixed(1)}px,${p.y.toFixed(1)}px,0) rotate(${p.rot.toFixed(0)}deg) scaleY(${(p.flip ?? 1).toFixed(2)})`;
+		}
+		if (t < duration) settle.raf = requestAnimationFrame(tick);
+		else for (const p of pieces) p.el.remove();
+	};
+	settle.raf = requestAnimationFrame(tick);
+}
+
+function confetti(host) {
+	const w = host.clientWidth, h = host.clientHeight;
+	const pieces = Array.from({ length: 120 }, (_, i) => {
+		const el = document.createElement('i');
+		el.className = 'settle-bit';
+		const sz = 7 + Math.random() * 7;
+		el.style.cssText = `width:${sz}px;height:${sz * 0.6}px;background:${CONFETTI[i % CONFETTI.length]};border:1.5px solid ${SETTLE_INK};`;
+		const ang = Math.PI * (0.15 + Math.random() * 0.7); // upward fan
+		const sp = 250 + Math.random() * 450;
+		return { el, delay: Math.random() * 0.25, x: w / 2, y: h * 0.62, vx: Math.cos(ang) * sp * (Math.random() < 0.5 ? -1 : 1), vy: -Math.sin(ang) * sp,
+			rot: Math.random() * 360, spin: (Math.random() - 0.5) * 720, ph: Math.random() * 6.28, fl: 4 + Math.random() * 4 };
+	});
+	settleParticles(host, pieces, (p, dt, t) => {
+		p.vy = Math.min(p.vy + 520 * dt, 190); // gravity, capped like paper in air
+		p.vx *= 1 - 1.8 * dt;
+		p.x += (p.vx + Math.sin(t * p.fl + p.ph) * 40) * dt;
+		p.y += p.vy * dt;
+		p.rot += p.spin * dt;
+		p.flip = Math.cos(t * p.fl + p.ph);
+	}, 3);
+}
+
+function throwTrash(host) {
+	const w = host.clientWidth, h = host.clientHeight;
+	const pieces = Array.from({ length: 25 }, (_, i) => {
+		const el = document.createElement('i');
+		el.className = 'settle-bit';
+		el.innerHTML = TRASH[i % TRASH.length];
+		const left = i % 2 === 0;
+		return { el, delay: Math.random() * 1.3, x: left ? -34 : w + 4, y: h * (0.25 + Math.random() * 0.5), vx: (left ? 1 : -1) * (160 + Math.random() * 260), vy: -(180 + Math.random() * 280),
+			rot: Math.random() * 360, spin: (Math.random() - 0.5) * 540, bounces: 0 };
+	});
+	settleParticles(host, pieces, (p, dt) => {
+		p.vy += 900 * dt;
+		p.x += p.vx * dt;
+		p.y += p.vy * dt;
+		p.rot += p.spin * dt;
+		const floor = h - 34;
+		if (p.y > floor) {
+			p.y = floor;
+			if (p.bounces++ < 3) { p.vy = -Math.abs(p.vy) * 0.45; p.vx *= 0.7; p.spin *= 0.6; }
+			else { p.vy = 0; p.vx = 0; p.spin = 0; }
+		}
+	}, 3.6);
 }
 
 function onFightEvent(e, names) {
@@ -2039,24 +2167,48 @@ function onFightEvent(e, names) {
 		el.style.setProperty('--tilt', `${(Math.random() * 16 - 8).toFixed(1)}deg`);
 		setTimeout(() => el.remove(), 1000);
 	};
+	const bubble = (cls, text, s, dy = 0) => pop(`bubble ${cls}`, text, s, dy);
 	if (e.kind === 'hit') {
 		const target = 1 - e.by;
+		// Lifesteal gets a slurp now and then.
+		if (!e.blocked && fight?.f?.[e.by]?.lifesteal > 0 && Math.random() < 0.5) bubble('is-lifesteal', word('lifesteal'), e.by, 60);
 		// A signature move shouts its own name, biggest of all.
 		// An ultimate shouts its name in the cut-in instead, not here.
 		if (e.sig && !e.cin && !matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-		pop(`burst${e.sig ? ' is-crit is-signature' : e.crit ? ' is-crit' : ''}`, e.sig ? nm.verb(e.verb) : e.crit ? tx('fight.crit', { verb: e.verb.replace('!', '') }) : e.blocked ? tx('fight.clang') : nm.verb(e.verb), target, -30);
+		const type = (e.by ? duel?.opp : duel?.player)?.type;
+		if (e.sig) pop('burst is-crit is-signature', nm.verb(e.verb), target, -30);
+		else if (e.crit) pop('burst is-crit', word('crit'), target, -30);
+		else if (e.blocked) pop('burst is-block', word('block'), target, -30);
+		else if (HIT_WORDS.has(type)) pop(`burst is-t-${type}`, word(`hit.${type}`), target, -30);
+		else pop('burst', nm.verb(e.verb), target, -30);
 	} else if (e.kind === 'parry') {
-		pop('burst is-parry', tx('fight.parry'), e.on, -30);
-		pop('damage is-status', tx('fight.thrown'), e.by, 40);
-	} else if (e.kind === 'status' && e.status === 'cracked') {
-		pop('burst is-crack', tx('fight.crack'), e.on, -10);
-		arenaView?.crack(e.on);
+		pop('burst is-parry', word('parry'), e.on, -30);
+		bubble('is-thrown', word('thrown'), e.by, 40);
+	} else if (e.kind === 'ko') {
+		pop(e.timeout ? 'burst is-time' : 'burst is-ko', word(e.timeout ? 'time' : 'ko'), 1 - e.winner, -20);
+	} else if (e.kind === 'poke') {
+		pop('burst is-poke', word('poke'), 1 - e.by, -20);
 	} else if (e.kind === 'status') {
-		pop('damage is-status', e.status === 'chilled' ? tx('status.chill', { n: e.stacks }) : nm.status(e.status), e.on, 70);
+		const on = e.on;
+		switch (e.status) {
+			case 'cracked': pop('burst is-crack', word('crack'), on, -10); arenaView?.crack(on); break;
+			case 'second wind': bubble('is-wind', word('wind'), on, 60); break;
+			case 'thorns': bubble('is-thorns', word('thorns'), on, 60); break;
+			case 'struck by lightning': bubble('is-lightning', word('lightning'), on, 60); break;
+			case 'frozen': bubble('is-frost', word('frozen'), on, 60); break;
+			case 'chilled': bubble('is-frost', tx('status.chill', { n: e.stacks }), on, 60); break;
+			case 'burning': bubble('is-burn', word('burn'), on, 60); break;
+			case 'poisoned': bubble('is-poison', word('poison'), on, 60); break;
+			case 'staggered': bubble('is-stun', word('stagger'), on, 60); break;
+			default: bubble('is-miss', nm.status(e.status), on, 60);
+		}
 	} else if (e.kind === 'miss') {
-		pop('damage is-status', e.dodged ? tx('fight.dodge') : tx('fight.whiff'), 1 - e.by, 20);
+		if (e.dodged) bubble('is-dodge', word('dodge'), 1 - e.by, 20);
+		else bubble('is-miss', word('miss'), 1 - e.by, 20);
 	}
 }
+
+const HIT_WORDS = new Set(['sword', 'axe', 'blunt', 'spear', 'scythe', 'staff', 'bow', 'gun']);
 
 function statusText(f) {
 	if (f.frozen > 0) return tx('stat.frozen');
