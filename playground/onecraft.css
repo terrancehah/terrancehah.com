@@ -35,6 +35,13 @@
 	--craft-good: #3c6e2e;
 	--craft-good-deep: #24501f;
 	--craft-bad: #7a1f14;
+	/* Type scale for UI text (titles keep their own sizes). */
+	--craft-fs-xs: 0.76rem;
+	--craft-fs-sm: 0.84rem;
+	--craft-fs-md: 0.92rem;
+	--craft-fs-body: 1rem;
+	--craft-fs-lg: 1.18rem;
+	--craft-fs-xl: 1.38rem;
 }
 
 * { box-sizing: border-box; }
@@ -104,7 +111,7 @@ body.craft {
 .screen-title { font-size: 2.1rem; }
 .read-title { font-size: 2.2rem; }
 .read-title span { color: var(--craft-red); }
-.weapon-name { font-size: 1.4rem; }
+.weapon-name { font-size: var(--craft-fs-xl); }
 
 .margin-note {
 	font-family: var(--craft-font-note);
@@ -116,7 +123,7 @@ body.craft {
 
 .eyebrow {
 	margin: 0 0 2px;
-	font-size: 0.75rem;
+	font-size: var(--craft-fs-xs);
 	font-weight: 600;
 	letter-spacing: 0.12em;
 	text-transform: uppercase;
@@ -163,8 +170,8 @@ body.craft {
 .btn:focus-visible, .chip:focus-visible, .tab-bar button:focus-visible { outline: 3px dashed var(--craft-blue); outline-offset: 3px; }
 .btn:disabled { opacity: 0.45; cursor: not-allowed; }
 .btn-primary { background: var(--craft-red); color: var(--craft-cream); }
-.btn-big { font-size: 1.2rem; min-height: 60px; width: 100%; }
-.btn-small { min-height: 40px; padding: 8px 12px; font-size: 0.9rem; box-shadow: var(--craft-shadow-sm); }
+.btn-big { font-size: var(--craft-fs-lg); min-height: 60px; width: 100%; }
+.btn-small { min-height: 40px; padding: 8px 12px; font-size: var(--craft-fs-md); box-shadow: var(--craft-shadow-sm); }
 .btn-small:active:not(:disabled) { transform: translate(3px, 3px); }
 
 .btn-row { display: flex; gap: 12px; flex-wrap: wrap; }
@@ -190,13 +197,13 @@ body.craft {
 /* ------------------------------------------------------------- home --- */
 
 .home-header { position: relative; padding-top: 18px; }
-.back-link { position: absolute; top: 0; right: 0; color: var(--craft-muted); font-size: 0.85rem; text-decoration: none; }
+.back-link { position: absolute; top: 0; right: 0; color: var(--craft-muted); font-size: var(--craft-fs-sm); text-decoration: none; }
 .back-link:hover { text-decoration: underline; }
 .home-tagline { transform: rotate(-2deg); margin-top: 6px; }
-.prompt-text { margin: 0; font-family: var(--craft-font-title); font-size: 1.35rem; line-height: 1.2; }
+.prompt-text { margin: 0; font-family: var(--craft-font-title); font-size: var(--craft-fs-xl); line-height: 1.2; }
 .latest-card { display: flex; gap: 14px; align-items: center; }
 .latest-card[hidden] { display: none; }
-.weapon-meta { margin: 2px 0 0; color: var(--craft-muted); font-size: 0.9rem; }
+.weapon-meta { margin: 2px 0 0; color: var(--craft-muted); font-size: var(--craft-fs-md); }
 .thumb { width: 64px; height: 64px; flex: none; }
 .thumb path { fill: var(--craft-paper); stroke: var(--craft-ink); stroke-width: 3; stroke-linejoin: round; }
 .home-actions { display: flex; flex-direction: column; gap: 14px; margin-top: auto; }
@@ -205,8 +212,8 @@ body.craft {
 
 .screen-draw { padding: max(10px, env(safe-area-inset-top)) 12px 12px; gap: 10px; }
 .draw-top { display: flex; align-items: center; gap: 10px; }
-.draw-title { flex: 1; margin: 0; font-family: var(--craft-font-title); font-size: 1.15rem; }
-.mirror-toggle { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; font-size: 0.9rem; }
+.draw-title { flex: 1; margin: 0; font-family: var(--craft-font-title); font-size: var(--craft-fs-lg); }
+.mirror-toggle { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; font-size: var(--craft-fs-md); }
 .mirror-toggle input { width: 20px; height: 20px; accent-color: var(--craft-red); }
 
 .sheet {
@@ -242,7 +249,7 @@ body.craft {
 .hand-ring-label {
 	transform: translateY(22px);
 	font-family: var(--craft-font-note);
-	font-size: 1.2rem;
+	font-size: var(--craft-fs-lg);
 	color: var(--craft-red);
 	pointer-events: none;
 }
@@ -250,7 +257,7 @@ body.craft {
 @keyframes ring-nudge { 50% { transform: scale(1.18); } }
 
 .live-guess { position: absolute; top: 10px; left: 14px; right: 110px; transform: rotate(-3deg); pointer-events: none; min-height: 1.5em; }
-.live-dots { position: absolute; top: 12px; right: 12px; display: grid; gap: 2px; font-size: 0.75rem; font-weight: 600; color: var(--craft-muted); text-align: right; pointer-events: none; }
+.live-dots { position: absolute; top: 12px; right: 12px; display: grid; gap: 2px; font-size: var(--craft-fs-xs); font-weight: 600; color: var(--craft-muted); text-align: right; pointer-events: none; }
 .live-dots[hidden] { display: none; }
 
 .dots { font-style: normal; letter-spacing: 1px; }
@@ -271,12 +278,12 @@ body.craft {
 	background: rgb(248 240 222 / 0.94);
 	border: var(--craft-line-thin) solid var(--craft-ink);
 	border-radius: var(--craft-wobble-alt);
-	font-size: 0.95rem;
+	font-size: var(--craft-fs-md);
 	line-height: 1.4;
 	z-index: 3;
 }
 .intro-tips[hidden] { display: none; }
-.intro-tips li::marker { font-family: var(--craft-font-note); color: var(--craft-red); font-size: 1.3rem; }
+.intro-tips li::marker { font-family: var(--craft-font-note); color: var(--craft-red); font-size: var(--craft-fs-xl); }
 .intro-dismiss { list-style: none; margin-top: 6px; }
 
 .draw-bottom { display: flex; gap: 12px; }
@@ -289,7 +296,7 @@ body.craft {
 .read-canvas { width: 100%; height: 100%; max-height: 46dvh; object-fit: contain; }
 .read-note { transform: rotate(-2deg); }
 .chip-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.chip-label { font-weight: 600; color: var(--craft-muted); font-size: 0.9rem; }
+.chip-label { font-weight: 600; color: var(--craft-muted); font-size: var(--craft-fs-md); }
 .chips { display: flex; gap: 8px; flex-wrap: wrap; }
 
 .wax-seal {
@@ -303,7 +310,7 @@ body.craft {
 	place-items: center;
 	text-align: center;
 	font-family: var(--craft-font-title);
-	font-size: 0.95rem;
+	font-size: var(--craft-fs-md);
 	line-height: 1.05;
 	box-shadow: inset 0 0 0 5px rgb(255 255 255 / 0.18), 3px 3px 0 var(--craft-ink);
 	transform: rotate(-8deg);
@@ -321,7 +328,7 @@ body.craft {
 .screen-forge .stage { flex: 1; min-height: 240px; }
 .stage-canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
 .stroke-thumb { position: absolute; left: 8px; top: 8px; width: 48px; height: 64px; z-index: 1; pointer-events: none; }
-.stage-note { position: absolute; right: 10px; bottom: 6px; font-size: 1.1rem; pointer-events: none; }
+.stage-note { position: absolute; right: 10px; bottom: 6px; font-size: var(--craft-fs-lg); pointer-events: none; }
 .no-webgl { position: absolute; inset: auto 12px 40% 12px; text-align: center; color: var(--craft-muted); }
 .no-webgl[hidden] { display: none; }
 .part-picker { display: flex; gap: 8px; }
@@ -346,7 +353,7 @@ body.craft {
 .swatch span { background: var(--craft-sheet); padding: 0 4px; border-radius: 4px; }
 .swatch[aria-pressed='true'] { box-shadow: var(--craft-sel-ring); }
 
-.stat-bars { display: grid; grid-template-columns: auto 1fr auto; gap: 6px 10px; margin: 0; align-items: center; font-size: 0.9rem; }
+.stat-bars { display: grid; grid-template-columns: auto 1fr auto; gap: 6px 10px; margin: 0; align-items: center; font-size: var(--craft-fs-md); }
 .stat-bars dt { font-weight: 600; }
 .stat-bars dd { margin: 0; }
 .stat-bar { display: block; height: 14px; border: var(--craft-line-thin) solid var(--craft-ink); border-radius: 3px 8px 4px 7px; background: var(--craft-sheet); overflow: hidden; }
@@ -364,12 +371,12 @@ body.craft {
 .hud { display: flex; align-items: center; gap: 6px; }
 .hp { flex: 1; padding: 6px 10px; display: grid; gap: 4px; min-width: 0; }
 .hp[data-side='1'] { text-align: right; }
-.hp-name { font-family: var(--craft-font-title); font-size: 1.05rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hp-name { font-family: var(--craft-font-title); font-size: var(--craft-fs-body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hp-bar { height: 14px; border: var(--craft-line-thin) solid var(--craft-ink); border-radius: 2px 7px 3px 6px; overflow: hidden; background: var(--craft-sheet); display: block; }
 .hp-bar i { display: block; height: 100%; width: 100%; background: var(--craft-blue); transition: width 160ms ease; }
 .hp[data-side='1'] .hp-bar i { background: var(--craft-red); margin-left: auto; }
-.hp-status { font-family: var(--craft-font-note); color: var(--craft-red); font-size: 1rem; min-height: 1.1em; line-height: 1; }
-.vs { font-family: var(--craft-font-note); font-size: 1.4rem; color: var(--craft-red); }
+.hp-status { font-family: var(--craft-font-note); color: var(--craft-red); font-size: var(--craft-fs-body); min-height: 1.1em; line-height: 1; }
+.vs { font-family: var(--craft-font-note); font-size: var(--craft-fs-xl); color: var(--craft-red); }
 .arena-stage { flex: 1; min-height: 260px; border-bottom: var(--craft-line) solid var(--craft-ink); }
 .bursts, .countdown { position: absolute; inset: 0; pointer-events: none; }
 .countdown { display: grid; place-items: center; font-family: var(--craft-font-title); font-size: 4.5rem; color: var(--craft-ink); text-shadow: 3px 3px 0 var(--craft-sheet); }
@@ -406,21 +413,21 @@ body.craft {
 
 /* ------------------------------------------------------------- info --- */
 
-.info-btn { width: 40px; padding: 0; font-family: var(--craft-font-title); font-size: 1.2rem; }
+.info-btn { width: 40px; padding: 0; font-family: var(--craft-font-title); font-size: var(--craft-fs-lg); }
 .info-panel {
 	position: absolute;
 	inset: 10px;
 	z-index: 4;
 	overflow-y: auto;
-	font-size: 0.92rem;
+	font-size: var(--craft-fs-md);
 	line-height: 1.45;
 }
 .info-panel[hidden] { display: none; }
 .info-steps, .info-shapes { margin: 4px 0 12px; padding-left: 20px; }
-.info-steps li::marker { font-family: var(--craft-font-note); color: var(--craft-red); font-size: 1.2rem; }
+.info-steps li::marker { font-family: var(--craft-font-note); color: var(--craft-red); font-size: var(--craft-fs-lg); }
 .info-shapes { list-style: '— '; }
 
-.material-note { margin: -4px 0 0; font-size: 0.88rem; color: var(--craft-muted); line-height: 1.4; min-height: 2.6em; }
+.material-note { margin: -4px 0 0; font-size: var(--craft-fs-sm); color: var(--craft-muted); line-height: 1.4; min-height: 2.6em; }
 .material-note b { color: var(--craft-ink); }
 
 /* ---------------------------------------------------------- empower --- */
@@ -443,7 +450,7 @@ body.craft {
 .step { display: flex; flex-direction: column; gap: 12px; }
 .step[hidden] { display: none; }
 
-.charges { margin: 0; font-weight: 600; font-size: 0.92rem; display: flex; align-items: center; gap: 8px; }
+.charges { margin: 0; font-weight: 600; font-size: var(--craft-fs-md); display: flex; align-items: center; gap: 8px; }
 .charge { width: 16px; height: 22px; border: var(--craft-line-thin) solid var(--craft-ink); border-radius: 3px 3px 8px 8px; background: linear-gradient(to top, var(--craft-red) 65%, transparent 65%); }
 .charge.is-spent { background: var(--craft-sheet); opacity: 0.5; }
 
@@ -466,8 +473,8 @@ body.craft {
 .liquid:active:not(:disabled) { transform: translate(4px, 4px); box-shadow: none; }
 .liquid:disabled { opacity: 0.45; cursor: not-allowed; }
 .liquid.is-last { outline: 3px dashed var(--craft-red); outline-offset: 3px; }
-.liquid small { grid-column: 1 / -1; font-weight: 400; color: var(--craft-muted); font-size: 0.76rem; line-height: 1.3; }
-.liquid .note { grid-column: 2; font-family: var(--craft-font-note); font-size: 1.05rem; color: var(--craft-red); font-weight: 500; line-height: 1; }
+.liquid small { grid-column: 1 / -1; font-weight: 400; color: var(--craft-muted); font-size: var(--craft-fs-xs); line-height: 1.3; }
+.liquid .note { grid-column: 2; font-family: var(--craft-font-note); font-size: var(--craft-fs-body); color: var(--craft-red); font-weight: 500; line-height: 1; }
 .flask {
 	grid-row: span 2;
 	width: 30px;
@@ -486,14 +493,14 @@ body.craft {
 @keyframes steam { 0% { transform: scale(0.94); filter: blur(2px); } 100% { transform: none; filter: none; } }
 .power-card .wax-seal { grid-row: span 3; }
 .power-title { margin: 0; font-family: var(--craft-font-title); font-size: 1.5rem; line-height: 1.05; }
-.power-kind { margin: 0; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--craft-muted); }
-.pros, .cons { margin: 0; padding: 0; list-style: none; font-size: 0.88rem; line-height: 1.4; grid-column: 2; }
+.power-kind { margin: 0; font-size: var(--craft-fs-xs); font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--craft-muted); }
+.pros, .cons { margin: 0; padding: 0; list-style: none; font-size: var(--craft-fs-sm); line-height: 1.4; grid-column: 2; }
 .pros li, .cons li { position: relative; padding-left: 1.1em; }
 .pros li::before, .cons li::before { position: absolute; left: 0; font-size: 0.7em; top: 0.35em; }
 .pros li::before { content: '▲'; color: var(--craft-good); }
 .cons li { color: var(--craft-red); }
 .cons li::before { content: '▼'; }
-.power-card .power-help { grid-column: 1 / -1; margin: 6px 0 0; font-size: 0.82rem; color: var(--craft-muted); }
+.power-card .power-help { grid-column: 1 / -1; margin: 6px 0 0; font-size: var(--craft-fs-sm); color: var(--craft-muted); }
 
 .choice-list { display: grid; gap: 10px; }
 .choice {
@@ -521,18 +528,18 @@ body.craft {
 	background: var(--icon-bg, var(--craft-paper));
 	display: grid;
 	place-items: center;
-	font-size: 1.4rem;
+	font-size: var(--craft-fs-xl);
 	color: var(--craft-cream);
 	font-family: var(--craft-font-title);
 }
-.choice-title { margin: 0; font-family: var(--craft-font-title); font-size: 1.25rem; line-height: 1.1; }
-.choice-sub { margin: 0; font-size: 0.75rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--craft-muted); }
+.choice-title { margin: 0; font-family: var(--craft-font-title); font-size: var(--craft-fs-lg); line-height: 1.1; }
+.choice-sub { margin: 0; font-size: var(--craft-fs-xs); font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--craft-muted); }
 
 /* --------------------------------------------------------- showcase --- */
 
 .screen-showcase .stage { flex: none; height: 46dvh; min-height: 280px; }
 .zoom-controls { position: absolute; right: 8px; top: 8px; display: grid; gap: 8px; z-index: 1; }
-.zoom-controls .btn { width: 40px; padding: 0; font-size: 1.2rem; }
+.zoom-controls .btn { width: 40px; padding: 0; font-size: var(--craft-fs-lg); }
 .showcase-name { font-size: 1.8rem; }
 .name-field { display: grid; gap: 4px; }
 .name-row { display: flex; gap: 8px; }
@@ -546,17 +553,17 @@ body.craft {
 	background: var(--craft-sheet);
 	color: var(--craft-ink);
 }
-.dice { font-size: 1.4rem; }
+.dice { font-size: var(--craft-fs-xl); }
 .showcase-name[hidden], .name-field[hidden] { display: none; }
 .kit-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.kit-chip { font-size: 0.82rem; font-weight: 600; padding: 4px 10px; border: var(--craft-line-thin) solid var(--craft-ink); border-radius: 999px 900px 999px 950px; background: var(--craft-sheet); }
+.kit-chip { font-size: var(--craft-fs-sm); font-weight: 600; padding: 4px 10px; border: var(--craft-line-thin) solid var(--craft-ink); border-radius: 999px 900px 999px 950px; background: var(--craft-sheet); }
 .kit-chip.is-trait { background: var(--chip, var(--craft-red)); color: var(--craft-cream); border-color: var(--craft-ink); }
 .fight-numbers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px 10px; margin: 0; padding: 10px 14px; }
 .fight-numbers div { display: grid; }
 .fight-numbers dt { font-size: 0.7rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--craft-muted); }
-.fight-numbers dd { margin: 0; font-family: var(--craft-font-title); font-size: 1.35rem; }
+.fight-numbers dd { margin: 0; font-family: var(--craft-font-title); font-size: var(--craft-fs-xl); }
 .kit-details summary { cursor: pointer; font-weight: 600; }
-.kit-details h3 { margin: 12px 0 2px; font-family: var(--craft-font-title); font-weight: 400; font-size: 1.15rem; }
+.kit-details h3 { margin: 12px 0 2px; font-family: var(--craft-font-title); font-weight: 400; font-size: var(--craft-fs-lg); }
 
 /* -------------------------------------------------------- fight log --- */
 
@@ -567,7 +574,7 @@ body.craft {
 	gap: 6px;
 	max-width: 86%;
 	padding: 3px 10px;
-	font-size: 0.82rem;
+	font-size: var(--craft-fs-sm);
 	line-height: 1.25;
 	background: var(--craft-sheet);
 	border: var(--craft-line-thin) solid var(--craft-ink);
@@ -580,11 +587,11 @@ body.craft {
 .log-line[data-side='1'] { align-self: flex-end; border-right: 6px solid var(--craft-red); flex-direction: row-reverse; text-align: right; }
 .log-line[data-side='-1'] { align-self: center; font-weight: 700; }
 .log-line.is-crit { background: var(--craft-ink); color: #ffd36a; }
-.log-icon { font-size: 1rem; width: 1.2em; text-align: center; }
-.log-line b { font-family: var(--craft-font-note); font-size: 1.2rem; color: var(--craft-red); }
+.log-icon { font-size: var(--craft-fs-body); width: 1.2em; text-align: center; }
+.log-line b { font-family: var(--craft-font-note); font-size: var(--craft-fs-lg); color: var(--craft-red); }
 .log-line.is-crit b { color: #ffd36a; }
 @keyframes log-in { from { transform: translateY(8px); opacity: 0; } }
-.arena-kit { font-size: 0.8rem; color: var(--craft-muted); }
+.arena-kit { font-size: var(--craft-fs-sm); color: var(--craft-muted); }
 
 /* ----------------------------------------------------------- armory --- */
 
@@ -605,9 +612,9 @@ body.craft {
 .armory-grid { grid-template-columns: 1fr 1fr; }
 .armory-item { display: flex; flex-direction: column; gap: 6px; padding: 10px; }
 .armory-item .thumb { width: 100%; height: 110px; }
-.armory-item .weapon-name { font-size: 1.1rem; }
+.armory-item .weapon-name { font-size: var(--craft-fs-lg); }
 .armory-item .btn-row { gap: 6px; }
-.armory-item .btn-small { padding: 6px 8px; min-height: 36px; font-size: 0.82rem; }
+.armory-item .btn-small { padding: 6px 8px; min-height: 36px; font-size: var(--craft-fs-sm); }
 .opponent { display: flex; gap: 12px; align-items: center; }
 .opponent .thumb { width: 56px; height: 56px; }
 .opponent > div { flex: 1; min-width: 0; }
@@ -618,7 +625,7 @@ body.craft {
 .smith-stats dt { color: var(--craft-muted); }
 .smith-stats dd { margin: 0; font-weight: 700; }
 .smith-help ul { margin: 6px 0 0; padding-left: 18px; line-height: 1.55; }
-.smith-foot { color: var(--craft-muted); font-size: 0.85rem; margin: 0; }
+.smith-foot { color: var(--craft-muted); font-size: var(--craft-fs-sm); margin: 0; }
 
 /* ---------------------------------------------------------- tab bar --- */
 
@@ -646,7 +653,7 @@ body.craft {
 
 .confirm { max-width: 340px; color: var(--craft-ink); }
 .confirm::backdrop { background: rgb(27 20 15 / 0.45); }
-.confirm-text { font-family: var(--craft-font-title); font-size: 1.3rem; margin: 0 0 14px; }
+.confirm-text { font-family: var(--craft-font-title); font-size: var(--craft-fs-xl); margin: 0 0 14px; }
 
 .noscript { padding: 24px; text-align: center; }
 
@@ -689,29 +696,29 @@ body.craft {
 .seam span::before { content: '⇕ '; }
 .seam.is-dragging span, .seam:focus-visible span { background: var(--craft-red); box-shadow: var(--craft-shadow-sm); }
 .seam:focus-visible { outline: none; }
-.ruler-note { position: absolute; left: 10px; bottom: 6px; font-size: 1.05rem; pointer-events: none; margin: 0; }
-.read-final { margin: 0; color: var(--craft-muted); font-size: 0.9rem; }
+.ruler-note { position: absolute; left: 10px; bottom: 6px; font-size: var(--craft-fs-body); pointer-events: none; margin: 0; }
+.read-final { margin: 0; color: var(--craft-muted); font-size: var(--craft-fs-md); }
 
 /* --------------------------------------------------- quench shelf --- */
 
 .liquids { grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .liquid { grid-template-columns: 1fr; justify-items: center; text-align: center; gap: 2px; padding: 8px 4px 6px; }
 .liquid .flask { grid-row: auto; width: 24px; height: 32px; margin-bottom: 2px; }
-.liquid-name { font-size: 0.78rem; line-height: 1.1; }
-.liquid-power { font-family: var(--craft-font-note); font-size: 1.15rem; line-height: 1; color: var(--power, var(--craft-red)); font-weight: 600; }
+.liquid-name { font-size: var(--craft-fs-xs); line-height: 1.1; }
+.liquid-power { font-family: var(--craft-font-note); font-size: var(--craft-fs-lg); line-height: 1; color: var(--power, var(--craft-red)); font-weight: 600; }
 .liquid small { font-size: 0.68rem; }
 .liquid small b { color: #9a6a12; }
-.quench-help { margin: 0; font-size: 0.8rem; color: var(--craft-muted); line-height: 1.4; }
+.quench-help { margin: 0; font-size: var(--craft-fs-sm); color: var(--craft-muted); line-height: 1.4; }
 .strength { grid-column: 2; display: flex; align-items: center; gap: 8px; }
 .strength-bar { position: relative; flex: 1; height: 14px; border: var(--craft-line-thin) solid var(--craft-ink); border-radius: 3px 8px 4px 7px; background: var(--craft-sheet); }
 .strength-bar i { display: block; height: 100%; background: repeating-linear-gradient(135deg, var(--craft-red) 0 4px, #e07a5f 4px 7px); border-radius: 1px 6px 2px 5px; transition: width 500ms cubic-bezier(0.3, 1.4, 0.5, 1); }
 .strength-bar b { position: absolute; top: -5px; bottom: -5px; width: 2px; background: var(--craft-ink); }
-.strength-num { font-family: var(--craft-font-title); font-size: 1.2rem; min-width: 3.2em; text-align: right; }
+.strength-num { font-family: var(--craft-font-title); font-size: var(--craft-fs-lg); min-width: 3.2em; text-align: right; }
 
 /* ------------------------------------------------------- carousel --- */
 
 .carousel-stage { height: 54dvh; min-height: 330px; flex: none; }
-.carousel-arrow { position: absolute; top: 50%; transform: translateY(-50%); z-index: 1; width: 44px; height: 44px; padding: 0; font-size: 1.3rem; }
+.carousel-arrow { position: absolute; top: 50%; transform: translateY(-50%); z-index: 1; width: 44px; height: 44px; padding: 0; font-size: var(--craft-fs-xl); }
 .carousel-arrow:active:not(:disabled) { transform: translate(3px, calc(-50% + 3px)); }
 .carousel-arrow.is-prev { left: 8px; }
 .carousel-arrow.is-next { right: 8px; }
@@ -728,7 +735,7 @@ body.craft {
 	background: var(--icon-bg);
 	display: grid;
 	place-items: center;
-	font-size: 1.4rem;
+	font-size: var(--craft-fs-xl);
 	color: var(--craft-cream);
 	font-family: var(--craft-font-title);
 }
@@ -741,7 +748,7 @@ body.craft {
 .burst.is-crack { background: var(--craft-sheet); color: var(--craft-ink); font-size: 2rem; }
 .burst.is-parry { background: var(--craft-blue); color: var(--craft-cream); font-size: 2rem; }
 .fight-numbers { grid-template-columns: repeat(4, 1fr); }
-.fight-numbers dd { font-size: 1.2rem; }
+.fight-numbers dd { font-size: var(--craft-fs-lg); }
 
 /* ------------------------------------------------ stats by part --- */
 
@@ -749,16 +756,16 @@ body.craft {
 .stat-group { padding: 6px 8px 8px; border: var(--craft-line-thin) solid var(--craft-ink); border-radius: var(--craft-wobble-alt); background: var(--craft-sheet); }
 .stat-group.is-active { background: var(--craft-sel-tint); box-shadow: var(--craft-sel-ring); }
 .stat-group.is-pure { border-style: double; border-width: 4px; }
-.stat-group-title { margin: 0 0 4px; font-family: var(--craft-font-title); font-size: 1rem; line-height: 1; }
-.stat-group-title small { font-family: var(--craft-font-note); font-size: 0.95rem; color: var(--craft-red); }
-.stat-group .stat-bars { gap: 4px 6px; font-size: 0.78rem; }
+.stat-group-title { margin: 0 0 4px; font-family: var(--craft-font-title); font-size: var(--craft-fs-body); line-height: 1; }
+.stat-group-title small { font-family: var(--craft-font-note); font-size: var(--craft-fs-md); color: var(--craft-red); }
+.stat-group .stat-bars { gap: 4px 6px; font-size: var(--craft-fs-xs); }
 .stat-group .stat-bar { height: 10px; }
-.stat-group .stat-num { min-width: 3.2em; font-size: 0.78rem; }
+.stat-group .stat-num { min-width: 3.2em; font-size: var(--craft-fs-xs); }
 .swatch-bars { position: absolute; top: 5px; left: 6px; right: 6px; display: grid; gap: 2px; }
 .swatch-bars b { display: block; height: 4px; background: var(--craft-ink); border-radius: 2px; box-shadow: 0 0 0 1px var(--craft-sheet); }
 .pure-line, .pure-hint { display: block; margin-top: 4px; }
 .pure-line { color: var(--craft-ink); background: var(--craft-cream); border-left: 4px solid var(--craft-red); padding: 2px 8px; }
-.pure-hint { font-size: 0.8rem; font-style: italic; }
+.pure-hint { font-size: var(--craft-fs-sm); font-style: italic; }
 /* Seams can sit close together: the head handle sits above its line, the grip's below. */
 .seam[data-seam='headStart'] span { top: auto; bottom: 50%; transform: translateY(2px); }
 .seam[data-seam='gripEnd'] span { top: 50%; transform: translateY(-2px); }
@@ -784,13 +791,13 @@ body.craft {
 .liquid { padding: 7px 2px 5px; border-radius: var(--craft-wobble-alt); box-shadow: var(--craft-shadow-sm); }
 .liquid .flask { width: 20px; height: 26px; border-width: 2.5px; }
 .liquid-name { font-size: 0.68rem; }
-.liquid-power { font-size: 1rem; }
+.liquid-power { font-size: var(--craft-fs-body); }
 .liquid small { font-size: 0.62rem; line-height: 1.2; }
-.quench-help { font-size: 0.82rem; color: var(--craft-muted); }
+.quench-help { font-size: var(--craft-fs-sm); color: var(--craft-muted); }
 .quench-help summary { cursor: pointer; font-weight: 600; color: var(--craft-ink); }
 .quench-help p { margin: 6px 0 0; line-height: 1.4; }
 .power-card { padding: 12px 14px; }
-.power-card .wax-seal { width: 76px; height: 76px; font-size: 0.8rem; }
+.power-card .wax-seal { width: 76px; height: 76px; font-size: var(--craft-fs-sm); }
 
 /* ---------------------------------------------------- quench modal --- */
 
@@ -798,10 +805,10 @@ body.craft {
 .quench-modal::backdrop { background: rgb(27 20 15 / 0.55); }
 /* The result card. Closes with the ✕, Esc, or a tap on the backdrop. */
 .quench-modal { position: relative; padding: 16px 14px 14px; max-height: 90dvh; overflow: auto; animation: q-reveal 0.3s ease-out; }
-.quench-modal .modal-close { position: absolute; top: 10px; right: 10px; width: 36px; height: 36px; padding: 0; font-size: 1rem; line-height: 1; }
+.quench-modal .modal-close { position: absolute; top: 10px; right: 10px; width: 36px; height: 36px; padding: 0; font-size: var(--craft-fs-body); line-height: 1; }
 .quench-title { margin: 0 44px 8px 0; font-family: var(--craft-font-title); font-weight: 400; font-size: 1.6rem; line-height: 1.1; color: var(--power, var(--craft-ink)); }
 .quench-result { margin: 0; box-shadow: none; border: 0; padding: 0; background: none; }
-.quench-left { margin: 10px 0 0; font-size: 0.84rem; color: var(--craft-muted); }
+.quench-left { margin: 10px 0 0; font-size: var(--craft-fs-sm); color: var(--craft-muted); }
 .quench-done { margin-top: 10px; }
 .quench-done .btn { flex: 1; }
 
@@ -826,12 +833,12 @@ body.craft {
 
 /* The chosen liquid: what it gives, the odds, the button. */
 .liquid-card { padding: 12px 12px 12px; display: grid; gap: 8px; flex: none; }
-.liquid-head { margin: 0; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 1rem; }
-.liquid-head b { font-family: var(--craft-font-title); font-weight: 400; font-size: 1.25rem; }
-.liquid-head .arrow { color: var(--craft-muted); font-size: 0.85rem; }
-.power-chip { background: var(--power); color: #fff; font-weight: 600; font-size: 0.85rem; padding: 2px 10px; border-radius: 999px; border: var(--craft-line-thin) solid var(--craft-ink); }
+.liquid-head { margin: 0; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: var(--craft-fs-body); }
+.liquid-head b { font-family: var(--craft-font-title); font-weight: 400; font-size: var(--craft-fs-lg); }
+.liquid-head .arrow { color: var(--craft-muted); font-size: var(--craft-fs-sm); }
+.power-chip { background: var(--power); color: #fff; font-weight: 600; font-size: var(--craft-fs-sm); padding: 2px 10px; border-radius: 999px; border: var(--craft-line-thin) solid var(--craft-ink); }
 .drop { width: 16px; height: 20px; flex: none; background: var(--liquid); border: var(--craft-line-thin) solid var(--craft-ink); border-radius: 50% 50% 50% 50% / 62% 62% 38% 38%; rotate: 180deg; }
-.liquid-blurb { margin: 0; font-size: 0.9rem; line-height: 1.4; }
+.liquid-blurb { margin: 0; font-size: var(--craft-fs-md); line-height: 1.4; }
 .odds { display: grid; gap: 4px; }
 .odds-bar { display: flex; height: 14px; border: var(--craft-line-thin) solid var(--craft-ink); border-radius: 999px; overflow: hidden; }
 .odds-seg { flex-basis: 0; min-width: 0; }
@@ -839,38 +846,38 @@ body.craft {
 .odds-seg.is-common { background: #d9cdb8; }
 .odds-seg.is-rare { background: #6aa3d8; }
 .odds-seg.is-legendary { background: repeating-linear-gradient(135deg, #e2b33c 0 4px, #f3d27a 4px 8px); }
-.odds-key { display: flex; justify-content: space-between; font-size: 0.76rem; color: var(--craft-muted); }
+.odds-key { display: flex; justify-content: space-between; font-size: var(--craft-fs-xs); color: var(--craft-muted); }
 .odds-key span:nth-child(2) { color: #2f5f8f; }
 .odds-key span:nth-child(3) { color: #93691a; font-weight: 600; }
-.liquid-love { margin: 0; font-size: 0.84rem; color: #7a5410; }
-.liquid-what { margin: 0; font-size: 0.84rem; color: var(--craft-muted); }
+.liquid-love { margin: 0; font-size: var(--craft-fs-sm); color: #7a5410; }
+.liquid-what { margin: 0; font-size: var(--craft-fs-sm); color: var(--craft-muted); }
 .quench-go { width: 100%; }
 
 /* The liquid picker: tap to put one on the bench. */
 .liquids { grid-template-columns: repeat(3, 1fr); gap: 7px; }
 .liquid { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 6px; row-gap: 0; align-items: center; justify-items: start; text-align: left; padding: 6px 8px; }
 .liquid .drop { grid-row: span 2; width: 13px; height: 17px; border-width: 2px; }
-.liquid-name { font-size: 0.74rem; font-weight: 600; line-height: 1.15; }
-.liquid-power { font-size: 1rem; }
-.liquid-power b { color: #b8892a; font-family: var(--craft-font-ui); font-size: 0.8rem; }
+.liquid-name { font-size: var(--craft-fs-xs); font-weight: 600; line-height: 1.15; }
+.liquid-power { font-size: var(--craft-fs-body); }
+.liquid-power b { color: #b8892a; font-family: var(--craft-font-ui); font-size: var(--craft-fs-sm); }
 .liquid[aria-checked='true'] { background: var(--craft-sel-tint); box-shadow: var(--craft-sel-ring); }
 .liquid.is-last::after { content: 'in use'; grid-column: 1 / -1; font-size: 0.62rem; color: var(--craft-red); font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; }
 .liquid.is-last { outline: none; }
 .liquid[aria-checked='true'].is-last { box-shadow: var(--craft-sel-ring); }
-.card-eyebrow { margin: 0 0 4px; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--craft-muted); font-weight: 600; }
+.card-eyebrow { margin: 0 0 4px; font-size: var(--craft-fs-xs); text-transform: uppercase; letter-spacing: 0.08em; color: var(--craft-muted); font-weight: 600; }
 @keyframes q-hiss { 0% { opacity: 0; scale: 0.6; } 20% { opacity: 1; scale: 1.1; } 70% { opacity: 1; scale: 1; } 100% { opacity: 0; } }
 @keyframes q-reveal { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 
 /* ---------------------------------------------- forge: choose parts --- */
 
-.part-brief { margin: -2px 0 0; font-size: 0.88rem; line-height: 1.4; color: var(--craft-muted); }
+.part-brief { margin: -2px 0 0; font-size: var(--craft-fs-sm); line-height: 1.4; color: var(--craft-muted); }
 .part-brief b { color: var(--craft-ink); }
-.material-note { margin: 0; padding: 10px 12px; min-height: auto; flex: none; font-size: 0.86rem; color: var(--craft-ink); }
-.material-note .pros, .material-note .cons { grid-column: auto; font-size: 0.84rem; }
+.material-note { margin: 0; padding: 10px 12px; min-height: auto; flex: none; font-size: var(--craft-fs-sm); color: var(--craft-ink); }
+.material-note .pros, .material-note .cons { grid-column: auto; font-size: var(--craft-fs-sm); }
 .choice-head { margin: 0; line-height: 1.3; }
-.choice-head b { font-family: var(--craft-font-title); font-weight: 400; font-size: 1.15rem; margin-right: 4px; }
+.choice-head b { font-family: var(--craft-font-title); font-weight: 400; font-size: var(--craft-fs-lg); margin-right: 4px; }
 .choice-head span { color: var(--craft-muted); }
-.material-note .choice-sub { margin: 6px 0 2px; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--craft-muted); font-weight: 600; }
+.material-note .choice-sub { margin: 6px 0 2px; font-size: var(--craft-fs-xs); text-transform: uppercase; letter-spacing: 0.08em; color: var(--craft-muted); font-weight: 600; }
 .material-note .pure-line, .material-note .pure-hint { margin: 8px 0 0; }
 .spec-sheet { padding: 8px 10px; display: grid; gap: 2px; flex: none; }
 .spec-row {
@@ -880,17 +887,17 @@ body.craft {
 	gap: 6px;
 	padding: 3px 4px;
 	border-radius: 6px;
-	font-size: 0.84rem;
+	font-size: var(--craft-fs-sm);
 	transition: background 250ms;
 }
 .spec-row.is-lit { background: #fff1d6; box-shadow: inset 3px 0 0 var(--craft-red); }
-.spec-by { font-family: var(--craft-font-note); font-size: 1rem; color: var(--craft-red); line-height: 1; }
+.spec-by { font-family: var(--craft-font-note); font-size: var(--craft-fs-body); color: var(--craft-red); line-height: 1; }
 .spec-row[data-by='shape'] .spec-by { color: var(--craft-muted); }
 .spec-label { font-weight: 600; }
 .spec-row .stat-bar { height: 11px; }
 .spec-row .stat-bar i { transition: width 520ms cubic-bezier(0.3, 1.4, 0.5, 1); }
-.spec-row .stat-num { min-width: 0; font-size: 0.8rem; }
-.spec-delta { font-size: 0.75rem; opacity: 0; transition: opacity 200ms; }
+.spec-row .stat-num { min-width: 0; font-size: var(--craft-fs-sm); }
+.spec-delta { font-size: var(--craft-fs-xs); opacity: 0; transition: opacity 200ms; }
 .spec-delta.is-on { opacity: 1; animation: delta-pop 0.4s ease-out; }
 .spec-delta.is-good { color: var(--craft-good); }
 .spec-delta.is-bad { color: var(--craft-red); }
@@ -904,7 +911,7 @@ body.craft {
 .swatch .mat-icon { width: 100%; height: 28px; }
 .swatch span { background: none; font-size: 0.66rem; padding: 0; }
 .swatch[aria-pressed='true'] { background: var(--craft-sel-tint); }
-.pure-found { font-family: var(--craft-font-note); font-size: 1.15rem; color: var(--craft-red); margin-right: 2px; }
+.pure-found { font-family: var(--craft-font-note); font-size: var(--craft-fs-lg); color: var(--craft-red); margin-right: 2px; }
 .material-note .pure-line { animation: delta-pop 0.5s ease-out; }
 /* The rows the chosen part decides: highlighter on the label, red ink in the bar; the rest step back. */
 .spec-row { transition: opacity 250ms; }
@@ -947,13 +954,13 @@ body.craft {
 /* Aspects a part nudges but doesn't own: a lighter mark than the lit rows. */
 .spec-row.is-nudged { opacity: 0.85; }
 .spec-row.is-nudged .spec-label { text-decoration: underline dotted var(--craft-red); text-underline-offset: 3px; }
-.spec-row.is-nudged .spec-by { white-space: nowrap; font-size: 0.9rem; }
+.spec-row.is-nudged .spec-by { white-space: nowrap; font-size: var(--craft-fs-md); }
 
 /* The material note keeps its reasons behind an ⓘ. */
 .material-note { position: relative; padding-right: 40px; }
-.note-info { position: absolute; top: 8px; right: 8px; width: 26px; height: 26px; border-radius: 50%; border: var(--craft-line-thin) solid var(--craft-ink); background: var(--craft-sheet); font-family: var(--craft-font-title); font-size: 0.95rem; line-height: 1; cursor: pointer; padding: 0; }
+.note-info { position: absolute; top: 8px; right: 8px; width: 26px; height: 26px; border-radius: 50%; border: var(--craft-line-thin) solid var(--craft-ink); background: var(--craft-sheet); font-family: var(--craft-font-title); font-size: var(--craft-fs-md); line-height: 1; cursor: pointer; padding: 0; }
 .note-info[aria-expanded='true'] { background: var(--craft-ink); color: var(--craft-sheet); }
-.note-more { margin-top: 6px; padding-top: 6px; border-top: 2px dashed rgb(27 20 15 / 0.2); font-size: 0.82rem; color: var(--craft-muted); }
+.note-more { margin-top: 6px; padding-top: 6px; border-top: 2px dashed rgb(27 20 15 / 0.2); font-size: var(--craft-fs-sm); color: var(--craft-muted); }
 .note-more p { margin: 0 0 4px; }
 
 /* ---------------------------------------- forge: one window for parts --- */
@@ -969,16 +976,16 @@ body.craft {
 	border: var(--craft-line-thin) solid var(--craft-ink);
 	border-radius: 10px 10px 10px 2px;
 	box-shadow: var(--craft-shadow-sm);
-	font-size: 0.82rem;
+	font-size: var(--craft-fs-sm);
 	line-height: 1.25;
 	pointer-events: none;
 }
 .part-tip small { color: var(--craft-muted); }
 .part-tip.is-on { animation: delta-pop 0.35s ease-out; }
-.part-now { margin: -2px 0 0; font-size: 0.86rem; color: var(--craft-muted); }
-.part-now b { font-family: var(--craft-font-title); font-weight: 400; font-size: 1.2rem; color: var(--craft-red); }
+.part-now { margin: -2px 0 0; font-size: var(--craft-fs-sm); color: var(--craft-muted); }
+.part-now b { font-family: var(--craft-font-title); font-weight: 400; font-size: var(--craft-fs-lg); color: var(--craft-red); }
 .part-now span { color: var(--craft-ink); font-weight: 600; }
-.part-now small { display: block; font-size: 0.74rem; }
+.part-now small { display: block; font-size: var(--craft-fs-xs); }
 /* The part buttons only appear for keyboard users, when focused. */
 .part-picker.until-focus:not(:focus-within) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
@@ -1008,9 +1015,9 @@ body.craft {
 .blesser-glyph { font-size: 1.6rem; }
 .blesser-text { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; min-width: 0; }
 .blesser-text > span, .blesser-text > ul { display: block; }
-.blesser-name { font-family: var(--craft-font-title); font-size: 1.15rem; line-height: 1.1; }
-.blesser-gift { font-weight: 600; font-size: 0.86rem; color: var(--craft-red); }
-.blesser .pros, .blesser .cons { margin: 2px 0 0; font-size: 0.8rem; grid-column: 1 / -1; }
+.blesser-name { font-family: var(--craft-font-title); font-size: var(--craft-fs-lg); line-height: 1.1; }
+.blesser-gift { font-weight: 600; font-size: var(--craft-fs-sm); color: var(--craft-red); }
+.blesser .pros, .blesser .cons { margin: 2px 0 0; font-size: var(--craft-fs-sm); grid-column: 1 / -1; }
 
 /* The ruler's seam pens: tap one, draw on the weapon. */
 .part-ruler .seam.is-armed span { background: var(--craft-red); color: #fff; }
@@ -1037,15 +1044,15 @@ body.craft {
 	font: inherit;
 }
 .power-badge[hidden] { display: none; }
-.power-badge .wax-seal { width: 64px; height: 64px; font-size: 0.72rem; padding: 6px; }
+.power-badge .wax-seal { width: 64px; height: 64px; font-size: var(--craft-fs-xs); padding: 6px; }
 .power-badge .wax-seal small { font-size: 0.52rem; }
-.power-badge-num { font-family: var(--craft-font-title); font-size: 0.95rem; color: var(--craft-cream); text-shadow: 1px 1px 0 var(--craft-ink); }
+.power-badge-num { font-family: var(--craft-font-title); font-size: var(--craft-fs-md); color: var(--craft-cream); text-shadow: 1px 1px 0 var(--craft-ink); }
 .power-badge.is-landing .wax-seal { animation: seal-land 0.45s cubic-bezier(0.3, 1.5, 0.5, 1); }
 .power-badge:focus-visible { outline: 3px solid var(--craft-cream); outline-offset: 2px; border-radius: 50%; }
 @keyframes seal-land { 0% { transform: rotate(-8deg) scale(1.5); } 60% { transform: rotate(-14deg) scale(0.9); } 100% { transform: rotate(-8deg) scale(1); } }
 
 /* The card: the seal is the headline. */
-.power-card .wax-seal.is-hero { width: 104px; height: 104px; font-size: 1.05rem; grid-row: span 3; }
+.power-card .wax-seal.is-hero { width: 104px; height: 104px; font-size: var(--craft-fs-body); grid-row: span 3; }
 .power-card .wax-seal.is-hero small { font-size: 0.66rem; margin-top: 2px; }
 .power-card .power-kind { align-self: end; }
 
@@ -1057,9 +1064,9 @@ body.craft {
 .inspect-actions .btn { display: inline-flex; align-items: center; justify-content: center; }
 .inspect-actions .btn { flex: 1; min-width: 0; padding-inline: 8px; }
 .inspect-actions .btn-go { flex: 1.25; }
-.back-btn { width: 38px; height: 38px; padding: 0; font-size: 1.1rem; flex: none; margin-right: 4px; }
+.back-btn { width: 38px; height: 38px; padding: 0; font-size: var(--craft-fs-lg); flex: none; margin-right: 4px; }
 .screen-showcase .forge-top { align-items: center; }
-.record-line { display: flex; gap: 8px; flex-wrap: wrap; margin: -4px 0 0; font-weight: 600; font-size: 0.9rem; }
+.record-line { display: flex; gap: 8px; flex-wrap: wrap; margin: -4px 0 0; font-weight: 600; font-size: var(--craft-fs-md); }
 .record-line span { padding: 2px 10px; border: var(--craft-line-thin) solid var(--craft-ink); border-radius: 999px; background: var(--craft-sheet); }
 .record-line .rec-w { background: #dcebd3; color: var(--craft-good-deep); }
 .record-line .rec-l { background: #f6d6cf; color: var(--craft-bad); }
@@ -1082,7 +1089,7 @@ body.craft {
 .screen-home .home-actions { margin-top: 0; }
 
 /* Tabs: an icon over each label. */
-.tab-bar button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 0.95rem; padding: 4px 0; }
+.tab-bar button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: var(--craft-fs-md); padding: 4px 0; }
 .tab-icon { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 /* Selected tab: the shared selected look as a pill behind the icon. */
 .tab-icon { box-sizing: content-box; padding: 3px 14px; border-radius: 999px; transition: background 200ms, color 200ms; }
@@ -1119,10 +1126,10 @@ body.craft {
 }
 .bless-toast[hidden] { display: none; }
 .bless-toast.is-on { animation: toast-in 0.45s cubic-bezier(0.3, 1.4, 0.5, 1); }
-.toast-icon { flex: none; width: 40px; height: 40px; display: grid; place-items: center; font-size: 1.3rem; border-radius: 50%; border: var(--craft-line-thin) solid var(--craft-ink); background: radial-gradient(circle at 50% 40%, #fff, var(--glow) 80%); }
+.toast-icon { flex: none; width: 40px; height: 40px; display: grid; place-items: center; font-size: var(--craft-fs-xl); border-radius: 50%; border: var(--craft-line-thin) solid var(--craft-ink); background: radial-gradient(circle at 50% 40%, #fff, var(--glow) 80%); }
 .toast-text { display: grid; gap: 1px; line-height: 1.25; }
-.toast-text b { font-family: var(--craft-font-title); font-weight: 400; font-size: 1.15rem; }
-.toast-text small { font-size: 0.78rem; color: var(--craft-muted); }
+.toast-text b { font-family: var(--craft-font-title); font-weight: 400; font-size: var(--craft-fs-lg); }
+.toast-text small { font-size: var(--craft-fs-xs); color: var(--craft-muted); }
 @keyframes toast-in { from { transform: translateY(30px) scale(0.9); opacity: 0; } to { transform: none; opacity: 1; } }
 
 /* `hidden` always wins over a component's own display rule. */
@@ -1175,7 +1182,7 @@ body.craft {
 .discovery-icon { width: 72px; height: 50px; display: grid; place-items: center; border-radius: 50%; background: radial-gradient(circle, #fff 30%, var(--mat) 120%); }
 .discovery-icon .mat-icon { width: 64px; height: 44px; }
 .discovery .pure-found { font-size: 2rem; line-height: 1; }
-.discovery-text { font-size: 0.95rem; line-height: 1.35; }
+.discovery-text { font-size: var(--craft-fs-md); line-height: 1.35; }
 .material-note .pure-line.is-landing { animation: delta-pop 0.45s ease-out; }
 @keyframes discovery-in { from { transform: translate(-50%, -50%) scale(0.5) rotate(-6deg); opacity: 0; } to { transform: translate(-50%, -50%); opacity: 1; } }
 
@@ -1202,13 +1209,13 @@ body.craft {
 
 /* --------------------------------------------- weapon page hierarchy --- */
 .name-line { margin: 0; display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
-.name-line .type-tag { font-size: 1.4rem; }
+.name-line .type-tag { font-size: var(--craft-fs-xl); }
 .screen-showcase .name-field + .name-line .showcase-name[hidden] + .type-tag { margin-top: -8px; }
 .kit-rows { margin: 0; display: grid; gap: 8px; }
 .kit-rows > div { display: grid; grid-template-columns: 5.2em 1fr; align-items: center; gap: 8px; }
-.kit-rows dt { font-size: 0.72rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--craft-muted); }
+.kit-rows dt { font-size: var(--craft-fs-xs); font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--craft-muted); }
 .kit-rows dd { margin: 0; display: flex; flex-wrap: wrap; gap: 6px; }
-.kit-chip small { font-size: 0.72rem; opacity: 0.75; font-weight: 500; }
+.kit-chip small { font-size: var(--craft-fs-xs); opacity: 0.75; font-weight: 500; }
 .kit-chip b { font-weight: 700; }
 .kit-chip.is-mat { display: inline-flex; align-items: center; gap: 4px; padding-left: 4px; }
 .kit-chip.is-mat .mat-icon { width: 26px; height: 18px; }
@@ -1228,7 +1235,7 @@ body.craft {
 	background: rgb(248 240 222 / 0.72);
 	transform: rotate(-7deg);
 	font-family: var(--craft-font-title);
-	font-size: 0.86rem;
+	font-size: var(--craft-fs-sm);
 	letter-spacing: 0.08em;
 	line-height: 1.2;
 	text-transform: uppercase;
@@ -1243,12 +1250,12 @@ body.craft {
 .armory-rarity { position: absolute; left: 8px; top: 10px; z-index: 1; font-size: 0.7rem; padding: 3px 8px 1px; }
 /* Room above the drawing for the stamp, so it never sits on the weapon. */
 .armory-item .thumb { margin-top: 26px; }
-.armory-type { margin: -4px 0 0; font-family: var(--craft-font-note); font-size: 1.15rem; line-height: 1; color: var(--craft-red); }
+.armory-type { margin: -4px 0 0; font-family: var(--craft-font-note); font-size: var(--craft-fs-lg); line-height: 1; color: var(--craft-red); }
 .armory-kit { margin: 0; display: flex; flex-wrap: wrap; gap: 4px; }
-.armory-power, .armory-bless, .armory-none { font-size: 0.74rem; font-weight: 600; padding: 2px 8px; border: var(--craft-line-thin) solid var(--craft-ink); border-radius: 999px; background: var(--craft-sheet); }
+.armory-power, .armory-bless, .armory-none { font-size: var(--craft-fs-xs); font-weight: 600; padding: 2px 8px; border: var(--craft-line-thin) solid var(--craft-ink); border-radius: 999px; background: var(--craft-sheet); }
 .armory-power { background: var(--chip); color: var(--craft-cream); }
 .armory-none { color: var(--craft-muted); border-style: dashed; }
-.armory-record { margin: 0; font-size: 0.78rem; font-weight: 700; }
+.armory-record { margin: 0; font-size: var(--craft-fs-xs); font-weight: 700; }
 .armory-record .rec-w { color: var(--craft-good-deep); }
 .armory-record .rec-l { color: var(--craft-bad); }
 /* On the weapon's stage: the grade top right, zoom bottom right. */
@@ -1278,15 +1285,15 @@ body.craft {
 	display: grid;
 	place-items: center;
 	font-family: var(--craft-font-title);
-	font-size: 1.4rem;
+	font-size: var(--craft-fs-xl);
 	color: var(--craft-cream);
 }
-.sealed { margin: 4px 0 0; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 0.8rem; color: var(--craft-muted); }
+.sealed { margin: 4px 0 0; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: var(--craft-fs-sm); color: var(--craft-muted); }
 .sealed-thumb { width: 26px; height: 26px; display: grid; place-items: center; border: 2px dashed var(--craft-ink); border-radius: 6px; font-family: var(--craft-font-title); color: var(--craft-ink); background: var(--craft-sheet); }
 .sealed-rarity { font-size: 0.64rem; padding: 2px 7px 1px; }
 
 /* The challenger draws: a card that stamps down over the arena. */
-.countdown.is-reveal { font-size: 1rem; }
+.countdown.is-reveal { font-size: var(--craft-fs-body); }
 .reveal-card {
 	display: grid;
 	justify-items: center;
@@ -1302,9 +1309,9 @@ body.craft {
 	max-width: 86%;
 	text-align: center;
 }
-.reveal-card small { font-family: var(--craft-font-ui); font-size: 0.8rem; color: var(--craft-muted); letter-spacing: 0.06em; text-transform: uppercase; }
+.reveal-card small { font-family: var(--craft-font-ui); font-size: var(--craft-fs-sm); color: var(--craft-muted); letter-spacing: 0.06em; text-transform: uppercase; }
 .reveal-card b { font-family: var(--craft-font-title); font-weight: 400; font-size: 1.7rem; line-height: 1.1; color: var(--craft-ink); }
-.reveal-card em { font-family: var(--craft-font-note); font-style: normal; font-size: 1.25rem; color: var(--craft-red); }
+.reveal-card em { font-family: var(--craft-font-note); font-style: normal; font-size: var(--craft-fs-lg); color: var(--craft-red); }
 
 /* Forge spec sheet: the stat and its bar only. The part column and the
    exact numbers stay hidden until the weapon is finished. */
@@ -1319,7 +1326,7 @@ body.craft {
 
 /* Forge guide: a full-screen sheet, the standard pattern for help on phones. */
 .forge-top { position: relative; }
-.guide-btn { position: absolute; right: 0; top: 50%; transform: translateY(-50%); width: 40px; padding: 0; font-family: var(--craft-font-title); font-size: 1.2rem; }
+.guide-btn { position: absolute; right: 0; top: 50%; transform: translateY(-50%); width: 40px; padding: 0; font-family: var(--craft-font-title); font-size: var(--craft-fs-lg); }
 .guide-modal { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: var(--craft-paper); }
 .guide-modal::backdrop { background: rgb(27 20 15 / 0.55); }
 .guide-inner { position: relative; max-width: 430px; margin: 0 auto; padding: max(18px, env(safe-area-inset-top)) 20px 32px; }
@@ -1342,7 +1349,7 @@ body.craft {
 .read-sheet.has-3d .read-stage { display: block; width: 100%; height: min(46svh, 420px); border: 0; box-shadow: none; }
 .read-sheet.has-3d .read-canvas { display: none; }
 /* A lowercase "i": the title face is small caps, so use the UI face here. */
-.guide-btn { font-family: var(--craft-font-ui); font-weight: 700; font-style: italic; text-transform: none; font-size: 1.15rem; }
+.guide-btn, .info-btn { font-family: var(--craft-font-ui); font-weight: 700; font-style: italic; text-transform: none; font-size: var(--craft-fs-lg); }
 
 /* The smith's verdict: a speech bubble over the scene, the crowd's style. */
 .read-sheet.has-3d .read-stage { height: min(52svh, 460px); }
@@ -1364,14 +1371,14 @@ body.craft {
    folded away at the bottom. */
 .smith-section { display: grid; gap: 6px; }
 /* One section heading, wherever a screen or sheet has sections. */
-.smith-h, .guide-inner h3 { font-family: var(--craft-font-title); font-weight: 400; font-size: 1.2rem; line-height: 1.15; color: var(--craft-red); }
+.smith-h, .guide-inner h3 { font-family: var(--craft-font-title); font-weight: 400; font-size: var(--craft-fs-lg); line-height: 1.15; color: var(--craft-red); }
 .smith-h { margin: 0; }
 .smith-record { grid-template-columns: repeat(2, 1fr); }
 .smith-types { list-style: none; margin: 0; padding: 4px 14px; }
-.smith-types li { display: grid; grid-template-columns: 4.6em 1fr; gap: 8px; padding: 7px 0; font-size: 0.9rem; color: var(--craft-muted); }
+.smith-types li { display: grid; grid-template-columns: 4.6em 1fr; gap: 8px; padding: 7px 0; font-size: var(--craft-fs-md); color: var(--craft-muted); }
 .smith-types li + li { border-top: 2px dashed rgb(27 20 15 / 0.15); }
-.smith-types b { font-family: var(--craft-font-title); font-weight: 400; font-size: 1.05rem; color: var(--craft-ink); }
-.smith-credits { font-size: 0.82rem; color: var(--craft-muted); }
+.smith-types b { font-family: var(--craft-font-title); font-weight: 400; font-size: var(--craft-fs-body); color: var(--craft-ink); }
+.smith-credits { font-size: var(--craft-fs-sm); color: var(--craft-muted); }
 .smith-credits summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
 .smith-credits ul { margin: 4px 0 0; padding-left: 18px; line-height: 1.6; }
 .smith-credits p { margin: 4px 0; }
@@ -1380,3 +1387,6 @@ body.craft {
 .bless-icon { width: 1.35em; height: 1.35em; vertical-align: -0.3em; flex: none; }
 .armory-bless { display: inline-flex; align-items: center; gap: 3px; }
 .blesser-glyph .bless-icon, .toast-icon .bless-icon { width: 100%; height: 100%; }
+
+/* The Mirror checkbox in ink, not the browser's own. */
+.mirror-toggle input { accent-color: var(--craft-ink); width: 20px; height: 20px; }
