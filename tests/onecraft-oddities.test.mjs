@@ -63,4 +63,13 @@ test('rough, hand-drawn-style Busters still unlock it', () => {
 		assert.equal(matchOddity(rot(buster(v), 25)), 'buster', JSON.stringify(v));
 });
 
+test('Terrance’s own Buster drawings unlock it (big guard, long grip)', () => {
+	const one = [[240,213],[241,245],[239,330],[241,420],[241,500],[242,568],[262,570],[263,600],[222,605],[220,640],[222,700],[220,728],[200,729],[198,700],[198,640],[203,606],[153,603],[152,573],[168,570],[167,500],[160,420],[162,330],[163,262],[200,240]];
+	const two = [[250,152],[252,250],[255,350],[258,450],[260,520],[262,550],[275,552],[276,598],[228,602],[226,650],[225,720],[203,722],[200,650],[195,602],[155,590],[160,555],[178,552],[180,450],[178,350],[176,250],[175,190],[212,170]];
+	for (const [k, raw] of [['first', one], ['second', two]]) {
+		const pts = S.resample(raw.map(([x, y]) => ({ x, y })), 180, true);
+		assert.equal(matchOddity(pts), 'buster', k);
+	}
+});
+
 console.log(process.exitCode ? `${passed} passed, some failed` : `${passed} passed`);

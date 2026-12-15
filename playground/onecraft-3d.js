@@ -3095,7 +3095,9 @@ class Marks {
 const fxTextures = {};
 function fxTex(name) {
 	if (fxTextures[name]) return fxTextures[name];
-	const t = new THREE.TextureLoader().load(new URL(`./onecraft-fx/${name}.png`, import.meta.url).href);
+	// Sprites are PNG; a name with its own extension (paper.jpg) is used as is.
+	const file = /\.[a-z]+$/.test(name) ? name : `${name}.png`;
+	const t = new THREE.TextureLoader().load(new URL(`./onecraft-fx/${file}`, import.meta.url).href);
 	t.colorSpace = THREE.SRGBColorSpace;
 	fxTextures[name] = t;
 	return t;
@@ -5176,7 +5178,7 @@ export class HallView {
 		this.shot = 'read';
 		if (!this.sheet) {
 			this.sheet = new THREE.Group();
-			const paper = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.8), new THREE.MeshBasicMaterial({ map: fxTex('paper'), side: THREE.DoubleSide }));
+			const paper = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.8), new THREE.MeshBasicMaterial({ map: fxTex('paper.jpg'), side: THREE.DoubleSide }));
 			this.sheetTex = new THREE.CanvasTexture(Object.assign(document.createElement('canvas'), { width: 310, height: 400 }));
 			this.sheetTex.colorSpace = THREE.SRGBColorSpace;
 			const ink = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.8), new THREE.MeshBasicMaterial({ map: this.sheetTex, transparent: true, side: THREE.DoubleSide }));
