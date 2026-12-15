@@ -75,6 +75,27 @@ let carouselView = null;
 let quenchView = null; // the smithy, made when the quench step first opens
 let blessView = null; // the plinth where blessers perform
 let readShownFor = null, readBubbleTimer = 0; // the read scene's current drawing
+let readReveal = () => {}; // shows the verdict in the page, once he's said it
+
+// A full-page barn-door wipe: two inked wooden doors slam shut (a thud),
+// then the next page is put behind them (then()) and they swing open.
+function barnDoors(then) {
+	const wrap = document.createElement('div');
+	wrap.className = 'barn-doors';
+	wrap.innerHTML = '<span class="barn-door is-left"></span><span class="barn-door is-right"></span>';
+	document.body.appendChild(wrap);
+	const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+	requestAnimationFrame(() => wrap.classList.add('is-shut'));
+	setTimeout(() => {
+		sfx.play('thud', { volume: 0.7, rate: 0.8 });
+		then();
+		setTimeout(() => {
+			wrap.classList.remove('is-shut');
+			wrap.classList.add('is-open');
+			setTimeout(() => wrap.remove(), 800);
+		}, calm ? 50 : 450);
+	}, calm ? 50 : 520);
+}
 let mod3d = null;
 let preloadRigs = null; // fetches the rigged fighters (about 1.8 MB) when they'll be needed
 const threeReady = import('./onecraft-3d.js')
@@ -632,11 +653,20 @@ function refreshDraft() {
 function renderRead() {
 	const label = TYPES[draft.type].label;
 	const named = ODDITIES[draft.oddity];
-	$('read-type').textContent = named ? `the ${named.name}` : `${article(label)} ${label}`;
+	// Nothing gives the verdict away before the smith says it: the title,
+	// the note and the button wait for his shout.
+	const reveal = {
+		type: named ? `the ${named.name}` : `${article(label)} ${label}`,
+		go: null, note: null,
+	};
+	$('read-lead').textContent = 'What could it be…?';
+	$('read-type').textContent = '';
 	// An oddity skips the forge and empower: it's ready to take.
 	// Found again: the discovery still plays, but it leads to the armory.
 	const owned = named && ownedRelic(draft.oddity);
-	$('read-go').textContent = owned ? 'To your armory →' : named ? 'Take it →' : 'Forge it →';
+	reveal.go = owned ? 'To your armory →' : named ? 'Take it →' : 'Forge it →';
+	$('read-go').textContent = 'The smith is thinking…';
+	$('read-go').disabled = true;
 	const cv = $('read-canvas');
 	const c = cv.getContext('2d');
 	c.clearRect(0, 0, cv.width, cv.height);
@@ -657,13 +687,14 @@ function renderRead() {
 		const hall = ensureHallView();
 		mount3d($('read-stage'), hall, () => {
 			$('read-stage').closest('.read-sheet').classList.add('has-3d');
-			if (readShownFor === draft) return; // a new verdict only changes the words
+			if (readShownFor === draft) { readReveal(); return; } // already told: show it at once
 			readShownFor = draft;
 			sheet.classList.remove('is-beholding');
 			bubble.hidden = true;
 			const shout = () => {
 				if (current !== 'read' || !bubble.hidden) return;
 				bubble.hidden = false; bubble.classList.remove('is-on'); void bubble.offsetWidth; bubble.classList.add('is-on');
+				readReveal();
 			};
 			// The smith's story tells us its beats (see HallView.read).
 			hall.onReadBeat = (beat) => {
@@ -680,9 +711,9 @@ function renderRead() {
 					[0, 0.55, 1.1, 1.65, 2.2].forEach((d, i) => sfx.play('anvil', { volume: 0.5, rate: 0.85 + (i % 2) * 0.1, delay: d }));
 					sfx.play('sizzle', { volume: 0.6, delay: 2.6 });
 				} else if (beat === 'behold') {
-					// A flash, then the weapon's page (or the armory, if owned).
-					sheet.classList.add('is-beholding');
-					setTimeout(() => { if (current === 'read' && readShownFor === draft) actions.forge(); }, 650);
+					// Barn doors swing shut over the whole page, then open on the
+					// weapon's page (or the armory, if it's already owned).
+					barnDoors(() => { if (current === 'read' && readShownFor === draft) actions.forge(); });
 				}
 			};
 			hall.read(cv, { relic: !!named });
@@ -691,13 +722,23 @@ function renderRead() {
 			readBubbleTimer = setTimeout(shout, 6000);
 		});
 	});
-	$('read-note').textContent = owned
+	reveal.note = owned
 		? 'already yours: one of a kind, it waits in your armory'
 		: named
 		? 'a legend, forged and ready'
 		: odd
 		? `never seen anything like it. bonus: ${ODDITY_BONUSES[draft.bonus]?.label.toLowerCase() || 'a surprise'}!`
 		: TYPES[draft.type].style.toLowerCase(); // numbers stay hidden until it's finished
+	$('read-note').textContent = '';
+	readReveal = () => {
+		$('read-lead').textContent = named ? "It's" : 'It could be';
+		$('read-type').textContent = reveal.type;
+		$('read-note').textContent = reveal.note;
+		$('read-go').textContent = reveal.go;
+		$('read-go').disabled = false;
+	};
+	// Without 3D there's no smith to wait for.
+	threeReady.then((ok) => { if (!ok && current === 'read') readReveal(); });
 }
 
 // -------------------------------------------------------------- forge ---

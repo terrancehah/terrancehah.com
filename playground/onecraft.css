@@ -1504,3 +1504,27 @@ body.craft {
 .screen-showcase { animation: behold-in 0.5s ease-out; }
 @keyframes behold-in { from { opacity: 0; filter: brightness(1.6); } to { opacity: 1; filter: none; } }
 @media (prefers-reduced-motion: reduce) { .read-sheet.is-beholding::before, .screen-showcase { animation-duration: 0.01s; } }
+
+/* The barn doors between a relic's discovery and its page: two wooden doors
+   in ink, planked and cross-braced, slam shut from the sides and swing open. */
+.barn-doors { position: fixed; inset: 0; z-index: 100; pointer-events: none; display: flex; }
+.barn-door {
+	flex: 1; height: 100%;
+	background:
+		linear-gradient(135deg, transparent 47%, var(--craft-ink) 47%, var(--craft-ink) 49%, #8a5a34 49%, #8a5a34 51%, var(--craft-ink) 51%, var(--craft-ink) 53%, transparent 53%),
+		repeating-linear-gradient(90deg, #a06a3c 0 46px, var(--craft-ink) 46px 49px),
+		#a06a3c;
+	border: 5px solid var(--craft-ink);
+	box-shadow: inset 0 0 0 10px #7a4c28, inset 0 0 0 13px var(--craft-ink);
+	transition: transform 0.52s cubic-bezier(0.55, 0, 0.9, 0.6);
+}
+.barn-door.is-left { transform: translateX(-101%); }
+.barn-door.is-right { transform: translateX(101%); }
+.barn-doors.is-shut .barn-door { transform: none; }
+.barn-doors.is-open .barn-door { transition: transform 0.7s cubic-bezier(0.2, 0.8, 0.3, 1); transform-origin: left center; }
+.barn-doors.is-open .barn-door.is-right { transform-origin: right center; }
+.barn-doors.is-open .barn-door.is-left { transform: perspective(900px) rotateY(80deg) translateX(-20%); }
+.barn-doors.is-open .barn-door.is-right { transform: perspective(900px) rotateY(-80deg) translateX(20%); }
+.barn-doors.is-shut { animation: doors-thud 0.25s 0.5s ease-out; }
+@keyframes doors-thud { 0%, 100% { translate: 0; } 30% { translate: -4px 2px; } 60% { translate: 3px -2px; } }
+@media (prefers-reduced-motion: reduce) { .barn-door, .barn-doors.is-open .barn-door { transition-duration: 0.05s; } .barn-doors.is-shut { animation: none; } }
