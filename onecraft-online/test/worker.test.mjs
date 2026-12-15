@@ -198,6 +198,40 @@ assert.equal(meB.history[0].role, 'defender');
 assert.equal(meB.history[0].won, d.json.winner === 1);
 ok('history for both sides');
 
+// ---- history and board carry customName / oddity ----
+assert.equal(me.history[0].weapon.customName, false);
+assert.equal(me.history[0].weapon.oddity, null);
+assert.equal(me.history[0].opponent.customName, false);
+assert.ok('oddity' in me.history[0].opponent);
+env.DB.raw.prepare("UPDATE weapons SET record = json_set(record, '$.customName', json('true')) WHERE id = ?").run(aId);
+const meCustom = (await call('GET', '/v1/history', { key: A.key })).json.history[0];
+assert.equal(meCustom.weapon.customName, true, 'history reads customName from the stored record');
+assert.equal(meCustom.opponent.customName, false);
+const lbCustom = (await call('GET', '/v1/leaderboard')).json.weapons;
+assert.equal(lbCustom.find((w) => w.weaponId === aId).customName, true);
+assert.equal(lbCustom.find((w) => w.relic === 'buster').oddity, 'buster');
+assert.ok(lbCustom.every((w) => typeof w.customName === 'boolean' && 'oddity' in w));
+env.DB.raw.prepare("UPDATE weapons SET record = json_set(record, '$.customName', json('false')) WHERE id = ?").run(aId);
+const sanCustom = (await call('PUT', '/v1/champions', { key: B.key, body: { weapons: [{ slot: 2, record: { ...recordFrom('sword', 'wb-named'), name: 'Zorp', customName: true } }] } })).json;
+assert.equal(sanCustom.champions.find((c) => c.slot === 2).record.customName, true, 'sanitiser keeps customName');
+await call('DELETE', '/v1/champions/2', { key: B.key });
+ok('history and leaderboard carry customName / oddity');
+
+// ---- opponents ----
+const opsAnon = await call('GET', '/v1/opponents?n=50');
+assert.equal(opsAnon.status, 200, 'works without auth');
+assert.ok(opsAnon.json.opponents.length >= 2 && opsAnon.json.opponents.length <= 12, 'n is capped at 12');
+const opShape = opsAnon.json.opponents[0];
+assert.ok(opShape.weaponId && opShape.record.outline && opShape.owner && typeof opShape.rating === 'number' && 'relic' in opShape);
+const opsA = (await call('GET', '/v1/opponents?n=6', { key: A.key })).json.opponents;
+assert.ok(opsA.length > 0 && opsA.every((o) => o.weaponId.startsWith(B.playerId)), 'never your own');
+const opsFor = (await call('GET', `/v1/opponents?n=2&for=${encodeURIComponent(aId)}`)).json.opponents;
+assert.ok(opsFor.length > 0 && opsFor.length <= 2 && opsFor.every((o) => o.weaponId.startsWith(B.playerId)), 'for= excludes its owner even without auth');
+assert.equal((await call('GET', '/v1/opponents?for=nope&n=3')).json.opponents.length, 3, 'unknown for= falls back to a random sample');
+assert.equal((await call('GET', '/v1/opponents', { key: 'garbage' })).status, 200, 'a bad key is ignored');
+{ const z = (await call('GET', '/v1/opponents?n=0', { key: lone.key })).json.opponents; assert.ok(z.length > 0 && z.length <= 6, 'n=0 falls back to the default'); }
+ok('opponents (no auth, excludes own, nearest, capped)');
+
 // ---- same id keeps rating, different id resets ----
 const keep = await call('PUT', '/v1/champions', { key: A.key, body: { weapons: [{ slot: 0, record: { ...aRecs[0], name: 'Renamed' } }] } });
 assert.equal(keep.json.champions[0].rating, 1000 + d.json.delta);

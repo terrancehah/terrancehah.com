@@ -59,6 +59,12 @@ export const putChampions = (weapons) => call('PUT', '/v1/champions', { weapons 
 export const removeChampion = (slot) => call('DELETE', `/v1/champions/${slot}`);
 // null when nobody is out there.
 export const findMatch = (championId) => call('POST', '/v1/match', { championId });
+// Other players' weapons for the duels list: up to n, near the rating of
+// `forId` (a ranked weapon of yours) or a random sample. Works without an account.
+export async function opponents(forId = null, n = 6) {
+	const data = await call('GET', `/v1/opponents?n=${n}${forId ? `&for=${encodeURIComponent(forId)}` : ''}`);
+	return Array.isArray(data?.opponents) ? data.opponents : [];
+}
 export const duel = (championId, opponentId) => call('POST', '/v1/duel', { championId, opponentId });
 // The Worker answers { weapons: [...] }; this hands back the array.
 export async function leaderboard(owned = []) {
@@ -78,6 +84,11 @@ export function normaliseHistory(h) {
 		at: h.at ?? 0,
 		you: h.weapon?.name ?? '',
 		foe: h.opponent?.name ?? '',
+		// customName / oddity: so a generated name can be shown in the viewer's language.
+		youCustom: !!h.weapon?.customName,
+		youOddity: h.weapon?.oddity || null,
+		foeCustom: !!h.opponent?.customName,
+		foeOddity: h.opponent?.oddity || null,
 		owner: h.opponent?.owner ?? '',
 		role: h.role || 'challenger',
 		won: !!h.won,

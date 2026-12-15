@@ -4329,6 +4329,7 @@ export class ArenaView {
 		this.shot = { kind: 'wide', t: 0, dur: Infinity, side: 0, cut: false };
 		this.nextCrane = 7 + Math.random() * 4;
 		this.lastClose = -99;
+		this.lastCue = -99;
 		this.cine = null;
 		this.camPos = null;
 		this.camLook = null;
@@ -4811,6 +4812,10 @@ export class ArenaView {
 	// the wide side view. 'low' and 'ots' cut in hard; the crane glides.
 	cue(kind, side = 0, dur = 1.2) {
 		if (reducedMotion() || this.fight?.over || this.cine) return;
+		// Shots are rationed: a crane (the only one that leaves the fighters) waits
+		// at least 8 s after the last cue, whoever asks.
+		if (kind === 'crane' && this.time - (this.lastCue ?? -99) < 8) return;
+		this.lastCue = this.time;
 		if (kind === 'low' || kind === 'ots') this.lastClose = this.time;
 		this.shot = { kind, side, t: 0, dur, cut: kind !== 'crane' };
 	}
@@ -6089,7 +6094,9 @@ export class ArenaView {
 		let d = Math.max(4.6, (gap / 2 / Math.tan(hFov / 2)) * 0.78);
 		// Punch-in on a hit, eased back out.
 		this.punch = Math.max(0, this.punch - dt * 3);
-		d *= 1 - this.punch * 0.12;
+		// (The punch-in scales the whole camera offset from the look target, below:
+		// it only ever moves along the view direction, never up or sideways.)
+		const pk = 1 - this.punch * 0.12;
 		this.shake = Math.max(0, this.shake - dt);
 		const sx = this.shake ? (Math.random() - 0.5) * this.shake * this.shakeBias[0] : 0;
 		const sy = this.shake ? (Math.random() - 0.5) * this.shake * this.shakeBias[1] : 0;
@@ -6112,10 +6119,14 @@ export class ArenaView {
 		}
 		const off = d * 0.25;
 		// With stands around, look up a little more: the crowd is the show too.
-		const tall = (this.env && this.camera.aspect < 0.9 ? 0.55 : this.env ? 0.25 : 0) * ie;
-		const pos = new THREE.Vector3(cx + Math.sin(angle) * d + off * Math.cos(angle), 1.3 + d * 0.5 + lift, Math.cos(angle) * d);
-		const look = new THREE.Vector3(cx, 0.95 + tall, this.camMidZ);
-		pos.z += this.camMidZ;
+		// (Was 0.55 / 0.25 m: the frame centred on the fighters' heads and above. The
+		// look target stays at chest height now, both fighters centred.)
+		const tall = 0 * ie; // (this.env && this.camera.aspect < 0.9 ? 0.55 : this.env ? 0.25 : 0) * ie
+		const look = new THREE.Vector3(cx, 0.9 + tall, this.camMidZ);
+		// The camera sits 1.3 + 0.5 d + lift above the ground (0.4 + ... over the
+		// look target) and is placed relative to the look, so a punch-in slides it
+		// straight toward the fighters.
+		const pos = new THREE.Vector3(Math.sin(angle) * d + off * Math.cos(angle), 0.4 + d * 0.5 + lift, Math.cos(angle) * d).multiplyScalar(pk).add(look);
 
 		// The director: shots that cut on the fight's beats.
 		const sh = this.shot;
@@ -6124,7 +6135,7 @@ export class ArenaView {
 		// Every so often, a slow crane up over the fighters to the crowd.
 		if (!this.fight.over && this.intro >= 1 && this.shot.kind === 'wide' && !reducedMotion()) {
 			this.nextCrane -= dt;
-			if (this.nextCrane <= 0) { this.cue('crane', 0, 2.6); this.nextCrane = 9 + Math.random() * 6; }
+			if (this.nextCrane <= 0) { this.cue('crane', 0, 2.6); this.nextCrane = 18 + Math.random() * 8; }
 		}
 		const narrow = 1 / Math.max(0.55, Math.min(1, this.camera.aspect || 1));
 		const shot = this.shot;
@@ -6144,8 +6155,8 @@ export class ArenaView {
 			} else if (shot.kind === 'crane') {
 				// Up and over: the fighters small below, the stands filling the frame.
 				const e = ease(Math.sin(Math.min(1, k) * Math.PI));
-				pos.set(cx + Math.sin(this.time * 0.3) * 1.2, 1.3 + d * 0.3 + e * 3.2, d * (1 + 0.35 * e));
-				look.set(cx, 0.95 + tall + e * 1.6, -e * 3);
+				pos.set(cx + Math.sin(this.time * 0.3) * 1.2, 1.3 + d * 0.3 + e * 1.4, this.camMidZ + d * (1 + 0.35 * e));
+				look.set(cx, 0.9 + tall + e * 0.4, this.camMidZ - e * 1);
 			}
 		}
 		// The victory orbit: once the fight is won, the camera circles the winner
@@ -6196,8 +6207,15 @@ export class ArenaView {
 		} else {
 			// (The victory orbit runs on real time, through the slow-motion KO.)
 			const r = cin ? 1 : this.celeb ? Math.min(1, (this.rawDt || dt) * (2 + 5 * ease(clamp(this.celeb.t / 1.5, 0, 1)))) : Math.min(1, dt * (shot.kind === 'crane' ? 2.2 : 3.5));
+			const py = this.camPos.y, ly = this.camLook.y;
 			this.camPos.lerp(pos, r);
 			this.camLook.lerp(look, r);
+			// Vertical calm: the height and the look height change at a bounded rate
+			// (except in the cinematics), so no shot ever swings the frame up or down.
+			if (!cin && !this.celeb && this.intro >= 1) {
+				this.camPos.y = py + clamp(this.camPos.y - py, -1.5 * dt, 1.5 * dt);
+				this.camLook.y = ly + clamp(this.camLook.y - ly, -1.0 * dt, 1.0 * dt);
+			}
 		}
 		this.camera.position.copy(this.camPos);
 		// Cutaway first (every shot: intro, cut-ins, ultimate, orbit, settle): the

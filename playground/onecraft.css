@@ -1754,6 +1754,12 @@ body.craft {
 .duel-card-body { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
 .duel-card-body .weapon-name { margin: 0; font-size: var(--craft-fs-lg); }
 .duel-card-body .armory-type { margin: 0; }
+.duel-tags { margin: 4px 0 0; display: flex; flex-wrap: wrap; gap: 4px; }
+.duel-card-body .duel-tags { margin: 0; }
+.duel-tag { display: inline-block; padding: 1px 8px; border: var(--craft-line-thin) solid var(--craft-ink); border-radius: 999px; background: var(--craft-paper); color: var(--craft-muted); font-family: var(--craft-font-title); font-size: var(--craft-fs-sm); line-height: 1.5; }
+.duel-tag.is-ranked { background: var(--craft-ink); color: var(--craft-paper); }
+.duel-tag.is-online { border-color: var(--craft-blue); color: var(--craft-blue); }
+.opponent.is-cloaked { background: var(--craft-paper); }
 .pick-banner { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; background: var(--craft-paper); font-family: var(--craft-font-title); }
 .pick-banner[hidden] { display: none; }
 .armory-item.is-picked { outline: 3px solid var(--craft-blue); outline-offset: 2px; }

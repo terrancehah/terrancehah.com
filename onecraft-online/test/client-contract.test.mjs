@@ -96,6 +96,15 @@ assert.ok(replay.f.length === 2);
 assert.equal(simulate(youH, foeH, res.seed).winner, res.winner, 'client replay equals the Worker result');
 ok(`duel (winner ${res.winner}, delta ${res.delta}); replay matches`);
 
+// opponents: the array, without or with auth, never your own
+api.setKey(null);
+const anon = await api.opponents(null, 6);
+assert.ok(Array.isArray(anon) && anon.length > 0 && anon.every((o) => o.weaponId && o.record?.outline && o.owner));
+api.setKey(a.key);
+const ops = await api.opponents(champ.weaponId, 6);
+assert.ok(ops.length > 0 && ops.every((o) => o.weaponId.startsWith(b.playerId)));
+ok('opponents unwraps to an array');
+
 // leaderboard: array of weapons
 const board = await api.leaderboard([]);
 assert.ok(Array.isArray(board) && board.length === 3);
@@ -106,7 +115,7 @@ ok('leaderboard unwraps to an array');
 // history: normalised rows (Ann as challenger, Ben as defender)
 const hist = await api.history();
 assert.equal(hist.length, 1);
-assert.deepEqual(Object.keys(hist[0]).sort(), ['at', 'delta', 'foe', 'id', 'owner', 'role', 'won', 'you']);
+assert.deepEqual(Object.keys(hist[0]).sort(), ['at', 'delta', 'foe', 'foeCustom', 'foeOddity', 'id', 'owner', 'role', 'won', 'you', 'youCustom', 'youOddity']);
 assert.equal(hist[0].role, 'challenger');
 assert.equal(hist[0].won, res.winner === 0);
 assert.equal(hist[0].delta, res.delta);
