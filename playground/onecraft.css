@@ -1787,6 +1787,11 @@ body.craft {
 .champ-thumb { width: 72px; height: 72px; border: 2px solid var(--craft-ink); border-radius: 8px; background: var(--craft-paper); padding: 4px; }
 .champ-body { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
 .champ-body > p { margin: 0; }
+.champ-slot.is-viewable { cursor: pointer; }
+.champ-slot.is-viewable:focus-visible { outline: 3px dashed var(--craft-blue); outline-offset: 2px; }
+.champ-fighter { display: flex; align-items: center; gap: 6px; }
+.champ-fighter:empty { display: none; }
+.champ-fighter-icon { display: inline-grid; place-items: center; width: 24px; height: 24px; border: 2px solid var(--craft-ink); border-radius: 50%; background: var(--icon-bg); color: #fff; font-weight: 700; font-size: 0.8em; line-height: 1; }
 .champ-actions { gap: 6px; }
 .champ-actions .btn { flex: none; }
 .foe-card.is-cloaked { background: var(--craft-paper); }

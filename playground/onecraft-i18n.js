@@ -255,6 +255,7 @@ const STRINGS = {
 	'fighter.sub': ['Who carries {name} into the arena{against}? Turn the plinth to meet them.', '让谁扛着「{name}」上场？{against}转转台子挑个人。'],
 	'fighter.against': [' against {foe}', '对手是{foe}。'],
 	'fighter.of': ['{role} · {i} of {n}', '{role} · 第 {i}/{n} 位'],
+	'fighter.goEntry': ['Send {name} with this entry →', '让{name}带着这把兵器参战 →'],
 	'fighter.go': ['Fight with {name} →', '让{name}上场 →'],
 
 	// ---- showcase
@@ -378,6 +379,7 @@ const STRINGS = {
 	'online.slot': ['Slot {n}', '第 {n} 位'],
 	'online.slotEmpty': ['Empty', '空着'],
 	'online.setChampion': ['Enter a weapon', '设为参战兵器'],
+	'online.changeFighter': ['Change fighter', '换战士'],
 	'online.changeChampion': ['Change', '更换'],
 	'online.retire': ['Retire', '撤下'],
 	'online.find': ['Find opponent', '找对手'],
