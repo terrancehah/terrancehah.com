@@ -661,12 +661,13 @@ function makeOddity(key) {
 // /api/onecraft-classify. The shape rules' guess shows until it answers.
 async function askModel(d) {
 	const cv = document.createElement('canvas');
-	cv.width = 256;
-	cv.height = 256;
+	// Big enough that a thin bow string stays a visible line.
+	cv.width = 512;
+	cv.height = 512;
 	const c = cv.getContext('2d');
 	c.fillStyle = '#ffffff';
-	c.fillRect(0, 0, 256, 256);
-	drawOutline(c, d.outline, { x: 12, y: 12, w: 232, h: 232 }, { line: 5 });
+	c.fillRect(0, 0, 512, 512);
+	drawOutline(c, d.outline, { x: 24, y: 24, w: 464, h: 464 }, { line: 4 });
 	try {
 		const res = await fetch('/api/onecraft-classify', {
 			method: 'POST',

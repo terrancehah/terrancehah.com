@@ -34,7 +34,14 @@ GAME_TYPE = {"mace": "blunt", "wand": "staff"}
 MAX_BODY = 300_000  # a small drawing is a few tens of KB
 
 PROMPT = (
-    "This is a one-stroke hand drawing of a weapon, with its handle at the bottom. "
+    "This is a one-stroke hand drawing of a weapon's outline, with the hand near the bottom. "
+    "Because it is one stroke, thin parts are drawn as a narrow outlined strip.\n"
+    "Check for a bow FIRST: look for a bow string, a thin straight line or very narrow strip that "
+    "runs from one end of the drawing to the other, beside a separate curved body (the limb) "
+    "that bows out away from it, the two meeting or nearly meeting at the ends, with an empty gap "
+    "or a narrow sliver between them. The limb may be thick or thin and may have a bump or spur "
+    "for the grip. If you see a string plus a curved body like that, it is a bow, even though "
+    "the hand is drawn at one end.\n"
     "Reply with exactly one lowercase word from this list and nothing else: "
     "sword, axe, mace, spear, wand, scythe, bow.\n"
     "- sword: a long straight or curved blade, often with a crossguard.\n"
@@ -45,7 +52,9 @@ PROMPT = (
     "- wand: a thin rod, staff or long pole with no blade. Its top is small, no more than about "
     "twice as wide as the rod (a little knob, gem or star), or a curl or hook like a shepherd's crook.\n"
     "- scythe: a long handle with a long curved blade hanging off to one side.\n"
-    "- bow: a curved bow, with or without its string or an arrow.\n"
+    "- bow: a curved limb with a straight string joining its two ends (a D or half-moon shape, "
+    "often hollow between string and limb), with or without an arrow. A sword's blade is one solid "
+    "band: it never has a separate thin straight line running alongside a curve.\n"
     "- a firearm counts as bow.\n"
     "If unsure, choose the closest type from the list rather than any other word."
 )
@@ -71,7 +80,7 @@ def classify(image):
             "role": "user",
             "content": [
                 {"type": "text", "text": PROMPT},
-                {"type": "image_url", "image_url": {"url": image, "detail": "low"}},
+                {"type": "image_url", "image_url": {"url": image, "detail": "high"}},
             ],
         }],
     }).encode()
