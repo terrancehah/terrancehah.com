@@ -323,13 +323,20 @@
 				<h2 class="screen-title" id="armory-title" data-i18n="tab.armory">Armory</h2>
 				<p class="screen-sub" data-bind="armory-empty" data-i18n="armory.empty">Nothing forged yet. Every weapon you save hangs here.</p>
 				<p class="screen-sub" data-bind="armory-hint" data-i18n="armory.hint" hidden>Tap a weapon to inspect it in 3D.</p>
+				<!-- Pick mode: reached from the duel card; a tap chooses the duel weapon. -->
+				<div class="ink-box pick-banner" data-bind="armory-pick" hidden>
+					<span data-i18n="armory.pick">Pick a weapon for your duels</span>
+					<button class="btn btn-small" data-action="pick-cancel" data-i18n="armory.pickCancel">Cancel</button>
+				</div>
 				<ul class="armory-grid" data-bind="armory"></ul>
 			</section>
 
 			<!-- Duels -->
 			<section class="screen screen-duels" data-screen="duels" aria-labelledby="duels-title" hidden>
 				<h2 class="screen-title" id="duels-title" data-i18n="tab.duels">Duels</h2>
-				<p class="screen-sub" data-i18n-html="duels.sub">Pick a challenger and size up what they carry. You fight with <b data-bind="duel-weapon">your latest weapon</b>.</p>
+				<p class="screen-sub" data-i18n="duels.sub2">Pick a challenger and size up what they carry.</p>
+				<!-- The weapon you fight with: a card that swaps it in the armory. -->
+				<div class="ink-box duel-card" data-bind="duel-card" data-action="swap-duel-weapon" role="button" tabindex="0" hidden></div>
 				<ul class="opponents" data-bind="opponents"></ul>
 			</section>
 

@@ -191,6 +191,7 @@ function show(name) {
 	// Music: a calm tune in the forge hall, the battle theme in the arena,
 	// none elsewhere (the result screen plays its own short fanfare).
 	sfx.music(name === 'home' ? 'music-hall' : name === 'arena' ? 'music-battle' : null, { volume: name === 'home' ? 0.16 : 0.2 });
+	if (name !== 'armory') pickingDuel = false;
 	current = name;
 	for (const s of document.querySelectorAll('.screen')) s.hidden = s.dataset.screen !== name;
 	const tabs = $('tabs');
@@ -2218,7 +2219,7 @@ function stopSettle() {
 // Timeline (ms): 0 KO + victory audio + orbit + confetti/rubbish; STAMP_AT the
 // stamp slams and the music cuts; stamp + BLUR_AFTER the blur starts; END_AFTER
 // after the stamp the result screen takes over (reduced motion: no blur, short).
-const SETTLE_STAMP_AT = 3000, SETTLE_BLUR_AFTER = 400, SETTLE_END_AFTER = 1000;
+const SETTLE_STAMP_AT = 5000, SETTLE_BLUR_AFTER = 2000, SETTLE_END_AFTER = 2800;
 function startSettle(won, winnerSide) {
 	stopSettle();
 	settle = { el: null, raf: 0, timers: [] };
@@ -2640,7 +2641,11 @@ async function endFight(won, f) {
 
 // ------------------------------------------------------------- armory ---
 
+// The chosen duel weapon is stored with the save (null = the latest forged).
 let duelWeaponId = null;
+const setDuelWeapon = (id) => { duelWeaponId = id; store.data.duelWeaponId = id; store.save(); };
+// True while the armory is picking the duel weapon (opened from the duel card).
+let pickingDuel = false;
 const ARENA_KINDS = ['colosseum', 'temple'];
 let arenaTurn = Math.floor(Math.random() * ARENA_KINDS.length);
 
@@ -2650,7 +2655,8 @@ function renderArmory() {
 	const list = $('armory');
 	const weapons = [...store.data.weapons].reverse();
 	$('armory-empty').hidden = weapons.length > 0;
-	$('armory-hint').hidden = weapons.length === 0;
+	$('armory-hint').hidden = weapons.length === 0 || pickingDuel;
+	$('armory-pick').hidden = !pickingDuel;
 	list.innerHTML = '';
 	for (const w of weapons) {
 		const li = document.createElement('li');
@@ -2659,7 +2665,8 @@ function renderArmory() {
 		if (w.oddity && w.oddity === armoryFocus) li.classList.add('is-found');
 		li.tabIndex = 0;
 		li.setAttribute('role', 'button');
-		li.setAttribute('aria-label', tx('armory.inspect', { name: nm.weapon(w) }));
+		li.setAttribute('aria-label', tx(pickingDuel ? 'armory.pickAria' : 'armory.inspect', { name: nm.weapon(w) }));
+		if (pickingDuel && w.id === duelWeapon()?.id) li.classList.add('is-picked');
 		// Grade in the corner; then name, type, power, blessing and record.
 		// Sharing lives on the weapon's own page.
 		const t = TRAITS[w.trait], bl = BLESSINGS[w.blessing];
@@ -2672,8 +2679,12 @@ function renderArmory() {
 			<p class="armory-record"><span class="rec-w">${tx('armory.w', { n: w.wins || 0 })}</span> <span class="rec-l">${tx('armory.l', { n: w.losses || 0 })}</span></p>`;
 		li.querySelector('.weapon-name').textContent = nm.weapon(w);
 		setRarityBadge(li.querySelector('.armory-rarity'), w);
-		li.addEventListener('click', () => inspect(w.id));
-		li.addEventListener('keydown', (e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), inspect(w.id)));
+		// In pick mode a tap chooses the duel weapon and returns to the duels.
+		const open = () => {
+			if (pickingDuel) { setDuelWeapon(w.id); show('duels'); } else inspect(w.id);
+		};
+		li.addEventListener('click', open);
+		li.addEventListener('keydown', (e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), open()));
 		list.appendChild(li);
 	}
 }
@@ -2705,7 +2716,7 @@ function confirmDelete(w, after) {
 	dlg.onclose = () => {
 		if (dlg.returnValue !== 'ok') return;
 		store.data.weapons = store.data.weapons.filter((x) => x.id !== w.id);
-		if (duelWeaponId === w.id) duelWeaponId = null;
+		if (duelWeaponId === w.id) setDuelWeapon(null);
 		store.save();
 		after?.();
 	};
@@ -2720,7 +2731,21 @@ function duelWeapon() {
 
 function renderDuels() {
 	const w = duelWeapon();
-	$('duel-weapon').textContent = w ? nm.weapon(w) : tx('duels.nothing');
+	// $('duel-weapon').textContent = w ? nm.weapon(w) : tx('duels.nothing');
+	const card = $('duel-card');
+	card.hidden = !w;
+	if (w) {
+		const t = TRAITS[w.trait];
+		card.setAttribute('aria-label', tx('duels.swapAria', { name: nm.weapon(w) }));
+		card.innerHTML = `
+			<svg class="thumb duel-card-thumb" viewBox="0 0 100 100" aria-hidden="true"><path d="${outlinePath(w.outline)}" /></svg>
+			<div class="duel-card-body">
+				<p class="weapon-name"></p>
+				<p class="armory-type">${esc(kindLabel(w))}${t ? ` · ${esc(nm.trait(w.trait))}` : ''}</p>
+				<button class="btn btn-small" data-action="swap-duel-weapon">${tx('duels.swap')}</button>
+			</div>`;
+		card.querySelector('.weapon-name').textContent = nm.weapon(w);
+	}
 	const list = $('opponents');
 	list.innerHTML = '';
 	if (!w) {
@@ -2836,8 +2861,13 @@ const actions = {
 		const w = store.data.weapons.find((x) => x.id === inspectId);
 		if (w) confirmDelete(w, () => show('armory'));
 	},
+	'swap-duel-weapon': () => {
+		pickingDuel = true;
+		show('armory');
+	},
+	'pick-cancel': () => show('duels'),
 	'inspect-duel': () => {
-		duelWeaponId = inspectId;
+		setDuelWeapon(inspectId);
 		show('duels');
 	},
 	forfeit: () => show('home'),
@@ -2872,6 +2902,9 @@ const actions = {
 	},
 };
 
+$('duel-card').addEventListener('keydown', (e) => {
+	if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); actions['swap-duel-weapon'](); }
+});
 document.addEventListener('click', (e) => {
 	const el = e.target.closest('[data-action]');
 	if (!el || el.disabled) return;
@@ -2916,6 +2949,7 @@ onLangChange(() => {
 });
 
 store.load();
+duelWeaponId = store.data.duelWeaponId || null; // the saved duel weapon, once the save is read
 applyStatic();
 syncLangUi();
 show('home');

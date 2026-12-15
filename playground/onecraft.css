@@ -1743,3 +1743,17 @@ body.craft {
 	.arena-stage.is-stomped { animation: none; }
 	.settle .settle-result-stamp { animation: settle-fade 0.4s ease-out both; }
 }
+
+/* ------------------------------------------------- duel weapon card --- */
+
+.duel-card { display: flex; align-items: center; gap: 12px; padding: 10px; cursor: pointer; }
+.duel-card:focus-visible { outline: 3px dashed var(--craft-blue); outline-offset: 3px; }
+.duel-card[hidden] { display: none; }
+.duel-card-thumb { flex: none; width: 84px; height: 84px; border: 2px solid var(--craft-ink); border-radius: 8px; background: var(--craft-paper); padding: 4px; }
+.duel-card-thumb path { fill: var(--craft-paper); stroke: var(--craft-ink); stroke-width: 4; stroke-linejoin: round; }
+.duel-card-body { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
+.duel-card-body .weapon-name { margin: 0; font-size: var(--craft-fs-lg); }
+.duel-card-body .armory-type { margin: 0; }
+.pick-banner { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; background: var(--craft-paper); font-family: var(--craft-font-title); }
+.pick-banner[hidden] { display: none; }
+.armory-item.is-picked { outline: 3px solid var(--craft-blue); outline-offset: 2px; }
