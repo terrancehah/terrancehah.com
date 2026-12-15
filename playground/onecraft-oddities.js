@@ -22,6 +22,9 @@ export const ODDITIES = {
 			trait: 'heavy', rarity: 'legendary', strength: 2,
 			blessing: 'ironWill', blesser: null,
 		},
+		// Its own levels, above anything a mixed build reaches (4.5): a
+		// legend's numbers. Speed stays modest; it is huge.
+		levels: { power: 5.5, durability: 5.5, block: 5, crit: 4.5, speed: 3.5, magic: 3 },
 		// How close a drawing must be (lower is closer), the width/length band
 		// its blade must fall in, and how clipped its point must be (an even
 		// point or a square end is near 0). Tuned by

@@ -4,6 +4,7 @@
 
 import { TYPES, analyse, guessType, partProfile, partBands, pxPerMFor } from './onecraft-shape.js';
 import { PRESETS, PRESET_GRIP, SHEET } from './onecraft-presets.js';
+import { ODDITIES } from './onecraft-oddities.js';
 
 // ------------------------------------------------------------ helpers ---
 
@@ -211,7 +212,7 @@ export const CRACK = { dmgMul: 0.6, critMul: 0.5 };
 
 // Weapon stats from the outline and the material of every part. bands are
 // the player's own part seams, if they moved them.
-export function weaponStats(a, type, colours = DEFAULT_COLOURS, pxPerM = 360, massMul = 1, bands = null) {
+export function weaponStats(a, type, colours = DEFAULT_COLOURS, pxPerM = 360, massMul = 1, bands = null, fixedLevels = null) {
 	const { bins } = partProfile(a, pxPerM, bands);
 	// Bulk follows the head seam: move it and the thick part moves too.
 	const bulk = HEAD_BULK[type] ?? 1;
@@ -233,7 +234,9 @@ export function weaponStats(a, type, colours = DEFAULT_COLOURS, pxPerM = 360, ma
 	for (const p of PARTS) partMass[p] *= squash;
 	const balance = Math.abs(mv / (mass / squash || 1));
 	const reach = a.far / pxPerM;
-	const { tiers, levels, pure } = tiersFor(colours);
+	const { tiers, levels: mixed, pure } = tiersFor(colours);
+	// A named oddity's own levels win over its materials'.
+	const levels = fixedLevels ? { ...mixed, ...fixedLevels } : mixed;
 	const tv = (k, table = k) => tierValue(TIERS[table], levels[k]);
 	const speed = clamp((2.4 / Math.sqrt(inertia + 0.15)) * tv('speed'), 0.6, 4.5);
 	// Weight helps the blow: fully up to 6 kg, then with diminishing returns,
@@ -567,7 +570,7 @@ export function weaponFromOutline(outline, grip, opts = {}) {
 		trait: opts.trait || null, strength: opts.strength ?? null,
 		rarity: opts.strength != null ? rarityOf(opts.strength) : opts.rarity || 'common', bonus: opts.bonus || null,
 		blessing: opts.blessing || null, wielder: opts.wielder || null, bands: opts.bands || null,
-		stats: weaponStats(a, type, colours, pxPerM, massMul, opts.bands),
+		stats: weaponStats(a, type, colours, pxPerM, massMul, opts.bands, ODDITIES[opts.oddity]?.levels || null),
 		analysis: a,
 	};
 }
