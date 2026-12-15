@@ -66,7 +66,7 @@ function disposeTree(root) {
 	root.userData.rig?.dispose();
 	root.traverse((o) => {
 		if (o.userData.shared) return; // geometry and textures shared with the loaded model
-		if (o.isMesh || o.isPoints) {
+		if (o.isMesh || o.isPoints || o.isLine) {
 			o.geometry.dispose();
 			for (const m of [].concat(o.material)) {
 				m.map?.dispose();
@@ -257,6 +257,7 @@ export function buildWeapon(record) {
 	// points are pulled in to the string's own centre line.
 	// (Only bows with lassos: older bows keep their old look.)
 	const isBow = record.type === 'bow' && !!bands.lassos;
+	let bowString = null;
 	const shapePx = !isBow ? localPx : localPx.map((q) => {
 		if (partOf(a, bands, q.x, q.y) !== 'head') return q;
 		const run = partRunAt(a, bands, 'head', q.x, q.y);
@@ -355,6 +356,17 @@ export function buildWeapon(record) {
 		const p = geo.attributes.position, kk = new Float32Array(p.count);
 		for (let i = 0; i < p.count; i++) kk[i] = partOf(a, bands, p.getX(i) * P, p.getY(i) * P) === 'head' ? Math.min(1, 0.0015 / inkW) : 1;
 		geo.setAttribute('inkK', new THREE.BufferAttribute(kk, 1));
+		// The string's triangles (every corner on the hair-thin cord), so the
+		// draw can hide the straight string and show a bent cord instead.
+		if (geo.index) {
+			const ix = geo.index.array, keep = [];
+			let sx = 0, sn = 0, y0 = Infinity, y1 = -Infinity;
+			for (let i = 0; i < p.count; i++) if (kk[i] < 1) { sx += p.getX(i); sn++; y0 = Math.min(y0, p.getY(i)); y1 = Math.max(y1, p.getY(i)); }
+			for (let i = 0; i < ix.length; i += 3) if (!(kk[ix[i]] < 1 && kk[ix[i + 1]] < 1 && kk[ix[i + 2]] < 1)) keep.push(ix[i], ix[i + 1], ix[i + 2]);
+			if (sn > 0 && keep.length < ix.length) {
+				bowString = { cx: sx / sn, yTop: y1, yBot: y0, full: geo.index, body: new THREE.BufferAttribute(ix.constructor.from(keep), 1), geo };
+			}
+		}
 	}
 	if (haftGeo) haftGeo = setUv(haftGeo);
 
@@ -415,7 +427,7 @@ export function buildWeapon(record) {
 	group.add(inked(geo, mat, ink));
 	if (haftGeo) group.add(inked(haftGeo, mat, ink));
 	group.userData = {
-		analysis: a, bands, length: yMax - yMin, yMin, yMax, tipY, mat, P, swell, geos: [geo, haftGeo].filter(Boolean), edgePath,
+		analysis: a, bands, length: yMax - yMin, yMin, yMax, tipY, mat, P, swell, bowString, geos: [geo, haftGeo].filter(Boolean), edgePath,
 		rarity: record.type === 'oddity' && record.trait ? 'legendary' : record.rarity || 'common',
 		// Local +Y is the axis; on the sheet the axis was (ax.x, ax.y) with y down.
 		sheetAngle: Math.atan2(-a.axis.x, -a.axis.y),
@@ -2972,7 +2984,12 @@ function loadGlb(name) {
 }
 let propsPromise = null;
 export function preloadRigs(keys = Object.keys(RIG_FILE)) {
-	animsPromise ||= loadGlb('animations').then((g) => g.animations);
+	// The bow clips (KayKit's ranged set, same rig) ride along; the fight
+	// falls back to the casting shot if that file is missing.
+	animsPromise ||= Promise.all([loadGlb('animations'), loadGlb('animations-ranged').catch(() => null)]).then(([g, r]) => {
+		const have = new Set(g.animations.map((c) => c.name));
+		return g.animations.concat((r?.animations || []).filter((c) => !have.has(c.name)));
+	});
 	// The staff and open book the blessers carry (from KayKit's mage).
 	propsPromise ||= loadGlb('props').then((g) => (loaded.props = g.scene)).catch(() => null);
 	return Promise.all([propsPromise, ...keys.map((k) => {
@@ -3081,6 +3098,14 @@ class Rig {
 		this.wrist.rotation.y = Math.PI;
 		this.wrist.scale.setScalar(1 / this.k);
 		this.hand?.add(this.wrist);
+		// The left hand holds a bow out (the right draws the string).
+		this.handL = this.model.getObjectByName('handslotl') || this.model.getObjectByName('handslot.l');
+		this.leftWrist = new THREE.Group();
+		this.leftWrist.position.y = 0.03;
+		this.leftWrist.rotation.y = Math.PI;
+		this.leftWrist.scale.setScalar(1 / this.k);
+		this.handL?.add(this.leftWrist);
+		this.pull = 0; // how far the string is drawn (0..1), for the arena's cord
 		const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.42, 24), new THREE.MeshBasicMaterial({ color: INK, transparent: true, opacity: 0.18 }));
 		shadow.rotation.x = -Math.PI / 2;
 		shadow.position.y = 0.011;
@@ -3108,6 +3133,27 @@ class Rig {
 		this.w[name] = this.w[name] || 0;
 		this.reaction = { name, t: 0, dur: a.getClip().duration };
 	}
+	// A bow drawn with the real bow clips (loaded from the ranged file).
+	hasBow() { return !!(this.clips.Ranged_Bow_Draw && this.clips.Ranged_Bow_Release && this.clips.Ranged_Bow_Idle); }
+	// Put a bow in the left hand. The weapon's string side is turned to face
+	// the archer (checked once, in drive()).
+	holdBow(weapon) {
+		this.leftWrist.add(weapon);
+		this.bowHeld = weapon;
+		this.bowSide = null;
+	}
+	orientBow() {
+		const w = this.bowHeld, str = w?.userData.bowString;
+		if (!str || Math.abs(str.cx) < 0.01) { this.bowSide = 1; return; }
+		w.updateWorldMatrix(true, false);
+		this.model.updateWorldMatrix(true, false);
+		const e = w.matrixWorld.elements, m = this.model.matrixWorld.elements;
+		// The string side (weapon +x or -x) against the archer's back (model -z).
+		const side = new THREE.Vector3(e[0], e[1], e[2]).multiplyScalar(Math.sign(str.cx));
+		const back = new THREE.Vector3(-m[8], -m[9], -m[10]).normalize();
+		if (side.dot(back) < 0) w.rotation.y += Math.PI;
+		this.bowSide = 1;
+	}
 	attackFor(type, variant) {
 		const set = RIG_ATTACKS[type] || RIG_ATTACKS.sword;
 		return set[variant % set.length];
@@ -3115,13 +3161,35 @@ class Rig {
 	// o: { type, phase, t, variant, moving, over, won, dying, show }
 	drive(o, dt) {
 		const target = {};
-		const idle = RIG_TWO_HANDED.has(o.type) ? '2H_Melee_Idle' : 'Idle';
+		const bow = o.type === 'bow' && this.hasBow();
+		const idle = bow ? 'Ranged_Bow_Idle' : RIG_TWO_HANDED.has(o.type) ? '2H_Melee_Idle' : 'Idle';
 		let scrub = null;
+		this.pull = 0;
 		if (o.dying) target.Death_A = 1;
 		else if (o.won) target[this.clips.Cheer ? 'Cheer' : idle] = 1;
 		// A named clip scrubbed to a time of our choosing (the ultimate's leap).
 		else if (o.clip && this.clips[o.clip]) { target[o.clip] = 1; scrub = [o.clip, o.clipTime || 0]; }
-		else if (['windup', 'swing', 'recover'].includes(o.phase)) {
+		else if (bow && ['windup', 'swing', 'recover'].includes(o.phase)) {
+			// Draw (the first 80% of the wind-up), hold at full draw, and loose
+			// on the release frame: the sim's shot comes as recovery begins, and
+			// the Release clip starts at full draw, so the arrow leaves with it.
+			const t = clamp(o.t, 0, 1), draw = this.clips.Ranged_Bow_Draw;
+			if (o.phase === 'windup' && t < 0.8) {
+				const f = t / 0.8;
+				target.Ranged_Bow_Draw = 1;
+				scrub = ['Ranged_Bow_Draw', f * draw.duration * 0.98];
+				this.pull = smoothstep(0.35, 0.8, f);
+			} else if (o.phase === 'recover') {
+				const rel = this.clips.Ranged_Bow_Release;
+				target.Ranged_Bow_Release = 1;
+				scrub = ['Ranged_Bow_Release', t * rel.duration * 0.95];
+			} else {
+				// Full draw; Aiming_Idle holds the pose with a little tremble.
+				target[this.clips.Ranged_Bow_Aiming_Idle ? 'Ranged_Bow_Aiming_Idle' : 'Ranged_Bow_Draw'] = 1;
+				if (!this.clips.Ranged_Bow_Aiming_Idle) scrub = ['Ranged_Bow_Draw', draw.duration * 0.98];
+				this.pull = 1;
+			}
+		} else if (['windup', 'swing', 'recover'].includes(o.phase)) {
 			const name = this.attackFor(o.type, o.variant);
 			const clip = this.clips[name];
 			if (clip) {
@@ -3166,6 +3234,7 @@ class Rig {
 		}
 		for (const [name, a] of Object.entries(this.actions)) if (name !== scrub?.[0] && a.getEffectiveTimeScale() === 0 && name !== 'Death_A') a.setEffectiveTimeScale(this.speed);
 		this.mixer.update(dt);
+		if (this.bowHeld && this.bowSide === null) this.orientBow();
 	}
 	tint(colour, amount) {
 		this.mats.forEach((m, i) => m.color.copy(this.base[i]).lerp(colour, amount));
@@ -3713,6 +3782,8 @@ export class ArenaView {
 		this.dizzy = null;
 		for (const s of this.shots || []) { s.m.removeFromParent(); s.m.material.dispose(); }
 		this.shots = [];
+		for (const n of this.nums || []) { n.m.removeFromParent(); n.m.material.dispose(); }
+		this.nums = [];
 		this.warriors.forEach((w, i) => {
 			w.rotation.y = i === 0 ? 0 : Math.PI;
 			// Grip in the fist, blade square to the forearm.
@@ -3723,7 +3794,7 @@ export class ArenaView {
 			this.scene.add(w);
 		});
 		this.fight = fight;
-		this.state = [0, 1].map(() => ({ phase: 'idle', variant: 0, flash: 0, flinch: 0, block: 0, dodge: 0, dodgeDir: 1, dizzy: 0, ko: 0, lastX: 0, walk: 0, spinHit: 0, knock: 0, recoil: 0, recoilV: 0 }));
+		this.state = [0, 1].map(() => ({ phase: 'idle', variant: 0, flash: 0, flinch: 0, block: 0, dodge: 0, dodgeDir: 1, dizzy: 0, ko: 0, lastX: 0, walk: 0, spinHit: 0, knock: 0, recoil: 0, recoilV: 0, slideT: -1, slideD: 0, slideOut: 0.12, slideBack: 0.18, slideLean: 0, slide: 0, lean: 0, burnAcc: 0, poisonAcc: 0 }));
 		this.state.forEach((s, i) => { s.lastX = fight.f[i].x; });
 		this.camMid = 0;
 		this.punch = 0;
@@ -3755,7 +3826,25 @@ export class ArenaView {
 		const rig = new Rig(key);
 		rig.group.position.copy(old.position);
 		rig.group.rotation.y = old.rotation.y;
-		rig.wrist.add(this.weapons[i]);
+		if (this.types?.[i] === 'bow' && rig.hasBow() && rig.handL) {
+			// A bow rides in the left hand; the string is drawn with the right.
+			rig.holdBow(this.weapons[i]);
+			const cord = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(12), 3)), new THREE.LineBasicMaterial({ color: INK }));
+			cord.frustumCulled = false;
+			cord.visible = false;
+			cord.renderOrder = 6;
+			// The nocked arrow: a flat-coloured shaft, a head, ink-outlined.
+			const arrow = new THREE.Group();
+			const shaft = inked(new THREE.CylinderGeometry(0.009, 0.009, 1, 6), toon({ color: 0xc89a5a }), 0.006);
+			const head = inked(new THREE.ConeGeometry(0.03, 0.09, 6), toon({ color: 0x8f857a }), 0.006);
+			head.position.y = 0.5;
+			const fletch = inked(new THREE.BoxGeometry(0.004, 0.1, 0.05), toon({ color: 0xd8483a }), 0.005);
+			fletch.position.y = -0.44;
+			arrow.add(shaft, head, fletch);
+			arrow.visible = false;
+			rig.group.add(cord, arrow);
+			rig.bowFx = { cord, arrow, twang: 0, was: 0 };
+		} else rig.wrist.add(this.weapons[i]);
 		this.scene.remove(old);
 		disposeTree(old);
 		this.scene.add(rig.group);
@@ -3830,6 +3919,7 @@ export class ArenaView {
 			st[on].block = 0.6;
 			st[by].dizzy = 0.7;
 			st[by].knock += (by === 0 ? -1 : 1) * 0.22;
+			this.shove(by, 0.5, { out: 0.14, back: 0.5, lean: 0.3 }); // thrown off: leans back and reels
 			this.kick(by, -0.9);
 			this.kick(on, 0.45);
 			const m = this.bladesMeet(by, on);
@@ -3855,7 +3945,8 @@ export class ArenaView {
 				this.rigs?.[target]?.react('Block_Hit');
 				this.kick(e.by, -0.5);
 				this.kick(target, 0.35);
-				s.knock += dir * 0.08;
+				s.knock += dir * 0.1;
+				this.popNumber(target, e.dmg, 'block');
 				const m = this.ranged?.[e.by] ? { point: this.warriors[target].position.clone().setY(1.1), along1: new THREE.Vector3(1, 0, 0), along2: new THREE.Vector3(0, 1, 0) } : this.bladesMeet(e.by, target);
 				this.fx.clash(m.point, m.along1, m.along2);
 				this.onSound?.('block', { type: this.types[e.by], at: m.point });
@@ -3866,7 +3957,9 @@ export class ArenaView {
 				this.rigs?.[target]?.react(Math.random() < 0.5 ? 'Hit_A' : 'Hit_B');
 				s.flinch = e.crit ? 1 : 0.6;
 				s.spinHit = e.crit ? 0.6 * (Math.random() < 0.5 ? -1 : 1) : 0;
-				s.knock += dir * (e.crit ? 0.32 : heavy ? 0.2 : 0.12);
+				s.knock += dir * (e.crit ? 0.6 : heavy ? 0.38 : 0.24);
+				s.knock = clamp(s.knock, -0.9, 0.9);
+				this.popNumber(target, e.dmg, e.sig ? 'sig' : e.crit ? 'crit' : 'hit');
 				const at = this.ranged?.[e.by] ? this.warriors[target].position.clone().setY(1.1) : this.strikePoint(e.by, target);
 				this.fx.hit(at, { crit: e.crit, blocked: false, heavy, colour: this.colours[e.by], dir });
 				const body = this.warriors[target].position.clone().setY(1.0);
@@ -3875,7 +3968,11 @@ export class ArenaView {
 				if (heavy || e.crit) this.fx.marks.ring(this.warriors[target].position.x, e.crit ? 1.8 : 0.9);
 				this.elementBurst(this.powers?.[e.by], body);
 				// A life-stealing blow: red motes stream from the foe to the striker.
-				if (this.fight.f[e.by]?.lifesteal > 0) (this.timed ||= []).push({ kind: 'drain', from: target, to: e.by, t: 0, dur: 0.55, acc: 0 });
+				if (this.fight.f[e.by]?.lifesteal > 0) {
+					(this.timed ||= []).push({ kind: 'drain', from: target, to: e.by, t: 0, dur: 0.55, acc: 0 });
+					const healed = Math.round(e.dmg * this.fight.f[e.by].lifesteal);
+					if (healed > 0) this.popNumber(e.by, `+${healed}`, 'heal', 0.2);
+				}
 				if (e.crit) {
 					// A crit: a big white star, gold sparks everywhere, and the page flashes.
 					this.sprite(body, 'star-06', { colour: '#FFF6C0', size: 3.2, life: 0.35, rise: 0, spread: 0 });
@@ -3915,8 +4012,108 @@ export class ArenaView {
 			this.sprite(where.clone().setY(1.0), 'trace-01', { n: 3, colour: '#FFFFFF', size: 1.2, life: 0.28, rise: 0, spread: 0.3, rot: Math.PI / 2 });
 			this.onSound?.('dodge');
 			s.dodgeDir = Math.random() < 0.5 ? -1 : 1;
+			this.shove(1 - e.by, 0.7, { out: 0.12, back: 0.18, lean: 0.12 }); // a quick hop back, then snap in
 			this.rigs?.[1 - e.by]?.react(s.dodgeDir < 0 ? 'Dodge_Left' : 'Dodge_Right');
 		} else if (e.kind === 'status') this.statusFx(e);
+	}
+	// A visual-only reaction on top of the sim: the fighter slides back `d`
+	// metres (quick out, slower and slightly overshooting back) and leans back;
+	// both return to zero. Sim positions are never touched.
+	shove(side, d, { out = 0.12, back = 0.18, lean = 0 } = {}) {
+		const s = this.state?.[side];
+		if (!s) return;
+		Object.assign(s, { slideT: 0, slideD: d, slideOut: out, slideBack: back, slideLean: lean });
+	}
+	stepShove(s, dt) {
+		if (s.slideT < 0) { s.slide = 0; s.lean = 0; return; }
+		s.slideT += dt;
+		const t = s.slideT;
+		let v;
+		if (t < s.slideOut) v = 1 - (1 - t / s.slideOut) ** 2;
+		else if (t < s.slideOut + s.slideBack) v = 1 - easeOutBack((t - s.slideOut) / s.slideBack);
+		else { v = 0; s.slideT = -1; }
+		s.slide = s.slideD * v;
+		s.lean = s.slideLean * v;
+	}
+
+	// Damage numbers: heavy-ink comic lettering over the victim's head. A
+	// canvas texture (thick ink stroke, flat fill) on an ink sprite; it pops,
+	// rises about 0.6 m and fades in 0.9 s. kind: hit, crit, sig (the big
+	// finisher), block, burn, poison, heal.
+	popNumber(side, text, kind = 'hit', delay = 0) {
+		const war = this.warriors?.[side];
+		if (!war || this.cine && this.cine.state !== 'act' && !this.cine.hit && kind !== 'sig') return;
+		const look = {
+			hit: ['#FFF1D0', 0.42], crit: ['#FFD23A', 0.78], sig: ['#FFD23A', 1.25], block: ['#BDB6AC', 0.28],
+			burn: ['#FF8A2B', 0.3], poison: ['#8ED34A', 0.3], heal: ['#6FD66A', 0.34],
+		}[kind] || ['#FFF1D0', 0.42];
+		text = String(text);
+		if (!this.numFontAsked) {
+			this.numFontAsked = true;
+			this.numFontOk = false;
+			const face = this.numFace();
+			Promise.all([document.fonts?.load(`48px ${face}`, text), document.fonts?.load('48px "OneCraft ZH Shout"', text)].filter(Boolean)).catch(() => {}).then(() => { this.numFontOk = true; this.numTex?.clear(); });
+		}
+		const key = `${text}|${kind}`;
+		this.numTex ||= new Map();
+		let tex = this.numTex.get(key);
+		if (!tex) {
+			const c = document.createElement('canvas');
+			c.width = 256;
+			c.height = 128;
+			const g = c.getContext('2d');
+			let px = 100;
+			const face = this.numFace();
+			g.font = `${px}px ${face}`;
+			while (g.measureText(text).width > 218 && px > 30) g.font = `${--px}px ${face}`;
+			g.textAlign = 'center';
+			g.textBaseline = 'middle';
+			g.lineJoin = 'round';
+			g.lineWidth = Math.max(10, px * 0.17);
+			g.strokeStyle = '#1B140F';
+			g.strokeText(text, 128, 68);
+			g.fillStyle = look[0];
+			g.fillText(text, 128, 68);
+			tex = new THREE.CanvasTexture(c);
+			tex.colorSpace = THREE.SRGBColorSpace;
+			if (this.numFontOk) {
+				if (this.numTex.size > 60) { for (const t of this.numTex.values()) t.dispose(); this.numTex.clear(); }
+				this.numTex.set(key, tex);
+			} else tex.userData.once = true;
+		}
+		const m = new THREE.Sprite(inkSpriteMaterial('burst', '#ffffff', { depthTest: false }));
+		m.material.uniforms.map.value = tex;
+		m.material.uniforms.cut.value = 0;
+		m.material.opacity = 0;
+		m.renderOrder = 14;
+		const at = war.position.clone();
+		at.x += rand(-0.25, 0.25);
+		at.y = 2.2;
+		m.position.copy(at);
+		this.scene.add(m);
+		this.nums ||= [];
+		this.nums.push({ m, tex, y0: at.y, h: look[1], age: -delay, life: 0.9 });
+		while (this.nums.length > 12) { const o = this.nums.shift(); o.m.removeFromParent(); o.m.material.dispose(); if (o.tex.userData.once) o.tex.dispose(); }
+	}
+	numFace() {
+		let f = '';
+		try { f = getComputedStyle(document.documentElement).getPropertyValue('--craft-font-comic').trim(); } catch { /* fall through */ }
+		return f || 'Bangers, "OneCraft ZH Shout", Impact, sans-serif';
+	}
+	stepNums(dt) {
+		if (!this.nums?.length) return;
+		this.nums = this.nums.filter((n) => {
+			n.age += dt;
+			if (n.age < 0) { n.m.visible = false; return true; }
+			n.m.visible = true;
+			const k = n.age / n.life;
+			if (k >= 1) { n.m.removeFromParent(); n.m.material.dispose(); if (n.tex.userData.once) n.tex.dispose(); return false; }
+			const pop = k < 0.15 ? easeOutBack(k / 0.15) : 1;
+			n.m.scale.set(n.h * 2 * pop, n.h * pop, 1);
+			n.m.position.y = n.y0 + 0.6 * (1 - (1 - k) ** 2);
+			n.m.material.opacity = 1 - smoothstep(0.55, 1, k);
+			return true;
+		});
 	}
 	// What a status looks like when it lands: on the one it lands on, and on
 	// the other's weapon where that fits. The lasting ones (burn, venom,
@@ -3926,9 +4123,11 @@ export class ArenaView {
 		const body = this.warriors[on]?.position.clone().setY(1.0);
 		if (!body) return;
 		const tip = (side) => (this.weapons[side] ? this.tipOf(side) : body);
+		if (e.amount > 0 && (e.status === 'thorns' || e.status === 'struck by lightning')) this.popNumber(on, e.amount, 'hit');
 		switch (e.status) {
 			case 'staggered':
 				this.state[on].dizzy = 1.2;
+				this.shove(on, 0.5, { out: 0.14, back: 0.5, lean: 0.3 });
 				this.sprite(body.clone().setY(1.9), 'star-04', { n: 3, colour: '#FFE27A', size: 0.35, life: 0.5, rise: 0.5, spread: 0.3 });
 				break;
 			case 'burning':
@@ -4106,7 +4305,15 @@ export class ArenaView {
 	// time: an arrow (a streak, arcing), a wand bolt (spinning magic in the
 	// power's colour) or a bullet (a fast streak, with a muzzle flash).
 	loose(e) {
-		const from = this.tipOf(e.by), to = this.warriors[1 - e.by].position.clone().setY(1.1);
+		const to = this.warriors[1 - e.by].position.clone().setY(1.1);
+		let from = this.tipOf(e.by);
+		// A drawn bow looses from its grip (the arrow's own line), not its upper limb.
+		if (this.rigs?.[e.by]?.bowFx && this.weapons[e.by]) {
+			const w = this.weapons[e.by];
+			w.updateWorldMatrix(true, false);
+			from = w.localToWorld(new THREE.Vector3(0, 0, 0));
+			from.addScaledVector(to.clone().sub(from).setY(0).normalize(), 0.25);
+		}
 		const kind = e.shot;
 		// Big and drawn over the scene, so a shot reads on light sand too.
 		const look = { arrow: ['trace-01', '#8A4A1C', 1.1], bolt: ['magic-04', this.colours[e.by] || '#4F7BD9', 0.95], bullet: ['trace-01', '#D9861A', 0.95] }[kind] || ['trace-01', '#5E5245', 0.9];
@@ -4130,6 +4337,52 @@ export class ArenaView {
 			this.shots.push({ m: flash, from, to: from, t: 0, dur: 0.12, kind: 'flash' });
 		}
 		this.onSound?.('shot', { type: this.types[e.by], shot: kind });
+	}
+	// A drawn bow: the straight string hides and a hairline ink cord runs from
+	// each string end to the drawing hand (its apex follows the hand), with an
+	// arrow nocked there. On release the string snaps back and twangs.
+	stepBow(i, rig, dt) {
+		const fx = rig.bowFx, w = this.weapons[i], str = w?.userData.bowString;
+		if (!str || !rig.hand) return;
+		if (fx.was > 0.5 && rig.pull < 0.2) fx.twang = 0.16;
+		fx.was = rig.pull;
+		fx.twang = Math.max(0, fx.twang - dt);
+		const pull = rig.pull, twang = fx.twang;
+		const bent = pull > 0.02 || twang > 0;
+		const want = bent ? str.body : str.full;
+		if (str.geo.index !== want) str.geo.setIndex(want);
+		fx.cord.visible = bent;
+		fx.arrow.visible = pull > 0.55;
+		if (!bent) return;
+		w.updateWorldMatrix(true, false);
+		rig.group.updateWorldMatrix(true, false);
+		const top = w.localToWorld(new THREE.Vector3(str.cx, str.yTop, 0));
+		const bot = w.localToWorld(new THREE.Vector3(str.cx, str.yBot, 0));
+		const mid = top.clone().add(bot).multiplyScalar(0.5);
+		const hand = rig.hand.getWorldPosition(new THREE.Vector3());
+		const apex = mid.clone().lerp(hand, pull);
+		if (twang > 0) {
+			// The string's own side, shaking: a fast decaying wobble.
+			const e = w.matrixWorld.elements;
+			const side = new THREE.Vector3(e[0], e[1], e[2]).normalize();
+			apex.addScaledVector(side, Math.sin(twang * 150) * (twang / 0.16) * 0.07);
+		}
+		const local = [top, apex, apex, bot].map((v) => rig.group.worldToLocal(v.clone()));
+		const arr = fx.cord.geometry.attributes.position;
+		local.forEach((v, k) => arr.setXYZ(k, v.x, v.y, v.z));
+		arr.needsUpdate = true;
+		if (fx.arrow.visible) {
+			// From the string to the bow hand, nock at the drawing hand.
+			const grip = w.localToWorld(new THREE.Vector3(0, 0, 0));
+			const dir = grip.clone().sub(apex);
+			const len = clamp(dir.length() * 0.96, 0.3, 0.8);
+			dir.normalize();
+			const a = fx.arrow;
+			a.scale.set(1, len, 1);
+			a.position.copy(rig.group.worldToLocal(apex.clone().addScaledVector(dir, len * 0.5)));
+			const dl = rig.group.worldToLocal(apex.clone().add(dir)).sub(rig.group.worldToLocal(apex.clone()));
+			a.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dl.normalize());
+		}
 	}
 	stepShots(dt) {
 		if (!this.shots?.length) return;
@@ -4721,6 +4974,7 @@ export class ArenaView {
 		this.stepSprites(dt);
 		this.stepTimed(dt);
 		this.stepDizzy(dt);
+		this.stepNums(this.rawDt || dt);
 		this.stepParty(this.rawDt || dt);
 		// Lasting statuses keep showing on the fighter.
 		if (this.fight && !this.fight.over) {
@@ -4759,7 +5013,7 @@ export class ArenaView {
 			s.lastX = fi.x;
 			s.lastZ = fi.z || 0;
 			if (!(over && this.fight.winner !== i)) war.rotation.y = Math.atan2(-fz, fx);
-			const place = (lunge) => war.position.set(fi.x + fx * lunge - fx * Math.abs(s.knock), war.position.y, (fi.z || 0) + fz * lunge - fz * Math.abs(s.knock));
+			const place = (lunge) => war.position.set(fi.x + fx * lunge - fx * (Math.abs(s.knock) + s.slide), war.position.y, (fi.z || 0) + fz * lunge - fz * (Math.abs(s.knock) + s.slide));
 			s.walk += Math.abs(moved) * 9;
 			// A new attack picks one of the weapon's moves.
 			if (fi.phase !== s.phase) {
@@ -4772,6 +5026,12 @@ export class ArenaView {
 			s.dodge = Math.max(0, s.dodge - dt * 3.5);
 			// Knockback eases off; the weapon's jolt is a damped spring.
 			s.knock *= Math.max(0, 1 - dt * 5);
+			this.stepShove(s, dt);
+			// Burn and poison ticks as small numbers, a point or more at a time.
+			if (!over && !this.cine) {
+				if (fi.burn > 0) { s.burnAcc += (fi.burnDps || 3.2) * dt; if (s.burnAcc >= 1) { this.popNumber(i, Math.floor(s.burnAcc), 'burn'); s.burnAcc %= 1; } }
+				if (fi.venomT > 0) { s.poisonAcc += (fi.venomDps || 1.4) * fi.venom * dt; if (s.poisonAcc >= 1) { this.popNumber(i, Math.floor(s.poisonAcc), 'poison'); s.poisonAcc %= 1; } }
+			}
 			s.recoilV += (-s.recoil * 180 - s.recoilV * 16) * dt;
 			s.recoil += s.recoilV * dt;
 			const wpn = this.weapons[i];
@@ -4791,10 +5051,12 @@ export class ArenaView {
 					if (mine && cine.state === 'act') drv = this.cinePose(drv, cine, rig);
 				}
 				rig.drive(drv, rdt);
+				if (rig.bowFx) this.stepBow(i, rig, dt);
 				const lunge = ['windup', 'swing', 'recover'].includes(fi.phase) && !over && !fi.ranged ? pose(fi.type, fi.phase, clamp(t, 0, 1), s.variant).lunge * 0.6 : 0;
 				place(lunge);
 				if (mine && cine.state === 'act') { war.position.x += fx * cine.adv; war.position.z += fz * cine.adv; war.position.y = cine.y; }
 				rig.model.position.z = s.dodge ? Math.sin(s.dodge * Math.PI) * 0.75 * s.dodgeDir : 0;
+				war.rotation.z = over ? 0 : s.lean;
 				if (Math.abs(moved) > 0.004 && Math.random() < 0.15) this.fx.dust(fi.x);
 				const swinging = !over && (fi.phase === 'swing' || (fi.phase === 'windup' && t > 0.85));
 				const tip = this.tipOf(i), mid = this.tipOf(i, 0.45);
@@ -4811,6 +5073,7 @@ export class ArenaView {
 				rig.tint(tint || new THREE.Color(0xffffff), tint ? amount : 0);
 				continue;
 			}
+			if (!(over && !won)) war.rotation.z = s.lean;
 			if (!frozen && !(over && !won)) {
 				const t = fi.phase === 'windup' ? fi.t / fi.windup : fi.phase === 'swing' ? fi.t / 0.24 : fi.phase === 'recover' ? fi.t / fi.recover : 0;
 				let p = pose(fi.type, over ? 'idle' : fi.phase, clamp(t, 0, 1), s.variant);
