@@ -3,6 +3,15 @@
 
 import { TYPES, bounds, rate } from './onecraft-shape.js';
 import { TRAITS, RARITY, ODDITY_BONUSES, BLESSINGS, WIELDERS, MATERIALS } from './onecraft-rules.js';
+import { t, nm, getLang } from './onecraft-i18n.js';
+
+// The card's fonts have no Chinese glyphs: in Chinese, a system face follows.
+const CJK = '"PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei"';
+const FAM = {
+	title: () => `"IM Fell English SC", ${getLang() === 'zh' ? `${CJK}, ` : ''}serif`,
+	note: () => `Caveat, ${getLang() === 'zh' ? `${CJK}, ` : ''}cursive`,
+	ui: () => `"Shantell Sans", ${getLang() === 'zh' ? `${CJK}, ` : ''}sans-serif`,
+};
 
 const C = { paper: '#F1E6CF', sheet: '#F8F0DE', ink: '#1B140F', red: '#C8442A', blue: '#2F4BA0', muted: '#5E5245' };
 
@@ -111,12 +120,12 @@ function seal(ctx, cx, cy, r, colour, top, bottom) {
 	ctx.textAlign = 'center';
 	ctx.textBaseline = 'middle';
 	let size = Math.round(r * 0.36);
-	ctx.font = `${size}px "IM Fell English SC", serif`;
-	while (ctx.measureText(top).width > r * 1.45 && size > 12) ctx.font = `${--size}px "IM Fell English SC", serif`;
+	ctx.font = `${size}px ${FAM.title()}`;
+	while (ctx.measureText(top).width > r * 1.45 && size > 12) ctx.font = `${--size}px ${FAM.title()}`;
 	// With no second line, the name sits in the middle.
 	ctx.fillText(top, 0, bottom ? -r * 0.12 : 0);
 	if (bottom) {
-		ctx.font = `600 ${Math.round(r * 0.2)}px "Shantell Sans", sans-serif`;
+		ctx.font = `600 ${Math.round(r * 0.2)}px ${FAM.ui()}`;
 		ctx.fillText(bottom.toUpperCase(), 0, r * 0.3);
 	}
 	ctx.restore();
@@ -190,7 +199,7 @@ function aura(ctx, cx, cy, r, colour) {
 }
 
 function meter(ctx, x, y, label, value, w = 380) {
-	ctx.font = '600 30px "Shantell Sans", sans-serif';
+	ctx.font = `600 30px ${FAM.ui()}`;
 	ctx.fillStyle = C.ink;
 	ctx.textAlign = 'left';
 	ctx.fillText(label, x, y);
@@ -211,7 +220,7 @@ function stamp(ctx, x, y, text, colour, scale = 1) {
 	ctx.translate(x, y);
 	ctx.rotate(-0.12);
 	ctx.scale(scale, scale);
-	ctx.font = '86px "IM Fell English SC", serif';
+	ctx.font = `86px ${FAM.title()}`;
 	const w = ctx.measureText(text).width + 60;
 	ctx.strokeStyle = colour;
 	ctx.lineWidth = 7;
@@ -274,12 +283,12 @@ export async function drawCard(weapon, snapshot, { result = null } = {}) {
 	ctx.fillStyle = C.ink;
 	ctx.textBaseline = 'alphabetic';
 	ctx.textAlign = 'left';
-	ctx.font = '44px "IM Fell English SC", serif';
+	ctx.font = `44px ${FAM.title()}`;
 	ctx.fillText('OneCraft', 92, 122);
 	ctx.textAlign = 'right';
-	ctx.font = '38px Caveat, cursive';
+	ctx.font = `38px ${FAM.note()}`;
 	ctx.fillStyle = C.red;
-	ctx.fillText('craft a weapon in one stroke', W - 100, 120);
+	ctx.fillText(t('card.tagline'), W - 100, 120);
 	ctx.strokeStyle = C.ink;
 	ctx.lineWidth = 4;
 	ctx.beginPath();
@@ -305,9 +314,9 @@ export async function drawCard(weapon, snapshot, { result = null } = {}) {
 	// The power's seal: its name only. The rarity is a rubber stamp in the
 	// top-left corner, as on the armory cards, in the same colours.
 	if (trait) {
-		seal(ctx, W - 210, 770, 110, trait.colour, trait.label, '');
+		seal(ctx, W - 210, 770, 110, trait.colour, nm.trait(weapon.trait), '');
 		const grade = weapon.oddity ? 'unique' : RARITY[weapon.rarity] ? weapon.rarity : 'common';
-		const label = grade === 'unique' ? '1 of 1' : RARITY[grade].label;
+		const label = nm.rarity(grade);
 		const ink = { common: '#77736d', rare: '#2f4ba0', legendary: '#6b3fa0', unique: '#b07a12' }[grade];
 		if (grade === 'unique') {
 			// Bigger, and glowing gold.
@@ -323,42 +332,42 @@ export async function drawCard(weapon, snapshot, { result = null } = {}) {
 	ctx.textAlign = 'left';
 	ctx.fillStyle = C.ink;
 	let size = 88;
-	const name = weapon.name || 'Unnamed';
-	ctx.font = `${size}px "IM Fell English SC", serif`;
-	while (ctx.measureText(name).width > W - 200 && size > 48) ctx.font = `${(size -= 4)}px "IM Fell English SC", serif`;
+	const name = nm.weapon(weapon) || t('card.unnamed');
+	ctx.font = `${size}px ${FAM.title()}`;
+	while (ctx.measureText(name).width > W - 200 && size > 48) ctx.font = `${(size -= 4)}px ${FAM.title()}`;
 	ctx.fillText(name, 92, 940);
 	const wielder = WIELDERS[weapon.wielder];
-	const mats = [...new Set([weapon.colours?.head, weapon.colours?.haft, weapon.colours?.grip])].map((m) => MATERIALS[m]?.label).filter(Boolean).join(' & ');
+	const mats = [...new Set([weapon.colours?.head, weapon.colours?.haft, weapon.colours?.grip])].map((m) => MATERIALS[m] && nm.material(m)).filter(Boolean).join(t('sep.and'));
 	ctx.fillStyle = C.muted;
-	const sub = `${weapon.oddity ? 'Relic' : TYPES[weapon.type]?.label || 'Oddity'} of ${mats}${wielder ? ` · wielded by ${wielder.label} the ${wielder.role}` : ''}`;
+	const sub = `${t('card.of', { kind: weapon.oddity ? t('card.relic') : nm.type(TYPES[weapon.type] ? weapon.type : 'oddity'), mats })}${wielder ? t('card.wielded', { name: nm.wielder(weapon.wielder), role: nm.role(weapon.wielder) }) : ''}`;
 	let subSize = 32;
-	ctx.font = `${subSize}px "Shantell Sans", sans-serif`;
-	while (ctx.measureText(sub).width > W - 190 && subSize > 20) ctx.font = `${(subSize -= 1)}px "Shantell Sans", sans-serif`;
+	ctx.font = `${subSize}px ${FAM.ui()}`;
+	while (ctx.measureText(sub).width > W - 190 && subSize > 20) ctx.font = `${(subSize -= 1)}px ${FAM.ui()}`;
 	ctx.fillText(sub, 92, 992);
 
 	// Stats.
 	const st = weapon.stats;
 	inkBox(ctx, 92, 1014, 470, 228, 14, C.paper, 6);
-	meter(ctx, 120, 1062, 'Power', rate(st.power, 7, 22));
-	meter(ctx, 120, 1102, 'Speed', rate(st.speed, 0.9, 3.4));
-	meter(ctx, 120, 1142, 'Reach', rate(st.reach, 0.5, 1.6));
-	meter(ctx, 120, 1182, 'Durability', rate(st.integrity ?? 20, 6, 34));
-	meter(ctx, 120, 1222, 'Magic', rate(st.magic, 0.9, 1.9));
+	meter(ctx, 120, 1062, nm.aspect('power'), rate(st.power, 7, 22));
+	meter(ctx, 120, 1102, nm.aspect('speed'), rate(st.speed, 0.9, 3.4));
+	meter(ctx, 120, 1142, nm.aspect('reach'), rate(st.reach, 0.5, 1.6));
+	meter(ctx, 120, 1182, nm.aspect('durability'), rate(st.integrity ?? 20, 6, 34));
+	meter(ctx, 120, 1222, nm.aspect('magic'), rate(st.magic, 0.9, 1.9));
 
 	// Kit and record.
 	ctx.textAlign = 'left';
 	const kit = [];
-	if (BLESSINGS[weapon.blessing]) kit.push(BLESSINGS[weapon.blessing].label);
-	if (ODDITY_BONUSES[weapon.bonus]) kit.push(`✧ ${ODDITY_BONUSES[weapon.bonus].label}`);
-	ctx.font = '40px Caveat, cursive';
+	if (BLESSINGS[weapon.blessing]) kit.push(nm.blessing(weapon.blessing));
+	if (ODDITY_BONUSES[weapon.bonus]) kit.push(`✧ ${nm.bonus(weapon.bonus)}`);
+	ctx.font = `40px ${FAM.note()}`;
 	ctx.fillStyle = C.red;
 	kit.forEach((k, i) => ctx.fillText(k, 600, 1062 + i * 44));
-	ctx.font = '600 40px "Shantell Sans", sans-serif';
+	ctx.font = `600 40px ${FAM.ui()}`;
 	ctx.fillStyle = C.ink;
-	ctx.fillText(`Record ${weapon.wins || 0}W – ${weapon.losses || 0}L`, 600, 1062 + kit.length * 44 + 10);
+	ctx.fillText(t('card.record', { w: weapon.wins || 0, l: weapon.losses || 0 }), 600, 1062 + kit.length * 44 + 10);
 	// No Victory/Defeated stamp: the card is the weapon's, and its record says the rest.
 
-	ctx.font = '24px "Shantell Sans", sans-serif';
+	ctx.font = `24px ${FAM.ui()}`;
 	ctx.fillStyle = C.muted;
 	ctx.textAlign = 'center';
 	ctx.fillText('terrancehah.com/playground/onecraft', W / 2, H - 70);
@@ -370,7 +379,7 @@ export async function shareCanvas(cv, filename) {
 	const file = new File([blob], filename, { type: 'image/png' });
 	if (navigator.canShare?.({ files: [file] })) {
 		try {
-			await navigator.share({ files: [file], title: 'OneCraft', text: 'I crafted this weapon in one stroke.' });
+			await navigator.share({ files: [file], title: 'OneCraft', text: t('share.text') });
 			return 'shared';
 		} catch (err) {
 			if (err.name === 'AbortError') return 'cancelled';

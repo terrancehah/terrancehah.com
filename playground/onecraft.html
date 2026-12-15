@@ -26,6 +26,7 @@
 			href="https://fonts.googleapis.com/css2?family=Bangers&family=Caveat:wght@500;700&family=IM+Fell+English+SC&family=Shantell+Sans:wght@400;500;600;700&display=swap"
 			rel="stylesheet" />
 		<link rel="stylesheet" href="onecraft.css" />
+		<link rel="stylesheet" href="onecraft-cutin.css" />
 		<!-- Three.js from a pinned CDN build; no npm dependency. -->
 		<script type="importmap">
 			{
@@ -42,91 +43,90 @@
 			<!-- 1. Home -->
 			<section class="screen screen-home" data-screen="home" aria-labelledby="home-title">
 				<header class="home-header">
-					<a class="back-link" href="/playground">← Playground</a>
 					<h1 class="game-title" id="home-title">OneCraft</h1>
 				</header>
 				<!-- The forge hall: the smith at work, your weapons on the wall. -->
 				<div class="stage ink-box hall-stage" data-bind="hall-stage">
-					<div class="audio-btns"><button class="btn btn-small mute-btn" data-action="mute" aria-pressed="false" aria-label="Mute sound"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path class="spk" d="M4 9h4l5-4v14l-5-4H4z"/><path class="wave" d="M16 9a4 4 0 0 1 0 6"/><path class="wave" d="M18.5 6.5a7.5 7.5 0 0 1 0 11"/><path class="cross" d="M16 9l5 6M21 9l-5 6"/></svg></button><button class="btn btn-small mute-btn music-btn" data-action="mute-music" aria-pressed="false" aria-label="Mute music"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path class="spk" d="M9 18V6l10-2v12"/><circle class="spk" cx="6.5" cy="18" r="2.5"/><circle class="spk" cx="16.5" cy="16" r="2.5"/><path class="cross" d="M3 3l18 18"/></svg></button></div>
-					<p class="no-webgl" data-bind="hall-fallback" hidden>3D isn't available here, but you can still forge.</p>
+					<div class="audio-btns"><button class="btn btn-small mute-btn lang-btn" data-action="lang" data-bind="lang-btn" aria-label="Switch to Chinese" lang="zh">中</button><button class="btn btn-small mute-btn" data-action="mute" aria-pressed="false" aria-label="Mute sound"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path class="spk" d="M4 9h4l5-4v14l-5-4H4z"/><path class="wave" d="M16 9a4 4 0 0 1 0 6"/><path class="wave" d="M18.5 6.5a7.5 7.5 0 0 1 0 11"/><path class="cross" d="M16 9l5 6M21 9l-5 6"/></svg></button><button class="btn btn-small mute-btn music-btn" data-action="mute-music" aria-pressed="false" aria-label="Mute music"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path class="spk" d="M9 18V6l10-2v12"/><circle class="spk" cx="6.5" cy="18" r="2.5"/><circle class="spk" cx="16.5" cy="16" r="2.5"/><path class="cross" d="M3 3l18 18"/></svg></button></div>
+					<p class="no-webgl" data-bind="hall-fallback" data-i18n="fallback.hall" hidden>3D isn't available here, but you can still forge.</p>
 				</div>
 				<div class="home-actions">
-					<button class="btn btn-primary btn-big" data-action="draw">Draw a weapon</button>
+					<button class="btn btn-primary btn-big" data-action="draw" data-i18n="home.draw">Draw a weapon</button>
 				</div>
 			</section>
 
 			<!-- 2. Draw -->
-			<section class="screen screen-draw" data-screen="draw" aria-label="Draw your weapon" hidden>
+			<section class="screen screen-draw" data-screen="draw" aria-label="Draw your weapon" data-i18n-aria="draw.screenAria" hidden>
 				<div class="draw-top">
 					<button class="btn btn-small" data-action="home">✕</button>
-					<p class="draw-title">One stroke. Through the hand.</p>
-					<label class="mirror-toggle"><input type="checkbox" data-bind="mirror" /> Mirror</label>
-					<button class="btn btn-small info-btn" data-action="draw-info" aria-expanded="false" aria-controls="draw-info" aria-label="How drawing works">i</button>
+					<p class="draw-title" data-i18n="draw.title">One stroke. Through the hand.</p>
+					<label class="mirror-toggle"><input type="checkbox" data-bind="mirror" /> <span data-i18n="draw.mirror">Mirror</span></label>
+					<button class="btn btn-small info-btn" data-action="draw-info" aria-expanded="false" aria-controls="draw-info" aria-label="How drawing works" data-i18n-aria="draw.infoAria">i</button>
 				</div>
 				<div class="sheet" data-bind="sheet">
-					<canvas class="sheet-canvas" data-bind="canvas" aria-label="Drawing sheet"></canvas>
+					<canvas class="sheet-canvas" data-bind="canvas" aria-label="Drawing sheet" data-i18n-aria="draw.sheetAria"></canvas>
 					<div class="fold-line" data-bind="fold" hidden></div>
 					<div class="hand-ring" data-bind="ring" aria-hidden="true">
-						<span class="hand-ring-label">hand</span>
+						<span class="hand-ring-label" data-i18n="draw.hand">hand</span>
 					</div>
 					<div class="margin-note live-guess" data-bind="guess" aria-live="polite"></div>
 					<div class="live-dots" data-bind="live-dots" hidden>
-						<span>weight <i class="dots" data-bind="dot-weight"></i></span>
-						<span>reach <i class="dots" data-bind="dot-reach"></i></span>
+						<span><span data-i18n="draw.weight">weight</span> <i class="dots" data-bind="dot-weight"></i></span>
+						<span><span data-i18n="draw.reach">reach</span> <i class="dots" data-bind="dot-reach"></i></span>
 					</div>
 					<div class="draw-hint ink-box" data-bind="hint" hidden>
 						<p class="hint-text" data-bind="hint-text"></p>
 						<div class="btn-row" data-bind="hint-actions"></div>
 					</div>
 					<div class="info-panel ink-box" id="draw-info" data-bind="draw-info" hidden>
-						<p class="eyebrow">How to draw a weapon</p>
+						<p class="eyebrow" data-i18n="draw.info.h1">How to draw a weapon</p>
 						<ol class="info-steps">
-							<li>Draw the whole outline in <b>one stroke</b>. Lift near where you began and the gap is sealed.</li>
-							<li>The part that passes through the dashed <b>hand ring</b> becomes the grip.</li>
-							<li><b>Mirror</b> draws half: the other side is reflected along the fold.</li>
-							<li>Bigger drawings make bigger, heavier, longer-reaching weapons.</li>
+							<li data-i18n-html="draw.info.s1">Draw the whole outline in <b>one stroke</b>. Lift near where you began and the gap is sealed.</li>
+							<li data-i18n-html="draw.info.s2">The part that passes through the dashed <b>hand ring</b> becomes the grip.</li>
+							<li data-i18n-html="draw.info.s3"><b>Mirror</b> draws half: the other side is reflected along the fold.</li>
+							<li data-i18n-html="draw.info.s4">Bigger drawings make bigger, heavier, longer-reaching weapons.</li>
 						</ol>
-						<p class="eyebrow">How the smith reads a shape</p>
+						<p class="eyebrow" data-i18n="draw.info.h2">How the smith reads a shape</p>
 						<ul class="info-shapes">
-							<li><b>Sword</b>: a long blade, often with a guard.</li>
-							<li><b>Axe</b>: a broad blade out to one side.</li>
-							<li><b>Mace</b>: a big, heavy head on a handle (hammers too).</li>
-							<li><b>Spear</b>: a small point on a long shaft.</li>
-							<li><b>Scythe</b>: a long curved blade hanging to one side.</li>
-							<li><b>Wand</b>: a rod with a small top, or a crook's curl.</li>
-							<li><b>Bow</b>: a curved bow, string or not.</li>
+							<li data-i18n-html="draw.info.sword"><b>Sword</b>: a long blade, often with a guard.</li>
+							<li data-i18n-html="draw.info.axe"><b>Axe</b>: a broad blade out to one side.</li>
+							<li data-i18n-html="draw.info.mace"><b>Mace</b>: a big, heavy head on a handle (hammers too).</li>
+							<li data-i18n-html="draw.info.spear"><b>Spear</b>: a small point on a long shaft.</li>
+							<li data-i18n-html="draw.info.scythe"><b>Scythe</b>: a long curved blade hanging to one side.</li>
+							<li data-i18n-html="draw.info.wand"><b>Wand</b>: a rod with a small top, or a crook's curl.</li>
+							<li data-i18n-html="draw.info.bow"><b>Bow</b>: a curved bow, string or not.</li>
 						</ul>
-						<p class="info-relic"><b>Relics</b>: a few legendary weapons, drawn just right, come ready-made and one of a kind.</p>
-						<button class="btn btn-small" data-action="draw-info">Close</button>
+						<p class="info-relic" data-i18n-html="draw.info.relic"><b>Relics</b>: a few legendary weapons, drawn just right, come ready-made and one of a kind.</p>
+						<button class="btn btn-small" data-action="draw-info" data-i18n="common.close">Close</button>
 					</div>
 					<ol class="intro-tips" data-bind="intro" hidden>
-						<li>Draw the whole outline in <b>one stroke</b>.</li>
-						<li>Pass the outline through the <b>hand ring</b>. That part becomes the grip.</li>
-						<li>Lift near where you started. We'll seal the gap.</li>
-						<li class="intro-dismiss"><button class="btn btn-small" data-action="intro-done">Got it</button></li>
+						<li data-i18n-html="draw.intro.1">Draw the whole outline in <b>one stroke</b>.</li>
+						<li data-i18n-html="draw.intro.2">Pass the outline through the <b>hand ring</b>. That part becomes the grip.</li>
+						<li data-i18n="draw.intro.3">Lift near where you started. We'll seal the gap.</li>
+						<li class="intro-dismiss"><button class="btn btn-small" data-action="intro-done" data-i18n="draw.gotit">Got it</button></li>
 					</ol>
 				</div>
 				<div class="draw-bottom">
-					<button class="btn" data-action="redraw">Redraw</button>
-					<button class="btn btn-primary" data-action="read" disabled>Read it →</button>
+					<button class="btn" data-action="redraw" data-i18n="draw.redraw">Redraw</button>
+					<button class="btn btn-primary" data-action="read" data-i18n="draw.read" disabled>Read it →</button>
 				</div>
 			</section>
 
 			<!-- 3. Read -->
 			<section class="screen screen-read" data-screen="read" aria-labelledby="read-title" hidden>
-				<p class="eyebrow">The smith squints…</p>
+				<p class="eyebrow" data-i18n="read.eyebrow">The smith squints…</p>
 				<h2 class="read-title" id="read-title"><span data-bind="read-lead">What could it be…?</span> <span data-bind="read-type"></span></h2>
 				<div class="read-sheet ink-box">
 					<!-- The smith holds the drawing up and gives his verdict (3D);
 					     the flat drawing below is the fallback, and the paper's art. -->
 					<div class="stage read-stage" data-bind="read-stage"><p class="read-bubble" data-bind="read-bubble" role="status" hidden></p></div>
 					<canvas class="read-canvas" data-bind="read-canvas" width="600" height="760"></canvas>
-					<div class="wax-seal seal-oddity" data-bind="read-seal" hidden>1 of 1</div>
+					<div class="wax-seal seal-oddity" data-bind="read-seal" data-i18n="rarity.unique" hidden>1 of 1</div>
 				</div>
 				<p class="margin-note read-note" data-bind="read-note"></p>
-				<p class="read-final">The smith's word is final. Not what you meant? Redraw it.</p>
+				<p class="read-final" data-i18n="read.final">The smith's word is final. Not what you meant? Redraw it.</p>
 				<div class="screen-actions">
-					<button class="btn" data-action="draw">Redraw</button>
+					<button class="btn" data-action="draw" data-i18n="draw.redraw">Redraw</button>
 					<button class="btn btn-primary" data-action="forge" data-bind="read-go">Forge it →</button>
 				</div>
 			</section>
@@ -134,34 +134,34 @@
 			<!-- 4. Forge -->
 			<section class="screen screen-forge" data-screen="forge" aria-labelledby="forge-title" hidden>
 				<div class="forge-top">
-					<h2 class="screen-title" id="forge-title">Forge</h2>
+					<h2 class="screen-title" id="forge-title" data-i18n="forge.title">Forge</h2>
 					<span class="type-tag" data-bind="forge-type"></span>
-					<button class="btn btn-small guide-btn" data-action="forge-guide" aria-label="How forging works">i</button>
+					<button class="btn btn-small guide-btn" data-action="forge-guide" aria-label="How forging works" data-i18n-aria="forge.guideAria">i</button>
 				</div>
 				<div class="stage ink-box" data-bind="forge-stage">
 					<div class="part-ruler" data-bind="ruler">
 						<canvas data-bind="ruler-canvas" aria-hidden="true"></canvas>
-						<button class="seam" data-seam="headStart" aria-label="Draw where the head starts"><span>✎ head</span></button>
-						<button class="seam" data-seam="gripEnd" aria-label="Draw where the grip ends"><span>✎ grip</span></button>
+						<button class="seam" data-seam="headStart" aria-label="Draw where the head starts" data-i18n-aria="seam.headAria"><span data-i18n="seam.headTxt">✎ head</span></button>
+						<button class="seam" data-seam="gripEnd" aria-label="Draw where the grip ends" data-i18n-aria="seam.gripAria"><span data-i18n="seam.gripTxt">✎ grip</span></button>
 					</div>
-					<p class="stage-hints" data-bind="forge-note" aria-label=""><span data-hint="pen" title="Draw the seam across the weapon" hidden><svg class="hint-icon" viewBox="0 0 24 24"><path d="M4 20l1-4L16 5l3 3L8 19z"/><path d="M14 7l3 3"/><path d="M3 21h7" stroke-dasharray="2 2"/></svg></span></p>
+					<p class="stage-hints" data-bind="forge-note" aria-label=""><span data-hint="pen" title="Draw the seam across the weapon" data-i18n-title="hint.pen" hidden><svg class="hint-icon" viewBox="0 0 24 24"><path d="M4 20l1-4L16 5l3 3L8 19z"/><path d="M14 7l3 3"/><path d="M3 21h7" stroke-dasharray="2 2"/></svg></span></p>
 					<canvas class="seam-pen" data-bind="seam-pen" aria-hidden="true" hidden></canvas>
 					<p class="part-tip" data-bind="part-tip" role="status" hidden></p>
-					<p class="no-webgl" data-bind="forge-fallback" hidden>3D isn't available on this device, but your weapon still works.</p>
+					<p class="no-webgl" data-bind="forge-fallback" data-i18n="fallback.forge" hidden>3D isn't available on this device, but your weapon still works.</p>
 				</div>
 				<!-- Parts are picked by tapping the weapon; these stay for keyboards and screen readers. -->
-				<div class="part-picker until-focus" role="group" aria-label="Part">
-					<button class="chip part-chip" data-part="head" aria-pressed="true">Head<small>power &amp; crit</small></button>
-					<button class="chip part-chip" data-part="haft" aria-pressed="false">Haft<small>durability &amp; block</small></button>
-					<button class="chip part-chip" data-part="grip" aria-pressed="false">Grip<small>speed &amp; magic</small></button>
+				<div class="part-picker until-focus" role="group" aria-label="Part" data-i18n-aria="part.group">
+					<button class="chip part-chip" data-part="head" aria-pressed="true"><span data-i18n="part.head">Head</span><small data-i18n="job.head">power & crit</small></button>
+					<button class="chip part-chip" data-part="haft" aria-pressed="false"><span data-i18n="part.haft">Haft</span><small data-i18n="job.haft">durability & block</small></button>
+					<button class="chip part-chip" data-part="grip" aria-pressed="false"><span data-i18n="part.grip">Grip</span><small data-i18n="job.grip">speed & magic</small></button>
 				</div>
 				<p class="part-now" data-bind="part-now" aria-live="polite" hidden></p>
-				<div class="swatches" role="group" aria-label="Material" data-bind="swatches"></div>
+				<div class="swatches" role="group" aria-label="Material" data-i18n-aria="forge.material" data-bind="swatches"></div>
 				<div class="material-note ink-box" data-bind="material-note" aria-live="polite"></div>
-				<div class="spec-sheet ink-box" data-bind="forge-stats" role="list" aria-label="Weapon numbers"></div>
+				<div class="spec-sheet ink-box" data-bind="forge-stats" role="list" aria-label="Weapon numbers" data-i18n-aria="forge.numbers"></div>
 				<div class="screen-actions">
-					<button class="btn" data-action="back-read">← Back</button>
-					<button class="btn btn-primary" data-action="empower">Empower →</button>
+					<button class="btn" data-action="back-read" data-i18n="nav.back">← Back</button>
+					<button class="btn btn-primary" data-action="empower" data-i18n="forge.empower">Empower →</button>
 				</div>
 			</section>
 
@@ -169,29 +169,29 @@
 			<section class="screen screen-empower" data-screen="empower" aria-labelledby="empower-title" hidden>
 				<p class="eyebrow" data-bind="empower-step" aria-live="polite"></p>
 				<div class="forge-top">
-					<h2 class="screen-title" id="empower-title">Empower</h2>
+					<h2 class="screen-title" id="empower-title" data-i18n="empower.title">Empower</h2>
 					<span class="type-tag" data-bind="empower-name"></span>
 				</div>
 				<ol class="stepper" data-bind="stepper" hidden>
-					<li data-step="quench"><button data-action="step" data-step="quench">1 · Quench</button></li>
-					<li data-step="blessing"><button data-action="step" data-step="blessing">2 · Blessing</button></li>
+					<li data-step="quench"><button data-action="step" data-step="quench" data-i18n="empower.tabQuench">1 · Quench</button></li>
+					<li data-step="blessing"><button data-action="step" data-step="blessing" data-i18n="empower.tabBless">2 · Blessing</button></li>
 				</ol>
 
 				<div class="step" data-panel="quench">
 					<!-- The smithy: your red-hot weapon over the slack tub. -->
-					<div class="stage ink-box quench-stage" data-bind="quench-stage" title="Tap to skip">
+					<div class="stage ink-box quench-stage" data-bind="quench-stage" title="Tap to skip" data-i18n-title="quench.skip">
 						<!-- Quenches left: one flask per quench, emptied as you use them. -->
 						<p class="quench-counter" data-bind="quench-counter" role="img"></p>
-						<p class="quench-hiss" data-bind="quench-hiss" aria-hidden="true">Hssss!</p>
+						<p class="quench-hiss" data-bind="quench-hiss" aria-hidden="true" data-i18n="quench.hiss">Hssss!</p>
 						<!-- After a quench, the power sits here as a seal: tap it to look again. -->
 						<button class="power-badge" data-action="power-badge" data-bind="power-badge" hidden></button>
-						<p class="no-webgl" data-bind="quench-fallback" hidden>3D isn't available here, but you can still quench.</p>
+						<p class="no-webgl" data-bind="quench-fallback" data-i18n="fallback.quench" hidden>3D isn't available here, but you can still quench.</p>
 					</div>
 					<article class="liquid-card ink-box" data-bind="liquid-card" aria-live="polite"></article>
-					<div class="liquids" data-bind="liquids" role="radiogroup" aria-label="Quench liquid"></div>
+					<div class="liquids" data-bind="liquids" role="radiogroup" aria-label="Quench liquid" data-i18n-aria="quench.liquids"></div>
 					<article class="power-card ink-box" data-bind="trait-card" aria-live="polite" hidden></article>
 					<details class="quench-help">
-						<summary>How quenching works</summary>
+						<summary data-i18n="quench.helpTitle">How quenching works</summary>
 						<p data-bind="quench-help"></p>
 					</details>
 				</div>
@@ -201,13 +201,13 @@
 					<div class="stage ink-box bless-stage" data-bind="bless-stage">
 						<p class="bless-title" data-bind="bless-note" aria-live="polite" hidden></p>
 						<button class="bless-toast" data-bind="bless-toast" aria-live="polite" hidden></button>
-						<p class="no-webgl" data-bind="bless-fallback" hidden>3D isn't available here, but the blessing still counts.</p>
+						<p class="no-webgl" data-bind="bless-fallback" data-i18n="fallback.bless" hidden>3D isn't available here, but the blessing still counts.</p>
 					</div>
-					<div class="blessers" data-bind="blessings" role="radiogroup" aria-label="Who blesses it"></div>
+					<div class="blessers" data-bind="blessings" role="radiogroup" aria-label="Who blesses it" data-i18n-aria="bless.who"></div>
 				</div>
 
 				<div class="screen-actions">
-					<button class="btn" data-action="step-back">← Back</button>
+					<button class="btn" data-action="step-back" data-i18n="nav.back">← Back</button>
 					<button class="btn btn-primary" data-action="step-next" data-bind="step-next" disabled>Next →</button>
 				</div>
 			</section>
@@ -215,22 +215,22 @@
 			<!-- 6. Showcase: the finished weapon (also the armory's inspector) -->
 			<section class="screen screen-showcase" data-screen="showcase" aria-labelledby="showcase-title" hidden>
 				<div class="forge-top">
-					<button class="btn btn-small back-btn" data-action="tab" data-tab="armory" data-bind="showcase-back" aria-label="Back to the armory" hidden>←</button>
+					<button class="btn btn-small back-btn" data-action="tab" data-tab="armory" data-bind="showcase-back" aria-label="Back to the armory" data-i18n-aria="show.backAria" hidden>←</button>
 					<h2 class="screen-title" id="showcase-title" data-bind="showcase-title">Behold</h2>
 				</div>
 				<div class="stage ink-box showcase-stage" data-bind="showcase-stage">
 					<span class="rarity-badge showcase-rarity" data-bind="showcase-rarity" hidden></span>
 					<div class="zoom-controls">
-						<button class="btn btn-small" data-action="zoom" data-zoom="in" aria-label="Zoom in">+</button>
-						<button class="btn btn-small" data-action="zoom" data-zoom="out" aria-label="Zoom out">−</button>
+						<button class="btn btn-small" data-action="zoom" data-zoom="in" aria-label="Zoom in" data-i18n-aria="show.zoomIn">+</button>
+						<button class="btn btn-small" data-action="zoom" data-zoom="out" aria-label="Zoom out" data-i18n-aria="show.zoomOut">−</button>
 					</div>
-					<p class="no-webgl" data-bind="showcase-fallback" hidden>3D isn't available on this device.</p>
+					<p class="no-webgl" data-bind="showcase-fallback" data-i18n="fallback.showcase" hidden>3D isn't available on this device.</p>
 				</div>
 				<label class="name-field" data-bind="name-field">
-					<span class="eyebrow">Name it</span>
+					<span class="eyebrow" data-i18n="show.nameIt">Name it</span>
 					<span class="name-row">
 						<input type="text" maxlength="32" data-bind="name" autocomplete="off" />
-						<button class="btn btn-small dice" data-action="dice" aria-label="Random name">⚄</button>
+						<button class="btn btn-small dice" data-action="dice" aria-label="Random name" data-i18n-aria="show.dice">⚄</button>
 					</span>
 				</label>
 				<p class="name-line"><span class="weapon-name showcase-name" data-bind="showcase-name" hidden></span><span class="type-tag" data-bind="showcase-type"></span></p>
@@ -238,53 +238,53 @@
 				<dl class="kit-rows" data-bind="kit"></dl>
 				<dl class="fight-numbers ink-box" data-bind="fight-numbers"></dl>
 				<details class="ink-box kit-details">
-					<summary>Everything this weapon does</summary>
+					<summary data-i18n="show.everything">Everything this weapon does</summary>
 					<div data-bind="kit-details"></div>
 				</details>
 				<div class="screen-actions" data-bind="showcase-new">
-					<button class="btn" data-action="save">Save</button>
-					<button class="btn btn-primary" data-action="save-fight">To the arena →</button>
+					<button class="btn" data-action="save" data-i18n="show.save">Save</button>
+					<button class="btn btn-primary" data-action="save-fight" data-i18n="show.toArena">To the arena →</button>
 				</div>
 				<div class="screen-actions inspect-actions" data-bind="showcase-inspect" hidden>
-					<button class="btn btn-danger" data-action="melt"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c2.5 3.2 5 6 5 9.2A5 5 0 0 1 7 12.2C7 9 9.5 6.2 12 3z"/><path d="M9.5 13.5c0 1.6 1.1 2.7 2.5 2.7"/><path d="M5 20h14"/></svg>Melt</button>
-					<button class="btn" data-action="inspect-share"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3"/><path d="M8 7l4-4 4 4"/><path d="M5 11v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8"/></svg>Share</button>
-					<button class="btn btn-go" data-action="inspect-duel"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4l11 11"/><path d="M20 4L9 15"/><path d="M13 17l4 4M7 21l4-4"/><path d="M15 15l2 2M9 15l-2 2"/></svg>Duel</button>
+					<button class="btn btn-danger" data-action="melt"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c2.5 3.2 5 6 5 9.2A5 5 0 0 1 7 12.2C7 9 9.5 6.2 12 3z"/><path d="M9.5 13.5c0 1.6 1.1 2.7 2.5 2.7"/><path d="M5 20h14"/></svg><span data-i18n="show.melt">Melt</span></button>
+					<button class="btn" data-action="inspect-share"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3"/><path d="M8 7l4-4 4 4"/><path d="M5 11v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8"/></svg><span data-i18n="show.share">Share</span></button>
+					<button class="btn btn-go" data-action="inspect-duel"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4l11 11"/><path d="M20 4L9 15"/><path d="M13 17l4 4M7 21l4-4"/><path d="M15 15l2 2M9 15l-2 2"/></svg><span data-i18n="show.duel">Duel</span></button>
 				</div>
 			</section>
 
 			<!-- Before every duel: who carries the weapon this time. -->
 			<section class="screen screen-fighter" data-screen="fighter" aria-labelledby="fighter-title" hidden>
 				<div class="forge-top">
-					<h2 class="screen-title" id="fighter-title">Choose a fighter</h2>
+					<h2 class="screen-title" id="fighter-title" data-i18n="fighter.title">Choose a fighter</h2>
 				</div>
 				<p class="screen-sub" data-bind="fighter-sub"></p>
 				<div class="stage ink-box carousel-stage" data-bind="carousel-stage">
-					<button class="btn carousel-arrow is-prev" data-action="wielder-prev" aria-label="Previous fighter">←</button>
-					<button class="btn carousel-arrow is-next" data-action="wielder-next" aria-label="Next fighter">→</button>
-					<p class="no-webgl" data-bind="carousel-fallback" hidden>3D isn't available here, but you can still pick a fighter.</p>
+					<button class="btn carousel-arrow is-prev" data-action="wielder-prev" aria-label="Previous fighter" data-i18n-aria="fighter.prev">←</button>
+					<button class="btn carousel-arrow is-next" data-action="wielder-next" aria-label="Next fighter" data-i18n-aria="fighter.next">→</button>
+					<p class="no-webgl" data-bind="carousel-fallback" data-i18n="fallback.carousel" hidden>3D isn't available here, but you can still pick a fighter.</p>
 				</div>
 				<div class="carousel-dots" data-bind="carousel-dots" aria-hidden="true"></div>
 				<article class="wielder-card ink-box" data-bind="wielder-card" aria-live="polite"></article>
 				<div class="screen-actions">
-					<button class="btn" data-action="fighter-back">← Back</button>
+					<button class="btn" data-action="fighter-back" data-i18n="nav.back">← Back</button>
 					<button class="btn btn-primary" data-action="fighter-go" data-bind="fighter-go">Fight →</button>
 				</div>
 			</section>
 
 			<!-- 7. Arena -->
-			<section class="screen screen-arena" data-screen="arena" aria-label="Arena" hidden>
+			<section class="screen screen-arena" data-screen="arena" aria-label="Arena" data-i18n-aria="arena.aria" hidden>
 				<div class="hud">
 					<div class="hp ink-box" data-side="0">
 						<span class="hp-name" data-bind="hp-name-0"></span>
 						<span class="hp-bar"><i data-bind="hp-0"></i></span>
-						<span class="wear-bar" title="Weapon wear"><i data-bind="wear-0"></i></span>
+						<span class="wear-bar" title="Weapon wear" data-i18n-title="arena.wear"><i data-bind="wear-0"></i></span>
 						<span class="hp-status" data-bind="status-0"></span>
 					</div>
-					<span class="vs">vs</span>
+					<span class="vs" data-i18n="arena.vs">vs</span>
 					<div class="hp ink-box" data-side="1">
 						<span class="hp-name" data-bind="hp-name-1"></span>
 						<span class="hp-bar"><i data-bind="hp-1"></i></span>
-						<span class="wear-bar" title="Weapon wear"><i data-bind="wear-1"></i></span>
+						<span class="wear-bar" title="Weapon wear" data-i18n-title="arena.wear"><i data-bind="wear-1"></i></span>
 						<span class="hp-status" data-bind="status-1"></span>
 					</div>
 				</div>
@@ -293,7 +293,7 @@
 					<div class="bursts" data-bind="bursts" aria-hidden="true"></div>
 					<div class="countdown" data-bind="countdown" aria-live="assertive"></div>
 				</div>
-				<ol class="fight-log" data-bind="log" aria-live="polite" aria-label="Fight log"></ol>
+				<ol class="fight-log" data-bind="log" aria-live="polite" aria-label="Fight log" data-i18n-aria="arena.logAria"></ol>
 				<span class="arena-kit" data-bind="arena-kit" hidden></span>
 			</section>
 
@@ -305,80 +305,80 @@
 				<p class="margin-note result-note" data-bind="result-note"></p>
 				<div class="card-preview ink-box"><img data-bind="card-img" alt="Shareable weapon card" /></div>
 				<div class="screen-actions result-actions">
-					<button class="btn" data-action="rematch">Rematch</button>
-					<button class="btn btn-primary" data-action="share">Share card</button>
-					<button class="btn btn-small" data-action="tab" data-tab="armory">Armory</button>
-					<button class="btn btn-small" data-action="home">Home</button>
+					<button class="btn" data-action="rematch" data-i18n="result.rematch">Rematch</button>
+					<button class="btn btn-primary" data-action="share" data-i18n="result.share">Share card</button>
+					<button class="btn btn-small" data-action="tab" data-tab="armory" data-i18n="tab.armory">Armory</button>
+					<button class="btn btn-small" data-action="home" data-i18n="result.home">Home</button>
 				</div>
 			</section>
 
 			<!-- 9. Armory -->
 			<section class="screen screen-armory" data-screen="armory" aria-labelledby="armory-title" hidden>
-				<h2 class="screen-title" id="armory-title">Armory</h2>
-				<p class="screen-sub" data-bind="armory-empty">Nothing forged yet. Every weapon you save hangs here.</p>
-				<p class="screen-sub" data-bind="armory-hint" hidden>Tap a weapon to inspect it in 3D.</p>
+				<h2 class="screen-title" id="armory-title" data-i18n="tab.armory">Armory</h2>
+				<p class="screen-sub" data-bind="armory-empty" data-i18n="armory.empty">Nothing forged yet. Every weapon you save hangs here.</p>
+				<p class="screen-sub" data-bind="armory-hint" data-i18n="armory.hint" hidden>Tap a weapon to inspect it in 3D.</p>
 				<ul class="armory-grid" data-bind="armory"></ul>
 			</section>
 
 			<!-- Duels -->
 			<section class="screen screen-duels" data-screen="duels" aria-labelledby="duels-title" hidden>
-				<h2 class="screen-title" id="duels-title">Duels</h2>
-				<p class="screen-sub">Pick a challenger: you know the fighter, not what they carry. You fight with <b data-bind="duel-weapon">your latest weapon</b>.</p>
+				<h2 class="screen-title" id="duels-title" data-i18n="tab.duels">Duels</h2>
+				<p class="screen-sub" data-i18n-html="duels.sub">Pick a challenger: you know the fighter, not what they carry. You fight with <b data-bind="duel-weapon">your latest weapon</b>.</p>
 				<ul class="opponents" data-bind="opponents"></ul>
 			</section>
 
 			<!-- Smith -->
 			<section class="screen screen-smith" data-screen="smith" aria-labelledby="smith-title" hidden>
-				<h2 class="screen-title" id="smith-title">The Smith</h2>
+				<h2 class="screen-title" id="smith-title" data-i18n="smith.title">The Smith</h2>
 				<!-- Your record, in the same stat tiles as the weapon page. -->
 				<section class="smith-section" aria-labelledby="smith-record-title">
-					<h3 class="smith-h" id="smith-record-title">Your record</h3>
+					<h3 class="smith-h" id="smith-record-title" data-i18n="smith.hRecord">Your record</h3>
 					<dl class="fight-numbers ink-box smith-record" data-bind="smith-stats"></dl>
 				</section>
 				<section class="smith-section" aria-labelledby="smith-read-title">
-					<h3 class="smith-h" id="smith-read-title">How the smith reads a drawing</h3>
+					<h3 class="smith-h" id="smith-read-title" data-i18n="smith.hRead">How the smith reads a drawing</h3>
 					<ul class="ink-box smith-types">
-						<li><b>Sword</b> a long blade, often with a guard</li>
-						<li><b>Axe</b> a broad blade out to one side</li>
-						<li><b>Mace</b> a big, heavy head on a handle</li>
-						<li><b>Spear</b> a small point on a long shaft</li>
-						<li><b>Scythe</b> a long curved blade hanging to one side</li>
-						<li><b>Wand</b> a rod with a small top, or a crook's curl</li>
-						<li><b>Bow</b> a curved bow, string or not</li>
-						<li><b>Relic</b> a legendary weapon, drawn just right: ready-made, one of a kind</li>
+						<li data-i18n-html="smith.sword"><b>Sword</b> a long blade, often with a guard</li>
+						<li data-i18n-html="smith.axe"><b>Axe</b> a broad blade out to one side</li>
+						<li data-i18n-html="smith.mace"><b>Mace</b> a big, heavy head on a handle</li>
+						<li data-i18n-html="smith.spear"><b>Spear</b> a small point on a long shaft</li>
+						<li data-i18n-html="smith.scythe"><b>Scythe</b> a long curved blade hanging to one side</li>
+						<li data-i18n-html="smith.wand"><b>Wand</b> a rod with a small top, or a crook's curl</li>
+						<li data-i18n-html="smith.bow"><b>Bow</b> a curved bow, string or not</li>
+						<li data-i18n-html="smith.relic"><b>Relic</b> a legendary weapon, drawn just right: ready-made, one of a kind</li>
 					</ul>
 				</section>
 				<div class="btn-row">
-					<button class="btn" data-action="replay-intro">Replay drawing tips</button>
-					<a class="btn" href="/playground">Back to Playground</a>
+					<button class="btn" data-action="replay-intro" data-i18n="smith.replay">Replay drawing tips</button>
+					<a class="btn" href="/playground" data-i18n="smith.back">Back to Playground</a>
 				</div>
 				<details class="smith-credits">
-					<summary>Saved on this device · Credits</summary>
-					<p>Your weapons and record are saved in this browser only.</p>
+					<summary data-i18n="smith.creditsTitle">Saved on this device · Credits</summary>
+					<p data-i18n="smith.saved">Your weapons and record are saved in this browser only.</p>
 					<ul>
-						<li>Fighters, smithy and moves: <a href="https://kaylousberg.com" rel="noopener" target="_blank">KayKit by Kay Lousberg</a> (CC0)</li>
-						<li>Fight effects and slashes: <a href="https://kenney.nl" rel="noopener" target="_blank">Kenney</a> (CC0)</li>
-						<li>Blades, blocks and anvil: StarNinjas (CC0); steam: bart (CC0)</li>
+						<li><span data-i18n="credit.fighters">Fighters, smithy and moves:</span> <a href="https://kaylousberg.com" rel="noopener" target="_blank">KayKit by Kay Lousberg</a> (CC0)</li>
+						<li><span data-i18n="credit.fx">Fight effects and slashes:</span> <a href="https://kenney.nl" rel="noopener" target="_blank">Kenney</a> (CC0)</li>
+						<li><span data-i18n="credit.blades">Blades, blocks and anvil:</span> StarNinjas (CC0); <span data-i18n="credit.steam">steam:</span> bart (CC0)</li>
 						<li><a href="https://opengameart.org/content/free-crowd-cheering-sounds" rel="noopener" target="_blank">Crowd cheering by Gregor Quendel</a> (<a href="https://creativecommons.org/licenses/by/4.0/" rel="noopener" target="_blank">CC-BY 4.0</a>)</li>
-						<li>Paper texture: <a href="https://ambientcg.com/a/Paper003" rel="noopener" target="_blank">ambientCG</a> (CC0)</li>
-						<li>Music: <a href="https://opengameart.org/content/medieval-battle" rel="noopener" target="_blank">Medieval: Battle, Victory Theme and Exploration by RandomMind</a> (CC0)</li>
-						<li>Comic lettering: <a href="https://fonts.google.com/specimen/Bangers" rel="noopener" target="_blank">Bangers</a> (SIL Open Font License)</li>
-						<li>The Buster Sword is from Final Fantasy VII, © Square Enix: a fan tribute, not affiliated or for profit. Its chapel scene was made for this game with an AI image generator.</li>
+						<li><span data-i18n="credit.paper">Paper texture:</span> <a href="https://ambientcg.com/a/Paper003" rel="noopener" target="_blank">ambientCG</a> (CC0)</li>
+						<li><span data-i18n="credit.music">Music:</span> <a href="https://opengameart.org/content/medieval-battle" rel="noopener" target="_blank">Medieval: Battle, Victory Theme and Exploration by RandomMind</a> (CC0)</li>
+						<li><span data-i18n="credit.font">Comic lettering:</span> <a href="https://fonts.google.com/specimen/Bangers" rel="noopener" target="_blank">Bangers</a> (SIL Open Font License)</li>
+						<li data-i18n="credit.buster">The Buster Sword is from Final Fantasy VII, © Square Enix: a fan tribute, not affiliated or for profit. Its chapel scene was made for this game with an AI image generator.</li>
 					</ul>
 				</details>
 			</section>
 
-			<nav class="tab-bar" aria-label="Game sections" data-bind="tabs">
-				<button data-action="tab" data-tab="home" aria-current="page"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15h11l3-4H8z"/><path d="M9 15l-1 5h7l-1-5"/><path d="M15 4l5 5M14 9l4-4"/></svg>Forge</button>
-				<button data-action="tab" data-tab="armory"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 5-3.5 8-7 10-3.5-2-7-5-7-10V6z"/><path d="M12 7v10"/></svg>Armory</button>
-				<button data-action="tab" data-tab="duels"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4l11 11"/><path d="M20 4L9 15"/><path d="M13 17l4 4M7 21l4-4"/><path d="M15 15l2 2M9 15l-2 2"/></svg>Duels</button>
-				<button data-action="tab" data-tab="smith"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="3.5"/><path d="M5 21c0-4 3-7 7-7s7 3 7 7"/><path d="M9 14v4h6v-4"/></svg>Smith</button>
+			<nav class="tab-bar" aria-label="Game sections" data-i18n-aria="tab.aria" data-bind="tabs">
+				<button data-action="tab" data-tab="home" aria-current="page"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15h11l3-4H8z"/><path d="M9 15l-1 5h7l-1-5"/><path d="M15 4l5 5M14 9l4-4"/></svg><span data-i18n="tab.forge">Forge</span></button>
+				<button data-action="tab" data-tab="armory"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 5-3.5 8-7 10-3.5-2-7-5-7-10V6z"/><path d="M12 7v10"/></svg><span data-i18n="tab.armory">Armory</span></button>
+				<button data-action="tab" data-tab="duels"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4l11 11"/><path d="M20 4L9 15"/><path d="M13 17l4 4M7 21l4-4"/><path d="M15 15l2 2M9 15l-2 2"/></svg><span data-i18n="tab.duels">Duels</span></button>
+				<button data-action="tab" data-tab="smith"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="3.5"/><path d="M5 21c0-4 3-7 7-7s7 3 7 7"/><path d="M9 14v4h6v-4"/></svg><span data-i18n="tab.smith">Smith</span></button>
 			</nav>
 		</div>
 
 		<!-- The quench result: what the liquid gave. Close with the ✕, Esc or a tap outside. -->
 		<dialog class="ink-box quench-modal" data-bind="quench-modal" aria-labelledby="quench-modal-title">
-			<button class="btn btn-small modal-close" data-action="quench-close" aria-label="Close">✕</button>
+			<button class="btn btn-small modal-close" data-action="quench-close" aria-label="Close" data-i18n-aria="common.close">✕</button>
 			<h2 class="quench-title" id="quench-modal-title" data-bind="quench-modal-title">Quenched</h2>
 			<article class="power-card quench-result" data-bind="quench-result" aria-live="polite"></article>
 			<p class="quench-left" data-bind="quench-left"></p>
@@ -391,32 +391,32 @@
 		<!-- How forging works: parts, materials, weight, and what to look for. -->
 		<dialog class="guide-modal" data-bind="forge-guide" aria-labelledby="guide-title">
 			<div class="guide-inner">
-				<form method="dialog"><button class="btn btn-small modal-close" aria-label="Close">✕</button></form>
-				<h2 class="screen-title" id="guide-title">How forging works</h2>
+				<form method="dialog"><button class="btn btn-small modal-close" aria-label="Close" data-i18n-aria="common.close">✕</button></form>
+				<h2 class="screen-title" id="guide-title" data-i18n="guide.title">How forging works</h2>
 				<section>
-					<h3>Three parts</h3>
+					<h3 data-i18n="guide.hParts">Three parts</h3>
 					<ul>
-						<li><b>Head</b>: power and crit.</li>
-						<li><b>Haft</b>: durability and block.</li>
-						<li><b>Grip</b>: speed and magic.</li>
+						<li data-i18n-html="guide.head"><b>Head</b>: power and crit.</li>
+						<li data-i18n-html="guide.haft"><b>Haft</b>: durability and block.</li>
+						<li data-i18n-html="guide.grip"><b>Grip</b>: speed and magic.</li>
 					</ul>
 				</section>
 				<section>
-					<h3>Materials</h3>
-					<p>Tap a part, then pick a material. <span class="up">▲</span> raises a stat, <span class="down">▼</span> lowers it. Heavy materials slow every swing.</p>
+					<h3 data-i18n="guide.hMat">Materials</h3>
+					<p data-i18n-html="guide.mat">Tap a part, then pick a material. <span class="up">▲</span> raises a stat, <span class="down">▼</span> lowers it. Heavy materials slow every swing.</p>
 				</section>
 				<section>
-					<h3>Secrets</h3>
-					<p>Some combinations are stronger than they look. Experiment.</p>
+					<h3 data-i18n="guide.hSecret">Secrets</h3>
+					<p data-i18n="guide.secret">Some combinations are stronger than they look. Experiment.</p>
 				</section>
 			</div>
 		</dialog>
 
-		<dialog class="ink-box share-modal" data-bind="share-modal" aria-label="Share this weapon">
-			<button class="btn btn-small modal-close" data-action="share-close" aria-label="Close">✕</button>
+		<dialog class="ink-box share-modal" data-bind="share-modal" aria-label="Share this weapon" data-i18n-aria="share.aria">
+			<button class="btn btn-small modal-close" data-action="share-close" aria-label="Close" data-i18n-aria="common.close">✕</button>
 			<img class="share-card-img" data-bind="share-img" alt="" />
 			<div class="btn-row">
-				<button class="btn btn-primary" data-action="share-card"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3"/><path d="M8 7l4-4 4 4"/><path d="M5 11v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8"/></svg>Share card</button>
+				<button class="btn btn-primary" data-action="share-card"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3"/><path d="M8 7l4-4 4 4"/><path d="M5 11v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8"/></svg><span data-i18n="result.share">Share card</span></button>
 			</div>
 		</dialog>
 
@@ -424,8 +424,8 @@
 			<form method="dialog">
 				<p class="confirm-text" data-bind="confirm-text"></p>
 				<div class="btn-row">
-					<button class="btn" value="cancel">Keep it</button>
-					<button class="btn btn-danger" value="ok" data-bind="confirm-ok">Melt it down</button>
+					<button class="btn" value="cancel" data-i18n="confirm.keep">Keep it</button>
+					<button class="btn btn-danger" value="ok" data-bind="confirm-ok" data-i18n="confirm.melt">Melt it down</button>
 				</div>
 			</form>
 		</dialog>

@@ -2835,6 +2835,8 @@ const RIG_ATTACKS = {
 	gun: ['Spellcast_Shoot'],
 	oddity: ['Dualwield_Melee_Attack_Chop', 'Unarmed_Melee_Attack_Kick', '2H_Melee_Attack_Spin'],
 };
+// The index of a weapon's chop in its move list (the ultimate's downward cut).
+const chopVariant = (type) => Math.max(0, (RIG_ATTACKS[type] || RIG_ATTACKS.sword).findIndex((n) => /Chop/.test(n)));
 const HIT_AT = { '2H_Melee_Attack_Chop': 0.5, '2H_Melee_Attack_Spin': 0.55, '2H_Melee_Attack_Spinning': 0.5, '1H_Melee_Attack_Stab': 0.42, '2H_Melee_Attack_Stab': 0.42 };
 const RIG_TWO_HANDED = new Set(['axe', 'spear', 'staff', 'scythe', 'blunt']);
 const ONE_SHOT = new Set(['Hit_A', 'Hit_B', 'Block_Hit', 'Dodge_Left', 'Dodge_Right', 'Dodge_Backward', 'Death_A', 'Death_B', 'Jump_Full_Short']);
@@ -2938,6 +2940,8 @@ class Rig {
 		let scrub = null;
 		if (o.dying) target.Death_A = 1;
 		else if (o.won) target.Cheer = 1;
+		// A named clip scrubbed to a time of our choosing (the ultimate's leap).
+		else if (o.clip && this.clips[o.clip]) { target[o.clip] = 1; scrub = [o.clip, o.clipTime || 0]; }
 		else if (['windup', 'swing', 'recover'].includes(o.phase)) {
 			const name = this.attackFor(o.type, o.variant);
 			const clip = this.clips[name];
@@ -3273,14 +3277,16 @@ class Marks {
 			this.rings.push(m);
 		}
 	}
-	slash(at, camera, colour = '#ffffff', size = 1) {
+	// tilt: a fixed turn instead of a random one (PI/2 stands the crescent
+	// upright: a downward cut). life: seconds it lingers.
+	slash(at, camera, colour = '#ffffff', size = 1, tilt = null, life = 0.32) {
 		const g = this.slashes.find((x) => !x.visible) || this.slashes[0];
 		g.visible = true;
 		g.position.copy(at);
 		g.quaternion.copy(camera.quaternion);
-		g.rotateZ(rand(-0.9, 0.9) + (Math.random() < 0.5 ? Math.PI : 0));
+		g.rotateZ(tilt ?? (rand(-0.9, 0.9) + (Math.random() < 0.5 ? Math.PI : 0)));
 		g.userData.core.material.color.set(colour);
-		Object.assign(g.userData, { age: 0, life: 0.32, size });
+		Object.assign(g.userData, { age: 0, life, size });
 	}
 	ring(x, size = 1) {
 		const m = this.rings.find((r) => !r.visible) || this.rings[0];
@@ -3543,6 +3549,8 @@ export class ArenaView {
 		// The director: which shot the camera is in, and when it may cut.
 		this.shot = { kind: 'wide', t: 0, dur: Infinity, side: 0, cut: false };
 		this.nextCrane = 7 + Math.random() * 4;
+		this.lastClose = -99;
+		this.cine = null;
 		this.camPos = null;
 		this.camLook = null;
 		// Swap the ink figures for the rigged fighters as soon as they load.
@@ -3572,6 +3580,13 @@ export class ArenaView {
 		this.env?.react(e, this.camMid || 0, Math.min(1.6, this.camera.aspect || 1));
 		const st = this.state;
 		const calm = reducedMotion();
+		// A relic's signature move becomes a cinematic: the world holds, a cut-in
+		// plays, the striker leaps and cuts down. The blow's own effects run
+		// when it lands (the same event, marked cin).
+		if (e.kind === 'hit' && e.sig && !e.cin && !e.blocked && !calm && !this.cine && !this.fight.over && this.intro >= 1 && this.rigs?.[e.by]) {
+			this.cine = { e, by: e.by, t: 0, state: 'eyes', hit: false, y: 0, adv: 0, ring: false };
+			return;
+		}
 		if (e.kind === 'parry') {
 			// Blades meet; the attacker's is knocked aside and he reels.
 			const by = e.by, on = e.on;
@@ -3641,8 +3656,8 @@ export class ArenaView {
 				this.shake = e.crit ? 0.22 : heavy ? 0.14 : e.blocked ? 0.06 : 0.08;
 				this.punch = e.crit ? 1.4 : 0.45;
 				this.roll = e.crit ? (Math.random() - 0.5) * 0.14 : 0;
-				this.stop = e.sig ? 0.45 : e.crit ? 0.24 : e.blocked ? 0.07 : 0.055; // hit-stop: the world holds its breath
-				if (e.sig) { this.shake = 0.34; this.punch = 2; }
+				this.stop = e.cin ? 0.6 : e.sig ? 0.45 : e.crit ? 0.24 : e.blocked ? 0.07 : 0.055; // hit-stop: the world holds its breath
+				if (e.sig) { this.shake = e.cin ? 0.42 : 0.34; this.punch = 2; }
 			}
 			this.beat?.(e.crit ? 'crit' : e.blocked ? 'block' : 'hit', target);
 		} else if (e.kind === 'shot') {
@@ -3663,17 +3678,22 @@ export class ArenaView {
 	// The director's cues. A shot holds for dur seconds, then it's back to
 	// the wide side view. 'low' and 'ots' cut in hard; the crane glides.
 	cue(kind, side = 0, dur = 1.2) {
-		if (reducedMotion() || this.fight?.over) return;
+		if (reducedMotion() || this.fight?.over || this.cine) return;
+		if (kind === 'low' || kind === 'ots') this.lastClose = this.time;
 		this.shot = { kind, side, t: 0, dur, cut: kind !== 'crane' };
 	}
+	// Close-ups are rationed: the wide and medium shots carry the fight.
+	// closeOk(gap): has it been at least gap seconds since the last one?
+	closeOk(gap) { return this.time - (this.lastClose ?? -99) >= gap; }
 	beat(kind, side) {
 		if (kind === 'crit') {
 			const attacker = 1 - side;
 			// A big blow: a low hero angle on the striker, or pull up high
 			// to take in the crowd on its feet.
-			if (Math.random() < 0.6) this.cue('low', attacker, 1.3);
+			// (A crit may cut in after 3 s; the other close-ups wait 7.)
+			if (Math.random() < 0.4 && this.closeOk(3)) this.cue('low', attacker, 1.3);
 			else this.cue('crane', attacker, 2.2);
-		} else if (kind === 'parry') this.cue('ots', 1 - side, 1.1);
+		} else if (kind === 'parry') { if (this.closeOk(7)) this.cue('ots', 1 - side, 1.1); }
 		else if (kind === 'ko') this.shot = { kind: 'wide', t: 0, dur: Infinity, side, cut: false };
 	}
 
@@ -3784,9 +3804,119 @@ export class ArenaView {
 		if (m.gap > 0.6) m.point.copy(q1).lerp(p2.clone().lerp(q2, 0.6), 0.75);
 		return m;
 	}
+	// The ultimate's timeline, in seconds after the cut-in: rise, hang, dive,
+	// the blow lands, the aftermath.
+	static CINE = { dive: 0.6, hit: 0.75, end: 1.05, peak: 1.8 };
+
+	// A tight, close crop of a fighter's eyes, framed on the head bone, as a
+	// canvas (for the cut-in). Renders from its own camera with the shared
+	// renderer and puts the size back. Null if the rig or renderer is missing.
+	// Call it where a render is due next (render() does), so the canvas is
+	// redrawn before it's shown.
+	snapshotEyes(side, renderer = this.renderer, w = 720, h = 220) {
+		const rig = this.rigs?.[side];
+		const head = rig?.model.getObjectByName('head');
+		if (!renderer || !head) return null;
+		rig.group.updateMatrixWorld(true);
+		const hp = head.getWorldPosition(new THREE.Vector3());
+		// Which way he faces on the floor (the group's +X), and across it.
+		const face = new THREE.Vector3(1, 0, 0).applyQuaternion(rig.group.getWorldQuaternion(new THREE.Quaternion())).setY(0).normalize();
+		const across = new THREE.Vector3(-face.z, 0, face.x);
+		// The eyes sit a little above the head bone's origin.
+		const at = hp.clone().add(new THREE.Vector3(0, 0.1, 0)).addScaledVector(face, 0.08);
+		const cam = new THREE.PerspectiveCamera(14, w / h, 0.05, 20);
+		// About 0.42 m of face across the frame, a touch off-axis.
+		const dist = 0.21 / (Math.tan((14 * Math.PI) / 360) * (w / h));
+		cam.position.copy(at).addScaledVector(face, dist).addScaledVector(across, 0.07);
+		cam.position.y += 0.015;
+		cam.lookAt(at);
+		const was = { bg: this.scene.background, env: this.env?.group.visible, plain: this.plain.visible, ratio: renderer.getPixelRatio() };
+		const prev = new THREE.Vector2();
+		renderer.getSize(prev);
+		this.scene.background = new THREE.Color(0xe9dcc0);
+		if (this.env) this.env.group.visible = false;
+		this.plain.visible = false;
+		renderer.setPixelRatio(1);
+		renderer.setSize(w, h, false);
+		renderer.render(this.scene, cam);
+		const out = document.createElement('canvas');
+		out.width = w;
+		out.height = h;
+		out.getContext('2d').drawImage(renderer.domElement, 0, 0, w, h);
+		this.scene.background = was.bg;
+		if (this.env) this.env.group.visible = was.env;
+		this.plain.visible = was.plain;
+		renderer.setPixelRatio(was.ratio);
+		renderer.setSize(prev.x, prev.y, false);
+		return out;
+	}
+
+	// The stage calls this instead of rendering the scene itself. Between
+	// frames' draws is where the eyes can be shot safely, and where the
+	// cut-in is handed to the page.
+	render(renderer) {
+		this.renderer = renderer;
+		const c = this.cine;
+		if (c?.state === 'eyes') {
+			c.state = 'cut';
+			let eyes = null;
+			try { eyes = this.snapshotEyes(c.by, renderer); } catch (err) { console.warn('OneCraft: eyes snapshot failed', err); }
+			const go = () => { if (this.cine === c && c.state === 'cut') c.state = 'act'; };
+			// The view holds until the page says the overlay is done (or 2.5 s).
+			Promise.resolve(this.onCutIn?.({ side: c.by, name: c.e.verb || c.e.sig, eyes })).catch(() => {}).then(go);
+			setTimeout(go, 2500);
+		}
+		renderer.render(this.scene, this.camera);
+	}
+	// Runs the leap and the cut. dt is the (hit-stop scaled) frame time.
+	stepCine(dt) {
+		const c = this.cine, T = ArenaView.CINE;
+		c.t += dt;
+		const t = c.t;
+		const lift = t < T.dive ? ease(t / 0.4) * T.peak + (t > 0.4 ? Math.sin((t - 0.4) * 9) * 0.06 : 0) : t < T.hit ? T.peak * (1 - easeIn((t - T.dive) / (T.hit - T.dive))) : 0;
+		c.y = lift;
+		c.adv = ease(Math.min(1, t / T.hit)) * 0.5;
+		const war = this.warriors[c.by], foe = this.warriors[1 - c.by];
+		if (!c.hit && t >= T.hit) {
+			c.hit = true;
+			c.y = 0;
+			const dir = c.by === 0 ? 1 : -1;
+			// The blow itself: every existing signature effect, then the big ones.
+			this.event({ ...c.e, cin: true });
+			const at = foe.position.clone().setY(1.2);
+			at.z += 0.3;
+			this.fx.marks.slash(at, this.camera, '#FFD36A', 4.2, Math.PI / 2 + 0.12, 0.6);
+			this.fx.marks.slash(at, this.camera, '#FFFFFF', 2.6, Math.PI / 2 + 0.12, 0.45);
+			this.fx.marks.ring(foe.position.x, 4.5);
+			this.sprite(foe.position.clone().setY(0.15), 'smoke-04', { n: 10, colour: '#D9C7A0', size: 1.3, life: 1, rise: 0.5, spread: 1.1, add: false });
+			this.sprite(foe.position.clone().setY(0.1), 'spark-01', { n: 16, colour: '#FFE08A', size: 0.55, life: 0.55, rise: 1.2, spread: 1.4 });
+			this.state[1 - c.by].knock += dir * 0.5; // thrown back hard
+			this.state[1 - c.by].flinch = 1;
+			this.shake = 0.42;
+			this.roll = (Math.random() < 0.5 ? -1 : 1) * 0.1;
+		}
+		if (c.hit && !c.ring && t >= T.hit + 0.06) { c.ring = true; this.fx.marks.ring(foe.position.x, 7); }
+		if (t >= T.end) {
+			war.position.y = 0;
+			this.cine = null;
+			this.shot = { kind: 'wide', t: 0, dur: Infinity, side: 0, cut: false };
+		}
+	}
+	// The leaper's pose: the jump scrubbed through the rise and hang, the
+	// weapon's own chop for the dive, then its recovery.
+	cinePose(drv, c, rig) {
+		const T = ArenaView.CINE, v = chopVariant(drv.type);
+		if (c.t < T.dive) {
+			const jump = rig.clips.Jump_Full_Short;
+			if (jump) return { ...drv, phase: 'idle', clip: 'Jump_Full_Short', clipTime: (c.t / T.dive) * jump.duration * 0.6 };
+			return { ...drv, phase: 'windup', t: c.t / T.dive, variant: v };
+		}
+		if (c.t < T.hit) return { ...drv, phase: 'swing', t: (c.t - T.dive) / (T.hit - T.dive), variant: v };
+		return { ...drv, phase: 'recover', t: clamp((c.t - T.hit) / (T.end - T.hit), 0, 1), variant: v };
+	}
 	// Kept for older callers.
 	hit(side) { this.event({ kind: 'hit', by: 1 - side, crit: false, blocked: false }); }
-	frozen() { return this.stop > 0; }
+	frozen() { return this.stop > 0 || !!this.cine; }
 
 	crack(side) {
 		const w = this.weapons[side];
@@ -3821,6 +3951,8 @@ export class ArenaView {
 
 	update(dt, rawDt = dt) {
 		if (this.stop > 0) { this.stop -= rawDt; dt *= 0.04; }
+		// The ultimate runs at full speed, ahead of the hit-stop it ends with.
+		if (this.cine?.state === 'act') this.stepCine(dt);
 		this.time += dt;
 		this.fx.update(dt, this.camera);
 		this.stepShots(dt);
@@ -3863,7 +3995,7 @@ export class ArenaView {
 				if (fi.phase === 'windup') s.variant = Math.floor(Math.random() * attackCount(fi.type));
 				if (fi.phase === 'swing') this.onSound?.('swing', { type: fi.type });
 				// Now and then, ride over the shoulder of whoever winds up.
-				if (fi.phase === 'windup' && this.shot.kind === 'wide' && this.intro >= 1 && Math.random() < 0.22) this.cue('ots', i, fi.windup + 0.6);
+				if (fi.phase === 'windup' && this.shot.kind === 'wide' && this.intro >= 1 && Math.random() < 0.1 && this.closeOk(7)) this.cue('ots', i, fi.windup + 0.6);
 				s.phase = fi.phase;
 			}
 			for (const k of ['flinch', 'block', 'dizzy']) s[k] = Math.max(0, s[k] - dt * (k === 'dizzy' ? 0.8 : 3));
@@ -3880,9 +4012,18 @@ export class ArenaView {
 			if (rig) {
 				const t = fi.phase === 'windup' ? fi.t / fi.windup : fi.phase === 'swing' ? fi.t / 0.24 : fi.phase === 'recover' ? fi.t / fi.recover : 0;
 				const speed = dt > 0 ? moved / dt : 0;
-				rig.drive({ type: fi.type, phase: over ? 'idle' : fi.phase, t, variant: s.variant, moving: speed, dying: over && !won, won }, frozen ? 0 : dt);
+				let drv = { type: fi.type, phase: over ? 'idle' : fi.phase, t, variant: s.variant, moving: speed, dying: over && !won, won };
+				let rdt = frozen ? 0 : dt;
+				const cine = this.cine, mine = cine?.by === i;
+				if (cine) {
+					// Held: all but the leaper stand still until the blow lands.
+					if (cine.state !== 'act' || (!cine.hit && !mine)) rdt = 0;
+					if (mine && cine.state === 'act') drv = this.cinePose(drv, cine, rig);
+				}
+				rig.drive(drv, rdt);
 				const lunge = ['windup', 'swing', 'recover'].includes(fi.phase) && !over && !fi.ranged ? pose(fi.type, fi.phase, clamp(t, 0, 1), s.variant).lunge * 0.6 : 0;
 				place(lunge);
+				if (mine && cine.state === 'act') { war.position.x += fx * cine.adv; war.position.z += fz * cine.adv; war.position.y = cine.y; }
 				rig.model.position.z = s.dodge ? Math.sin(s.dodge * Math.PI) * 0.75 * s.dodgeDir : 0;
 				if (Math.abs(moved) > 0.004 && Math.random() < 0.15) this.fx.dust(fi.x);
 				const swinging = !over && (fi.phase === 'swing' || (fi.phase === 'windup' && t > 0.85));
@@ -4018,12 +4159,28 @@ export class ArenaView {
 				look.set(cx, 0.95 + tall + e * 1.6, -e * 3);
 			}
 		}
+		// The ultimate: crane up with the leap, then whip down onto the cut.
+		const cin = this.cine?.state === 'act' ? this.cine : null;
+		if (cin) {
+			const T = ArenaView.CINE;
+			const me = this.warriors[cin.by]?.position.x ?? cx;
+			const foe = this.warriors[1 - cin.by]?.position.x ?? cx;
+			if (cin.t < T.dive) {
+				pos.y += (cin.y / T.peak) * 2.4;
+				pos.z += (cin.y / T.peak) * 0.6;
+				look.set((me + cx) / 2, 0.95 + cin.y * 0.85, this.camMidZ);
+			} else {
+				const k = clamp((cin.t - T.dive) / (T.end - T.dive), 0, 1);
+				pos.set((me + foe) / 2, 0.55, this.camMidZ + (3 - 0.5 * k) * narrow);
+				look.set(foe, 1.05, this.camMidZ);
+			}
+		}
 		if (!this.camPos || shot.cut) {
 			this.camPos = pos.clone();
 			this.camLook = look.clone();
 			shot.cut = false;
 		} else {
-			const r = Math.min(1, dt * (shot.kind === 'crane' ? 2.2 : 3.5));
+			const r = Math.min(1, dt * (cin ? (cin.t < ArenaView.CINE.dive ? 4.5 : 16) : shot.kind === 'crane' ? 2.2 : 3.5));
 			this.camPos.lerp(pos, r);
 			this.camLook.lerp(look, r);
 		}

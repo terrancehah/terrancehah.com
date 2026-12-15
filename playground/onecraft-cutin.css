@@ -1,0 +1,47 @@
+/* The relic ultimate's cut-in (onecraft-cutin.js): a torn black strip with
+   the striker's eyes, a shouted comic word, speed lines. Heavy ink, paper tears. */
+.cutin {
+	position: absolute; inset: 0; z-index: 30; overflow: hidden; pointer-events: none;
+	--cutin-colour: #ffd36a;
+}
+.cutin-rays {
+	position: absolute; left: 50%; top: 50%; width: 220vmax; height: 220vmax; margin: -110vmax 0 0 -110vmax;
+	background: repeating-conic-gradient(from 0deg, var(--cutin-colour) 0deg 1.6deg, transparent 1.6deg 7deg);
+	-webkit-mask-image: radial-gradient(circle, transparent 7%, #000 22%, transparent 55%);
+	mask-image: radial-gradient(circle, transparent 7%, #000 22%, transparent 55%);
+	opacity: 0.55; mix-blend-mode: screen; will-change: transform, opacity;
+}
+.cutin-band {
+	position: absolute; left: -15%; top: 50%; width: 130%; height: clamp(110px, 26vmin, 220px);
+	margin-top: calc(clamp(110px, 26vmin, 220px) / -2); will-change: transform;
+}
+/* Two stacked jagged shapes: white paper a little taller than the black. */
+.cutin-paper, .cutin-ink { position: absolute; left: 0; width: 100%; }
+.cutin-paper { top: -9%; height: 118%; background: var(--craft-bubble, #fffaf0); filter: drop-shadow(0 6px 0 rgb(27 20 15 / 0.6)); }
+.cutin-ink { top: 0; height: 100%; background: var(--craft-ink, #1b140f); overflow: hidden; }
+.cutin-eyes { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; will-change: transform; }
+/* The close crop, contrasty, with a cut of gold across it. */
+.cutin-eyes-img {
+	height: 100%; width: auto; max-width: none; display: block;
+	filter: contrast(1.35) saturate(1.1) drop-shadow(0 0 0 var(--cutin-colour));
+	-webkit-mask-image: linear-gradient(90deg, transparent 0, #000 12%, #000 88%, transparent 100%);
+	mask-image: linear-gradient(90deg, transparent 0, #000 12%, #000 88%, transparent 100%);
+}
+.cutin-ink::after {
+	content: ''; position: absolute; left: 0; right: 0; bottom: 14%; height: 3px;
+	background: var(--cutin-colour); opacity: 0.85;
+}
+/* The shout: same ink as .burst, bigger, over the strip's upper edge. */
+.cutin-word {
+	position: absolute; left: 50%; top: 50%; margin-left: -50%; width: 100%; text-align: center;
+	margin-top: calc(clamp(110px, 26vmin, 220px) / -2 - clamp(3.4rem, 17vmin, 6.8rem));
+	font-family: var(--craft-font-comic, 'Bangers', 'Impact', 'Arial Black', sans-serif); font-weight: 400;
+	font-size: clamp(3.4rem, 17vmin, 6.8rem); line-height: 1; letter-spacing: 0.04em; white-space: nowrap;
+	color: var(--cutin-colour);
+	-webkit-text-stroke: 12px var(--craft-ink, #1b140f); paint-order: stroke fill;
+	text-shadow: 6px 6px 0 var(--craft-ink, #1b140f);
+	will-change: transform, opacity;
+}
+@media (prefers-reduced-motion: reduce) {
+	.cutin-rays { mix-blend-mode: normal; opacity: 0.25; }
+}
