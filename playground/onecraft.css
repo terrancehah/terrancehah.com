@@ -1410,3 +1410,15 @@ body.craft {
 	font-family: var(--craft-font-comic); font-size: 1.35rem; letter-spacing: 0.04em; color: var(--craft-bubble);
 	-webkit-text-stroke: 5px var(--craft-ink); paint-order: stroke fill; text-shadow: 3px 3px 0 var(--craft-ink);
 }
+
+/* Sound and music buttons, together in a stage's top-right corner. */
+.audio-btns { position: absolute; top: 8px; right: 8px; z-index: 4; display: flex; gap: 6px; }
+.hall-stage .audio-btns .mute-btn { position: static; }
+.music-btn .spk { fill: none; }
+.music-btn circle.spk { fill: currentColor; }
+
+/* A crit's white flash over the arena window. */
+.arena-stage::after { content: ''; position: absolute; inset: 0; z-index: 3; background: #fff; opacity: 0; pointer-events: none; }
+.arena-stage.is-flash::after { animation: crit-flash 0.32s ease-out; }
+@keyframes crit-flash { 0% { opacity: 0.75; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .arena-stage.is-flash::after { animation: none; } }
