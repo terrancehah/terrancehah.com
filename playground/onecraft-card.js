@@ -292,7 +292,7 @@ export async function drawCard(weapon, snapshot, { result = null } = {}) {
 	// top-left corner, as on the armory cards, in the same colours.
 	if (trait) {
 		seal(ctx, W - 210, 770, 110, trait.colour, trait.label, '');
-		const grade = weapon.type === 'oddity' ? 'unique' : RARITY[weapon.rarity] ? weapon.rarity : 'common';
+		const grade = weapon.type === 'oddity' || weapon.oddity ? 'unique' : RARITY[weapon.rarity] ? weapon.rarity : 'common';
 		const label = grade === 'unique' ? '1 of 1' : RARITY[grade].label;
 		const ink = { common: '#6f6356', rare: '#2f4ba0', legendary: '#b07a12', unique: '#6b3fa0' }[grade];
 		stamp(ctx, 220, 230, label.toUpperCase(), ink, 0.55);

@@ -12,6 +12,7 @@ import {
 import { PRESETS, PRESET_GRIP, SHEET, swordOutline } from './onecraft-presets.js';
 import { drawOutline, outlinePath, drawCard, shareCanvas } from './onecraft-card.js';
 import * as sfx from './onecraft-audio.js';
+import { ODDITIES, matchOddity } from './onecraft-oddities.js';
 
 const $ = (name) => document.querySelector(`[data-bind="${name}"]`);
 const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -573,10 +574,25 @@ function goRead() {
 	};
 	benchLiquid = null;
 	if (draft.type === 'oddity') draft.bonus = rollOddityBonus();
+	// A named oddity, drawn closely enough: it comes ready-made.
+	const oddKey = matchOddity(draw.outline);
+	if (oddKey) makeOddity(oddKey);
 	refreshDraft();
 	renderRead();
 	show('read');
-	askModel(draft);
+	if (!draft.oddity) askModel(draft);
+}
+
+// The draft becomes the oddity itself: its true shape, kit, power and
+// blessing, all fixed. No forge or empower choices.
+function makeOddity(key) {
+	const o = ODDITIES[key];
+	Object.assign(draft, {
+		oddity: key, name: o.name, customName: true,
+		outline: o.outline.map((q) => ({ ...q })), grip: { x: 196, y: 495 }, ring: { x: 196, y: 495, r: RING_R },
+		mirror: false, sheet: { ...SHEET }, ranked: null,
+		...o.weapon, colours: { ...o.weapon.colours }, bonus: null, step: 'blessing', quenches: 0, used: {},
+	});
 }
 
 // The weapon type from the drawing, by an OpenAI vision model behind
@@ -613,15 +629,18 @@ function refreshDraft() {
 
 function renderRead() {
 	const label = TYPES[draft.type].label;
-	$('read-type').textContent = `${article(label)} ${label}`;
+	const named = ODDITIES[draft.oddity];
+	$('read-type').textContent = named ? `the ${named.name}` : `${article(label)} ${label}`;
+	// An oddity skips the forge and empower: it's ready to take.
+	$('read-go').textContent = named ? 'Take it →' : 'Forge it →';
 	const cv = $('read-canvas');
 	const c = cv.getContext('2d');
 	c.clearRect(0, 0, cv.width, cv.height);
 	drawOutline(c, draft.outline, { x: 20, y: 20, w: cv.width - 40, h: cv.height - 40 }, { line: 8, grip: draft.grip });
-	const odd = draft.type === 'oddity';
+	const odd = draft.type === 'oddity' || !!named;
 	$('read-seal').hidden = !odd;
 	// The smith's verdict, on the 3D read screen.
-	const verdict = odd ? 'What on earth…?!' : `That could be ${article(label.toLowerCase())} ${label.toLowerCase()}!`;
+	const verdict = named ? `The ${named.name}?!` : odd ? 'What on earth…?!' : `That could be ${article(label.toLowerCase())} ${label.toLowerCase()}!`;
 	// The forge hall: the smith holds the drawing up over his head, then the
 	// verdict in a speech bubble (page text, so it's never cut off).
 	const bubble = $('read-bubble');
@@ -1245,7 +1264,7 @@ const strengthText = (w) => `×${(w.strength ?? RARITY[w.rarity]?.power ?? 1).to
 const powerName = (w) => `${w.type === 'oddity' ? '1 of 1' : RARITY[w.rarity].label} ${TRAITS[w.trait].label}`;
 // A weapon's grade is its power's rarity: common, rare, legendary (an
 // oddity is one of a kind). None before it has a power.
-const rarityKey = (w) => (!TRAITS[w.trait] ? null : w.type === 'oddity' ? 'unique' : RARITY[w.rarity] ? w.rarity : 'common');
+const rarityKey = (w) => (!TRAITS[w.trait] ? null : w.type === 'oddity' || w.oddity ? 'unique' : RARITY[w.rarity] ? w.rarity : 'common');
 const rarityLabel = (w) => ({ unique: '1 of 1' }[rarityKey(w)] || RARITY[rarityKey(w)]?.label || '');
 function setRarityBadge(el, w) {
 	const k = rarityKey(w);
@@ -1691,6 +1710,7 @@ function saveDraft() {
 		name: draft.name, type: draft.type, outline: draft.outline, grip: draft.grip,
 		ring: draft.ring, mirror: draft.mirror, sheet: draft.sheet, colours: draft.colours, bands: draft.bands,
 		trait: draft.trait, strength: draft.strength, rarity: draft.rarity, bonus: draft.bonus, blessing: draft.blessing, blesser: draft.blesser || null, wielder: null,
+		oddity: draft.oddity || null,
 		wins: draft.wins || 0, losses: draft.losses || 0, created: draft.created || Date.now(),
 	};
 	draft.id = rec.id;
@@ -2091,7 +2111,7 @@ const actions = {
 	draw: () => show('draw'),
 	redraw: () => resetStroke(),
 	read: () => goRead(),
-	forge: () => goForge(),
+	forge: () => (draft?.oddity ? goShowcase() : goForge()),
 	'back-read': () => { renderRead(); show('read'); },
 	'draw-info': () => toggleInfo(),
 	empower: () => goEmpower('quench'),
