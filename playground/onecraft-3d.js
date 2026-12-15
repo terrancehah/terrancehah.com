@@ -360,12 +360,23 @@ export function buildWeapon(record) {
 	tex.anisotropy = 4;
 	const mat = toon({ map: tex });
 
+	// The mesh's own reach along the axis (grip at 0): the real tip, which
+	// every weapon-borne effect aims at (ArenaView.tipOf). It is measured from
+	// the vertices, not taken from the analysis, because the smoothed outline
+	// and the haft cylinder can end a little short of or past a.far.
+	let tipY = -Infinity;
+	for (const g of [geo, haftGeo]) {
+		if (!g) continue;
+		g.computeBoundingBox();
+		tipY = Math.max(tipY, g.boundingBox.max.y);
+	}
+	if (!Number.isFinite(tipY) || tipY <= 0) tipY = yMax;
 	const group = new THREE.Group();
 	const ink = Math.max(0.006, 0.0075 * (a.L / P));
 	group.add(inked(geo, mat, ink));
 	if (haftGeo) group.add(inked(haftGeo, mat, ink));
 	group.userData = {
-		analysis: a, bands, length: yMax - yMin, yMin, yMax, mat, P, swell, geos: [geo, haftGeo].filter(Boolean), edgePath,
+		analysis: a, bands, length: yMax - yMin, yMin, yMax, tipY, mat, P, swell, geos: [geo, haftGeo].filter(Boolean), edgePath,
 		rarity: record.type === 'oddity' && record.trait ? 'legendary' : record.rarity || 'common',
 		// Local +Y is the axis; on the sheet the axis was (ax.x, ax.y) with y down.
 		sheetAngle: Math.atan2(-a.axis.x, -a.axis.y),
@@ -399,10 +410,10 @@ const SPRITE_CAP = (typeof matchMedia === 'function' && matchMedia('(pointer: co
 // A powered weapon's light trail while it swings: [sprite, options].
 const POWER_TRAIL = {
 	fiery: ['flame-01', { colour: '#FF9A3C', size: 0.38, life: 0.35, rise: 0.6, spread: 0.05 }],
-	frostbite: ['star-04', { colour: '#DFF3FF', size: 0.26, life: 0.45, rise: -0.1, spread: 0.08 }],
+	frostbite: ['flake', { colour: '#DFF3FF', size: 0.26, life: 0.45, rise: -0.1, spread: 0.08 }],
 	venom: ['circle-01', { colour: '#9BD46A', size: 0.2, life: 0.6, rise: -0.5, spread: 0.05 }],
-	storm: ['spark-01', { colour: '#C9C2FF', size: 0.55, life: 0.2, rise: 0, spread: 0.1 }],
-	vampiric: ['circle-01', { colour: '#E0304A', size: 0.2, life: 0.55, rise: -0.3, spread: 0.05 }],
+	storm: ['zig', { colour: '#C9C2FF', size: 0.55, life: 0.2, rise: 0, spread: 0.1 }],
+	vampiric: ['drop', { colour: '#E0304A', size: 0.2, life: 0.55, rise: -0.3, spread: 0.05 }],
 };
 
 // --------------------------------------------------------- renderer -----
@@ -608,6 +619,40 @@ function sprite(kind) {
 		inkThen(() => { g.beginPath(); g.moveTo(-28, 0); g.quadraticCurveTo(0, -8, 28, 0); g.quadraticCurveTo(0, 8, -28, 0); }, 4);
 	} else if (kind === 'rock') {
 		inkThen(poly([[-18, -10], [-4, -20], [16, -14], [20, 6], [6, 18], [-14, 14]]), 5);
+	} else if (kind === 'star5') {
+		// A hard five-point star: the dizzy kind.
+		const pts = [];
+		for (let i = 0; i < 10; i++) { const r = i % 2 ? 12 : 28, a = -Math.PI / 2 + (i * Math.PI) / 5; pts.push([Math.cos(a) * r, Math.sin(a) * r]); }
+		inkThen(poly(pts), 7);
+	} else if (kind === 'pow') {
+		// A jagged comic starburst.
+		const pts = [];
+		for (let i = 0; i < 24; i++) { const r = i % 2 ? 14 : i % 4 === 0 ? 29 : 24, a = (i / 24) * Math.PI * 2; pts.push([Math.cos(a) * r, Math.sin(a) * r]); }
+		inkThen(poly(pts), 5);
+	} else if (kind === 'zig') {
+		inkThen(poly([[8, -29], [-12, 3], [-1, 3], [-9, 29], [13, -7], [2, -7]]), 5);
+	} else if (kind === 'trace') {
+		// A long thin lens, pointing up: arrows, bullets, drips.
+		inkThen(() => { g.beginPath(); g.moveTo(0, -30); g.quadraticCurveTo(10, 0, 0, 30); g.quadraticCurveTo(-10, 0, 0, -30); }, 5);
+	} else if (kind === 'ring') {
+		// Ink, white, ink: a flat ring for the shock on the sand.
+		g.beginPath(); g.arc(0, 0, 23, 0, Math.PI * 2);
+		g.lineWidth = 12; g.strokeStyle = '#1B140F'; g.stroke();
+		g.lineWidth = 5; g.strokeStyle = '#fff'; g.stroke();
+	} else if (kind === 'swirl') {
+		const spiral = () => {
+			g.beginPath();
+			for (let i = 0; i <= 40; i++) { const t = i / 40, a = t * Math.PI * 2.6, r = 3 + t * 22; (i ? g.lineTo : g.moveTo).call(g, Math.cos(a) * r, Math.sin(a) * r); }
+		};
+		spiral(); g.lineWidth = 12; g.strokeStyle = '#1B140F'; g.stroke();
+		spiral(); g.lineWidth = 5; g.strokeStyle = '#fff'; g.stroke();
+	} else if (kind === 'puff') {
+		// A lumpy cloud: an ink union of circles, white on top.
+		const lumps = [[0, 3, 15], [-14, 6, 10], [14, 6, 10], [-7, -8, 11], [8, -8, 11]];
+		g.fillStyle = '#1B140F';
+		for (const [x, y, r] of lumps) { g.beginPath(); g.arc(x, y, r + 3.5, 0, Math.PI * 2); g.fill(); }
+		g.fillStyle = '#fff';
+		for (const [x, y, r] of lumps) { g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); }
 	} else {
 		inkThen(() => { g.beginPath(); g.arc(0, 0, 20, 0, Math.PI * 2); });
 	}
@@ -627,7 +672,7 @@ void main() {
 	gl_Position = projectionMatrix * mv;
 }`;
 const AURA_FRAG = `
-uniform sampler2D map;
+uniform sampler2D map; uniform float crisp;
 varying float vAlpha; varying float vRot; varying vec3 vTint;
 void main() {
 	vec2 c = gl_PointCoord - 0.5;
@@ -636,7 +681,8 @@ void main() {
 	if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) discard;
 	vec4 t = texture2D(map, vec2(uv.x, 1.0 - uv.y));
 	if (t.a < 0.08) discard;
-	gl_FragColor = vec4(t.rgb * vTint, t.a * vAlpha);
+	// crisp: ink stays solid for most of a particle's life, then pops out.
+	gl_FragColor = vec4(t.rgb * vTint, t.a * mix(vAlpha, min(1.0, vAlpha * 2.5), crisp));
 }`;
 
 // One layer of particles that share a sprite.
@@ -648,7 +694,7 @@ class Layer {
 		for (const [name, n] of [['position', 3], ['tint', 3], ['size', 1], ['alpha', 1], ['rot', 1]])
 			this.geo.setAttribute(name, new THREE.BufferAttribute(new Float32Array(max * n), n));
 		this.mat = new THREE.ShaderMaterial({
-			uniforms: { map: { value: sprite(kind) }, scale: { value: 400 } },
+			uniforms: { map: { value: sprite(kind) }, scale: { value: 400 }, crisp: { value: 0 } },
 			vertexShader: AURA_VERT, fragmentShader: AURA_FRAG, transparent: true, depthWrite: false,
 		});
 		this.points = new THREE.Points(this.geo, this.mat);
@@ -688,6 +734,65 @@ const rgb = (hex) => {
 	c.getRGB(out, THREE.SRGBColorSpace);
 	return out;
 };
+
+// ---- the arena's ink sprites -------------------------------------------
+// One material factory for every arena particle that is a sprite or a flat
+// card. Kenney's soft textures are swapped for the game's hard ink shapes
+// (flat tint, thick dark outline, normal blending, no glow); a texture with
+// no ink twin (the slash) is thresholded instead: its core becomes a flat
+// fill and a band around it turns ink. The material answers to the same
+// .rotation / .opacity / .color.set() a SpriteMaterial does.
+const INK_KIND = {
+	'star-04': 'spark', 'star-06': 'pow', 'spark-01': 'streak', 'flame-01': 'flame', 'circle-01': 'bubble',
+	'smoke-04': 'puff', 'twirl-01': 'swirl', 'trace-01': 'trace', 'magic-04': 'pow', 'muzzle-01': 'pow',
+};
+const INK_SPRITE_VERT = `
+uniform float rotation; uniform vec2 center;
+varying vec2 vUv;
+void main() {
+	vUv = uv;
+	vec4 mv = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+	vec2 scale = vec2(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz));
+	vec2 p = (position.xy - (center - vec2(0.5))) * scale;
+	mv.xy += vec2(cos(rotation) * p.x - sin(rotation) * p.y, sin(rotation) * p.x + cos(rotation) * p.y);
+	gl_Position = projectionMatrix * mv;
+}`;
+const INK_CARD_VERT = `
+varying vec2 vUv;
+void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
+const INK_SPRITE_FRAG = `
+uniform sampler2D map; uniform vec3 tint; uniform float opacity; uniform float cut;
+varying vec2 vUv;
+void main() {
+	vec4 t = texture2D(map, vUv);
+	vec4 o;
+	if (cut > 0.5) {
+		if (t.a < 0.1) discard;
+		o = vec4(t.a > 0.42 ? tint : vec3(0.106, 0.078, 0.059), 1.0);
+	} else {
+		if (t.a < 0.06) discard;
+		o = vec4(t.rgb * tint, t.a);
+	}
+	o.a *= opacity;
+	gl_FragColor = o;
+}`;
+// card: a flat mesh (any geometry with uv) instead of a camera-facing Sprite.
+function inkSpriteMaterial(name, colour = '#ffffff', { card = false, depthTest = true } = {}) {
+	const baked = INK_KIND[name] || (/^[a-z]+-\d\d$/.test(name) ? null : name);
+	const u = {
+		map: { value: baked ? sprite(baked) : fxTex(name) }, tint: { value: new THREE.Vector3(1, 1, 1) }, opacity: { value: 1 },
+		cut: { value: baked ? 0 : 1 }, rotation: { value: 0 }, center: { value: new THREE.Vector2(0.5, 0.5) },
+	};
+	const mat = new THREE.ShaderMaterial({
+		uniforms: u, vertexShader: card ? INK_CARD_VERT : INK_SPRITE_VERT, fragmentShader: INK_SPRITE_FRAG,
+		transparent: true, depthWrite: false, depthTest, side: THREE.DoubleSide,
+	});
+	Object.defineProperty(mat, 'opacity', { get: () => u.opacity.value, set: (v) => { u.opacity.value = v; }, configurable: true });
+	Object.defineProperty(mat, 'rotation', { get: () => u.rotation.value, set: (v) => { u.rotation.value = v; }, configurable: true });
+	mat.color = { set(c) { const o = rgb(c); u.tint.value.set(o.r, o.g, o.b); return this; } };
+	mat.color.set(colour);
+	return mat;
+}
 
 // ------------------------------------------------------- ink effects -----
 
@@ -3268,7 +3373,7 @@ class Marks {
 			const ink = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: INK, transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide }));
 			ink.scale.setScalar(1.12);
 			ink.visible = false;
-			const core = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xffffff, map: fxTex('slash-01'), transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide }));
+			const core = new THREE.Mesh(geo, inkSpriteMaterial('slash-01', '#ffffff', { card: true, depthTest: false }));
 			core.position.z = 0.001;
 			g.add(ink, core);
 			g.renderOrder = 8;
@@ -3282,7 +3387,7 @@ class Marks {
 		this.rings = [];
 		const ringGeo = new THREE.PlaneGeometry(2, 2);
 		for (let i = 0; i < 5; i++) {
-			const m = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xffe9c0, map: fxTex('circle-01'), transparent: true, depthWrite: false }));
+			const m = new THREE.Mesh(ringGeo, inkSpriteMaterial('ring', '#FFE9C0', { card: true }));
 			m.rotation.x = -Math.PI / 2;
 			m.visible = false;
 			m.userData = { age: 1, life: 1 };
@@ -3301,10 +3406,10 @@ class Marks {
 		g.userData.core.material.color.set(colour);
 		Object.assign(g.userData, { age: 0, life, size });
 	}
-	ring(x, size = 1) {
+	ring(x, size = 1, z = 0) {
 		const m = this.rings.find((r) => !r.visible) || this.rings[0];
 		m.visible = true;
-		m.position.set(x, 0.02, 0);
+		m.position.set(x, 0.02, z);
 		Object.assign(m.userData, { age: 0, life: 0.55, size });
 	}
 	update(dt) {
@@ -3328,7 +3433,7 @@ class Marks {
 			const k = u.age / u.life;
 			if (k >= 1) { m.visible = false; continue; }
 			m.scale.setScalar(u.size * (0.2 + 1.6 * ease(k)));
-			m.material.opacity = 0.7 * (1 - k);
+			m.material.opacity = Math.min(1, 2 * (1 - k));
 		}
 	}
 	dispose() {
@@ -3364,10 +3469,12 @@ function segmentsMeet(p1, q1, p2, q2) {
 
 class ImpactFx {
 	constructor(scene) {
-		this.layers = { burst: new Layer('dot', 24), spark: new Layer('spark', 160), dot: new Layer('dot', 220), ring: new Layer('bubble', 20) };
-		this.layers.burst.mat.uniforms.map.value = fxTex('star-06');
-		this.layers.spark.mat.uniforms.map.value = fxTex('star-04');
-		this.layers.ring.mat.uniforms.map.value = fxTex('circle-01');
+		this.layers = { burst: new Layer('dot', 24), spark: new Layer('spark', 160), dot: new Layer('dot', 220), ring: new Layer('bubble', 20), puff: new Layer('puff', 90) };
+		// Ink shapes, not the pack's soft glows; solid until they pop out.
+		this.layers.burst.mat.uniforms.map.value = sprite('pow');
+		this.layers.spark.mat.uniforms.map.value = sprite('spark');
+		this.layers.ring.mat.uniforms.map.value = sprite('ring');
+		for (const l of Object.values(this.layers)) l.mat.uniforms.crisp.value = 1;
 		for (const l of Object.values(this.layers)) scene.add(l.points);
 		this.streaks = new Streaks(scene);
 		this.marks = new Marks(scene);
@@ -3416,7 +3523,7 @@ class ImpactFx {
 	shed(at, colour) { this.layers.dot.add({ ...at, vy: 0.3, life: 0.5, size: rand(0.05, 0.09), c: rgb(colour), alpha: 0.9 }); }
 	dust(x) { for (let i = 0; i < 3; i++) this.layers.dot.add({ x: x + rand(-0.15, 0.15), y: 0.05, z: rand(-0.2, 0.2), vy: rand(0.2, 0.4), vx: rand(-0.3, 0.3), life: 0.6, size: rand(0.1, 0.16), grow: 1.2, c: rgb('#D8C8A8'), alpha: 0.7 }); }
 	update(dt, camera = null) {
-		for (const [k, l] of Object.entries(this.layers)) l.step(dt, k === 'spark' ? (p) => { p.vy -= 9 * dt; } : null);
+		for (const [k, l] of Object.entries(this.layers)) l.step(dt, k === 'spark' ? (p) => { p.vy -= 9 * dt; } : k === 'puff' ? (p) => { p.vx *= 1 - Math.min(1, dt * 3); p.vz *= 1 - Math.min(1, dt * 3); } : null);
 		if (camera) this.streaks.update(dt, camera);
 		this.marks.update(dt);
 	}
@@ -3501,7 +3608,7 @@ export class ArenaView {
 	// Build (or keep) the arena: 'colosseum' or 'temple'.
 	setArena(kind) {
 		if (this.env?.kind === kind) return;
-		if (this.env) { this.scene.remove(this.env.group); this.env.dispose(); this.env = null; }
+		if (this.env) { this.scene.remove(this.env.group); this.env.dispose(); this.env = null; this.occluders = []; }
 		this.arenaKind = kind;
 		this.plain.visible = true;
 		const want = kind;
@@ -3509,6 +3616,7 @@ export class ArenaView {
 			if (this.arenaKind !== want || this.env) return;
 			this.env = new ArenaEnv(want, props);
 			this.scene.add(this.env.group);
+			this.collectOccluders();
 			this.plain.visible = false;
 		}).catch((err) => console.warn('OneCraft: arena unavailable', err));
 	}
@@ -3560,6 +3668,7 @@ export class ArenaView {
 		this.punch = 0;
 		this.roll = 0;
 		this.shake = 0;
+		this.stompShake = null;
 		this.intro = reducedMotion() ? 1 : 0;
 		this.orbit = 0;
 		this.time = 0;
@@ -3570,10 +3679,12 @@ export class ArenaView {
 		this.cine = null;
 		this.camPos = null;
 		this.camLook = null;
+		this.clear = 1;
 		// Swap the ink figures for the rigged fighters as soon as they load.
 		this.rigs = [null, null];
 		const keys = recs.map((r) => r.wielder || 'knight');
 		const swap = () => { if (this.fight === fight) keys.forEach((k, i) => this.useRig(i, k)); };
+		this.prefetchEyes(keys);
 		if (keys.every(rigReady)) swap();
 		else preloadRigs(keys).then(swap).catch((err) => console.warn('OneCraft: rigged fighters unavailable', err));
 	}
@@ -3589,6 +3700,52 @@ export class ArenaView {
 		this.scene.add(rig.group);
 		this.warriors[i] = rig.group;
 		this.rigs[i] = rig;
+	}
+
+	// Camera collision. The arena's static solids (podium wall, stands,
+	// banners, torches, the emperor's box; not the sand, not the fighters or
+	// the crowd's skinned bodies) are listed once after the env loads. Each
+	// frame up to three rays go from the look target to the camera (centre,
+	// and a shoulder's width either side, the frame's width at the camera);
+	// the nearest hit pulls the camera in to 0.3 m short of it (never nearer
+	// than 1.5 m to the target). Moving in is quick, backing out is slow, so
+	// it never pops.
+	collectOccluders() {
+		this.occluders = [];
+		if (!this.env) return;
+		this.env.group.updateMatrixWorld(true);
+		const box = new THREE.Box3();
+		this.env.group.traverse((o) => {
+			if (!o.isMesh || o.isSkinnedMesh || !o.visible || !o.geometry || o.material?.side === THREE.BackSide) return;
+			if (box.setFromObject(o).max.y < 0.35) return; // the floor and its rings
+			this.occluders.push(o);
+		});
+	}
+	keepClear(dt) {
+		if (!this.occluders?.length || !this.camLook) { this.clear = 1; return; }
+		const cam = this.camera.position, look = this.camLook;
+		const to = cam.clone().sub(look);
+		const len = to.length();
+		if (len < 1e-3) return;
+		const dir = to.clone().divideScalar(len);
+		const side = new THREE.Vector3(-dir.z, 0, dir.x).normalize().multiplyScalar(0.6 * Math.min(1, (this.camera.aspect || 1) + 0.4));
+		this._ray ||= new THREE.Raycaster();
+		let hit = Infinity;
+		for (const k of [0, -1, 1]) {
+			const end = cam.clone().addScaledVector(side, k);
+			const d = end.clone().sub(look);
+			const l = d.length();
+			this._ray.set(look, d.divideScalar(l));
+			this._ray.near = 0;
+			this._ray.far = l;
+			const h = this._ray.intersectObjects(this.occluders, false)[0];
+			if (h) hit = Math.min(hit, h.distance);
+		}
+		const want = Number.isFinite(hit) ? clamp((hit - 0.3) / len, Math.min(1, 1.5 / len), 1) : 1;
+		this.clear ??= 1;
+		const rate = want < this.clear ? 10 : 1.2;
+		this.clear += (want - this.clear) * Math.min(1, dt * rate);
+		if (this.clear < 0.999) cam.copy(look).addScaledVector(to, this.clear);
 	}
 
 	// A fight event from the app: drives reactions, effects and the camera.
@@ -3649,7 +3806,7 @@ export class ArenaView {
 				s.flinch = e.crit ? 1 : 0.6;
 				s.spinHit = e.crit ? 0.6 * (Math.random() < 0.5 ? -1 : 1) : 0;
 				s.knock += dir * (e.crit ? 0.32 : heavy ? 0.2 : 0.12);
-				const at = this.ranged?.[e.by] ? this.warriors[target].position.clone().setY(1.1) : this.tipOf(e.by);
+				const at = this.ranged?.[e.by] ? this.warriors[target].position.clone().setY(1.1) : this.strikePoint(e.by, target);
 				this.fx.hit(at, { crit: e.crit, blocked: false, heavy, colour: this.colours[e.by], dir });
 				const body = this.warriors[target].position.clone().setY(1.0);
 				body.z += 0.25;
@@ -3724,17 +3881,17 @@ export class ArenaView {
 				this.sprite(tip(by), 'circle-01', { n: 3, colour: '#9BD46A', size: 0.18, life: 0.6, rise: -0.8, spread: 0.1 });
 				break;
 			case 'chilled':
-				this.sprite(body, 'star-04', { n: 6, colour: '#DFF3FF', size: 0.35, life: 0.6, rise: 0.3, spread: 0.45 });
+				this.sprite(body, 'flake', { n: 6, colour: '#DFF3FF', size: 0.35, life: 0.6, rise: 0.3, spread: 0.45 });
 				this.sprite(body, 'twirl-01', { colour: '#9FD8FF', size: 0.9, life: 0.6, rise: 0.1, spin: 5 });
-				this.sprite(tip(by), 'star-04', { n: 3, colour: '#DFF3FF', size: 0.25, life: 0.5, rise: 0.1, spread: 0.1 });
+				this.sprite(tip(by), 'flake', { n: 3, colour: '#DFF3FF', size: 0.25, life: 0.5, rise: 0.1, spread: 0.1 });
 				break;
 			case 'frozen': // the pale blue tint itself is in update()
 				this.sprite(body, 'twirl-01', { n: 2, colour: '#BFE4FF', size: 1.5, life: 0.7, rise: 0.1, spin: 4 });
-				this.sprite(body, 'star-04', { n: 10, colour: '#DFF3FF', size: 0.4, life: 0.7, rise: 0.4, spread: 0.55 });
+				this.sprite(body, 'flake', { n: 10, colour: '#DFF3FF', size: 0.4, life: 0.7, rise: 0.4, spread: 0.55 });
 				this.sprite(body, 'star-06', { colour: '#DFF3FF', size: 2.2, life: 0.3, rise: 0, spread: 0 });
 				break;
 			case 'struck by lightning':
-				this.sprite(body, 'spark-01', { n: 8, colour: '#C9C2FF', size: 1.0, life: 0.25, rise: 0, spread: 0.5 });
+				this.sprite(body, 'zig', { n: 8, colour: '#C9C2FF', size: 1.0, life: 0.25, rise: 0, spread: 0.5 });
 				this.sprite(body, 'star-06', { colour: '#FFFFFF', size: 1.6, life: 0.2, rise: 0, spread: 0 });
 				(this.timed ||= []).push({ kind: 'zap', side: on, t: 0, dur: 0.6, acc: 0 });
 				break;
@@ -3764,12 +3921,12 @@ export class ArenaView {
 				x.acc = 0;
 				if (x.kind === 'zap') {
 					const at = this.warriors[x.side]?.position.clone().setY(rand(0.4, 1.6));
-					if (at) this.sprite(at, 'spark-01', { n: 2, colour: '#C9C2FF', size: 0.6, life: 0.18, rise: 0, spread: 0.45, soft: true });
+					if (at) this.sprite(at, 'zig', { n: 2, colour: '#C9C2FF', size: 0.6, life: 0.18, rise: 0, spread: 0.45, soft: true });
 				} else if (x.kind === 'drain') {
 					const a = this.warriors[x.from]?.position, b = this.warriors[x.to]?.position;
 					if (a && b) {
 						const from = a.clone().setY(1.0), life = 0.5;
-						this.sprite(from, 'circle-01', { colour: '#E0304A', size: 0.22, life, spread: 0.3, vel: b.clone().setY(1.0).sub(from).divideScalar(life), soft: true });
+						this.sprite(from, 'drop', { colour: '#E0304A', size: 0.22, life, spread: 0.3, vel: b.clone().setY(1.0).sub(from).divideScalar(life), soft: true });
 					}
 				}
 			}
@@ -3797,7 +3954,7 @@ export class ArenaView {
 			const stars = this.dizzy[i];
 			if (on && !stars.length) {
 				for (let k = 0; k < 3; k++) {
-					const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: fxTex('star-04'), color: '#FFE27A', transparent: true, depthWrite: false }));
+					const m = new THREE.Sprite(inkSpriteMaterial('star5', '#FFD84A'));
 					m.renderOrder = 11;
 					this.scene.add(m);
 					stars.push(m);
@@ -3808,7 +3965,7 @@ export class ArenaView {
 				if (!on) return;
 				const a = this.time * 8 + (k * Math.PI * 2) / 3;
 				m.position.set(war.position.x + Math.cos(a) * 0.36, 1.9 + Math.sin(a * 2) * 0.03, war.position.z + Math.sin(a) * 0.2);
-				m.scale.setScalar(0.3 + Math.sin(a * 3) * 0.04);
+				m.scale.setScalar(0.34 + Math.sin(a * 3) * 0.04);
 				m.material.rotation = a;
 				m.material.opacity = Math.min(1, s.dizzy * 3);
 			});
@@ -3830,15 +3987,18 @@ export class ArenaView {
 			const attacker = 1 - side;
 			// A big blow: a low hero angle on the striker, or pull up high
 			// to take in the crowd on its feet.
-			// (A crit may cut in after 3 s; the other close-ups wait 7.)
-			if (Math.random() < 0.4 && this.closeOk(3)) this.cue('low', attacker, 1.3);
+			// (Rare: 15 % of crits, and never within 10 s of the last close-up.)
+			if (Math.random() < 0.15 && this.closeOk(10)) this.cue('low', attacker, 1.3);
 			else this.cue('crane', attacker, 2.2);
-		} else if (kind === 'parry') { if (this.closeOk(7)) this.cue('ots', 1 - side, 1.1); }
+		} else if (kind === 'parry') { if (Math.random() < 0.1 && this.closeOk(12)) this.cue('ots', 1 - side, 1.1); }
 		else if (kind === 'ko') this.shot = { kind: 'wide', t: 0, dur: Infinity, side, cut: false };
 	}
 
-	// Big, readable effects from Kenney's sprites: a burst of n sprites at
-	// `at`, each drifting out and up, growing and fading.
+	// Big, readable effects: a burst of n sprites at `at`, each drifting out
+	// and up, growing and fading. Drawn in ink (see inkSpriteMaterial): `tex`
+	// is a Kenney name (mapped to its ink twin) or an ink kind ('zig', 'drop',
+	// 'flake', 'star5'...); `add` is kept for old callers and ignored (ink
+	// is never additive).
 	// soft: ambient trickles that give way when the screen is busy (the cap is
 	// lower on phones); rot: a fixed turn instead of a random one; vel: a
 	// fixed drift (a Vector3) instead of the upward one.
@@ -3847,9 +4007,9 @@ export class ArenaView {
 		if (live >= SPRITE_CAP.hard) return;
 		if (soft && live >= SPRITE_CAP.soft) return;
 		for (let i = 0; i < n; i++) {
-			const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: fxTex(tex), color: colour, transparent: true, depthWrite: false, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending }));
+			const m = new THREE.Sprite(inkSpriteMaterial(tex, colour));
 			m.position.copy(at).add(new THREE.Vector3(rand(-spread, spread), rand(-spread, spread) * 0.6, rand(-spread, spread) * 0.5));
-			m.material.rotation = rot ?? rand(0, Math.PI * 2);
+			m.material.rotation = rot ?? (tex === 'flame-01' ? rand(-0.3, 0.3) : rand(0, Math.PI * 2));
 			m.renderOrder = 11;
 			this.scene.add(m);
 			const v = vel ? vel.clone().add(new THREE.Vector3(rand(-0.15, 0.15), rand(-0.15, 0.15), rand(-0.1, 0.1))) : new THREE.Vector3(rand(-0.4, 0.4), rise * rand(0.7, 1.3), rand(-0.2, 0.2));
@@ -3864,7 +4024,7 @@ export class ArenaView {
 			p.m.position.addScaledVector(p.v, dt);
 			p.m.material.rotation += p.spin * dt;
 			p.m.scale.setScalar(p.size * (0.5 + k * 0.9));
-			p.m.material.opacity = Math.min(1, k * 6) * (1 - smoothstep(0.5, 1, k));
+			p.m.material.opacity = Math.min(1, k * 6) * (1 - smoothstep(0.7, 1, k));
 			return true;
 		});
 	}
@@ -3873,9 +4033,9 @@ export class ArenaView {
 		const big = { n: 1 };
 		switch (power) {
 			case 'fiery': this.sprite(at, 'flame-01', { n: 6, colour: '#FF9A3C', size: 0.7, life: 0.7, rise: 1.4 }); this.sprite(at, 'smoke-04', { n: 2, colour: '#6E5A4A', size: 0.8, life: 1.1, rise: 0.9, add: false }); break;
-			case 'frostbite': this.sprite(at, 'twirl-01', { n: 2, colour: '#9FD8FF', size: 1.2, life: 0.7, rise: 0.2, spin: 6 }); this.sprite(at, 'star-04', { n: 7, colour: '#DFF3FF', size: 0.35, life: 0.6, rise: 0.4, spread: 0.45 }); break;
+			case 'frostbite': this.sprite(at, 'twirl-01', { n: 2, colour: '#9FD8FF', size: 1.2, life: 0.7, rise: 0.2, spin: 6 }); this.sprite(at, 'flake', { n: 7, colour: '#DFF3FF', size: 0.35, life: 0.6, rise: 0.4, spread: 0.45 }); break;
 			case 'venom': this.sprite(at, 'smoke-04', { n: 5, colour: '#7FC24A', size: 0.7, life: 1.1, rise: 0.7, add: false }); this.sprite(at, 'circle-01', { n: 4, colour: '#B6F07A', size: 0.25, life: 0.9, rise: 0.9, spread: 0.35 }); break;
-			case 'storm': this.sprite(at, 'spark-01', { n: 3, colour: '#C9C2FF', size: 1.6, life: 0.35, rise: 0, spread: 0.15 }); this.sprite(at, 'star-06', { ...big, colour: '#FFFFFF', size: 1.8, life: 0.25, rise: 0 }); break;
+			case 'storm': this.sprite(at, 'zig', { n: 3, colour: '#C9C2FF', size: 1.6, life: 0.35, rise: 0, spread: 0.15 }); this.sprite(at, 'star-06', { ...big, colour: '#FFFFFF', size: 1.8, life: 0.25, rise: 0 }); break;
 			case 'vampiric': this.sprite(at, 'twirl-01', { n: 2, colour: '#E0304A', size: 1.1, life: 0.8, rise: 0.3, spin: -5 }); break;
 			default: break;
 		}
@@ -3889,20 +4049,20 @@ export class ArenaView {
 		const kind = e.shot;
 		// Big and drawn over the scene, so a shot reads on light sand too.
 		const look = { arrow: ['trace-01', '#8A4A1C', 1.1], bolt: ['magic-04', this.colours[e.by] || '#4F7BD9', 0.95], bullet: ['trace-01', '#D9861A', 0.95] }[kind] || ['trace-01', '#5E5245', 0.9];
-		const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: fxTex(look[0]), color: look[1], transparent: true, depthWrite: false, depthTest: false }));
+		const m = new THREE.Sprite(inkSpriteMaterial(look[0], look[1], { depthTest: false }));
 		m.scale.setScalar(look[2]);
 		m.position.copy(from);
 		m.renderOrder = 12;
 		this.scene.add(m);
 		(this.shots ||= []).push({ m, from, to, t: 0, dur: e.flight, kind });
 		// A bright glint riding at the head of the shot.
-		const glint = new THREE.Sprite(new THREE.SpriteMaterial({ map: fxTex('star-04'), color: kind === 'bolt' ? look[1] : '#FFF1C0', transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending }));
+		const glint = new THREE.Sprite(inkSpriteMaterial('star-04', kind === 'bolt' ? look[1] : '#FFF1C0', { depthTest: false }));
 		glint.scale.setScalar(0.45);
 		glint.renderOrder = 13;
 		this.scene.add(glint);
 		this.shots.push({ m: glint, from, to, t: 0, dur: e.flight, kind: kind === 'arrow' ? 'arrow-glint' : 'glint' });
 		if (kind === 'bullet') {
-			const flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: fxTex('muzzle-01'), color: '#FFD36A', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+			const flash = new THREE.Sprite(inkSpriteMaterial('muzzle-01', '#FFD36A'));
 			flash.position.copy(from);
 			flash.scale.setScalar(0.5);
 			this.scene.add(flash);
@@ -3937,13 +4097,19 @@ export class ArenaView {
 		const s = this.state?.[side];
 		if (s && !reducedMotion()) s.recoilV += amount * 14;
 	}
+	// Where a blow lands: the point of the blade (grip side of 0.5 excluded)
+	// nearest the foe's body. A long spear can pass through the foe, so its
+	// very tip is metres behind where the cloth is struck.
+	strikePoint(by, target) {
+		const body = this.warriors[target].position;
+		const p = this.tipOf(by, 0.5), q = this.tipOf(by, 1);
+		const spine = segmentsMeet(p, q, new THREE.Vector3(body.x, 0.3, body.z), new THREE.Vector3(body.x, 1.6, body.z));
+		return spine.gap < 1.2 ? spine.point.clone().lerp(q, 0.15) : q;
+	}
 	// Where the two weapons meet (their blades' nearest points).
 	bladesMeet(a, b) {
 		const seg = (i) => {
-			const w = this.weapons[i];
-			w.updateWorldMatrix(true, false);
-			const y = w.userData.yMax;
-			return [w.localToWorld(new THREE.Vector3(0, y * 0.35, 0)), w.localToWorld(new THREE.Vector3(0, y * 0.98, 0))];
+			return [this.tipOf(i, 0.35), this.tipOf(i, 0.98)];
 		};
 		const [p1, q1] = seg(a), [p2, q2] = seg(b);
 		const m = segmentsMeet(p1, q1, p2, q2);
@@ -3954,6 +4120,26 @@ export class ArenaView {
 	// The ultimate's timeline, in seconds after the cut-in: rise, hang, dive,
 	// the blow lands, the aftermath.
 	static CINE = { dive: 0.85, hit: 1.0, end: 1.35, peak: 1.8, rise: 0.5 };
+
+	// Fetches the baked eye strips for these rig keys (see bakeEyes at the end
+	// of this file): eyeImgs[key] is the file's URL once it has loaded, and
+	// stays unset if neither the .webp nor the .png is there.
+	prefetchEyes(keys) {
+		this.eyeImgs ||= {};
+		for (const key of new Set(keys)) {
+			if (!key || key in this.eyeImgs) continue;
+			this.eyeImgs[key] = null;
+			const tryNext = (exts) => {
+				if (!exts.length) return;
+				const url = new URL(`./onecraft-fx/eyes/${key}.${exts[0]}`, import.meta.url).href;
+				const img = new Image();
+				img.onload = () => { this.eyeImgs[key] = url; };
+				img.onerror = () => tryNext(exts.slice(1));
+				img.src = url;
+			};
+			tryNext(['webp', 'png']);
+		}
+	}
 
 	// A wide letterbox crop of a fighter's face, centred on the eyes, as a
 	// canvas (for the cut-in). Renders from its own camera with the shared
@@ -4054,8 +4240,10 @@ export class ArenaView {
 		const c = this.cine;
 		if (c?.state === 'eyes') {
 			c.state = 'cut';
-			let eyes = null;
-			try { eyes = this.snapshotEyes(c.by, renderer); } catch (err) { console.warn('OneCraft: eyes snapshot failed', err); }
+			// The baked picture of this fighter's eyes (onecraft-fx/eyes/<rigKey>)
+			// when it has loaded; the live snapshot only if there is none.
+			let eyes = this.eyeImgs?.[this.rigs?.[c.by]?.key] || null;
+			if (!eyes) try { eyes = this.snapshotEyes(c.by, renderer); } catch (err) { console.warn('OneCraft: eyes snapshot failed', err); }
 			const go = () => { if (this.cine === c && c.state === 'cut') c.state = 'act'; };
 			// The view holds until the page says the overlay is done (or 2.5 s).
 			Promise.resolve(this.onCutIn?.({ side: c.by, name: c.e.verb || c.e.sig, eyes })).catch(() => {}).then(go);
@@ -4124,7 +4312,301 @@ export class ArenaView {
 		this.shot = { kind: 'wide', t: 0, dur: Infinity, side: 0, cut: false };
 		this.celeb = { side: winnerSide === 0 || winnerSide === 1 ? winnerSide : -1, t: 0, a0: null };
 	}
-	stopCelebrate() { this.celeb = null; }
+	stopCelebrate() { this.celeb = null; this.clearParty(); }
+
+	// ---- the arena's party: confetti for the winner, trash for the loser ----
+	// Both are thrown from the stands (the crowd, or the far rim of the plain
+	// ring) at a fighter, run on real time (so the slow-motion KO does not
+	// crawl them), and are cleared by stopCelebrate() / setFighters().
+	// Timings for the page: call either on the stamp (or just before it).
+	// Confetti: every piece has left the stands within 0.7 s, flies ~1 s, then
+	// flutters down for ~2-3 s and stays on the sand. Trash: thrown over 1.3 s,
+	// each flies 0.9-1.5 s, tomatoes splat on landing, the rest bounce and rest
+	// (all done by ~3.5 s).
+	partyState() {
+		return (this.party ||= { group: new THREE.Group(), dispose: [], hops: [], t: 0 });
+	}
+	// Where the throws come from: [{ rig, at }].
+	partySources() {
+		const crowd = this.env?.crowd || [];
+		if (crowd.length) return crowd.map((rig) => ({ rig, at: rig.group.position.clone().setY(rig.group.position.y + 1.45) }));
+		return Array.from({ length: 12 }, (_, i) => {
+			const a = Math.PI + 0.4 + (i / 11) * (Math.PI - 0.8);
+			return { rig: null, at: new THREE.Vector3(Math.cos(a) * 4.6, 1.6, Math.sin(a) * 4.6) };
+		});
+	}
+	// A fighter's spot on the sand (or the middle, for -1 / no such fighter).
+	partyTarget(side) {
+		const w = side === 0 || side === 1 ? this.warriors[side] : null;
+		return w ? w.position.clone().setY(0) : new THREE.Vector3(0, 0, 0);
+	}
+	// The thrower hops and cheers.
+	partyThrow(src) {
+		const rig = src.rig;
+		if (!rig) return;
+		const P = this.partyState();
+		if (!P.hops.find((h) => h.rig === rig)) P.hops.push({ rig, t: 0, y0: rig.group.position.y });
+		else P.hops.find((h) => h.rig === rig).t = 0;
+		const a = rig.clips?.Cheer ? rig.action('Cheer') : null;
+		if (a && !a.isRunning()) { a.reset(); a.setLoop(THREE.LoopRepeat, Infinity); a.play(); }
+	}
+	// ~150 bright, ink-edged paper pieces shot from the stands at the winner.
+	throwConfetti(winnerSide = -1) {
+		if (!this.warriors.length) return;
+		const P = this.partyState();
+		if (P.confetti) return;
+		if (!P.group.parent) this.scene.add(P.group);
+		const N = SPRITE_CAP.hard <= 90 ? 90 : 150;
+		const quad = new THREE.PlaneGeometry(1, 1);
+		const colMat = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+		// The ink is the same piece a touch bigger, pushed back in depth.
+		const inkMat = new THREE.MeshBasicMaterial({ color: INK, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 });
+		const cols = new THREE.InstancedMesh(quad, colMat, N), inks = new THREE.InstancedMesh(quad, inkMat, N);
+		for (const m of [cols, inks]) { m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false; m.renderOrder = 6; }
+		P.group.add(inks, cols);
+		P.dispose.push(quad, colMat, inkMat, cols, inks);
+		const palette = ['#FF4A5E', '#FFD23F', '#3FC1FF', '#5BE37D', '#FF8A3D', '#C86BFF', '#FFFFFF', '#FF7BC0'];
+		const sources = this.partySources(), target = this.partyTarget(winnerSide);
+		const parts = [];
+		const zero = new THREE.Matrix4().makeScale(0, 0, 0);
+		for (let i = 0; i < N; i++) {
+			const src = sources[Math.floor(Math.random() * sources.length)];
+			const ribbon = Math.random() < 0.3;
+			const T = rand(0.8, 1.4), g = 5;
+			const aim = new THREE.Vector3(target.x + rand(-1.1, 1.1), rand(0.9, 2.4), target.z + rand(-1.1, 1.1));
+			const d = aim.clone().sub(src.at);
+			parts.push({
+				pos: src.at.clone().add(new THREE.Vector3(rand(-0.3, 0.3), rand(-0.1, 0.3), rand(-0.3, 0.3))),
+				vel: new THREE.Vector3(d.x / T * 1.3, (d.y + 0.5 * g * T * T) / T, d.z / T * 1.3),
+				rot: new THREE.Euler(rand(0, 6.28), rand(0, 6.28), rand(0, 6.28), 'YXZ'),
+				spin: new THREE.Vector3(rand(-9, 9), rand(-9, 9), rand(-9, 9)),
+				w: ribbon ? rand(0.2, 0.3) : rand(0.08, 0.13), h: ribbon ? 0.035 : rand(0.05, 0.08),
+				fall: rand(0.7, 1.3), sway: rand(4, 8), ph: rand(0, 6.28), lift: Math.random() * 0.008,
+				delay: rand(0, 0.7), t: 0, landed: false, started: false,
+			});
+			cols.setColorAt(i, new THREE.Color(palette[i % palette.length]));
+			cols.setMatrixAt(i, zero);
+			inks.setMatrixAt(i, zero);
+			this.partyThrow(src);
+		}
+		cols.instanceColor.needsUpdate = true;
+		P.confetti = { cols, inks, parts };
+	}
+	stepConfetti(dt) {
+		const C = this.party?.confetti;
+		if (!C) return;
+		const q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), m = new THREE.Matrix4();
+		const BORDER = 0.026;
+		let dirty = false;
+		C.parts.forEach((c, i) => {
+			if (c.landed) return;
+			c.delay -= dt;
+			if (c.delay > 0) return;
+			c.t += dt;
+			const v = c.vel;
+			const dr = Math.exp(-dt * 1.1);
+			v.x *= dr; v.z *= dr;
+			v.y -= 5 * dt;
+			if (v.y < -c.fall) v.y += (-c.fall - v.y) * Math.min(1, dt * 6);
+			// Paper flutters: it slides from side to side as it falls.
+			if (v.y < 0) { v.x += Math.sin(c.t * c.sway + c.ph) * dt * 2.4; v.z += Math.cos(c.t * c.sway * 0.8 + c.ph) * dt * 2.4; }
+			c.pos.addScaledVector(v, dt);
+			c.rot.x += c.spin.x * dt; c.rot.y += c.spin.y * dt; c.rot.z += c.spin.z * dt;
+			if (c.pos.y <= 0.012 + c.lift) {
+				// Down on the sand: flat, turned a random way, and still.
+				c.pos.y = 0.012 + c.lift;
+				c.rot.set(-Math.PI / 2, 0, rand(0, 6.28), 'YXZ');
+				c.landed = true;
+			}
+			q.setFromEuler(c.rot);
+			p.copy(c.pos);
+			m.compose(p, q, s.set(c.w, c.h, 1));
+			C.cols.setMatrixAt(i, m);
+			m.compose(p, q, s.set(c.w + BORDER, c.h + BORDER, 1));
+			C.inks.setMatrixAt(i, m);
+			dirty = true;
+		});
+		if (dirty) { C.cols.instanceMatrix.needsUpdate = true; C.inks.instanceMatrix.needsUpdate = true; }
+	}
+
+	// ~25 cartoon rubbish things lobbed from the crowd at the loser.
+	throwTrash(loserSide = -1) {
+		if (!this.warriors.length) return;
+		const P = this.partyState();
+		if (P.trash) return;
+		if (!P.group.parent) this.scene.add(P.group);
+		const mk = (geo, colour, w = 0.014) => inked(geo, toon({ color: colour }), w);
+		const at = (o, x, y, z) => { o.position.set(x, y, z); return o; };
+		const templates = {
+			tomato: () => { const g = new THREE.Group(); g.add(mk(new THREE.SphereGeometry(0.12, 10, 8), 0xd8392b), at(mk(new THREE.ConeGeometry(0.055, 0.05, 5), 0x4a9a3a, 0.01), 0, 0.115, 0)); return g; },
+			fishbone: () => {
+				const g = new THREE.Group();
+				g.add(mk(new THREE.BoxGeometry(0.36, 0.03, 0.03), 0xf1e6cf, 0.01));
+				for (let i = 0; i < 4; i++) for (const sd of [-1, 1]) { const r = at(mk(new THREE.BoxGeometry(0.025, 0.02, 0.13), 0xf1e6cf, 0.008), -0.09 + i * 0.07, 0, sd * 0.05); r.rotation.y = sd * 0.5; g.add(r); }
+				const head = at(mk(new THREE.ConeGeometry(0.07, 0.12, 4), 0xf1e6cf, 0.01), 0.23, 0, 0); head.rotation.z = -Math.PI / 2;
+				const tail = at(mk(new THREE.ConeGeometry(0.06, 0.1, 3), 0xf1e6cf, 0.01), -0.22, 0, 0); tail.rotation.z = Math.PI / 2;
+				g.add(head, tail);
+				return g;
+			},
+			boot: () => {
+				const g = new THREE.Group();
+				g.add(at(mk(new THREE.BoxGeometry(0.13, 0.22, 0.13), 0x7a4a2a), -0.05, 0.05, 0), at(mk(new THREE.BoxGeometry(0.28, 0.1, 0.13), 0x7a4a2a), 0.03, -0.1, 0), at(mk(new THREE.BoxGeometry(0.29, 0.035, 0.135), 0x3b2a1e, 0.01), 0.03, -0.165, 0));
+				return g;
+			},
+			paper: () => { const g = new THREE.Group(); g.add(mk(new THREE.IcosahedronGeometry(0.1, 0), 0xf5f0e0)); return g; },
+			cabbage: () => { const g = new THREE.Group(); g.add(mk(new THREE.IcosahedronGeometry(0.15, 1), 0x6fb040, 0.016), at(new THREE.Mesh(new THREE.IcosahedronGeometry(0.09, 1), toon({ color: 0xb8e07a })), 0, 0.06, 0)); return g; },
+		};
+		const radius = { tomato: 0.12, fishbone: 0.08, boot: 0.12, paper: 0.1, cabbage: 0.15 };
+		const kinds = ['tomato', 'tomato', 'tomato', 'tomato', 'fishbone', 'boot', 'paper', 'paper', 'cabbage', 'cabbage'];
+		const tmpl = {};
+		for (const k of new Set(kinds)) { tmpl[k] = templates[k](); P.dispose.push({ dispose: () => disposeTree(tmpl[k]) }); }
+		const sources = this.partySources(), target = this.partyTarget(loserSide);
+		const items = [];
+		const N = SPRITE_CAP.hard <= 90 ? 16 : 25;
+		for (let i = 0; i < N; i++) {
+			const kind = kinds[i % kinds.length];
+			const src = sources[Math.floor(Math.random() * sources.length)];
+			const m = tmpl[kind].clone();
+			m.visible = false;
+			P.group.add(m);
+			const T = rand(0.9, 1.5), g = 9.8;
+			// Most are aimed at the loser; the rest miss on the sand around them.
+			const hitIt = Math.random() < 0.55;
+			const aim = new THREE.Vector3(target.x + rand(-1, 1) * (hitIt ? 0.25 : 1.3), radius[kind], target.z + rand(-1, 1) * (hitIt ? 0.25 : 1.3));
+			const d = aim.sub(src.at);
+			items.push({
+				m, kind, r: radius[kind], pos: src.at.clone(), vel: new THREE.Vector3(d.x / T, (d.y + 0.5 * g * T * T) / T, d.z / T),
+				spin: new THREE.Vector3(rand(-8, 8), rand(-8, 8), rand(-8, 8)), delay: rand(0, 1.3), bounces: 0, done: false, struck: false, src,
+			});
+		}
+		P.trash = { items, splats: [], target, loser: loserSide };
+	}
+	// A flat, ink-edged red splat on the sand with a few flecks around it.
+	splat(x, z, size = 1) {
+		const P = this.partyState(), T = P.trash;
+		if (!T || T.splats.length >= 14) return;
+		if (!T.mats) {
+			T.mats = { red: new THREE.MeshBasicMaterial({ color: 0xd63a2a, side: THREE.DoubleSide }), ink: new THREE.MeshBasicMaterial({ color: INK, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 }) };
+			P.dispose.push(T.mats.red, T.mats.ink);
+		}
+		const shape = new THREE.Shape(), n = 12, R = rand(0.2, 0.3) * size;
+		for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2, r = R * (i % 2 ? rand(0.55, 0.75) : rand(0.95, 1.25)); (i ? shape.lineTo : shape.moveTo).call(shape, Math.cos(a) * r, Math.sin(a) * r); }
+		shape.closePath();
+		const geo = new THREE.ShapeGeometry(shape), fleck = new THREE.CircleGeometry(0.04 * size, 7);
+		P.dispose.push(geo, fleck);
+		const g = new THREE.Group();
+		const inkM = new THREE.Mesh(geo, T.mats.ink), redM = new THREE.Mesh(geo, T.mats.red);
+		inkM.scale.setScalar(1.22); inkM.position.z = -0.002; redM.position.z = 0.002;
+		g.add(inkM, redM);
+		for (let i = 0; i < 3; i++) {
+			const a = rand(0, 6.28), r = R * rand(1.5, 2.1);
+			const fi = new THREE.Mesh(fleck, T.mats.ink), fr = new THREE.Mesh(fleck, T.mats.red);
+			fi.scale.setScalar(1.5); fi.position.set(Math.cos(a) * r, Math.sin(a) * r, -0.002); fr.position.set(Math.cos(a) * r, Math.sin(a) * r, 0.002);
+			g.add(fi, fr);
+		}
+		g.rotation.set(-Math.PI / 2, 0, rand(0, 6.28));
+		g.position.set(x, 0.006, z);
+		g.scale.setScalar(0.3);
+		g.userData.age = 0;
+		P.group.add(g);
+		T.splats.push(g);
+	}
+	stepTrash(dt) {
+		const T = this.party?.trash;
+		if (!T) return;
+		const ground = (it) => it.r * 0.8;
+		for (const it of T.items) {
+			if (it.done) continue;
+			it.delay -= dt;
+			if (it.delay > 0) continue;
+			if (!it.m.visible) { it.m.visible = true; it.m.position.copy(it.pos); this.partyThrow(it.src); }
+			it.vel.y -= 9.8 * dt;
+			it.pos.addScaledVector(it.vel, dt);
+			it.m.rotation.x += it.spin.x * dt; it.m.rotation.y += it.spin.y * dt; it.m.rotation.z += it.spin.z * dt;
+			// Landing on the loser: tomatoes burst, the rest bounce off.
+			if (!it.struck && it.vel.y < 0 && it.pos.y < 0.75 && Math.hypot(it.pos.x - T.target.x, it.pos.z - T.target.z) < 0.5 && T.loser >= 0) {
+				it.struck = true;
+				if (it.kind === 'tomato') {
+					this.sprite(it.pos, 'drop', { n: 7, colour: '#D63A2A', size: 0.22, life: 0.6, rise: 1.4, spread: 0.1 });
+					this.fx.layers.burst.add({ x: it.pos.x, y: it.pos.y, z: it.pos.z, life: 0.3, size: 0.55, grow: 0.8, rot: Math.random() * 6, c: rgb('#FF6A4A'), fade: 'pulse' });
+					this.splat(it.pos.x + rand(-0.2, 0.2), it.pos.z + rand(0.1, 0.4), 1);
+					it.m.visible = false; it.done = true;
+					continue;
+				}
+				it.vel.set(rand(-1.2, 1.2), 1.6, rand(0.4, 1.4));
+			}
+			if (it.pos.y <= ground(it)) {
+				it.pos.y = ground(it);
+				if (it.kind === 'tomato') {
+					this.sprite(it.pos, 'drop', { n: 5, colour: '#D63A2A', size: 0.2, life: 0.5, rise: 1.2, spread: 0.1 });
+					this.splat(it.pos.x, it.pos.z, 1);
+					it.m.visible = false; it.done = true;
+					continue;
+				}
+				it.bounces++;
+				it.vel.y = -it.vel.y * 0.38;
+				it.vel.x *= 0.55; it.vel.z *= 0.55;
+				it.spin.multiplyScalar(0.5);
+				this.fx.dust(it.pos.x);
+				if (it.vel.y < 0.8 || it.bounces > 2) { it.vel.set(0, 0, 0); it.spin.set(0, 0, 0); it.done = true; }
+			}
+			it.m.position.copy(it.pos);
+		}
+		for (const g of T.splats) {
+			g.userData.age += dt;
+			g.scale.setScalar(Math.min(1, easeOutBack(Math.min(1, g.userData.age / 0.18))) * 1 || 0.01);
+		}
+	}
+	// Crowd members who threw: a little hop.
+	stepHops(dt) {
+		const P = this.party;
+		if (!P) return;
+		for (const h of P.hops) {
+			if (h.t >= 0.45) continue;
+			h.t += dt;
+			h.rig.group.position.y = h.y0 + (h.t < 0.45 ? Math.sin((h.t / 0.45) * Math.PI) * 0.18 : 0);
+			if (h.t >= 0.45) h.rig.group.position.y = h.y0;
+		}
+	}
+	stepParty(dt) {
+		if (!this.party) return;
+		this.stepHops(dt);
+		this.stepConfetti(dt);
+		this.stepTrash(dt);
+	}
+	// Everything thrown goes away (and the crowd lands).
+	clearParty() {
+		const P = this.party;
+		if (!P) return;
+		for (const h of P.hops) h.rig.group.position.y = h.y0;
+		P.group.removeFromParent();
+		for (const d of P.dispose) d.dispose?.();
+		this.party = null;
+	}
+
+	// The page's stamp slams down: a hard, short, vertical camera shake and a
+	// ring of dust and sand thrown out across the sand. strength: 1 normal,
+	// up to 2 for a big one. Works during celebrate() (the shake is added to
+	// the camera after the orbit, on real time). Call it on the stamp's impact.
+	stomp(strength = 1) {
+		const k = clamp(strength, 0.2, 2);
+		if (!reducedMotion()) {
+			this.stompShake = { t: 0, dur: 0.35, amp: 0.2 * k };
+			this.roll = (this.roll || 0) + (Math.random() < 0.5 ? -1 : 1) * 0.02 * k;
+		}
+		const L = this.fx.layers;
+		const n = Math.round(30 * Math.min(1.5, k));
+		for (let i = 0; i < n; i++) {
+			const a = (i / n) * Math.PI * 2 + rand(-0.1, 0.1), sp = rand(4.5, 6.5) * (0.8 + 0.2 * k);
+			L.puff.add({ x: Math.cos(a) * 0.9, y: 0.1, z: Math.sin(a) * 0.9, vx: Math.cos(a) * sp, vy: rand(0.3, 0.9), vz: Math.sin(a) * sp, life: rand(0.55, 0.85), size: rand(0.4, 0.6), grow: 1.3, c: rgb(i % 3 ? '#E6D3AA' : '#C9B28A'), alpha: 1 });
+		}
+		// Sand chips thrown up and out.
+		for (let i = 0; i < 14; i++) {
+			const a = rand(0, Math.PI * 2), sp = rand(1.5, 4);
+			L.spark.add({ x: Math.cos(a) * 0.9, y: 0.1, z: Math.sin(a) * 0.9, vx: Math.cos(a) * sp, vy: rand(2, 5), vz: Math.sin(a) * sp, life: rand(0.4, 0.7), size: rand(0.1, 0.16), spin: 8, c: rgb('#C9A46A'), g: 1 });
+		}
+		this.fx.marks.ring(0, 2.4 + 0.4 * k, 0);
+	}
 	// Kept for older callers.
 	hit(side) { this.event({ kind: 'hit', by: 1 - side, crit: false, blocked: false }); }
 	frozen() { return this.stop > 0 || !!this.cine; }
@@ -4140,10 +4622,16 @@ export class ArenaView {
 		this.fx.hit(this.tipOf(side), { crit: false, blocked: true, heavy: false, colour: '#8f857a', dir: 0 });
 	}
 
+	// The one place every weapon-borne effect (trail, glint, sparks, shed
+	// motes, shots, clashes) asks for a point on the weapon: frac of the way
+	// from the grip (0) to the mesh's real tip (1), in world space as the
+	// weapon is held this frame: its matrix chain is refreshed from the bones'
+	// current pose, so the point goes through bone, wrist (1/k), the weapon's
+	// own scale and recoil.
 	tipOf(side, frac = 0.92) {
 		const w = this.weapons[side];
 		w.updateWorldMatrix(true, false);
-		return w.localToWorld(new THREE.Vector3(0, w.userData.yMax * frac, 0));
+		return w.localToWorld(new THREE.Vector3(0, (w.userData.tipY ?? w.userData.yMax) * frac, 0));
 	}
 
 	// Screen position (container px) above a fighter, for overlay bursts.
@@ -4172,6 +4660,7 @@ export class ArenaView {
 		this.stepSprites(dt);
 		this.stepTimed(dt);
 		this.stepDizzy(dt);
+		this.stepParty(this.rawDt || dt);
 		// Lasting statuses keep showing on the fighter.
 		if (this.fight && !this.fight.over) {
 			this.statusT = (this.statusT || 0) + dt;
@@ -4186,9 +4675,9 @@ export class ArenaView {
 					}
 					if (fi.venom > 0 && Math.random() < 0.5) this.sprite(at, 'smoke-04', { colour: '#7FC24A', size: 0.45, life: 0.9, rise: 0.6, spread: 0.3, add: false, soft: true });
 					if (fi.venom > 0 && Math.random() < 0.6) this.sprite(at, 'circle-01', { colour: '#B6F07A', size: 0.18, life: 1, rise: 0.9, spread: 0.3, soft: true });
-					if (fi.frozen > 0 && Math.random() < 0.6) this.sprite(at, 'star-04', { colour: '#DFF3FF', size: 0.3, life: 0.5, rise: 0.1, spread: 0.4, soft: true });
+					if (fi.frozen > 0 && Math.random() < 0.6) this.sprite(at, 'flake', { colour: '#DFF3FF', size: 0.3, life: 0.5, rise: 0.1, spread: 0.4, soft: true });
 					if (fi.frozen > 0 && Math.random() < 0.25) this.sprite(at, 'twirl-01', { colour: '#BFE4FF', size: 0.7, life: 0.6, rise: 0.1, spread: 0.2, spin: 3, soft: true });
-					else if (fi.frost > 0 && Math.random() < 0.3) this.sprite(at, 'star-04', { colour: '#DFF3FF', size: 0.22, life: 0.5, rise: 0.1, spread: 0.4, soft: true });
+					else if (fi.frost > 0 && Math.random() < 0.3) this.sprite(at, 'flake', { colour: '#DFF3FF', size: 0.22, life: 0.5, rise: 0.1, spread: 0.4, soft: true });
 				});
 			}
 		}
@@ -4215,8 +4704,7 @@ export class ArenaView {
 			if (fi.phase !== s.phase) {
 				if (fi.phase === 'windup') s.variant = Math.floor(Math.random() * attackCount(fi.type));
 				if (fi.phase === 'swing') this.onSound?.('swing', { type: fi.type });
-				// Now and then, ride over the shoulder of whoever winds up.
-				if (fi.phase === 'windup' && this.shot.kind === 'wide' && this.intro >= 1 && Math.random() < 0.1 && this.closeOk(7)) this.cue('ots', i, fi.windup + 0.6);
+				// (No over-the-shoulder cut on a wind-up: it broke the flow.)
 				s.phase = fi.phase;
 			}
 			for (const k of ['flinch', 'block', 'dizzy']) s[k] = Math.max(0, s[k] - dt * (k === 'dizzy' ? 0.8 : 3));
@@ -4334,8 +4822,12 @@ export class ArenaView {
 		const sy = this.shake ? (Math.random() - 0.5) * this.shake : 0;
 		this.roll *= Math.max(0, 1 - dt * 6);
 		// Intro: swoop in from high and wide. KO: orbit the winner.
-		let angle = (1 - ease(this.intro)) * 0.9 + Math.sin(this.time * 0.25) * 0.05;
-		let lift = (1 - ease(this.intro)) * 2.2;
+		// (Kept close: the fighters fill the frame from the first second, the
+		// swoop is a short arc and the look-up at the stands waits for the end.)
+		const ie = ease(this.intro);
+		let angle = (1 - ie) * 0.55 + Math.sin(this.time * 0.25) * 0.05;
+		let lift = (1 - ie) * 1.0;
+		d *= 0.9 + 0.1 * ie;
 		let cx = this.camMid;
 		if (this.fight.over) {
 			const w = this.warriors[this.fight.winner];
@@ -4346,7 +4838,7 @@ export class ArenaView {
 		}
 		const off = d * 0.25;
 		// With stands around, look up a little more: the crowd is the show too.
-		const tall = this.env && this.camera.aspect < 0.9 ? 0.55 : this.env ? 0.25 : 0;
+		const tall = (this.env && this.camera.aspect < 0.9 ? 0.55 : this.env ? 0.25 : 0) * ie;
 		const pos = new THREE.Vector3(cx + Math.sin(angle) * d + off * Math.cos(angle), 1.3 + d * 0.3 + lift, Math.cos(angle) * d);
 		const look = new THREE.Vector3(cx, 0.95 + tall, this.camMidZ);
 		pos.z += this.camMidZ;
@@ -4434,8 +4926,18 @@ export class ArenaView {
 			this.camLook.lerp(look, r);
 		}
 		this.camera.position.copy(this.camPos);
-		this.camera.position.x += sx;
-		this.camera.position.y += sy;
+		this.keepClear(dt);
+		// The stamp's stomp: a short, hard shake, mostly up and down, on real time.
+		let stx = 0, sty = 0;
+		const sk = this.stompShake;
+		if (sk) {
+			sk.t += this.rawDt || dt;
+			const f = 1 - sk.t / sk.dur;
+			if (f <= 0) this.stompShake = null;
+			else { sty = (Math.sin(sk.t * 70) * 0.8 + (Math.random() - 0.5) * 0.4) * sk.amp * f * f; stx = (Math.random() - 0.5) * 0.3 * sk.amp * f * f; }
+		}
+		this.camera.position.x += sx + stx;
+		this.camera.position.y += sy + sty;
 		this.camera.lookAt(this.camLook);
 		this.camera.rotation.z += this.roll;
 		void st;
@@ -6678,3 +7180,97 @@ class ArenaEnv {
 		});
 	}
 }
+
+// ------------------------------------------------------- eyes baking -----
+
+// DEV ONLY. Bakes the cut-in's eye strips, one picture per rig key.
+//
+// How to run it (once, whenever a model or the framing changes):
+//   1. Serve the site and open the game in a desktop browser (console open).
+//   2. await __oneCraftBakeEyes()          // all five rigs, downloads <key>.png
+//      await __oneCraftBakeEyes({ keys: ['knight'], download: false })  // just look
+//      The result is { rigKey: dataURL }; to eyeball one: open(result.knight).
+//   3. If a strip is off, tune just that rig and bake it again:
+//      await __oneCraftBakeEyes({ keys: ['monk'], tune: { monk: { eye: 0.66, width: 1.5, dx: 0.01 } } })
+//      eye   = where the eye line sits in the head mesh's height (0..1 from the
+//              chin, default 0.68; 0.62 to 0.72 is the range that works)
+//      width = the strip's width as a multiple of the head's width (default 1.3)
+//      dx    = metres to slide the view sideways (+ moves the face to the right
+//              in the picture; use it to centre both eyes)
+//      mesh  = a regexp source naming the head mesh, if the guess is wrong
+//   4. Save the downloaded files in playground/onecraft-fx/eyes/ (the game
+//      prefers <key>.webp, then <key>.png; convert with cwebp to save bytes).
+// Options: keys, w, h (default 1500 x 450), ratio (pixel ratio, default 2, so
+// the file is 3000 x 900), background (a CSS colour, or null for transparent:
+// the default; the strip's own ink is the cut-in's black), download, tune.
+// Each rig stands alone in its idle pose at frame 0, the camera 2.5 m in front
+// on the head's own level (fronto-parallel, a narrow telephoto), the near
+// plane clipping away a hood's brim or a fringe, the ink outline kept.
+// Rig keys: knight, duelist, brute, mystic, monk.
+export async function bakeEyes(opts = {}) {
+	const { keys = Object.keys(RIG_FILE), w = 1500, h = 450, ratio = 2, background = null, download = true, tune = {} } = opts;
+	await preloadRigs(keys);
+	const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+	renderer.outputColorSpace = THREE.SRGBColorSpace;
+	renderer.setPixelRatio(1);
+	renderer.setSize(w * ratio, h * ratio, false);
+	renderer.setClearColor(background ? new THREE.Color(background) : 0x000000, background ? 1 : 0);
+	const out = {};
+	for (const key of keys) {
+		const t = tune[key] || {};
+		const rig = new Rig(key);
+		const scene = new THREE.Scene();
+		scene.add(rig.group, new THREE.AmbientLight(0xffffff, 1.1));
+		// Idle, frame 0.
+		const idle = rig.action('Idle');
+		if (idle) { idle.reset().play(); idle.setEffectiveWeight(1); idle.time = 0; }
+		rig.mixer.update(0);
+		rig.group.updateMatrixWorld(true);
+		// The rig faces +X on the floor: the camera goes out along +X, and
+		// 'across' (z) is the picture's horizontal.
+		const face = new THREE.Vector3(1, 0, 0), across = new THREE.Vector3(0, 0, 1);
+		const head = rig.model.getObjectByName('head');
+		const skull = rig.meshes.find((m) => m.isSkinnedMesh && new RegExp(t.mesh || 'head', 'i').test(m.name) && !/hat|helm|hood/i.test(m.name))
+			|| rig.meshes.find((m) => m.isSkinnedMesh && /head/i.test(m.name));
+		let at = (head ? head.getWorldPosition(new THREE.Vector3()) : new THREE.Vector3(0, 1.4, 0)).add(new THREE.Vector3(0, 0.45, 0));
+		let headW = 0.6, front = 0.2;
+		if (skull) {
+			skull.updateMatrixWorld(true);
+			const box = new THREE.Box3().setFromObject(skull, true);
+			if (!box.isEmpty()) {
+				const c = box.getCenter(new THREE.Vector3());
+				at = new THREE.Vector3(c.x, box.min.y + (t.eye ?? 0.68) * (box.max.y - box.min.y), c.z);
+				headW = box.max.z - box.min.z;
+				// The face is a little behind the brim and the fringe: 10 % of the depth.
+				front = Math.max(0.02, box.max.x - 0.1 * (box.max.x - box.min.x) - at.x);
+			}
+		}
+		at.addScaledVector(across, t.dx || 0);
+		const dist = 2.5, aspect = w / h, view = headW * (t.width ?? 1.3);
+		const fov = (2 * Math.atan(view / 2 / dist / aspect) * 180) / Math.PI;
+		const cam = new THREE.PerspectiveCamera(fov, aspect, THREE.MathUtils.clamp(dist - front - 0.025, 0.05, dist - 0.05), dist + 2);
+		cam.position.copy(at).addScaledVector(face, dist);
+		cam.lookAt(at);
+		cam.updateMatrixWorld(true);
+		const key1 = new THREE.DirectionalLight(0xffffff, 1.6);
+		key1.position.copy(cam.position);
+		key1.target.position.copy(at);
+		scene.add(key1, key1.target);
+		renderer.render(scene, cam);
+		out[key] = renderer.domElement.toDataURL('image/png');
+		if (download) {
+			const a = document.createElement('a');
+			a.href = out[key];
+			a.download = `${key}.png`;
+			document.body.append(a);
+			a.click();
+			a.remove();
+			await new Promise((r) => setTimeout(r, 400)); // browsers throttle bursts of downloads
+		}
+		scene.remove(rig.group);
+		disposeTree(rig.group);
+	}
+	renderer.dispose();
+	return out;
+}
+if (typeof window !== 'undefined') window.__oneCraftBakeEyes = bakeEyes;
