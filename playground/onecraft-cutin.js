@@ -51,13 +51,13 @@ export function playCutIn({ root, eyes = null, name = '', colour = '#ffd36a' } =
 	if (reduced()) {
 		// No slamming: a short fade in and out.
 		return new Promise((resolve) => {
-			const a = el.animate([{ opacity: 0 }, { opacity: 1, offset: 0.25 }, { opacity: 1, offset: 0.75 }, { opacity: 0 }], { duration: 700, easing: 'linear' });
+			const a = el.animate([{ opacity: 0 }, { opacity: 1, offset: 0.25 }, { opacity: 1, offset: 0.75 }, { opacity: 0 }], { duration: 1000, easing: 'linear' });
 			a.onfinish = () => done(resolve);
 			a.oncancel = () => done(resolve);
 		});
 	}
-	// In 0.15 s, hold ~0.7 s drifting, out 0.2 s.
-	const IN = 150, HOLD = 700, OUT = 200, total = IN + HOLD + OUT;
+	// In 0.15 s, hold 1.4 s drifting (long enough to read the eyes), out 0.2 s.
+	const IN = 150, HOLD = 1400, OUT = 200, total = IN + HOLD + OUT;
 	const at = (ms) => ms / total;
 	const tilt = -7;
 	const slide = (from, mid, to) => [

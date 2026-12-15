@@ -44,10 +44,11 @@
 			<section class="screen screen-home" data-screen="home" aria-labelledby="home-title">
 				<header class="home-header">
 					<h1 class="game-title" id="home-title">OneCraft</h1>
+					<button class="btn btn-small mute-btn lang-btn" data-action="lang" data-bind="lang-btn" aria-label="Switch to Chinese" lang="zh">中</button>
 				</header>
 				<!-- The forge hall: the smith at work, your weapons on the wall. -->
 				<div class="stage ink-box hall-stage" data-bind="hall-stage">
-					<div class="audio-btns"><button class="btn btn-small mute-btn lang-btn" data-action="lang" data-bind="lang-btn" aria-label="Switch to Chinese" lang="zh">中</button><button class="btn btn-small mute-btn" data-action="mute" aria-pressed="false" aria-label="Mute sound"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path class="spk" d="M4 9h4l5-4v14l-5-4H4z"/><path class="wave" d="M16 9a4 4 0 0 1 0 6"/><path class="wave" d="M18.5 6.5a7.5 7.5 0 0 1 0 11"/><path class="cross" d="M16 9l5 6M21 9l-5 6"/></svg></button><button class="btn btn-small mute-btn music-btn" data-action="mute-music" aria-pressed="false" aria-label="Mute music"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path class="spk" d="M9 18V6l10-2v12"/><circle class="spk" cx="6.5" cy="18" r="2.5"/><circle class="spk" cx="16.5" cy="16" r="2.5"/><path class="cross" d="M3 3l18 18"/></svg></button></div>
+					<div class="audio-btns"><button class="btn btn-small mute-btn" data-action="mute" aria-pressed="false" aria-label="Mute sound"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path class="spk" d="M4 9h4l5-4v14l-5-4H4z"/><path class="wave" d="M16 9a4 4 0 0 1 0 6"/><path class="wave" d="M18.5 6.5a7.5 7.5 0 0 1 0 11"/><path class="cross" d="M16 9l5 6M21 9l-5 6"/></svg></button><button class="btn btn-small mute-btn music-btn" data-action="mute-music" aria-pressed="false" aria-label="Mute music"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path class="spk" d="M9 18V6l10-2v12"/><circle class="spk" cx="6.5" cy="18" r="2.5"/><circle class="spk" cx="16.5" cy="16" r="2.5"/><path class="cross" d="M3 3l18 18"/></svg></button></div>
 					<p class="no-webgl" data-bind="hall-fallback" data-i18n="fallback.hall" hidden>3D isn't available here, but you can still forge.</p>
 				</div>
 				<div class="home-actions">

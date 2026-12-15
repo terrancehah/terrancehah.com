@@ -20,9 +20,10 @@
 .cutin-paper { top: -9%; height: 118%; background: var(--craft-bubble, #fffaf0); filter: drop-shadow(0 6px 0 rgb(27 20 15 / 0.6)); }
 .cutin-ink { top: 0; height: 100%; background: var(--craft-ink, #1b140f); overflow: hidden; }
 .cutin-eyes { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; will-change: transform; }
-/* The close crop, contrasty, with a cut of gold across it. */
+/* The close crop (a ~3.3:1 letterbox of the face, eyes at its centre): the
+   face fills the strip's width, cropped top and bottom to the strip. */
 .cutin-eyes-img {
-	height: 100%; width: auto; max-width: none; display: block;
+	width: 100%; height: 100%; max-width: none; display: block; object-fit: cover; object-position: 50% 50%;
 	filter: contrast(1.35) saturate(1.1) drop-shadow(0 0 0 var(--cutin-colour));
 	-webkit-mask-image: linear-gradient(90deg, transparent 0, #000 12%, #000 88%, transparent 100%);
 	mask-image: linear-gradient(90deg, transparent 0, #000 12%, #000 88%, transparent 100%);

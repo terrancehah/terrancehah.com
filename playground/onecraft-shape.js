@@ -379,7 +379,26 @@ export function analyse(outline, grip, opts = {}) {
 		const top = headBins.slice(-n);
 		taper = top.reduce((t, w) => t + w, 0) / n / (headW || 1);
 	}
+	// Head solidity: how much of the head's width is one solid run, row by row
+	// (fine scanlines up the head). A ball, block or spiked lump is one wide
+	// run on every row (~0.75 to 1). A curl, spiral, ring or hook of thin
+	// ribbon crosses as several short runs (~0.3 to 0.5): a hollow trim on the
+	// rod, not mass. 1 when there is no head.
+	let headSolidity = 1;
+	if (headBins.length) {
+		const v0 = vMin + (headStartBin / BINS) * L, rows = 36;
+		let sum = 0, n = 0;
+		for (let i = 0; i < rows; i++) {
+			const runs = scanRuns(local, v0 + ((i + 0.5) / rows) * (vMin + L - v0));
+			let best = 0;
+			for (const r of runs) best = Math.max(best, r[1] - r[0]);
+			sum += Math.min(1, best / (headW || 1));
+			n++;
+		}
+		headSolidity = n ? sum / n : 1;
+	}
 	return {
+		headSolidity,
 		pts, local, grip, tip, axis: ax, far, L, vMin, BINS, width, center, fill, mirror: !!opts.mirror,
 		gripT, shaftW, headStartBin, headStartT: headStartBin >= 0 ? headStartBin / BINS : 1,
 		headW, headLen, headFill, maxW, asym, twoSided, hook, hookW, crook, bend, wiggles, guard, pointy, taper,
@@ -404,18 +423,23 @@ export function classify(a) {
 	const both = (a.twoSided || 0) * Math.min(1, hw * 6) * (1 - hook);
 	s.axe = (hasHead ? Math.min(1.4, a.asym * 4) : 0) + (hasHead && a.headLen < 0.6 ? 0.5 : 0) + hw * 1.2 - thin * 4 - both * 1.4 - hook * 1.5;
 	const taper = a.taper ?? 1;
+	// Ribbon-like head: a thin curl, spiral, ring or loop on the rod has low
+	// solidity (no single wide run). A mace needs real mass; this is a wand's
+	// curl. 0 for solid heads (>= 0.62), 1 for clearly thin ones (<= 0.37).
+	const ribbon = hasHead ? Math.max(0, Math.min(1, (0.62 - (a.headSolidity ?? 1)) / 0.25)) : 0;
 	// Small head for its length, no point: a staff's knob or orb, not a mace.
 	const knob = hasHead && hw < 0.13 && a.pointy < 0.4 && taper > 0.45 ? 1 : 0;
 	s.blunt = (hasHead && a.headLen < 0.5 ? 0.7 : 0) + hw * 2.6 + sym * 0.5 - a.pointy * 0.8 - thin * 3 - a.asym * 1.5 + both * 1.1 - hook * 2.5
 		- (hasHead ? Math.max(0, 0.55 - taper) * 3.2 : 0) - knob * 1.4
 		// A curl that hangs back down beside the pole (a shepherd's crook) is
 		// a hollow hook, not a solid lump: not a mace.
-		- crook * 1.5;
+		- crook * 1.5
+		- ribbon * 2.5;
 	// A spear's head is a small blade that narrows to a point.
 	s.spear = (hasHead && a.headLen < 0.32 ? 0.8 : 0) + Math.min(1, a.aspect / 9) * 0.8 + a.pointy * 0.7 - hw * 2 - thin * 2
 		+ (hasHead && a.headLen < 0.4 ? (0.55 - taper) * 2.8 : 0);
 	s.scythe = a.bend * 9 + (a.asym > 0.3 ? 0.4 : 0) + thin * 5 - a.wiggles * 0.35 + hook * 2.2;
-	s.staff = (!hasHead ? 1.4 : 0) + Math.min(1, a.aspect / 10) * 0.6 - a.pointy * 0.8 - a.bend * 10 * (1 - crook) + crook * 2.6 + knob * 1.6;
+	s.staff = (!hasHead ? 1.4 : 0) + Math.min(1, a.aspect / 10) * 0.6 - a.pointy * 0.8 - a.bend * 10 * (1 - crook) + crook * 2.6 + knob * 1.6 + ribbon * 1.6;
 	s.oddity = Math.max(0, a.wiggles - 1) * 0.55 + a.crossings * 0.6 + (a.bend > 0.25 && a.wiggles >= 2 ? 0.8 : 0);
 	// A mirrored drawing is the same on both sides: never a scythe.
 	if (a.mirror) s.scythe = -9;
