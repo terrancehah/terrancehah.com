@@ -3236,7 +3236,7 @@ function renderRankedResult(won) {
 	el.innerHTML = `
 		<p class="ranked-delta">${signed(res.delta)}</p>
 		<p class="online-h">${tx('online.ratingChange', { before: Math.round(res.ratingBefore), after: Math.round(res.ratingAfter), delta: signed(res.delta) })}</p>
-		<p class="opp-weapon">${hide ? clothSvg('opp-thumb') : outlineSvg(rec.outline, 'opp-thumb')}<span><b>${esc(hide ? tx('online.hidden') : nm.weapon(rec))}</b> · ${esc(hide ? tx('kind.relic') : kindLabel(rec))} · ${tx('online.by', { owner: esc(r.owner) })}</span></p>
+		<p class="opp-weapon">${hide ? clothSvg('opp-thumb') : outlineSvg(rec.outline, 'opp-thumb')}<span>${getLang() === 'zh' ? `${esc(r.owner)}的<b>${esc(hide ? tx('online.hidden') : nm.weapon(rec))}</b> · ${esc(hide ? tx('kind.relic') : kindLabel(rec))}` : `<b>${esc(hide ? tx('online.hidden') : nm.weapon(rec))}</b> · ${esc(hide ? tx('kind.relic') : kindLabel(rec))} · ${tx('online.by', { owner: esc(r.owner) })}`}</span></p>
 		<button class="btn btn-small" data-action="ranked-back">${tx('online.backRanked')}</button>`;
 }
 
