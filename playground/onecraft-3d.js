@@ -4235,7 +4235,8 @@ export class ArenaView {
 			this._ray.set(look, d.divideScalar(l));
 			this._ray.near = 0;
 			this._ray.far = l;
-			const h = this._ray.intersectObjects(this.occluders, false)[0];
+			const clip = this.env?.clip;
+			const h = this._ray.intersectObjects(this.occluders, false).find((x) => !clip || clip.distanceToPoint(x.point) >= 0);
 			if (h) hit = Math.min(hit, h.distance);
 		}
 		const want = Number.isFinite(hit) ? clamp((hit - 0.3) / len, Math.min(1, 1.5 / len), 1) : 1;
@@ -5724,7 +5725,7 @@ export class ArenaView {
 		this.camMidZ = (this.camMidZ || 0) + (midZ - (this.camMidZ || 0)) * Math.min(1, dt * 2.5);
 		const vFov = (this.camera.fov * Math.PI) / 180;
 		const hFov = 2 * Math.atan(Math.tan(vFov / 2) * this.camera.aspect);
-		let d = Math.max(4.6, (gap / 2 / Math.tan(hFov / 2)) * 0.9);
+		let d = Math.max(4.6, (gap / 2 / Math.tan(hFov / 2)) * 0.78);
 		// Punch-in on a hit, eased back out.
 		this.punch = Math.max(0, this.punch - dt * 3);
 		d *= 1 - this.punch * 0.12;
@@ -5737,8 +5738,8 @@ export class ArenaView {
 		// swoop is a short arc and the look-up at the stands waits for the end.)
 		const ie = ease(this.intro);
 		let angle = (1 - ie) * 0.55 + Math.sin(this.time * 0.25) * 0.05;
-		let lift = (1 - ie) * 1.0;
-		d *= 0.9 + 0.1 * ie;
+		let lift = (1 - ie) * 4.5; // starts high, looking well down at the pair
+		d *= 0.8 + 0.2 * ie;
 		let cx = this.camMid;
 		if (this.fight.over) {
 			const w = this.warriors[this.fight.winner];
@@ -5750,7 +5751,7 @@ export class ArenaView {
 		const off = d * 0.25;
 		// With stands around, look up a little more: the crowd is the show too.
 		const tall = (this.env && this.camera.aspect < 0.9 ? 0.55 : this.env ? 0.25 : 0) * ie;
-		const pos = new THREE.Vector3(cx + Math.sin(angle) * d + off * Math.cos(angle), 1.3 + d * 0.3 + lift, Math.cos(angle) * d);
+		const pos = new THREE.Vector3(cx + Math.sin(angle) * d + off * Math.cos(angle), 1.3 + d * 0.5 + lift, Math.cos(angle) * d);
 		const look = new THREE.Vector3(cx, 0.95 + tall, this.camMidZ);
 		pos.z += this.camMidZ;
 
@@ -5837,6 +5838,10 @@ export class ArenaView {
 			this.camLook.lerp(look, r);
 		}
 		this.camera.position.copy(this.camPos);
+		// Cutaway first (every shot: intro, cut-ins, ultimate, orbit, settle): the
+		// arena's near side is clipped so it never fills the frame, then keepClear
+		// only has to worry about solids that are still there.
+		this.env?.cutaway?.(this.camPos, this.warriors);
 		this.keepClear(dt);
 		// The stamp's stomp: a short, hard shake, mostly up and down, on real time.
 		let stx = 0, sty = 0;
@@ -7815,7 +7820,50 @@ class ArenaEnv {
 		this.t = 0;
 		this.thump = 0;
 		if (kind === 'temple') this.buildTemple(props);
-		else this.buildColosseum(props);
+		else {
+			this.buildColosseum(props);
+			this.prepareCutaway();
+		}
+	}
+
+	// The cutaway: one vertical plane between the camera and the fighters. Every
+	// static solid of the ring (podium wall, stands, arches, banners, torches,
+	// the emperor's box) clips what lies nearer the camera than the plane; the
+	// sand and its rings (nothing taller than 0.35 m) never clip. The crowd's
+	// skinned bodies hide by position instead. Starts far away: clips nothing.
+	prepareCutaway() {
+		this.clip = new THREE.Plane(new THREE.Vector3(0, 0, -1), 1e6);
+		this.group.updateMatrixWorld(true);
+		const box = new THREE.Box3();
+		this.group.traverse((o) => {
+			if (!o.isMesh || o.isSkinnedMesh || !o.material) return;
+			if (box.setFromObject(o).max.y < 0.35) return;
+			const mats = [].concat(o.material).map((m) => {
+				// The shared ink-hull materials are cached across scenes: clip a copy.
+				if (m.isMeshBasicMaterial && m.onBeforeCompile && m.side === THREE.BackSide) { const c = m.clone(); c.onBeforeCompile = m.onBeforeCompile; return c; }
+				return m;
+			});
+			for (const m of mats) m.clippingPlanes = [this.clip];
+			o.material = Array.isArray(o.material) ? mats : mats[0];
+		});
+	}
+
+	// Each frame: the plane stands 1.5 m in front of the nearer fighter, toward
+	// the camera, facing it; everything nearer the camera than that is cut away.
+	cutaway(cam, warriors) {
+		if (!this.clip || !warriors?.length) return;
+		let mx = 0, mz = 0;
+		for (const w of warriors) { mx += w.position.x / warriors.length; mz += w.position.z / warriors.length; }
+		let cx = cam.x - mx, cz = cam.z - mz;
+		const l = Math.hypot(cx, cz);
+		if (l < 1e-3) return;
+		cx /= l; cz /= l;
+		let k = -Infinity;
+		for (const w of warriors) k = Math.max(k, w.position.x * cx + w.position.z * cz);
+		k += 1.5;
+		this.clip.normal.set(-cx, 0, -cz);
+		this.clip.constant = k;
+		for (const r of this.crowd) r.group.visible = r.group.position.x * cx + r.group.position.z * cz <= k;
 	}
 
 	// Cheering fighters, dressed in a few colours.
@@ -7840,6 +7888,12 @@ class ArenaEnv {
 		const sand = inked(new THREE.CylinderGeometry(7.2, 7.2, 0.2, 64), toon({ color: 0xe6c792 }), 0.03);
 		sand.position.y = -0.1;
 		this.group.add(sand);
+		// Ground apron under and beyond the podium, so the cutaway shows sand and
+		// not the void where the near wall was.
+		const apron = new THREE.Mesh(new THREE.RingGeometry(7.1, 26, 64), toon({ color: 0xe6c792 }));
+		apron.rotation.x = -Math.PI / 2;
+		apron.position.y = -0.01;
+		this.group.add(apron);
 		// Raked rings in the sand.
 		for (const r of [2.2, 4.6]) {
 			const ring = new THREE.Mesh(new THREE.RingGeometry(r - 0.03, r + 0.03, 64), new THREE.MeshBasicMaterial({ color: 0xc9a46a }));
