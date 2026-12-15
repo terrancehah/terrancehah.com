@@ -1858,8 +1858,9 @@ const WIELDER_KEYS = Object.keys(WIELDERS);
 // ---- choose a fighter: before every duel, whoever you like carries it ----
 
 let pending = null; // { rec, foe, back }: foe is a challenger, or null for any
-function chooseFighter(rec, foe = null, back = 'armory') {
-	pending = { rec, foe, back, key: store.data.lastFighter && WIELDERS[store.data.lastFighter] ? store.data.lastFighter : WIELDER_KEYS[0] };
+function chooseFighter(rec, foe = null, back = 'armory', entrySlot = null) {
+	const own = entrySlot != null && WIELDERS[rec.wielder] ? rec.wielder : null;
+	pending = { rec, foe, back, entrySlot, key: own || (store.data.lastFighter && WIELDERS[store.data.lastFighter] ? store.data.lastFighter : WIELDER_KEYS[0]) };
 	show('fighter');
 	fighterSub();
 	renderWielders(true);
@@ -1880,7 +1881,7 @@ function renderWielders(fresh = false) {
 		<span class="choice-icon" style="--icon-bg:${w.look.body}">${[...nm.role(pending.key)][0]}</span>
 		<p class="choice-title">${nm.wielder(pending.key)}</p><p class="choice-sub">${tx('fighter.of', { role: nm.role(pending.key), i: i + 1, n: WIELDER_KEYS.length })}</p>
 		${prosCons(describeL(w.fx))}`;
-	$('fighter-go').textContent = tx('fighter.go', { name: nm.wielder(pending.key) });
+	$('fighter-go').textContent = tx(pending.entrySlot != null ? 'fighter.goEntry' : 'fighter.go', { name: nm.wielder(pending.key) });
 	if (!fresh && stage?.view === carouselView) carouselView.select(i);
 	else mount3d($('carousel-stage'), carouselView, () => current === 'fighter' && carouselView.setWielders(WIELDER_KEYS, hydrate(pending.rec), i), $('carousel-fallback'));
 }
@@ -1896,6 +1897,7 @@ function turnCarousel(d) {
 
 let showcaseMode = 'new';
 let inspectId = null;
+let inspectEntry = null; // { rec, local }: the weapon view opened from a ranked entry
 
 // The weapon's make-up as labelled rows: its power, its blessing, what it's
 // made of. (Fighters aren't part of a weapon: they're chosen per duel.)
@@ -1959,7 +1961,7 @@ function renderShowcase(w, remount = true) {
 	$('showcase-name').hidden = isNew && !w.oddity;
 	$('showcase-name').textContent = nm.weapon(w);
 	$('showcase-new').hidden = !isNew;
-	$('showcase-inspect').hidden = isNew;
+	$('showcase-inspect').hidden = isNew || (!!inspectEntry && !inspectEntry.local);
 	$('kit').innerHTML = kitChips(w);
 	$('fight-numbers').innerHTML = fightNumbers(w);
 	$('kit-details').innerHTML = kitDetails(w) + (isNew ? '' : `<h3>${tx('kit.record')}</h3><p>${tx('kit.winsLosses', { w: w.wins || 0, l: w.losses || 0 })}</p>`);
@@ -1979,8 +1981,22 @@ function inspect(id) {
 	if (!rec) return;
 	showcaseMode = 'inspect';
 	inspectId = id;
+	inspectEntry = null;
 	show('showcase');
 	renderShowcase(hydrate(rec));
+}
+
+// A ranked entry's weapon view: the armory's own record when it still exists,
+// else the entry as the server holds it.
+function inspectEntryWeapon(slot) {
+	const c = slotChamp(slot);
+	if (!c?.record) return;
+	const local = store.data.weapons.find((w) => sameEntry(c, w));
+	showcaseMode = 'inspect';
+	inspectId = local ? local.id : null;
+	inspectEntry = { rec: { ...c.record, wins: c.wins || 0, losses: c.losses || 0 }, local: !!local };
+	show('showcase');
+	renderShowcase(hydrate(local || inspectEntry.rec));
 }
 
 $('name').addEventListener('input', (e) => {
@@ -3019,14 +3035,17 @@ function renderOnline() {
 		}
 		const r = c.record || {};
 		const searching = rk.busy === `find${slot}`;
-		return `<li class="ink-box champ-slot">
+		const wk = WIELDERS[r.wielder] ? r.wielder : null;
+		return `<li class="ink-box champ-slot is-viewable" data-action="ranked-view" data-slot="${slot}" tabindex="0" role="button" aria-label="${esc(tx('armory.inspect', { name: nm.weapon(r) }))}">
 			${outlineSvg(r.outline, 'thumb champ-thumb')}
 			<div class="champ-body">
 				<p class="armory-type">${tx('online.slot', { n: slot + 1 })}</p>
 				<p class="weapon-name">${esc(nm.weapon(r))}</p>
 				<p class="armory-type">${esc(kindLabel(r))} · ${tx('online.rating', { n: Math.round(c.rating ?? 0) })}</p>
 				<p class="armory-record"><span class="rec-w">${tx('armory.w', { n: c.wins || 0 })}</span> <span class="rec-l">${tx('armory.l', { n: c.losses || 0 })}</span></p>
+				<p class="champ-fighter">${wk ? `<span class="champ-fighter-icon" style="--icon-bg:${WIELDERS[wk].look.body}" aria-hidden="true">${[...nm.role(wk)][0]}</span><span>${esc(nm.wielder(wk))}</span>` : ''}</p>
 				<div class="btn-row champ-actions">
+					<button class="btn btn-small" data-action="ranked-fighter" data-slot="${slot}"${rk.busy ? ' disabled' : ''}>${tx('online.changeFighter')}</button>
 					<!-- <button class="btn btn-small btn-primary" data-action="ranked-find" data-slot="${slot}"${rk.busy ? ' disabled' : ''}>${searching ? tx('online.searching') : tx('online.find')}</button> -->
 					<button class="btn btn-small" data-action="ranked-set" data-slot="${slot}">${tx('online.changeChampion')}</button>
 					<button class="btn btn-small" data-action="ranked-retire" data-slot="${slot}"${rk.busy ? ' disabled' : ''}>${tx('online.retire')}</button>
@@ -3159,12 +3178,12 @@ function championRecord(w) {
 	return { ...rest, wielder };
 }
 
-async function sendChampion(slot, w) {
+async function sendChampion(slot, w, wielder = null) {
 	rk.msg = tx('online.sending');
 	rk.busy = 'send';
 	renderOnline();
 	try {
-		await onlineApi.putChampions([{ slot, record: championRecord(w) }]);
+		await onlineApi.putChampions([{ slot, record: wielder ? { ...championRecord(w), wielder } : championRecord(w) }]);
 		rk.me = await onlineApi.me();
 		rk.msg = tx('online.champSet', { name: nm.weapon(w) });
 		rk.found = null;
@@ -3247,6 +3266,7 @@ function renderRankedResult(won) {
 
 $('online').addEventListener('keydown', (e) => {
 	if (e.key === 'Enter' && e.target.classList.contains('online-input')) (rk.restoring ? onlineRestore : onlineJoin)();
+	if ((e.key === 'Enter' || e.key === ' ') && e.target.classList.contains('is-viewable')) { e.preventDefault(); e.target.click(); }
 });
 
 // -------------------------------------------------------------- smith ---
@@ -3324,7 +3344,8 @@ const actions = {
 	'fighter-back': () => {
 		const back = pending?.back || 'home';
 		pending = null;
-		if (back === 'showcase') show('showcase');
+		if (back === 'entries') { duelsView = 'ranked'; show('duels'); }
+		else if (back === 'showcase') show('showcase');
 		else if (back === 'inspect' && inspectId) inspect(inspectId);
 		else show(back);
 	},
@@ -3332,7 +3353,15 @@ const actions = {
 		if (!pending) return;
 		store.data.lastFighter = pending.key;
 		store.save();
-		const { rec, foe, key } = pending;
+		const { rec, foe, key, entrySlot } = pending;
+		if (entrySlot != null) {
+			// Same record id to the same slot: the rating stays, the fighter changes.
+			pending = null;
+			duelsView = 'ranked';
+			show('duels');
+			sendChampion(entrySlot, rec, key);
+			return;
+		}
 		startDuel(rec, foe, key);
 	},
 	melt: () => {
@@ -3356,6 +3385,17 @@ const actions = {
 		pickingDuel = true;
 		pickSlot = Number(el.dataset.slot);
 		show('armory');
+	},
+	'ranked-fighter': (el) => {
+		const c = slotChamp(Number(el.dataset.slot));
+		if (!c?.record || rk.busy) return;
+		// The armory's own record when it still exists; else the entry as the server holds it.
+		const local = store.data.weapons.find((w) => sameEntry(c, w));
+		chooseFighter({ ...(local || c.record), wielder: c.record.wielder }, null, 'entries', c.slot);
+	},
+	'ranked-view': (el) => inspectEntryWeapon(Number(el.dataset.slot)),
+	'showcase-back': () => {
+		if (inspectEntry) { inspectEntry = null; duelsView = 'ranked'; show('duels'); } else show('armory');
 	},
 	'ranked-retire': (el) => rankedRetire(Number(el.dataset.slot)),
 	'ranked-find': (el) => rankedFind(Number(el.dataset.slot)),
@@ -3436,7 +3476,7 @@ function rerenderScreen() {
 		$('empower-name').textContent = nm.type(draft.type).toLowerCase();
 		if (quenchModal.open) { $('quench-result').innerHTML = powerCardHtml(draft); $('quench-modal-title').textContent = draft.prevTrait ? tx('quench.retitle') : tx('quench.title'); }
 		renderEmpower();
-	} else if (current === 'showcase' && draft) renderShowcase(showcaseMode === 'new' ? draft : hydrate(store.data.weapons.find((w) => w.id === inspectId) || draft), false);
+	} else if (current === 'showcase' && draft) renderShowcase(showcaseMode === 'new' ? draft : hydrate(store.data.weapons.find((w) => w.id === inspectId) || inspectEntry?.rec || draft), false);
 	else if (current === 'fighter') { fighterSub(); renderWielders(); }
 }
 
