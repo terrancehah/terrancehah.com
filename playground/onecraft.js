@@ -2104,10 +2104,10 @@ function runFight() {
 			fight = null;
 			// The finishing blow plays out in slow motion.
 			if (stage && !reducedMotion()) stage.timeScale = 0.3;
-			// The stamp slams at once, the ring celebrates (confetti or rubbish),
-			// then the arena blurs straight into the result.
+			// The ring celebrates first (orbit, confetti or rubbish, victory music),
+			// the stamp ends it, then the arena blurs into the result.
 			startSettle(won, winnerSideOf(f));
-			settle?.timers.push(setTimeout(() => current === 'arena' && endFight(won, f), reducedMotion() ? 1100 : 5000));
+			if (settle) settle.onEnd = () => endFight(won, f);
 			return;
 		}
 		fightRaf = requestAnimationFrame(loop);
@@ -2198,20 +2198,43 @@ function stopSettle() {
 	settle = null;
 }
 
+// Timeline (ms): 0 KO + victory audio + orbit + confetti/rubbish; STAMP_AT the
+// stamp slams and the music cuts; stamp + BLUR_AFTER the blur starts; END_AFTER
+// after the stamp the result screen takes over (reduced motion: no blur, short).
+const SETTLE_STAMP_AT = 3000, SETTLE_BLUR_AFTER = 400, SETTLE_END_AFTER = 1000;
 function startSettle(won, winnerSide) {
 	stopSettle();
 	settle = { el: null, raf: 0, timers: [] };
 	const calm = reducedMotion();
-	arenaView?.celebrate?.(winnerSide);
 	const later = (fn, ms) => settle.timers.push(setTimeout(() => settle && fn(), ms));
-	// The finishing blow lands (slow motion), then the stamp stomps the sharp ring.
-	later(() => settleStamp(won), calm ? 100 : 450);
-	// Then the confetti or the rubbish, thrown inside the 3D arena.
-	later(() => { if (won) arenaView?.throwConfetti?.(winnerSide); else arenaView?.throwTrash?.(1 - winnerSide); }, calm ? 200 : 1200);
-	// The crowd has its say about it.
-	later(() => crowdSay(won ? 'win' : 'lose', 1, true), calm ? 300 : 1700);
+	const stampAt = calm ? 300 : SETTLE_STAMP_AT;
+	// t=0: the victory audio and the celebration begin together.
+	if (won) {
+		sfx.stop('music-victory', { fade: 0.05 });
+		sfx.loop('music-victory', { volume: 0.35, fade: 0.05, bus: 'music' });
+		clearTimeout(fanfareTimer);
+		fanfareTimer = setTimeout(() => sfx.stop('music-victory', { fade: 1.5 }), 31000);
+		crowdRoar(0.7, stampAt / 1000 + 0.3);
+		arenaView?.celebrate?.(winnerSide);
+		arenaView?.throwConfetti?.(winnerSide);
+	} else {
+		// No defeat music: a low thud and a muted crowd.
+		sfx.play('thud', { volume: 0.6, rate: 0.5 });
+		crowdRoar(0.25, stampAt / 1000 + 0.3);
+		arenaView?.celebrate?.(winnerSide);
+		arenaView?.throwTrash?.(1 - winnerSide);
+	}
+	later(() => crowdSay(won ? 'win' : 'lose', 1, true), calm ? 100 : 700);
+	// The stamp is the end of the celebration: the music fades out under it.
+	later(() => {
+		settleStamp(won);
+		clearTimeout(fanfareTimer);
+		sfx.stop('music-victory', { fade: 0.6 });
+		sfx.stop('crowd-roar', { fade: 0.4 });
+	}, stampAt);
 	// The blur is the transition: it hands the arena over to the result screen.
-	if (!calm) later(() => document.querySelector('[data-bind="arena-stage"]')?.classList.add('is-settling'), 4400);
+	if (!calm) later(() => document.querySelector('[data-bind="arena-stage"]')?.classList.add('is-settling'), stampAt + SETTLE_BLUR_AFTER);
+	later(() => current === 'arena' && settle.onEnd?.(), stampAt + (calm ? 800 : SETTLE_END_AFTER));
 }
 
 const SETTLE_INK = '#111';
@@ -2250,7 +2273,6 @@ function settleStamp(won) {
 	}
 	sfx.play('thud', { volume: 1, rate: 0.6 });
 	sfx.play('thud', { volume: 0.7, rate: 0.42, delay: 0.07 });
-	if (won) crowdRoar(0.7, 5);
 }
 
 // A piece-by-piece physics loop shared by confetti and trash.
@@ -2565,14 +2587,7 @@ let lastCard = null;
 
 async function endFight(won, f) {
 	if (stage) stage.timeScale = 1;
-	if (won) {
-		// A looping handle so leaving the result screen can stop it; it is
-		// cut at the fanfare's own length (about 32 s).
-		sfx.stop('music-victory', { fade: 0.05 });
-		sfx.loop('music-victory', { volume: 0.35, fade: 0.05, bus: 'music' });
-		clearTimeout(fanfareTimer);
-		fanfareTimer = setTimeout(() => sfx.stop('music-victory', { fade: 1.5 }), 31000);
-	}
+	// The fanfare already played during the settle and ended with the stamp.
 	roster = null; // fresh challengers after every duel
 	const rec = store.data.weapons.find((w) => w.id === duel.playerId);
 	if (rec) {

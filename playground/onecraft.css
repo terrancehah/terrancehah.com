@@ -386,9 +386,11 @@ body.craft {
 .hp { flex: 1; padding: 6px 10px; display: grid; gap: 4px; min-width: 0; }
 .hp[data-side='1'] { text-align: right; }
 .hp-name { font-family: var(--craft-font-title); font-size: var(--craft-fs-body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* The fighter's name over the weapon's: the fighter in bold, the weapon beneath. */
 .hp-who { font-family: var(--craft-font-title); font-size: var(--craft-fs-lg); line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.hp-who + .hp-name { font-family: var(--craft-font-note); font-size: var(--craft-fs-sm); color: var(--craft-muted); line-height: 1; margin-top: -2px; }
+/* The weapon is the headline: big and first; the fighter is the small line beneath. */
+.hp-who + .hp-name { order: -1; font-family: var(--craft-font-title); font-size: var(--craft-fs-lg); color: var(--craft-ink); line-height: 1; min-width: 0; }
+@media (max-width: 420px) { .hp-who + .hp-name { font-size: var(--craft-fs-body); } }
+.hp .hp-who { font-family: var(--craft-font-note); font-size: var(--craft-fs-sm); color: var(--craft-muted); line-height: 1; margin-top: -2px; }
 .hp-bar { height: 14px; border: var(--craft-line-thin) solid var(--craft-ink); border-radius: 2px 7px 3px 6px; overflow: hidden; background: var(--craft-sheet); display: block; }
 .hp-bar i { display: block; height: 100%; width: 100%; background: var(--craft-blue); transition: width 160ms ease; }
 .hp[data-side='1'] .hp-bar i { background: var(--craft-red); margin-left: auto; }
