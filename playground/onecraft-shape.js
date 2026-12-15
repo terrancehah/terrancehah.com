@@ -1041,8 +1041,8 @@ export const PART_THICKNESS = { bow: { head: 0.003, haft: 0.012, grip: 0.017 } }
 export const partThickness = (type, part) => PART_THICKNESS[type]?.[part] ?? THICKNESS[type] ?? 0.02;
 // The string is drawn this wide (metres) and this deep however wide the
 // player circled it.
-export const BOW_STRING_WIDTH = 0.007;
-export const BOW_STRING_DEPTH = 0.004;
+export const BOW_STRING_WIDTH = 0.002;
+export const BOW_STRING_DEPTH = 0.002;
 // How much to scale a part's depth against the body's: the body is 1, the
 // grip its thickness ratio, the string a fixed cord depth whatever the
 // body's depth (bodyDepth, metres) is.

@@ -42,9 +42,11 @@ function inkHull(geometry, width) {
 	const mat = new THREE.MeshBasicMaterial({ color: INK, side: THREE.BackSide });
 	mat.onBeforeCompile = (shader) => {
 		shader.uniforms.uInk = { value: width };
-		shader.vertexShader = 'uniform float uInk;\n' + shader.vertexShader.replace(
+		// A per-vertex scale (inkK) thins the line where a part is hair-thin.
+		const k = !!geometry.attributes.inkK;
+		shader.vertexShader = (k ? 'attribute float inkK;\n' : '') + 'uniform float uInk;\n' + shader.vertexShader.replace(
 			'#include <begin_vertex>',
-			'vec3 transformed = position + normalize(normal) * uInk;',
+			k ? 'vec3 transformed = position + normalize(normal) * uInk * inkK;' : 'vec3 transformed = position + normalize(normal) * uInk;',
 		);
 	};
 	const m = new THREE.Mesh(geometry, mat);
@@ -346,6 +348,14 @@ export function buildWeapon(record) {
 		return m;
 	};
 	geo = setUv(geo);
+	// A bow's string gets a hairline ink outline (at most 1.5 mm), so the
+	// hull does not fatten the cord.
+	const inkW = Math.max(0.006, 0.0075 * (a.L / P));
+	if (isBow) {
+		const p = geo.attributes.position, kk = new Float32Array(p.count);
+		for (let i = 0; i < p.count; i++) kk[i] = partOf(a, bands, p.getX(i) * P, p.getY(i) * P) === 'head' ? Math.min(1, 0.0015 / inkW) : 1;
+		geo.setAttribute('inkK', new THREE.BufferAttribute(kk, 1));
+	}
 	if (haftGeo) haftGeo = setUv(haftGeo);
 
 	const canvas = document.createElement('canvas');
@@ -401,7 +411,7 @@ export function buildWeapon(record) {
 	}
 	if (!Number.isFinite(tipY) || tipY <= 0) tipY = yMax;
 	const group = new THREE.Group();
-	const ink = Math.max(0.006, 0.0075 * (a.L / P));
+	const ink = inkW;
 	group.add(inked(geo, mat, ink));
 	if (haftGeo) group.add(inked(haftGeo, mat, ink));
 	group.userData = {
@@ -2353,7 +2363,7 @@ export class WeaponView {
 			this.partHulls = ud.geos.map((g) => {
 				const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
 					uniforms: { uMask: { value: this.litTex }, uInk: { value: width } },
-					vertexShader: 'uniform float uInk; varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position + normalize(normal) * uInk, 1.0); }',
+					vertexShader: (g.attributes.inkK ? 'attribute float inkK; ' : '') + 'uniform float uInk; varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position + normalize(normal) * uInk * ' + (g.attributes.inkK ? 'inkK' : '1.0') + ', 1.0); }',
 					fragmentShader: 'uniform sampler2D uMask; varying vec2 vUv; void main(){ if (texture2D(uMask, vUv).r < 0.5) discard; gl_FragColor = vec4(0.106, 0.078, 0.059, 1.0); }',
 					side: THREE.BackSide,
 				}));
