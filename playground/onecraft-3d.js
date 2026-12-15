@@ -257,7 +257,7 @@ export function buildWeapon(record) {
 	// points are pulled in to the string's own centre line.
 	// (Only bows with lassos: older bows keep their old look.)
 	const isBow = record.type === 'bow' && !!bands.lassos;
-	let bowString = null;
+	let bowString = null, bowGrip = null;
 	const shapePx = !isBow ? localPx : localPx.map((q) => {
 		if (partOf(a, bands, q.x, q.y) !== 'head') return q;
 		const run = partRunAt(a, bands, 'head', q.x, q.y);
@@ -356,6 +356,18 @@ export function buildWeapon(record) {
 		const p = geo.attributes.position, kk = new Float32Array(p.count);
 		for (let i = 0; i < p.count; i++) kk[i] = partOf(a, bands, p.getX(i) * P, p.getY(i) * P) === 'head' ? Math.min(1, 0.0015 / inkW) : 1;
 		geo.setAttribute('inkK', new THREE.BufferAttribute(kk, 1));
+		// Where the player marked the Grip (mesh frame, metres): the centre of
+		// its vertices. Fallback: the middle of the body away from the string.
+		{
+			let gx = 0, gy = 0, gn = 0, bx = 0, by = 0, bn = 0;
+			for (let i = 0; i < p.count; i++) {
+				if (kk[i] < 1) continue;
+				if (partOf(a, bands, p.getX(i) * P, p.getY(i) * P) === 'grip') { gx += p.getX(i); gy += p.getY(i); gn++; }
+				bx += p.getX(i); by += p.getY(i); bn++;
+			}
+			if (gn) bowGrip = { x: gx / gn, y: gy / gn };
+			else if (bn) bowGrip = { x: bx / bn, y: by / bn };
+		}
 		// The string's triangles (every corner on the hair-thin cord), so the
 		// draw can hide the straight string and show a bent cord instead.
 		if (geo.index) {
@@ -427,7 +439,7 @@ export function buildWeapon(record) {
 	group.add(inked(geo, mat, ink));
 	if (haftGeo) group.add(inked(haftGeo, mat, ink));
 	group.userData = {
-		analysis: a, bands, length: yMax - yMin, yMin, yMax, tipY, mat, P, swell, bowString, geos: [geo, haftGeo].filter(Boolean), edgePath,
+		analysis: a, bands, length: yMax - yMin, yMin, yMax, tipY, mat, P, swell, bowString, bowGrip, geos: [geo, haftGeo].filter(Boolean), edgePath,
 		rarity: record.type === 'oddity' && record.trait ? 'legendary' : record.rarity || 'common',
 		// Local +Y is the axis; on the sheet the axis was (ax.x, ax.y) with y down.
 		sheetAngle: Math.atan2(-a.axis.x, -a.axis.y),
@@ -3488,17 +3500,26 @@ class Rig {
 		this.leftWrist.add(weapon);
 		this.bowHeld = weapon;
 		this.bowSide = null;
+		this.seatBow();
+	}
+	// The hand's attach point sits on the centre of the marked grip, not the
+	// mesh origin: the bow is shifted by the grip's offset in its own turned frame.
+	seatBow() {
+		const w = this.bowHeld, g = w?.userData.bowGrip;
+		if (!g) return;
+		w.position.set(g.x, g.y, 0).negate().applyQuaternion(w.quaternion);
 	}
 	orientBow() {
 		const w = this.bowHeld, str = w?.userData.bowString;
-		if (!str || Math.abs(str.cx) < 0.01) { this.bowSide = 1; return; }
+		const gx = w?.userData.bowGrip?.x || 0; // the string's side is judged from the grip
+		if (!str || Math.abs(str.cx - gx) < 0.01) { this.bowSide = 1; return; }
 		w.updateWorldMatrix(true, false);
 		this.model.updateWorldMatrix(true, false);
 		const e = w.matrixWorld.elements, m = this.model.matrixWorld.elements;
 		// The string side (weapon +x or -x) against the archer's back (model -z).
-		const side = new THREE.Vector3(e[0], e[1], e[2]).multiplyScalar(Math.sign(str.cx));
+		const side = new THREE.Vector3(e[0], e[1], e[2]).multiplyScalar(Math.sign(str.cx - gx));
 		const back = new THREE.Vector3(-m[8], -m[9], -m[10]).normalize();
-		if (side.dot(back) < 0) w.rotation.y += Math.PI;
+		if (side.dot(back) < 0) { w.rotation.y += Math.PI; this.seatBow(); }
 		this.bowSide = 1;
 	}
 	attackFor(type, variant) {
@@ -4203,7 +4224,7 @@ export class ArenaView {
 			rig.holdBow(this.weapons[i]);
 			const cord = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(12), 3)), new THREE.LineBasicMaterial({ color: INK }));
 			cord.frustumCulled = false;
-			cord.visible = false;
+			cord.visible = false; // the weapon's own string bends now; this extra cord stays hidden
 			cord.renderOrder = 6;
 			// The nocked arrow: a flat-coloured shaft, a head, ink-outlined.
 			const arrow = new THREE.Group();
@@ -4958,7 +4979,7 @@ export class ArenaView {
 		if (this.rigs?.[e.by]?.bowFx && this.weapons[e.by]) {
 			const w = this.weapons[e.by];
 			w.updateWorldMatrix(true, false);
-			from = w.localToWorld(new THREE.Vector3(0, 0, 0));
+			from = w.localToWorld(new THREE.Vector3(w.userData.bowGrip?.x || 0, w.userData.bowGrip?.y || 0, 0));
 			from.addScaledVector(to.clone().sub(from).setY(0).normalize(), 0.25);
 		}
 		const kind = e.shot;
@@ -4985,9 +5006,10 @@ export class ArenaView {
 		}
 		this.onSound?.('shot', { type: this.types[e.by], shot: kind });
 	}
-	// A drawn bow: the straight string hides and a hairline ink cord runs from
-	// each string end to the drawing hand (its apex follows the hand), with an
-	// arrow nocked there. On release the string snaps back and twangs.
+	// A drawn bow: the weapon's own string bends into a V. Its two ends stay at
+	// the limb tips and its middle follows the drawing hand (the string's
+	// vertices are moved piecewise-linearly along it). On release it snaps back
+	// and twangs. The arrow is nocked at the pull point.
 	stepBow(i, rig, dt) {
 		const fx = rig.bowFx, w = this.weapons[i], str = w?.userData.bowString;
 		if (!str || !rig.hand) return;
@@ -4996,31 +5018,52 @@ export class ArenaView {
 		fx.twang = Math.max(0, fx.twang - dt);
 		const pull = rig.pull, twang = fx.twang;
 		const bent = pull > 0.02 || twang > 0;
-		const want = bent ? str.body : str.full;
-		if (str.geo.index !== want) str.geo.setIndex(want);
-		fx.cord.visible = bent;
+		// Was: the straight string hid and a hairline cord ran to the hand.
+		// const want = bent ? str.body : str.full;
+		// if (str.geo.index !== want) str.geo.setIndex(want);
+		// fx.cord.visible = bent;
+		fx.cord.visible = false;
 		fx.arrow.visible = pull > 0.55;
-		if (!bent) return;
+		const pos = str.geo.attributes.position;
+		if (!str.orig) {
+			// Once: each string vertex's rest position and its place along the string (0..1).
+			const k = str.geo.attributes.inkK, span = (str.yTop - str.yBot) || 1;
+			str.orig = Float32Array.from(pos.array);
+			str.ids = [];
+			str.tt = [];
+			for (let v = 0; v < pos.count; v++) if (k.getX(v) < 1) { str.ids.push(v); str.tt.push(clamp((pos.getY(v) - str.yBot) / span, 0, 1)); }
+		}
+		if (!bent) {
+			if (str.bentNow) {
+				pos.array.set(str.orig);
+				pos.needsUpdate = true;
+				str.bentNow = false;
+			}
+			return;
+		}
 		w.updateWorldMatrix(true, false);
 		rig.group.updateWorldMatrix(true, false);
-		const top = w.localToWorld(new THREE.Vector3(str.cx, str.yTop, 0));
-		const bot = w.localToWorld(new THREE.Vector3(str.cx, str.yBot, 0));
-		const mid = top.clone().add(bot).multiplyScalar(0.5);
-		const hand = rig.hand.getWorldPosition(new THREE.Vector3());
-		const apex = mid.clone().lerp(hand, pull);
+		// The pull point in weapon space: from the string's middle toward the hand.
+		const mid = new THREE.Vector3(str.cx, (str.yTop + str.yBot) / 2, 0);
+		const handW = rig.hand.getWorldPosition(new THREE.Vector3());
+		const apexL = mid.clone().lerp(w.worldToLocal(handW.clone()), pull);
 		if (twang > 0) {
 			// The string's own side, shaking: a fast decaying wobble.
-			const e = w.matrixWorld.elements;
-			const side = new THREE.Vector3(e[0], e[1], e[2]).normalize();
-			apex.addScaledVector(side, Math.sin(twang * 150) * (twang / 0.16) * 0.07);
+			apexL.x += Math.sin(twang * 150) * (twang / 0.16) * 0.07;
 		}
-		const local = [top, apex, apex, bot].map((v) => rig.group.worldToLocal(v.clone()));
-		const arr = fx.cord.geometry.attributes.position;
-		local.forEach((v, k) => arr.setXYZ(k, v.x, v.y, v.z));
-		arr.needsUpdate = true;
+		const d = apexL.clone().sub(mid);
+		for (let n = 0; n < str.ids.length; n++) {
+			const v = str.ids[n], h = 1 - Math.abs(2 * str.tt[n] - 1);
+			pos.setXYZ(v, str.orig[v * 3] + d.x * h, str.orig[v * 3 + 1] + d.y * h, str.orig[v * 3 + 2] + d.z * h);
+		}
+		pos.needsUpdate = true;
+		str.geo.computeBoundingSphere();
+		str.bentNow = true;
+		const apex = w.localToWorld(apexL.clone());
 		if (fx.arrow.visible) {
 			// From the string to the bow hand, nock at the drawing hand.
-			const grip = w.localToWorld(new THREE.Vector3(0, 0, 0));
+			const g = w.userData.bowGrip;
+			const grip = w.localToWorld(new THREE.Vector3(g?.x || 0, g?.y || 0, 0));
 			const dir = grip.clone().sub(apex);
 			const len = clamp(dir.length() * 0.96, 0.3, 0.8);
 			dir.normalize();
