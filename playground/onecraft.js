@@ -660,8 +660,10 @@ function renderRead() {
 			readBubbleTimer = setTimeout(() => { if (current === 'read') { bubble.hidden = false; bubble.classList.remove('is-on'); void bubble.offsetWidth; bubble.classList.add('is-on'); } }, 1900);
 		});
 	});
-	$('read-note').textContent = odd
-		? `never seen anything like it. bonus: ${ODDITY_BONUSES[draft.bonus].label.toLowerCase()}!`
+	$('read-note').textContent = named
+		? 'a legend, forged and ready'
+		: odd
+		? `never seen anything like it. bonus: ${ODDITY_BONUSES[draft.bonus]?.label.toLowerCase() || 'a surprise'}!`
 		: TYPES[draft.type].style.toLowerCase(); // numbers stay hidden until it's finished
 }
 
