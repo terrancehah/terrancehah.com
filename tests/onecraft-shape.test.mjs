@@ -367,4 +367,142 @@ test('headSolidity: curls and rings are thin ribbon, balls and blocks are solid'
 	assert.ok(hs(P.maceOutline()) > 0.62 && hs(P.hammerOutline()) > 0.62 && hs(P.spikedMaceOutline()) > 0.62);
 });
 
+// ---- Lassos: parts are circled, not cut with lines.
+
+const BOW_GRIP = S.findGrip(P.bowOutline(), RING);
+const bowParts = (lassos = null) => S.partsFromLassos(P.bowOutline(), BOW_GRIP, lassos, { type: 'bow' });
+const loopAround = (x0, y0, x1, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+
+test('a bow\'s string is found: thin, straight, beside the limb', () => {
+	const a = S.analyse(P.bowOutline(), BOW_GRIP);
+	const s = S.findBowString(a);
+	assert.ok(s, 'string found');
+	assert.ok(s.vB - s.vA > a.L * 0.6);
+	// Nothing like a string on a sword.
+	assert.equal(S.findBowString(S.analyse(P.swordOutline(), S.findGrip(P.swordOutline(), RING))), null);
+});
+
+test('bow lasso: string points are head-role (string), body points haft, the ring grip', () => {
+	const own = bowParts({ head: [loopAround(246, 120, 280, 540)], grip: [] });
+	assert.equal(own.at(262, 300), 'head');
+	assert.equal(own.nameAt(262, 300), 'string');
+	assert.equal(own.at(120, 330), 'haft');
+	assert.equal(own.nameAt(120, 330), 'body');
+	assert.equal(own.at(BOW_GRIP.x, BOW_GRIP.y), 'grip');
+	assert.equal(own.nameAt(BOW_GRIP.x, BOW_GRIP.y), 'grip');
+	// The game's own guess (no lassos given) finds the same string.
+	const guess = bowParts();
+	assert.equal(guess.at(262, 300), 'head');
+	assert.equal(guess.at(120, 330), 'haft');
+	// Other weapons keep their words.
+	assert.equal(S.partName('sword', 'head'), 'head');
+	assert.equal(S.partName('bow', 'haft'), 'body');
+});
+
+test('bow stats see the string as the head part, grip as grip, the rest haft', () => {
+	const { bins } = bowParts().profile();
+	const area = (part) => bins.filter((b) => b.part === part).reduce((t, b) => t + b.area, 0);
+	assert.ok(area('head') > 0 && area('haft') > area('head') && area('grip') > 0);
+});
+
+test('a sword with a head lasso: the loop is the head, grip is the ring, the rest haft', () => {
+	const grip = S.findGrip(P.swordOutline(), RING);
+	const r = S.partsFromLassos(P.swordOutline(), grip, { head: [loopAround(150, 90, 240, 300)], grip: [] }, { type: 'sword' });
+	assert.equal(r.at(195, 200), 'head');
+	assert.equal(r.at(195, 380), 'haft');
+	assert.equal(r.at(195, 540), 'grip');
+	assert.equal(r.nameAt(195, 200), 'head');
+	// Priority: a head loop over the hand does not take the grip.
+	const over = S.partsFromLassos(P.swordOutline(), grip, { head: [loopAround(150, 90, 240, 600)], grip: [] }, { type: 'sword' });
+	assert.equal(over.at(195, 520), 'grip');
+	assert.equal(over.at(195, 300), 'head');
+});
+
+test('an open (unclosed) drawn loop closes itself', () => {
+	// Three quarters round the string, never reaching back to the start.
+	const open = [{ x: 246, y: 120 }, { x: 280, y: 120 }, { x: 280, y: 540 }, { x: 246, y: 540 }, { x: 246, y: 200 }];
+	const loop = S.lassoLoop(open);
+	assert.ok(loop && loop.length === 5);
+	assert.ok(loop.every((p) => Number.isInteger(p[0]) && Number.isInteger(p[1])));
+	assert.equal(bowParts({ head: [loop], grip: [] }).at(262, 300), 'head');
+	// A scribble that holds nothing is no loop.
+	assert.equal(S.lassoLoop([{ x: 10, y: 10 }, { x: 20, y: 10 }, { x: 30, y: 10 }]), null);
+	// Another loop for the same part adds to it.
+	const two = bowParts({ head: [loopAround(246, 120, 280, 300), loopAround(246, 280, 280, 540)], grip: [] });
+	assert.equal(two.at(262, 200), 'head');
+	assert.equal(two.at(262, 450), 'head');
+});
+
+test('old band records convert to lassos and give the same parts', () => {
+	for (const [name, make] of [['sword', P.swordOutline], ['axe', P.axeOutline], ['mace', P.maceOutline], ['spear', P.spearOutline]]) {
+		const grip = S.findGrip(make(), RING);
+		const a = S.analyse(make(), grip);
+		const old = S.partBands(a, S.PX_PER_M, { gripEnd: 0.3, headStart: 0.62, gripTilt: 0, headTilt: 0.25 });
+		const up = S.upgradeBands(a, old, S.PX_PER_M, name);
+		assert.ok(up.lassos.head.length && up.lassos.grip.length, name);
+		let checked = 0, diff = 0;
+		for (let i = 1; i < 40; i++) {
+			const v = a.vMin + (i / 40) * a.L;
+			const row = a.local.map((q) => q.u);
+			const u0 = Math.min(...row), u1 = Math.max(...row);
+			for (let k = 0; k < 9; k++) {
+				const u = u0 + ((k + 0.5) / 9) * (u1 - u0);
+				if (!S.pointInPolygon({ x: u, y: v }, a.local.map((q) => ({ x: q.u, y: q.v })))) continue;
+				// Skip the thin strip next to a seam where rounding to whole pixels may tip it.
+				const h = S.seamLine(a, old, 'head'), g = S.seamLine(a, old, 'grip');
+				if (Math.abs(v - (h.v0 + h.k * (u - h.u0))) < 2 || Math.abs(v - (g.v0 + g.k * (u - g.u0))) < 2) continue;
+				checked++;
+				if (S.partOf(a, old, u, v) !== S.partOf(a, up, u, v)) diff++;
+			}
+		}
+		assert.ok(checked > 50, `${name} sampled`);
+		assert.equal(diff, 0, `${name}: converted lassos disagree with old seams`);
+		// Length-band lookups too (no tilt): partAt with the analysis.
+		const flat = S.partBands(a, S.PX_PER_M, { gripEnd: 0.3, headStart: 0.62, gripTilt: 0, headTilt: 0 });
+		const upFlat = S.upgradeBands(a, flat, S.PX_PER_M, name);
+		for (const t of [0.05, 0.2, 0.45, 0.8, 0.95]) assert.equal(S.partAt(t, upFlat, a), S.partAt(t, flat), `${name} t=${t}`);
+		// Carried over: the old numbers stay, so nothing else that reads them moves.
+		assert.equal(up.headStart, old.headStart);
+	}
+});
+
+test('a drawn-freehand old seam converts to lassos too', () => {
+	const a = S.analyse(warScythe(), WAR_RING);
+	const flat = S.partBands(a, S.PX_PER_M);
+	const v = a.vMin + 0.72 * a.L;
+	const runs = [];
+	for (let u = -200; u < 200; u += 1) if (S.pointInPolygon({ x: u, y: v }, a.local.map((q) => ({ x: q.u, y: q.v })))) runs.push(u);
+	const stick = runs.filter((u) => Math.abs(u - a.center[Math.floor(0.3 * a.BINS)]) < 30);
+	const c = stick.reduce((t, u) => t + u, 0) / stick.length;
+	const old = S.partBands(a, S.PX_PER_M, { ...flat, headStart: 0.72, headPath: [[c - 14, v], [c + 14, v]] });
+	const up = S.upgradeBands(a, old, S.PX_PER_M, 'scythe');
+	assert.equal(S.partOf(a, up, c, v + 10), 'head');
+	assert.equal(S.partOf(a, up, c, v - 10), 'haft');
+	const sum = (b) => S.partProfile(a, S.PX_PER_M, b).bins.reduce((t, x) => t + x.area, 0);
+	assert.ok(Math.abs(sum(up) - sum(old)) / sum(old) < 0.06);
+});
+
+test('lassos are kept compact and round-trip through JSON', () => {
+	const l = bowParts().lassos;
+	const back = S.partBands(bowParts().analysis, S.PX_PER_M, JSON.parse(JSON.stringify(bowParts().bands)));
+	assert.deepEqual(back.lassos, l);
+	assert.ok(JSON.stringify(l).length < 400);
+	for (const part of ['head', 'grip']) for (const loop of l[part]) for (const p of loop) assert.ok(Number.isInteger(p[0]) && Number.isInteger(p[1]));
+});
+
+test('bow parts forge to their own depths: string a cord, grip fuller than body', () => {
+	assert.ok(S.partThickness('bow', 'head') < S.partThickness('bow', 'haft') / 3);
+	const r = S.partThickness('bow', 'grip') / S.partThickness('bow', 'haft');
+	assert.ok(r >= 1.3 && r <= 1.5);
+	assert.equal(S.partThickness('sword', 'head'), S.partThickness('sword', 'grip'));
+	assert.equal(S.partDepthMul('bow', 'haft', 0.066), 1);
+	assert.ok(S.partDepthMul('bow', 'head', 0.066) < 0.1);
+	assert.ok(Math.abs(S.partDepthMul('bow', 'head', 0.066) * 0.066 - S.BOW_STRING_DEPTH) < 1e-9);
+	assert.equal(S.partDepthMul('sword', 'head', 0.02), 1);
+	// The string run, however wide it was circled, is found as its own narrow run.
+	const { analysis: a, bands } = bowParts({ head: [loopAround(150, 120, 280, 540)], grip: [] });
+	const run = S.partRunAt(a, bands, 'head', ...S.sheetToLocal(a, [262, 300]));
+	assert.ok(run && run.w > 0);
+});
+
 console.log(process.exitCode ? `${passed} passed, some failed` : `${passed} passed`);

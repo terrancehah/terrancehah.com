@@ -163,6 +163,38 @@ export function spikedMaceOutline() {
 	return profile(195, rows);
 }
 
+// A bow drawn in one stroke: a thick curved limb that bellies out to the
+// left, and a thin straight string strip on the right joined to the limb at
+// the top, with a small gap at the bottom where the limb ends below the
+// string. The hand sits on the limb near its bottom end.
+export function bowOutline() {
+	const p0 = { x: 215, y: 575 }, c = { x: 40, y: 340 }, p1 = { x: 262, y: 100 };
+	const n = 26, w = 12;
+	const centre = range(n, (t) => {
+		const s = 1 - t;
+		return { x: s * s * p0.x + 2 * s * t * c.x + t * t * p1.x, y: s * s * p0.y + 2 * s * t * c.y + t * t * p1.y };
+	});
+	const outer = [], inner = [];
+	centre.forEach((q, i) => {
+		const a = centre[Math.max(0, i - 1)], b = centre[Math.min(n - 1, i + 1)];
+		let tx = b.x - a.x, ty = b.y - a.y;
+		const l = Math.hypot(tx, ty) || 1;
+		tx /= l; ty /= l;
+		outer.push({ x: q.x + ty * w, y: q.y - tx * w });
+		inner.push({ x: q.x - ty * w, y: q.y + tx * w });
+	});
+	// Where the limb's inner edge meets the string's left edge (x = 258).
+	let k = inner.findIndex((q) => q.x >= 258);
+	if (k < 1) k = inner.length - 1;
+	const f = (258 - inner[k - 1].x) / (inner[k].x - inner[k - 1].x || 1);
+	const joint = { x: 258, y: inner[k - 1].y + f * (inner[k].y - inner[k - 1].y) };
+	return [
+		...outer,
+		{ x: 266, y: 92 }, { x: 266, y: 545 }, { x: 258, y: 545 }, joint,
+		...inner.slice(0, k).reverse(),
+	];
+}
+
 export const PRESETS = {
 	sword: { name: 'Old Reliable', type: 'sword', outline: swordOutline, colours: { head: 'iron', haft: 'iron', grip: 'bone' } },
 	axe: { name: 'Woodsman’s Regret', type: 'axe', outline: axeOutline, colours: { head: 'iron', haft: 'bronze', grip: 'bone' } },

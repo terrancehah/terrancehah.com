@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
-import { TYPES, analyse, smooth, partBands, partAt, partOf, seamLine, pointInPolygon, pxPerMFor } from './onecraft-shape.js';
+import { TYPES, analyse, smooth, partBands, partAt, partOf, seamLine, pointInPolygon, pxPerMFor, partRunAt, partDepthMul, BOW_STRING_WIDTH } from './onecraft-shape.js';
 import { MATERIALS, TRAITS, WIELDERS } from './onecraft-rules.js';
 import { swordOutline } from './onecraft-presets.js';
 import { ODDITIES } from './onecraft-oddities.js';
@@ -251,7 +251,18 @@ export function buildWeapon(record) {
 	const P = record.pxPerM || pxPerMFor(record.sheet);
 	let bands = partBands(a, P, record.bands);
 	const localPx = smooth(a.local.map((q) => ({ x: q.u, y: q.v })), 1);
-	const local = localPx.map((q) => new THREE.Vector2(q.x / P, q.y / P));
+	// A bow's string is a thin cord, however wide it was circled: its edge
+	// points are pulled in to the string's own centre line.
+	// (Only bows with lassos: older bows keep their old look.)
+	const isBow = record.type === 'bow' && !!bands.lassos;
+	const shapePx = !isBow ? localPx : localPx.map((q) => {
+		if (partOf(a, bands, q.x, q.y) !== 'head') return q;
+		const run = partRunAt(a, bands, 'head', q.x, q.y);
+		if (!run) return q;
+		const k = Math.min(1, (BOW_STRING_WIDTH * P) / Math.max(run.w, 1e-6));
+		return { x: run.c + (q.x - run.c) * k, y: q.y };
+	});
+	const local = shapePx.map((q) => new THREE.Vector2(q.x / P, q.y / P));
 	const shape = new THREE.Shape(local);
 	// A relic's finer model: real holes cut through its blade.
 	const relic = ODDITIES[record.oddity]?.model || null;
@@ -284,6 +295,24 @@ export function buildWeapon(record) {
 			const d = A * pos.getX(i) + B * pos.getY(i) + C;
 			const k = clamp((d + ramp) / ramp, 0, 1);
 			pos.setZ(i, pos.getZ(i) * (1 + (swell - 1) * k));
+		}
+	}
+
+	if (isBow) {
+		// Depth by part: the string a hair-thin cord, the grip a little
+		// fuller than the body, with a short ramp between (the soft sample
+		// along the weapon). Cut the flat faces across first so the depth
+		// can change along them.
+		geo.computeBoundingBox();
+		const bodyDepth = geo.boundingBox.max.z - geo.boundingBox.min.z;
+		for (let i = 1; i < 48; i++) geo = sliceAtY(geo, (a.vMin + (i / 48) * a.L) / P);
+		const pos = geo.attributes.position;
+		const reach = a.L * 0.025, taps = [-2, -1, 0, 1, 2];
+		for (let i = 0; i < pos.count; i++) {
+			const u = pos.getX(i) * P, v = pos.getY(i) * P;
+			let m = 0;
+			for (const d of taps) m += partDepthMul('bow', partOf(a, bands, u, v + d * reach), bodyDepth);
+			pos.setZ(i, pos.getZ(i) * (m / taps.length));
 		}
 	}
 
@@ -2349,6 +2378,28 @@ export class WeaponView {
 		const p = this.weapon.worldToLocal(hit.point.clone());
 		const P = this.weapon.userData.P;
 		return { u: p.x * P, v: p.y * P };
+	}
+
+	// Where a screen point lands on the weapon's flat plane, hit or miss
+	// (weapon frame, sheet pixels). For lassos, which wander off the weapon.
+	planeAt(clientX, clientY, rect) {
+		if (!this.weapon) return null;
+		const ndc = new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+		this.raycaster.setFromCamera(ndc, this.camera);
+		this.weapon.updateWorldMatrix(true, false);
+		const inv = this.weapon.matrixWorld.clone().invert();
+		const ray = this.raycaster.ray.clone().applyMatrix4(inv);
+		const p = ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), new THREE.Vector3());
+		const P = this.weapon.userData.P;
+		return p ? { u: p.x * P, v: p.y * P } : null;
+	}
+
+	// The other way: a point of the weapon's plane (frame u, v) on screen.
+	screenOf(u, v, rect) {
+		if (!this.weapon) return null;
+		const P = this.weapon.userData.P;
+		const w = new THREE.Vector3(u / P, v / P, 0).applyMatrix4(this.weapon.matrixWorld).project(this.camera);
+		return { x: rect.left + ((w.x + 1) / 2) * rect.width, y: rect.top + ((1 - w.y) / 2) * rect.height };
 	}
 
 	// Where along the weapon (0 pommel → 1 tip) a screen point lands, or
@@ -6881,9 +6932,11 @@ function bubbleTexture(text) {
 	g.fill();
 	g.fillStyle = '#1B140F';
 	let size = 44;
-	g.font = `600 ${size}px "Shantell Sans", "Comic Sans MS", sans-serif`;
+	// Chinese lines use the self-hosted text face; kick its load so later bubbles have it.
+	try { document.fonts.load('44px "OneCraft ZH Text"', text); } catch { /* a nicety */ }
+	g.font = `600 ${size}px "Shantell Sans", "OneCraft ZH Text", "Comic Sans MS", sans-serif`;
 	// Longer lines shrink to fit inside the bubble.
-	while (g.measureText(text).width > 200 && size > 18) g.font = `600 ${--size}px "Shantell Sans", "Comic Sans MS", sans-serif`;
+	while (g.measureText(text).width > 200 && size > 18) g.font = `600 ${--size}px "Shantell Sans", "OneCraft ZH Text", "Comic Sans MS", sans-serif`;
 	g.textAlign = 'center';
 	g.textBaseline = 'middle';
 	g.fillText(text, 128, 58);
@@ -7248,7 +7301,9 @@ export async function bakeEyes(opts = {}) {
 		at.addScaledVector(across, t.dx || 0);
 		const dist = 2.5, aspect = w / h, view = headW * (t.width ?? 1.3);
 		const fov = (2 * Math.atan(view / 2 / dist / aspect) * 180) / Math.PI;
-		const cam = new THREE.PerspectiveCamera(fov, aspect, THREE.MathUtils.clamp(dist - front - 0.025, 0.05, dist - 0.05), dist + 2);
+		// No near-plane clip unless asked (t.clip): cutting into the head slices
+		// off brows, nose and glasses and shows the ink hull behind them.
+		const cam = new THREE.PerspectiveCamera(fov, aspect, t.clip ? THREE.MathUtils.clamp(dist - front - 0.025, 0.05, dist - 0.05) : 0.05, dist + 2);
 		cam.position.copy(at).addScaledVector(face, dist);
 		cam.lookAt(at);
 		cam.updateMatrixWorld(true);

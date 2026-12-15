@@ -2,7 +2,7 @@
 // smith's blessings, wielders, names, daily prompts and the scripted duel.
 // Pure (no DOM, no three.js) so everything here runs in Node tests.
 
-import { TYPES, analyse, guessType, partProfile, partBands, pxPerMFor } from './onecraft-shape.js';
+import { TYPES, analyse, guessType, partProfile, partBands, pxPerMFor, partThickness } from './onecraft-shape.js';
 import { PRESETS, PRESET_GRIP, SHEET } from './onecraft-presets.js';
 import { ODDITIES } from './onecraft-oddities.js';
 
@@ -216,12 +216,12 @@ export function weaponStats(a, type, colours = DEFAULT_COLOURS, pxPerM = 360, ma
 	const { bins } = partProfile(a, pxPerM, bands);
 	// Bulk follows the head seam: move it and the thick part moves too.
 	const bulk = HEAD_BULK[type] ?? 1;
-	const k = (THICKNESS[type] ?? 0.02) * 7800 * 0.3 * massMul;
+	const k = 7800 * 0.3 * massMul;
 	let mass = 0, mv = 0, inertia = 0;
 	const partMass = { head: 0, haft: 0, grip: 0 };
 	for (const b of bins) {
 		// The head is bulkier wherever the player's head seam puts it.
-		const m = b.area * k * (MATERIALS[colours[b.part]] || MATERIALS.iron).density * (b.part === 'head' ? bulk : 1);
+		const m = b.area * k * partThickness(type, b.part) * (MATERIALS[colours[b.part]] || MATERIALS.iron).density * (b.part === 'head' ? bulk : 1);
 		mass += m;
 		mv += m * b.v;
 		inertia += m * b.v * b.v;

@@ -8,9 +8,9 @@ import { t, nm, getLang } from './onecraft-i18n.js';
 // The card's fonts have no Chinese glyphs: in Chinese, a system face follows.
 const CJK = '"PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei"';
 const FAM = {
-	title: () => `"IM Fell English SC", ${getLang() === 'zh' ? `${CJK}, ` : ''}serif`,
-	note: () => `Caveat, ${getLang() === 'zh' ? `${CJK}, ` : ''}cursive`,
-	ui: () => `"Shantell Sans", ${getLang() === 'zh' ? `${CJK}, ` : ''}sans-serif`,
+	title: () => `"IM Fell English SC", ${getLang() === 'zh' ? `"OneCraft ZH Shout", ${CJK}, ` : ''}serif`,
+	note: () => `Caveat, ${getLang() === 'zh' ? `"OneCraft ZH Text", ${CJK}, ` : ''}cursive`,
+	ui: () => `"Shantell Sans", ${getLang() === 'zh' ? `"OneCraft ZH Text", ${CJK}, ` : ''}sans-serif`,
 };
 
 const C = { paper: '#F1E6CF', sheet: '#F8F0DE', ink: '#1B140F', red: '#C8442A', blue: '#2F4BA0', muted: '#5E5245' };
@@ -239,6 +239,7 @@ export async function drawCard(weapon, snapshot, { result = null } = {}) {
 			document.fonts.load('80px "IM Fell English SC"'),
 			document.fonts.load('48px Caveat'),
 			document.fonts.load('600 32px "Shantell Sans"'),
+			...(getLang() === 'zh' ? [document.fonts.load('48px "OneCraft ZH Shout"', '中文'), document.fonts.load('48px "OneCraft ZH Text"', '中文')] : []),
 		]);
 	} catch { /* fonts are a nicety */ }
 	const W = 1080, H = 1350;
