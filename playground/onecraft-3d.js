@@ -5423,10 +5423,17 @@ export class HallView {
 		this.readBeats = {};
 		this.shot = 'read';
 		if (!this.spot) {
-			this.spotCone = new THREE.Mesh(new THREE.ConeGeometry(0.55, 2.8, 32, 1, true), new THREE.MeshBasicMaterial({ color: 0xffe6a0, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+			// As on the fighter carousel: a soft cone from the ceiling, a
+			// pool of light on the floor ringed in ink, and a real spotlight.
+			this.spotCone = new THREE.Mesh(new THREE.ConeGeometry(0.78, 4.4, 40, 1, true), new THREE.MeshBasicMaterial({ map: beamTexture(), color: 0xfff0c8, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
 			this.spotCone.renderOrder = 15;
-			this.spot = new THREE.SpotLight(0xffe6a0, 0, 9, 0.38, 0.6, 1);
-			this.scene.add(this.spotCone, this.spot, this.spot.target);
+			this.spotPool = new THREE.Group();
+			const pool = new THREE.Mesh(new THREE.CircleGeometry(0.6, 32), new THREE.MeshBasicMaterial({ color: 0xfff6e0, transparent: true, opacity: 0 }));
+			const ring = new THREE.Mesh(new THREE.RingGeometry(0.6, 0.64, 40), new THREE.MeshBasicMaterial({ color: INK, transparent: true, opacity: 0 }));
+			this.spotPool.add(pool, ring);
+			this.spotPool.rotation.x = -Math.PI / 2;
+			this.spot = new THREE.SpotLight(0xfff0d0, 0, 9, 0.36, 0.45, 1.1);
+			this.scene.add(this.spotCone, this.spotPool, this.spot, this.spot.target);
 		}
 		this.setDark(0);
 		if (!this.sheet) {
@@ -5465,7 +5472,13 @@ export class HallView {
 		this.keyLight.intensity = lerp(1, 0.06, k);
 		this.forge.intensity = lerp(12, 1.5, k);
 		this.scene.background.setHex(0x2b211b).lerp(new THREE.Color(0x0a0705), k);
-		if (this.spot) { this.spot.intensity = 40 * k; this.spotCone.material.opacity = 0.3 * k; this.spotCone.visible = k > 0.001; }
+		if (this.spot) {
+			this.spot.intensity = 14 * k;
+			this.spotCone.material.opacity = 0.2 * k;
+			this.spotPool.children[0].material.opacity = 0.85 * k;
+			this.spotPool.children[1].material.opacity = 0.5 * k;
+			this.spotCone.visible = this.spotPool.visible = k > 0.001;
+		}
 	}
 	endRead() {
 		if (!this.reading) return;
@@ -5498,26 +5511,58 @@ export class HallView {
 		if (t >= 4.2 && !this.readBeats.eureka) { const at = this.headSpot('alarm'); if (at) this.puff(at, 'alarm'); }
 		beat('eureka', 4.2);
 		beat('shout', 4.7);
-		if (this.readRelic) { beat('spotlight', 5.8); beat('smithing', 6.6); beat('behold', 9.4); }
-		const dark = this.readRelic ? ease(clamp((t - 5.8) / 1.2, 0, 1)) : 0;
+		// A relic: the spotlight comes on in front of him (5.6 s), the sheet
+		// leaves his hands and floats down into it, he backs away into the
+		// dark (6.6 s), the hammering starts (7.4 s), then the doors (9.8 s).
+		if (this.readRelic) {
+			beat('spotlight', 5.6);
+			if (beat('back', 6.6)) this.smith.perform([{ clip: 'Walking_Backwards', loop: true, dur: 2.2 }, { clip: 'Idle', loop: true, dur: 1e6 }]);
+			beat('smithing', 7.4);
+			beat('behold', 9.8);
+		}
+		const dark = this.readRelic ? ease(clamp((t - 5.6) / 1.0, 0, 1)) : 0;
 		this.setDark(dark);
+		const release = this.readRelic ? ease(clamp((t - 5.6) / 1.4, 0, 1)) : 0;
+		// Where the light falls: a step in front of him, toward us.
+		const home = HallView.SPOTS.anvil.at, cam = HALL_SHOTS.read.pos;
+		const toCam = new THREE.Vector3(cam[0] - home[0], 0, cam[2] - home[1]).normalize();
+		const pool = new THREE.Vector3(home[0], 0, home[1]).addScaledVector(toCam, 0.9);
+		if (this.readRelic) {
+			// Backing away, out of the light and into the dark.
+			const back = ease(clamp((t - 6.6) / 2.2, 0, 1));
+			this.smith.group.position.set(home[0], 0, home[1]).addScaledVector(toCam, -1.5 * back);
+			this.hemi.intensity *= 1 - 0.7 * back;
+		}
 		const b = this.headBox, h = b.max.y - b.min.y;
 		const top = this.headPt(0, b.max.y, (b.min.z + b.max.z) / 2);
 		const front = this.headPt(0, b.max.y, b.max.z + (b.max.z - b.min.z) * 0.6).sub(top).setY(0);
 		const centre = top.clone().add(front).add(new THREE.Vector3(0, 0.22 + 0.2 * up + h * 0.02 + 0.14 * jolt, 0));
 		// Squinting: the sheet drawn nearer and pushed away while he thinks.
 		centre.addScaledVector(front.clone().normalize(), Math.sin(t * 1.1) * 0.06 * ponder * calm);
+		// Floating in the light, bobbing and turning a little.
+		const float = pool.clone().setY(1.05 + Math.sin(t * 1.6) * 0.04 * calm);
+		const held = centre.clone();
+		centre.lerp(float, release);
 		this.sheet.position.copy(centre);
 		this.sheet.quaternion.copy(this.camera.quaternion);
 		this.sheet.rotateZ(Math.sin(t * 1.2) * (0.035 + 0.06 * ponder) * calm);
-		this.sheet.rotateX(-0.12);
-		// The spotlight, straight down onto the sheet.
+		this.sheet.rotateY(Math.sin(t * 0.7) * 0.18 * release * calm);
+		this.sheet.rotateX(-0.12 * (1 - release));
+		this.sheet.scale.setScalar((0.6 + 0.4 * up) * (1 + 0.15 * release));
+		// The spotlight, straight down from the ceiling onto the pool.
 		if (this.spot) {
-			this.spotCone.position.copy(centre).add(new THREE.Vector3(0, 1.45, 0));
-			this.spot.position.copy(centre).add(new THREE.Vector3(0, 3, 0.2));
-			this.spot.target.position.copy(centre);
+			this.spotCone.position.copy(pool).setY(2.2);
+			this.spotPool.position.copy(pool).setY(0.01);
+			this.spot.position.copy(pool).setY(4.4);
+			this.spot.target.position.copy(pool).setY(0.8);
 		}
 		this.readCamera(t, centre, calm);
+		if (release > 0) {
+			// His hands let go: the arms ease back down.
+			const right = new THREE.Vector3(1, 0, 0).applyQuaternion(this.sheet.quaternion);
+			for (const [side, sgn] of [['l', 1], ['r', -1]]) this.ik(held.clone().addScaledVector(right, sgn * 0.2).setY(held.y - 0.3), up * (1 - release), side);
+			return;
+		}
 		this.sheet.scale.setScalar(0.6 + 0.4 * up);
 		const right = new THREE.Vector3(1, 0, 0).applyQuaternion(this.sheet.quaternion);
 		const down = new THREE.Vector3(0, -1, 0).applyQuaternion(this.sheet.quaternion);
@@ -5539,7 +5584,9 @@ export class HallView {
 			[4.2, [0.25, 1.75, 3.7], 0.5, 1.7],
 			[4.45, [0.5, 1.9, 3.3], 0.7, 1.3],
 		];
-		if (this.readRelic) keys.push([5.8, [0.5, 1.9, 3.3], 0.7, 1.3], [8, [0.95, 0.75, 3.4], 0.9, 1.6], [8.8, [0.95, 0.85, 3.3], 0.9, 1.6], [9.4, [0.8, 1.5, 2.4], 1, 0.7]);
+		// A relic: pull back to take in the beam and him backing off, then a
+		// slow push toward the floating sheet.
+		if (this.readRelic) keys.push([5.6, [0.5, 1.9, 3.3], 0.7, 1.3], [7.0, [0.5, 1.35, 4.6], 0.75, 2.3], [8.6, [0.55, 1.3, 4.4], 0.85, 2.1], [9.8, [0.6, 1.15, 3.2], 1, 1.1]);
 		let i = 0;
 		while (i < keys.length - 1 && t >= keys[i + 1][0]) i++;
 		const [t0, p0, w0, s0] = keys[i], [t1, p1, w1, s1] = keys[Math.min(i + 1, keys.length - 1)];
