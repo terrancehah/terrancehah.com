@@ -1909,6 +1909,104 @@ function runeTexture() {
 
 // Turntable: drag to turn, pinch or wheel to zoom, tap a part. Used by the
 // forge (fold-up from the drawing), the showcase and the armory.
+// ------------------------------------------------------- relic scene -----
+// A relic's own picture behind it, fitted to cover the view, and light rays
+// drawn over the whole scene (weapon too) along the picture's own beam: soft
+// edges, slow shimmering bands and dust drifting down through the light.
+
+const RELIC_BG_FRAG = `
+uniform sampler2D uTex; uniform float uAspect, uImg;
+varying vec2 vUv;
+vec2 cover(vec2 uv, float a, float img) {
+	return a > img ? vec2(uv.x, 0.5 + (uv.y - 0.5) * img / a) : vec2(0.5 + (uv.x - 0.5) * a / img, uv.y);
+}
+void main(){
+	vec3 col = texture2D(uTex, cover(vUv, uAspect, uImg)).rgb;
+	float v = length((vUv - 0.5) * vec2(1.0, 1.2));
+	col = mix(col, col * 0.85, smoothstep(0.45, 0.85, v));
+	gl_FragColor = vec4(col, 1.0);
+}`;
+const RELIC_RAYS_FRAG = `
+uniform float uAspect, uImg, uTime, uW0, uW1;
+uniform vec2 uFrom, uTo;
+varying vec2 vUv;
+${NOISE_GLSL}
+vec2 cover(vec2 uv, float a, float img) {
+	return a > img ? vec2(uv.x, 0.5 + (uv.y - 0.5) * img / a) : vec2(0.5 + (uv.x - 0.5) * a / img, uv.y);
+}
+void main(){
+	vec2 p = cover(vUv, uAspect, uImg);
+	vec2 d = uTo - uFrom;
+	float L = length(d);
+	vec2 dir = d / L, nrm = vec2(-dir.y, dir.x);
+	vec2 q = p - uFrom;
+	float along = dot(q, dir) / L, across = dot(q, nrm);
+	float hw = mix(uW0, uW1, clamp(along, 0.0, 1.0)) * 0.5;
+	float edge = 1.0 - smoothstep(hw * 0.55, hw, abs(across));
+	float len = smoothstep(-0.05, 0.12, along) * (1.0 - smoothstep(0.85, 1.12, along));
+	// Bands of light moving slowly across the beam.
+	float bands = 0.7 + 0.3 * sin(across / hw * 7.0 + uTime * 0.6) * sin(along * 5.0 - uTime * 0.35);
+	float beam = edge * len * bands;
+	// Dust: small bright specks drifting down the beam.
+	vec2 g = vec2(across * 60.0, along * 40.0 + uTime * 0.25);
+	float n = snoise(vec3(floor(g), 0.0));
+	vec2 f = fract(g) - 0.5;
+	float dust = step(0.82, n) * (1.0 - smoothstep(0.08, 0.16, length(f))) * edge * len;
+	float a = beam * 0.32 + dust * 0.7;
+	gl_FragColor = vec4(vec3(1.0, 0.93, 0.7) * a, a);
+}`;
+
+class RelicScene {
+	constructor() {
+		this.loader = new THREE.TextureLoader();
+		this.bg = new THREE.ShaderMaterial({
+			uniforms: { uTex: { value: null }, uAspect: { value: 1 }, uImg: { value: 0.8 } },
+			vertexShader: BACKDROP_VERT, fragmentShader: RELIC_BG_FRAG, depthWrite: false, depthTest: false,
+		});
+		this.rays = new THREE.ShaderMaterial({
+			uniforms: {
+				uAspect: { value: 1 }, uImg: { value: 0.8 }, uTime: { value: 0 }, uW0: { value: 0.07 }, uW1: { value: 0.2 },
+				uFrom: { value: new THREE.Vector2() }, uTo: { value: new THREE.Vector2() },
+			},
+			vertexShader: BACKDROP_VERT, fragmentShader: RELIC_RAYS_FRAG, depthWrite: false, depthTest: false,
+			transparent: true, blending: THREE.AdditiveBlending,
+		});
+		const back = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.bg);
+		back.frustumCulled = false;
+		back.renderOrder = -101;
+		const front = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.rays);
+		front.frustumCulled = false;
+		front.renderOrder = 50; // over the weapon: the light falls on it too
+		this.group = new THREE.Group();
+		this.group.add(back, front);
+		this.group.visible = false;
+		this.file = null;
+	}
+	// scene: an oddity's scene ({ image, aspect, rays }) or null to hide.
+	// Resolves true once its picture is showing.
+	set(scene) {
+		if (!scene) { this.group.visible = false; this.file = null; return Promise.resolve(false); }
+		const u = this.rays.uniforms, r = scene.rays;
+		this.bg.uniforms.uImg.value = u.uImg.value = scene.aspect;
+		u.uFrom.value.set(...r.from);
+		u.uTo.value.set(...r.to);
+		u.uW0.value = r.w0;
+		u.uW1.value = r.w1;
+		if (this.file === scene.image && this.bg.uniforms.uTex.value) { this.group.visible = true; return Promise.resolve(true); }
+		this.file = scene.image;
+		return new Promise((resolve) => this.loader.load(new URL(`./onecraft-fx/${scene.image}`, import.meta.url).href, (tex) => {
+			if (this.file !== scene.image) { tex.dispose(); return resolve(false); }
+			tex.colorSpace = THREE.SRGBColorSpace;
+			this.bg.uniforms.uTex.value?.dispose();
+			this.bg.uniforms.uTex.value = tex;
+			this.group.visible = true;
+			resolve(true);
+		}, undefined, () => resolve(false)));
+	}
+	resize(w, h) { this.bg.uniforms.uAspect.value = this.rays.uniforms.uAspect.value = w / (h || 1); }
+	update(dt) { this.rays.uniforms.uTime.value += reducedMotion() ? dt * 0.2 : dt; }
+}
+
 export class WeaponView {
 	constructor({ onPartTap, ambient = false, pedestal = false } = {}) {
 		this.scene = new THREE.Scene();
@@ -1942,6 +2040,9 @@ export class WeaponView {
 			this.painted = new PaintedScene();
 			this.scene.add(this.painted.group);
 			this.bakeCam = this.camera.clone();
+			// A relic with its own picture shows that instead.
+			this.relicScene = new RelicScene();
+			this.scene.add(this.relicScene.group);
 		}
 		this._handlers = {
 			pointerdown: (e) => this.down(e),
@@ -1989,6 +2090,10 @@ export class WeaponView {
 			this.glow = new THREE.Color(record.oddity ? '#E2B33C' : TRAITS[record.trait]?.colour || '#000000');
 			this.painted?.set(record.oddity ? 'relic' : record.trait, [0.26, -0.1, ud.length * 6, 0.27]);
 			if (this.painted) this.painted.dirty = true;
+			// Its own scene, once the picture has loaded; the golden scene until then
+			// (and if it fails).
+			const own = ODDITIES[record.oddity]?.scene || null;
+			this.relicScene?.set(own).then((ok) => { if (this.painted && this.record === record) this.painted.group.visible = !ok && !!BACKDROPS[this.painted.key]; });
 		}
 		this.frame();
 	}
@@ -2100,6 +2205,7 @@ export class WeaponView {
 		this.size = { w, h, ratio };
 		this.ambient?.resize(h, ratio, this.camera.fov);
 		this.painted?.resize(w, h);
+		this.relicScene?.resize(w, h);
 		this.frame();
 	}
 
@@ -2140,6 +2246,7 @@ export class WeaponView {
 			this.weapon.userData.mat.emissive.copy(this.glow).multiplyScalar(0.1 + 0.08 * Math.sin(t * 2.4) + flare + (this.ambient.thump || 0) * 0.3);
 		}
 		this.painted?.update(dt);
+		if (this.relicScene?.group.visible) this.relicScene.update(dt);
 		if (this.pedestal) {
 			this.pedestal.rotation.z += dt * 0.3;
 			const k = this.weapon.userData.length * 0.9 * (1 + (this.ambient?.thump || 0) * 0.25);
