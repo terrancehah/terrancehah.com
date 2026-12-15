@@ -616,7 +616,6 @@ function renderRead() {
 	drawOutline(c, draft.outline, { x: 20, y: 20, w: cv.width - 40, h: cv.height - 40 }, { line: 8, grip: draft.grip });
 	const odd = draft.type === 'oddity';
 	$('read-seal').hidden = !odd;
-	const st = draft.stats;
 	// The smith's verdict, on the 3D read screen.
 	const verdict = odd ? 'What on earth…?!' : `That could be ${article(label.toLowerCase())} ${label.toLowerCase()}!`;
 	// The forge hall: the smith holds the drawing up over his head, then the
@@ -638,7 +637,7 @@ function renderRead() {
 	});
 	$('read-note').textContent = odd
 		? `never seen anything like it. bonus: ${ODDITY_BONUSES[draft.bonus].label.toLowerCase()}!`
-		: `${TYPES[draft.type].style.toLowerCase()} · ${st.mass.toFixed(1)} kg · ${st.reach.toFixed(2)} m reach`;
+		: TYPES[draft.type].style.toLowerCase(); // numbers stay hidden until it's finished
 }
 
 // -------------------------------------------------------------- forge ---
@@ -1218,6 +1217,8 @@ function renderEmpower(fresh = false) {
 	if (draft.step !== 'quench' && stage?.view === quenchView && quenchView) stage.unmount();
 	if (draft.step !== 'blessing' && stage?.view === blessView && blessView) stage.unmount();
 	const i = STEPS.indexOf(draft.step);
+	// Where you are, in one line (the step tabs are hidden to save room).
+	$('empower-step').textContent = `Step ${i + 1} of ${STEPS.length} · ${draft.step === 'quench' ? 'Quench' : 'Blessing'}`;
 	for (const li of $('stepper').children) {
 		const k = STEPS.indexOf(li.dataset.step);
 		li.classList.toggle('is-current', k === i);
