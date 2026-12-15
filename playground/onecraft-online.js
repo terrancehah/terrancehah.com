@@ -65,7 +65,7 @@ export async function opponents(forId = null, n = 6) {
 	const data = await call('GET', `/v1/opponents?n=${n}${forId ? `&for=${encodeURIComponent(forId)}` : ''}`);
 	return Array.isArray(data?.opponents) ? data.opponents : [];
 }
-export const duel = (championId, opponentId) => call('POST', '/v1/duel', { championId, opponentId });
+export const duel = (championId, opponentId, wielder) => call('POST', '/v1/duel', wielder ? { championId, opponentId, wielder } : { championId, opponentId });
 // The Worker answers { weapons: [...] }; this hands back the array.
 export async function leaderboard(owned = []) {
 	const data = await call('GET', `/v1/leaderboard${owned.length ? `?owned=${encodeURIComponent(owned.join(','))}` : ''}`);

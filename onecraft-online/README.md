@@ -45,7 +45,7 @@ plus the `upgradeBands` branch, as `hydrate()` in `playground/onecraft.js`) and
 call `createFight(you, opponent, seed)` (or `simulate(you, opponent, seed)`
 with `dt = 1/30`) with the returned `seed`. Fighter 0 is you, 1 is the
 opponent. Stepping with a different `dt` or different records will diverge.
-`winner` in the response is the authoritative result (0 = you).
+`winner` in the response is the authoritative result (0 = you). The challenger fights as the optional `wielder` you send (validated; invalid or missing uses the entry's stored wielder, which is otherwise only for when the entry is attacked) and the response's `challengerWielder` is the one to replay with: hydrate your record with `wielder: challengerWielder`. The stored entry is never changed.
 
 Upload records with `wielder` set (the client picks it before upload; if
 missing the server assigns one deterministically). Uploaded records are
@@ -71,7 +71,7 @@ http://127.0.0.1:*; `OPTIONS` returns 204. Body max 128 KB (413).
 | `PUT /v1/champions` | yes | `{weapons:[{slot:0..2, record}]}` (1 to 3; `record.id` required, unique; only the listed slots change, others are kept) | `{champions:[Champion]}` |
 | `DELETE /v1/champions/:slot` | yes | | `{champions:[Champion]}` |
 | `POST /v1/match` | yes | `{championId}` | `{opponent:{weaponId, record, owner, rating, relic}}`, or 204 if none |
-| `POST /v1/duel` | yes | `{championId, opponentId}` | `{duelId, seed, winner, ratingBefore, ratingAfter, delta, champion:{weaponId, slot, record, relic}, opponent:{weaponId, record, owner, name, rating, relic}}` |
+| `POST /v1/duel` | yes | `{championId, opponentId, wielder?}` | `{duelId, seed, winner, challengerWielder, ratingBefore, ratingAfter, delta, champion:{weaponId, slot, record, relic}, opponent:{weaponId, record, owner, name, rating, relic}}` |
 | `GET /v1/leaderboard?owned=k1,k2` | no | | `{weapons:[{weaponId, name, customName, oddity, type, trait, rarity, owner, rating, wins, losses, relic, outline?}]}` top 50; `outline` omitted for a relic unless its key is in `owned` |
 | `GET /v1/opponents?for=<weaponId>&n=6` | optional | | `{opponents:[{weaponId, record, owner, rating, relic}]}` up to `n` (1 to 12, default 6) other players' weapons: nearest in rating to `for` if given (and known), else a random sample. Never your own (when a valid key is sent) nor `for`'s owner. Works without auth. |
 | `GET /v1/history` | yes | | `{history:[Duel]}` last 30 |
