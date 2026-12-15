@@ -604,6 +604,9 @@ const easeOutBack = (t) => 1 + 2.70158 * Math.pow(t - 1, 3) + 1.70158 * Math.pow
 const sprites = {};
 function sprite(kind) {
 	if (sprites[kind]) return sprites[kind];
+	// Heavy-ink particle pieces ('p-chip-3'): see pieceTexture.
+	const pm = /^p-([a-z]+)-(\d+)$/.exec(kind);
+	if (pm) return (sprites[kind] = pieceTexture(pm[1], +pm[2]));
 	const c = document.createElement('canvas');
 	c.width = c.height = 64;
 	const g = c.getContext('2d');
@@ -710,6 +713,105 @@ function sprite(kind) {
 	const t = new THREE.CanvasTexture(c);
 	sprites[kind] = t;
 	return t;
+}
+
+
+// ---- heavy-ink particle pieces ----------------------------------------
+// The arena's effects are made of many small cel-shaded pieces with thick ink
+// outlines, not one icon each. Every kind has several procedurally drawn
+// variants so no two neighbours are alike. Fire's tones are baked in (red
+// belly, orange middle, yellow core); the rest are white/grey so a tint
+// colours them.
+const TAU = Math.PI * 2;
+const PIECE_VARIANTS = { fire: 4, ember: 2, smoke: 3, puff: 3, chip: 6, streak: 3, bubble: 3, pop: 1, goo: 3 };
+const PIECE_TEX = new Set(['flame-01', 'spark-01', 'star-04', 'star-06', 'flake', 'twirl-01', 'circle-01', 'smoke-04', 'zig', 'drop', 'trace-01']);
+const pieceName = (kind) => `p-${kind}-${Math.floor(Math.random() * PIECE_VARIANTS[kind])}`;
+function pieceTexture(kind, v) {
+	let seed = (((v + 1) * 2654435761) ^ (kind.charCodeAt(0) * 40503)) | 0;
+	const rnd = () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+	const c = document.createElement('canvas');
+	c.width = c.height = 64;
+	const g = c.getContext('2d');
+	g.translate(32, 32);
+	g.lineJoin = g.lineCap = 'round';
+	const INKC = '#1B140F';
+	const ink = (w) => { g.strokeStyle = INKC; g.lineWidth = w; g.stroke(); };
+	const fill = (col) => { g.fillStyle = col; g.fill(); };
+	const circle = (x, y, r) => { g.beginPath(); g.arc(x, y, Math.max(0.5, r), 0, TAU); };
+	const lumps = (n, spread, r0, r1) => Array.from({ length: n }, (_, i) => { const a = (i / n) * TAU + rnd() * 0.9, d = spread * (0.4 + 0.6 * rnd()); return [Math.cos(a) * d, Math.sin(a) * d * 0.8, r0 + rnd() * (r1 - r0)]; });
+	if (kind === 'fire') {
+		// A tongue: three flat tones inside a thick ink line, tip leaning.
+		const lean = (rnd() - 0.5) * 14, w = rnd() * 5, hook = (rnd() - 0.5) * 8;
+		const path = () => {
+			g.beginPath(); g.moveTo(lean, -29);
+			g.bezierCurveTo(lean + 5, -15, 15 + w, -7, 14 + w, 8);
+			g.bezierCurveTo(13 + w, 21, 6, 26, 0, 26);
+			g.bezierCurveTo(-8, 26, -15 - w, 19, -14 - w, 6);
+			g.bezierCurveTo(-13 - w, -4, -5 + hook, -12, lean - 1, -29);
+			g.closePath();
+		};
+		g.scale(0.92, 0.92);
+		path(); ink(7); fill('#E2452B');
+		g.save(); g.translate(lean * 0.2, 6); g.scale(0.66, 0.62); path(); fill('#FF9A2E'); g.restore();
+		g.save(); g.translate(lean * 0.1, 13); g.scale(0.34, 0.36); path(); fill('#FFE27A'); g.restore();
+	} else if (kind === 'ember') {
+		g.beginPath();
+		if (v === 0) { g.moveTo(0, -20); g.lineTo(9, 0); g.lineTo(0, 20); g.lineTo(-9, 0); g.closePath(); }
+		else { g.moveTo(-22, 0); g.quadraticCurveTo(0, -9, 22, 0); g.quadraticCurveTo(0, 9, -22, 0); }
+		ink(7); fill('#FFD36A');
+		g.save(); g.scale(0.45, 0.45); g.beginPath();
+		if (v === 0) { g.moveTo(0, -20); g.lineTo(9, 0); g.lineTo(0, 20); g.lineTo(-9, 0); g.closePath(); }
+		else { g.moveTo(-22, 0); g.quadraticCurveTo(0, -9, 22, 0); g.quadraticCurveTo(0, 9, -22, 0); }
+		fill('#FFF6D0'); g.restore();
+	} else if (kind === 'smoke' || kind === 'puff') {
+		// A lumpy ink-bordered cloud: ink union, shade, then a lit top-left.
+		const L = lumps(6, 13, 9, 14);
+		g.fillStyle = INKC;
+		for (const [x, y, r] of L) { circle(x, y, r + 4); g.fill(); }
+		g.fillStyle = kind === 'smoke' ? '#8F877C' : '#D5D1CA';
+		for (const [x, y, r] of L) { circle(x, y, r); g.fill(); }
+		g.fillStyle = kind === 'smoke' ? '#B2AA9E' : '#FFFFFF';
+		for (const [x, y, r] of L) { circle(x - 2.5, y - 3, r - 3.5); g.fill(); }
+	} else if (kind === 'chip') {
+		// A jagged shard: uneven spiky outline, a shaded facet, a crack.
+		const k = 5 + (v % 3), pts = [];
+		for (let i = 0; i < k; i++) { const a = (i / k) * TAU + (rnd() - 0.5) * 0.7, r = i % 2 ? 11 + rnd() * 8 : 22 + rnd() * 7; pts.push([Math.cos(a) * r * 0.8, Math.sin(a) * r]); }
+		g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath();
+		ink(6.5); fill('#FFFFFF');
+		g.beginPath(); g.moveTo(pts[0][0], pts[0][1]); g.lineTo(0, 0); g.lineTo(pts[2][0], pts[2][1]); g.closePath(); fill('#C8D2DF');
+		g.beginPath(); g.moveTo(0, 0); g.lineTo(pts[Math.floor(k / 2)][0], pts[Math.floor(k / 2)][1]); g.lineWidth = 2.5; g.strokeStyle = INKC; g.stroke();
+	} else if (kind === 'streak') {
+		// A spark streak: a tapered lens, thick ink.
+		const h = 5 + v * 2.5, bend = (rnd() - 0.5) * 10;
+		g.beginPath(); g.moveTo(-27, 0); g.quadraticCurveTo(0, -h + bend, 27, 0); g.quadraticCurveTo(0, h + bend, -27, 0);
+		ink(6); fill('#FFFFFF');
+	} else if (kind === 'bubble') {
+		const r = 21 + rnd() * 2;
+		circle(0, 0, r); fill('rgba(255,255,255,0.45)'); ink(6);
+		circle(0, 0, r - 5); g.lineWidth = 2.5; g.strokeStyle = '#fff'; g.stroke();
+		const a = -2.3 + (v - 1) * 0.5;
+		circle(Math.cos(a) * r * 0.55, Math.sin(a) * r * 0.55, 4.5); fill('#fff');
+	} else if (kind === 'pop') {
+		// The frame a bubble bursts into: ink dashes thrown outward.
+		const dashes = () => { g.beginPath(); for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU + 0.2; g.moveTo(Math.cos(a) * 11, Math.sin(a) * 11); g.lineTo(Math.cos(a) * 26, Math.sin(a) * 26); } };
+		dashes(); ink(9);
+		dashes(); g.lineWidth = 4; g.strokeStyle = '#fff'; g.stroke();
+	} else if (kind === 'goo') {
+		const path = () => {
+			g.beginPath(); g.moveTo(0, -26);
+			g.bezierCurveTo(8, -12, 18, 0, 17, 10); g.bezierCurveTo(16, 21, 8, 26, 0, 26);
+			g.bezierCurveTo(-9, 26, -17, 20, -17, 9); g.bezierCurveTo(-17, -1, -8, -12, 0, -26); g.closePath();
+		};
+		g.save();
+		if (v === 1) g.scale(0.7, 1.08); else if (v === 2) g.scale(1.1, 0.8);
+		path(); ink(7); fill('#CFCFCF');
+		g.save(); path(); g.clip(); circle(-6, -8, 21); fill('#FFFFFF'); g.restore();
+		g.restore();
+		circle(-7, -5, 3.5); fill('#fff');
+	} else {
+		circle(0, 0, 20); ink(6); fill('#fff');
+	}
+	return new THREE.CanvasTexture(c);
 }
 
 const AURA_VERT = `
@@ -1158,13 +1260,49 @@ class Ambient {
 		const grade = (this.grade = { common: 1, rare: 1.7, legendary: 3 }[ud.rarity] || 1);
 		const S = (this.S = ud.length);
 		const a = ud.analysis, P = ud.P;
-		const shapeHead = partBands(a, P).headStart;
+		// The weapon's real parts (the player's seams or lassos), not the
+		// default bands: the head is whatever the mesh was painted as head.
+		// Everything below is in the weapon's own frame (grip at the origin,
+		// +Y to the tip, metres): the very frame the mesh was extruded in, so
+		// the power moves with the weapon in every view (forge, carousel,
+		// arena, armory) whatever it is parented to or scaled by.
+		const bands = ud.bands || partBands(a, P);
+		const shapeHead = bands.headStart;
 		this.edge = a.local.map((q) => ({ x: q.u / P, y: q.v / P, t: (q.v - a.vMin) / a.L }));
-		this.head = this.edge.filter((p) => p.t >= shapeHead);
+		this.head = this.edge.filter((p) => partOf(a, bands, p.x * P, p.y * P) === 'head');
+		if (this.head.length < 4) this.head = this.edge.filter((p) => p.t >= shapeHead);
 		if (this.head.length < 4) this.head = this.edge.filter((p) => p.t > 0.6);
 		this.top = Math.max(...this.edge.map((p) => p.y));
 		this.bottom = Math.min(...this.edge.map((p) => p.y));
 		this.headY = this.head.reduce((s, p) => s + p.y, 0) / this.head.length;
+		// How big the head is. The power was sized by the whole weapon's
+		// length S, so on a spear (a small head at the far end of a long
+		// pole) flames rose and embers climbed about half a weapon-length
+		// beyond the head: a clump hanging off to one side of it. Reach
+		// (rise, climb, swirl) now follows the head: F = S for a blade or a
+		// staff-long head, down to 0.4 S for a small one.
+		const headTop = Math.max(...this.head.map((p) => p.y)), headBot = Math.min(...this.head.map((p) => p.y));
+		this.headLen = Math.max(0.01, headTop - headBot);
+		this.F = clamp(this.headLen * 3, 0.4 * S, S);
+		// Ground truth from the mesh itself: the head's box, from the vertices
+		// that sit in the head part. Used to keep the head anchor honest and by
+		// check() (bits born in the head band must lie within it).
+		this.meshHead = null;
+		const mh = { x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity };
+		for (const g of ud.geos || []) {
+			const pos = g.attributes.position;
+			const stride = Math.max(1, Math.floor(pos.count / 500));
+			for (let v = 0; v < pos.count; v += stride) {
+				const x = pos.getX(v), y = pos.getY(v);
+				if (partOf(a, bands, x * P, y * P) !== 'head') continue;
+				mh.x0 = Math.min(mh.x0, x); mh.x1 = Math.max(mh.x1, x); mh.y0 = Math.min(mh.y0, y); mh.y1 = Math.max(mh.y1, y);
+			}
+		}
+		if (mh.y1 > mh.y0) {
+			this.meshHead = mh;
+			// A head anchor off the head part of the mesh is pulled onto it.
+			this.headY = clamp(this.headY, mh.y0, mh.y1);
+		}
 		this.group = new THREE.Group();
 		this.t = 0;
 		this.thump = 0;
@@ -1179,7 +1317,7 @@ class Ambient {
 		if (r.aura) {
 			const au = r.aura;
 			const bandK = 1 + (grade - 1) * 0.35;
-			const margin = (au.band * bandK + Math.abs(au.rise)) * S * 1.3 + 0.02;
+			const margin = (au.band * bandK * S + Math.abs(au.rise) * this.F) * 1.3 + 0.02;
 			this.margin = margin;
 			this.range = margin;
 			// The outline, thinned to keep the per-view field quick, with the
@@ -1199,7 +1337,7 @@ class Ambient {
 			const mat = new THREE.ShaderMaterial({
 				uniforms: {
 					uSdf: { value: this.sdfTex }, uBox: { value: new THREE.Vector4(box.x, box.y, box.w, box.h) }, uRange: { value: margin },
-					uTime: { value: 0 }, uSpeed: { value: au.speed }, uScale: { value: au.scale / S }, uRise: { value: au.rise * S }, uBand: { value: au.band * S * bandK },
+					uTime: { value: 0 }, uSpeed: { value: au.speed }, uScale: { value: au.scale / S }, uRise: { value: au.rise * this.F }, uBand: { value: au.band * S * bandK },
 					uLine: { value: 0.008 * S }, uHead: { value: au.whole ? -1 : shapeHead },
 					uRight: { value: new THREE.Vector3(1, 0, 0) }, uUpv: { value: new THREE.Vector3(0, 1, 0) }, uCentre: { value: new THREE.Vector3(0, this.headY, 0) },
 					uPulse: { value: 0 }, uFlick: { value: 0 }, uUp: { value: new THREE.Vector2(0, 1) },
@@ -1242,9 +1380,32 @@ class Ambient {
 			this.bits.push(m);
 			this.group.add(m);
 		}
+		const off = this.check();
+		if (off) console.warn('OneCraft: power not on the weapon head', trait, off);
 	}
 
 	resize() {} // nothing here depends on the canvas size
+
+	// Pure check (weapon frame, no camera): the head-band bits' centre and
+	// the aura's anchor must lie within the head part of the weapon mesh's
+	// bounding box, so a spear's power sits on its head, not off to one side.
+	// Returns the failing measurements, or null when everything is anchored.
+	check() {
+		const mh = this.meshHead;
+		if (!mh) return null;
+		const tol = 0.02 * this.S + 0.01;
+		let cx = 0, cy = 0;
+		for (const p of this.head) { cx += p.x; cy += p.y; }
+		cx /= this.head.length; cy /= this.head.length;
+		const bad = [];
+		if (cy < mh.y0 - tol || cy > mh.y1 + tol || cx < mh.x0 - tol || cx > mh.x1 + tol) bad.push({ what: 'head edge centre', cx, cy });
+		if (this.headY < mh.y0 - tol || this.headY > mh.y1 + tol) bad.push({ what: 'headY', y: this.headY });
+		for (const m of this.bits) {
+			const p = this.spawnBit('ember', 0), q = m.userData.p;
+			if (q.y < mh.y0 - tol || q.y > mh.y1 + tol || p.y < mh.y0 - tol || p.y > mh.y1 + tol) bad.push({ what: 'bit spawn', y: q.y });
+		}
+		return bad.length ? bad : null;
+	}
 
 	// Turn the aura card to face the camera and redraw the weapon's
 	// silhouette as seen from there: its outline pushed out by the weapon's
@@ -1294,8 +1455,8 @@ class Ambient {
 		const S = this.S;
 		return {
 			x: p.x + rand(-0.03, 0.03) * S, y: p.y, z: rand(-0.03, 0.03) * S,
-			ang: rand(0, Math.PI * 2), r: rand(0.16, 0.3) * S, life: rand(1, 2.2) * (kind === 'crystal' ? 2 : 1), age, spin: rand(-3, 3), w: rand(0.6, 1.4),
-			vx: rand(-0.08, 0.08) * S, vz: rand(-0.08, 0.08) * S,
+			ang: rand(0, Math.PI * 2), r: rand(0.16, 0.3) * this.F, life: rand(1, 2.2) * (kind === 'crystal' ? 2 : 1), age, spin: rand(-3, 3), w: rand(0.6, 1.4),
+			vx: rand(-0.08, 0.08) * this.F, vz: rand(-0.08, 0.08) * this.F,
 		};
 	}
 
@@ -1388,7 +1549,7 @@ class Ambient {
 				p.ang += p.w * dt;
 				x = Math.cos(p.ang) * p.r;
 				z = Math.sin(p.ang) * p.r;
-				y = this.headY + Math.sin(this.t + p.ang) * 0.1 * S;
+				y = this.headY + Math.sin(this.t + p.ang) * 0.1 * this.F;
 			} else if (kind === 'coin') {
 				p.ang += p.w * 1.2 * dt;
 				x = Math.cos(p.ang) * p.r;
@@ -1397,10 +1558,10 @@ class Ambient {
 				m.rotation.y = this.t * 6 * p.w;
 			}
 			const pos = new THREE.Vector3(x, y, z);
-			if (kind === 'ember') pos.addScaledVector(up, k * 0.45 * S);
-			if (kind === 'drop' && k > 0.35) pos.addScaledVector(up, -((k - 0.35) ** 2) * 0.9 * S);
-			if (kind === 'rock') pos.addScaledVector(up, -k * k * 0.5 * S).add(new THREE.Vector3(p.vx, 0, p.vz).multiplyScalar(k * 2));
-			if (kind === 'crystal' && !r.bits.orbit) pos.addScaledVector(up, -k * 0.3 * S);
+			if (kind === 'ember') pos.addScaledVector(up, k * 0.45 * this.F);
+			if (kind === 'drop' && k > 0.35) pos.addScaledVector(up, -((k - 0.35) ** 2) * 0.9 * this.F);
+			if (kind === 'rock') pos.addScaledVector(up, -k * k * 0.5 * this.F).add(new THREE.Vector3(p.vx, 0, p.vz).multiplyScalar(k * 2));
+			if (kind === 'crystal' && !r.bits.orbit) pos.addScaledVector(up, -k * 0.3 * this.F);
 			m.position.copy(pos);
 			if (kind !== 'coin') m.rotation.set(p.spin * this.t * 0.5, p.spin * this.t, 0);
 			if (kind === 'drop') m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), up);
@@ -3599,7 +3760,11 @@ function segmentsMeet(p1, q1, p2, q2) {
 
 class ImpactFx {
 	constructor(scene) {
-		this.layers = { burst: new Layer('dot', 24), spark: new Layer('spark', 160), dot: new Layer('dot', 220), ring: new Layer('bubble', 20), puff: new Layer('puff', 90) };
+		this.layers = { burst: new Layer('dot', 24), spark: new Layer('spark', 160), dot: new Layer('dot', 220), ring: new Layer('bubble', 20), puff: new Layer('puff', 90),
+			// Heavy-ink chips and lumpy smoke: pooled points, three jagged shard shapes and two puffs, so no two are alike.
+			chipA: new Layer('p-chip-0', 60), chipB: new Layer('p-chip-2', 60), chipC: new Layer('p-chip-4', 60), puffA: new Layer('p-puff-0', 30), puffB: new Layer('p-puff-1', 30) };
+		this.chips = [this.layers.chipA, this.layers.chipB, this.layers.chipC];
+		this.puffs = [this.layers.puffA, this.layers.puffB];
 		// Ink shapes, not the pack's soft glows; solid until they pop out.
 		this.layers.burst.mat.uniforms.map.value = sprite('pow');
 		this.layers.spark.mat.uniforms.map.value = sprite('spark');
@@ -3613,7 +3778,7 @@ class ImpactFx {
 	// star, and for a parry a ring that snaps out and a second, bigger fan.
 	clash(at, along1, along2, { parry = false } = {}) {
 		const L = this.layers;
-		L.burst.add({ ...at, life: parry ? 0.4 : 0.26, size: parry ? 1.1 : 0.7, grow: 0.9, rot: Math.random() * 6, c: rgb('#FFFFFF'), fade: 'pulse' });
+		// (no single starburst icon: the blow is the spray of ink streaks and chips below)
 		if (parry) L.ring.add({ ...at, life: 0.32, size: 0.35, grow: 4, c: rgb('#FFE9A8') });
 		const n = parry ? 34 : 20;
 		const v = new THREE.Vector3();
@@ -3624,8 +3789,18 @@ class ImpactFx {
 			v.x += rand(-3, 3);
 			v.y += rand(0.5, 4.5);
 			v.z += rand(-2.5, 2.5);
-			L.spark.add({ ...at, vx: v.x, vy: v.y, vz: v.z, life: rand(0.2, 0.45), size: rand(0.1, 0.2), spin: 10, c: rgb(i % 4 ? '#FFE9A8' : '#FFFFFF'), g: 1 });
+			// Ink-outlined streaks, with a chip now and then.
+			if (i % 4 === 3) this.chip(at, v, rand(0.2, 0.45), rand(0.08, 0.16), i % 8 === 3 ? '#FFFFFF' : '#FFE9A8');
+			else this.streaks.add(at, v, { life: rand(0.2, 0.45), width: rand(0.018, 0.034), colour: i % 4 ? '#FFE9A8' : '#FFFFFF', gravity: 7 });
 		}
+	}
+	chip(at, v, life, size, colour) {
+		const l = this.chips[(Math.random() * this.chips.length) | 0];
+		l.add({ x: at.x, y: at.y, z: at.z, vx: v.x, vy: v.y, vz: v.z, life, size, spin: rand(-12, 12), c: rgb(colour), g: 1 });
+	}
+	puff(x, y, z, vx, vy, vz, life, size, colour, alpha = 0.8) {
+		const l = this.puffs[(Math.random() * this.puffs.length) | 0];
+		l.add({ x, y, z, vx, vy, vz, life, size, grow: 1.3, spin: rand(-1.5, 1.5), c: rgb(colour), alpha });
 	}
 	resize(h, ratio, fov) { for (const l of Object.values(this.layers)) l.mat.uniforms.scale.value = (h * ratio) / (2 * Math.tan((fov * Math.PI) / 360)); }
 	hit(at, { crit, blocked, heavy, colour, dir }) {
@@ -3634,26 +3809,29 @@ class ImpactFx {
 		const v = new THREE.Vector3();
 		for (let i = 0, n = crit ? 16 : 8; i < n; i++) {
 			v.set(dir * rand(1, 4) + rand(-1.5, 1.5), rand(0.5, 3.5), rand(-2, 2));
-			L.spark.add({ ...at, vx: v.x, vy: v.y, vz: v.z, life: rand(0.18, 0.36), size: rand(0.1, 0.18), spin: 10, c: rgb(i % 3 ? (crit ? '#FFD36A' : '#FFF6E0') : colour || '#C8442A'), g: 1 });
+			this.streaks.add(at, v, { life: rand(0.18, 0.36), width: rand(0.02, 0.036), colour: i % 3 ? (crit ? '#FFD36A' : '#FFF6E0') : colour || '#C8442A', gravity: 8 });
 		}
-		const c = rgb(blocked ? '#DCEBFF' : crit ? '#FFD36A' : '#FFFFFF');
-		L.burst.add({ ...at, life: crit ? 0.42 : 0.3, size: crit ? 0.95 : 0.6, grow: 0.8, rot: Math.random() * 6, c, fade: 'pulse' });
+		// A radial burst of ink streaks and chips (no single star icon).
 		const n = crit ? 22 : blocked ? 14 : 10;
 		for (let i = 0; i < n; i++) {
-			const a = rand(0, Math.PI * 2), sp = rand(1.5, crit ? 5 : 3.5);
-			L.spark.add({ ...at, vx: Math.cos(a) * sp + dir * 1.5, vy: Math.sin(a) * sp + 1, vz: rand(-1.5, 1.5), life: rand(0.25, 0.5), size: rand(0.08, 0.16), spin: 14, c: rgb(i % 3 ? (blocked ? '#9FC4FF' : '#FFF6B0') : colour || '#C8442A'), g: 1 });
+			const a = (i / n) * Math.PI * 2 + rand(-0.2, 0.2), sp = rand(1.5, crit ? 5 : 3.5);
+			v.set(Math.cos(a) * sp + dir * 1.5, Math.sin(a) * sp + 1, rand(-1.5, 1.5));
+			const tone = i % 3 ? (blocked ? '#9FC4FF' : '#FFF6B0') : colour || '#C8442A';
+			if (i % 2) this.chip(at, v, rand(0.25, 0.5), rand(0.09, 0.17), tone);
+			else this.streaks.add(at, v, { life: rand(0.25, 0.45), width: rand(0.022, crit ? 0.045 : 0.034), colour: tone, gravity: 8 });
 		}
 		if (blocked) L.ring.add({ ...at, life: 0.3, size: 0.3, grow: 3, c: rgb('#DCEBFF') });
 		if (heavy) for (let i = 0; i < 12; i++) {
 			const a = rand(0, Math.PI * 2);
-			L.dot.add({ x: at.x + Math.cos(a) * 0.2, y: 0.08, z: Math.sin(a) * 0.3, vx: Math.cos(a) * rand(0.6, 1.4), vy: rand(0.2, 0.8), vz: Math.sin(a) * rand(0.6, 1.4), life: rand(0.5, 0.9), size: rand(0.14, 0.24), grow: 1, c: rgb('#C9B99A'), alpha: 0.8 });
+			// Lumpy ink dust, not flat dots.
+			this.puff(at.x + Math.cos(a) * 0.2, 0.08, Math.sin(a) * 0.3, Math.cos(a) * rand(0.6, 1.4), rand(0.2, 0.8), Math.sin(a) * rand(0.6, 1.4), rand(0.5, 0.9), rand(0.2, 0.34), '#C9B99A');
 		}
 	}
 	// Coloured motes shed by a quenched weapon as it swings.
 	shed(at, colour) { this.layers.dot.add({ ...at, vy: 0.3, life: 0.5, size: rand(0.05, 0.09), c: rgb(colour), alpha: 0.9 }); }
-	dust(x) { for (let i = 0; i < 3; i++) this.layers.dot.add({ x: x + rand(-0.15, 0.15), y: 0.05, z: rand(-0.2, 0.2), vy: rand(0.2, 0.4), vx: rand(-0.3, 0.3), life: 0.6, size: rand(0.1, 0.16), grow: 1.2, c: rgb('#D8C8A8'), alpha: 0.7 }); }
+	dust(x) { for (let i = 0; i < 3; i++) this.puff(x + rand(-0.15, 0.15), 0.05, rand(-0.2, 0.2), rand(-0.3, 0.3), rand(0.2, 0.4), 0, 0.6, rand(0.16, 0.26), '#D8C8A8', 0.7); }
 	update(dt, camera = null) {
-		for (const [k, l] of Object.entries(this.layers)) l.step(dt, k === 'spark' ? (p) => { p.vy -= 9 * dt; } : k === 'puff' ? (p) => { p.vx *= 1 - Math.min(1, dt * 3); p.vz *= 1 - Math.min(1, dt * 3); } : null);
+		for (const [k, l] of Object.entries(this.layers)) l.step(dt, k === 'spark' || k.startsWith('chip') ? (p) => { p.vy -= 9 * dt; } : k.startsWith('puff') ? (p) => { p.vx *= 1 - Math.min(1, dt * 3); p.vz *= 1 - Math.min(1, dt * 3); } : null);
 		if (camera) this.streaks.update(dt, camera);
 		this.marks.update(dt);
 	}
@@ -3776,9 +3954,15 @@ export class ArenaView {
 		this.powers = recs.map((r) => r.trait || null);
 		for (const p of this.sprites || []) { p.m.removeFromParent(); p.m.material.dispose(); }
 		this.sprites = [];
+		for (const a of this.arcs || []) { a.st.mesh.removeFromParent(); a.st.dispose(); }
+		for (const st of this.arcPool || []) st.dispose();
+		this.arcs = [];
+		this.arcPool = [];
+		for (const list of Object.values(this.matPool || {})) for (const m of list) m.dispose();
+		this.matPool = {};
 		this.timed = [];
 		this.stopCelebrate();
-		for (const arr of this.dizzy || []) for (const m of arr) { m.removeFromParent(); m.material.dispose(); }
+		for (const arr of this.dizzy || []) for (const m of arr) { for (const t of m.children) t.material.dispose(); m.removeFromParent(); m.material.dispose(); }
 		this.dizzy = null;
 		for (const s of this.shots || []) { s.m.removeFromParent(); s.m.material.dispose(); }
 		this.shots = [];
@@ -4216,6 +4400,13 @@ export class ArenaView {
 				for (let k = 0; k < 3; k++) {
 					const m = new THREE.Sprite(inkSpriteMaterial('star5', '#FFD84A'));
 					m.renderOrder = 11;
+					// Two fading ghosts trail each star round its ring.
+					for (let t = 1; t <= 2; t++) {
+						const g = new THREE.Sprite(inkSpriteMaterial('star5', '#FFD84A'));
+						g.renderOrder = 11;
+						g.userData.lag = t;
+						m.add(g);
+					}
 					this.scene.add(m);
 					stars.push(m);
 				}
@@ -4228,6 +4419,14 @@ export class ArenaView {
 				m.scale.setScalar(0.34 + Math.sin(a * 3) * 0.04);
 				m.material.rotation = a;
 				m.material.opacity = Math.min(1, s.dizzy * 3);
+				const sc = m.scale.x || 1;
+				for (const g of m.children) {
+					const lag = g.userData.lag, b = a - lag * 0.45;
+					g.position.set(((Math.cos(b) - Math.cos(a)) * 0.36) / sc, 0, ((Math.sin(b) - Math.sin(a)) * 0.2) / sc);
+					g.scale.setScalar(1 - lag * 0.25);
+					g.material.rotation = b;
+					g.material.opacity = m.material.opacity * (0.6 - lag * 0.22);
+				}
 			});
 		}
 		void dt;
@@ -4262,7 +4461,11 @@ export class ArenaView {
 	// soft: ambient trickles that give way when the screen is busy (the cap is
 	// lower on phones); rot: a fixed turn instead of a random one; vel: a
 	// fixed drift (a Vector3) instead of the upward one.
-	sprite(at, tex, { n = 1, colour = '#ffffff', size = 0.5, life = 0.6, rise = 0.6, spread = 0.25, add = true, spin = 0, soft = false, rot = null, vel = null } = {}) {
+	sprite(at, tex, opts = {}) {
+		// The effect names the callers use are particle systems now: many small
+		// inked pieces (see pieces()), not one icon each.
+		if (PIECE_TEX.has(tex) && !(tex === 'trace-01' && opts.rot != null)) return this.pieces(at, tex, opts);
+		const { n = 1, colour = '#ffffff', size = 0.5, life = 0.6, rise = 0.6, spread = 0.25, add = true, spin = 0, soft = false, rot = null, vel = null } = opts;
 		const live = this.sprites?.length || 0;
 		if (live >= SPRITE_CAP.hard) return;
 		if (soft && live >= SPRITE_CAP.soft) return;
@@ -4280,11 +4483,228 @@ export class ArenaView {
 		this.sprites = (this.sprites || []).filter((p) => {
 			p.age += dt;
 			const k = p.age / p.life;
-			if (k >= 1) { p.m.removeFromParent(); p.m.material.dispose(); return false; }
+			if (k >= 1) { p.m.removeFromParent(); if (p.name) this.giveMat(p.name, p.m.material); else p.m.material.dispose(); return false; }
+			if (p.name) {
+				// A particle piece: its own drag, gravity, sway, scale curve.
+				const m = p.m;
+				if (p.orbit) {
+					const o = p.orbit;
+					o.a += o.w * dt;
+					m.position.y += p.v.y * dt;
+					m.position.x = o.c.x + Math.cos(o.a) * o.r;
+					m.position.z = o.c.z + Math.sin(o.a) * o.r * 0.7;
+				} else {
+					if (p.drag) p.v.multiplyScalar(Math.max(0, 1 - p.drag * dt));
+					p.v.y += p.grav * dt;
+					m.position.addScaledVector(p.v, dt);
+					if (p.sway) m.position.x += Math.cos(p.age * p.sway.f + p.sway.ph) * p.sway.a * dt;
+				}
+				m.material.rotation = p.face ? Math.atan2(p.v.y, p.v.x) : m.material.rotation + p.spin * dt;
+				let sc = p.size * lerp(p.s0, p.s1, k);
+				if (p.flick) sc *= 1 + Math.sin(p.age * 38 + p.sway.ph * 5) * 0.12;
+				let alpha = Math.min(1, p.age / 0.06) * (1 - smoothstep(0.78, 1, k));
+				// A bubble ends in a pop frame: ink dashes thrown out, then gone.
+				if (p.pop && k > 0.86) {
+					if (!p.popped) { p.popped = true; m.material.uniforms.map.value = sprite('p-pop-0'); m.material.rotation = rand(0, TAU); }
+					const q = (k - 0.86) / 0.14;
+					sc = p.size * (1.1 + q * 0.5);
+					alpha = 1 - q;
+				}
+				m.scale.setScalar(sc);
+				m.material.opacity = alpha * p.alpha;
+				return true;
+			}
 			p.m.position.addScaledVector(p.v, dt);
 			p.m.material.rotation += p.spin * dt;
 			p.m.scale.setScalar(p.size * (0.5 + k * 0.9));
 			p.m.material.opacity = Math.min(1, k * 6) * (1 - smoothstep(0.7, 1, k));
+			return true;
+		});
+	}
+	// ---- heavy-ink particle systems ------------------------------------
+	// Pooled materials: a piece borrows one from here and gives it back.
+	takeMat(name, colour) {
+		const m = this.matPool?.[name]?.pop() || inkSpriteMaterial(name, '#ffffff');
+		m.userData.map0 ||= m.uniforms.map.value;
+		m.uniforms.map.value = m.userData.map0;
+		m.color.set(colour);
+		m.opacity = 1;
+		m.rotation = 0;
+		return m;
+	}
+	giveMat(name, m) {
+		const pool = ((this.matPool ||= {})[name] ||= []);
+		if (pool.length < 24) pool.push(m); else m.dispose();
+	}
+	// One piece: a kind ('fire', 'chip'...) at a place with its own motion.
+	// v: velocity; grav: m/s² on y; drag: 1/s; s0 → s1: scale over its life;
+	// face: turned along its flight; sway: lateral wobble; pop: bursts at the end.
+	piece(at, kind, o) {
+		const name = pieceName(kind);
+		const m = new THREE.Sprite(this.takeMat(name, o.tint || '#ffffff'));
+		m.position.copy(at);
+		if (o.off) m.position.add(o.off);
+		m.material.rotation = o.rot ?? rand(0, TAU);
+		m.renderOrder = 11;
+		m.scale.setScalar(0.001);
+		this.scene.add(m);
+		(this.sprites ||= []).push({
+			m, name, age: 0, life: o.life, size: o.size, v: o.v || new THREE.Vector3(), spin: o.spin || 0, grav: o.grav || 0, drag: o.drag || 0,
+			s0: o.s0 ?? 1, s1: o.s1 ?? 1, sway: o.sway ? { ...o.sway, ph: rand(0, TAU) } : { a: 0, f: 1, ph: rand(0, TAU) }, pop: !!o.pop, flick: !!o.flick,
+			face: !!o.face, alpha: o.alpha ?? 1, orbit: o.orbit || null,
+		});
+	}
+	// The effect a name stands for, as pieces. n scales how many; ambient
+	// trickles (soft) are thinner and stop first when the screen is busy.
+	pieces(at, tex, o = {}) {
+		const { n = 1, colour = '#ffffff', size = 0.5, life = 0.6, rise = 0.6, spread = 0.25, spin = 0, soft = false, vel = null } = o;
+		let room = (soft ? SPRITE_CAP.soft : SPRITE_CAP.hard) - (this.sprites?.length || 0);
+		if (room <= 0) return;
+		const lite = soft ? 0.6 : 1;
+		const cnt = (x) => Math.max(1, Math.round(x * lite));
+		const V = (x, y, z = 0) => new THREE.Vector3(x, y, z);
+		const off = () => V(rand(-spread, spread), rand(-spread, spread) * 0.6, rand(-spread, spread) * 0.5);
+		const put = (kind, p) => { if (room-- > 0) this.piece(at, kind, { off: off(), ...p }); };
+		const col = new THREE.Color(colour);
+		const pale = (k) => `#${new THREE.Color('#ffffff').lerp(col, k).getHexString()}`;
+		const lum = col.r * 0.3 + col.g * 0.59 + col.b * 0.11;
+		switch (tex) {
+			case 'flame-01': {
+				// Fire: many small tongues in three flat tones, licking up and
+				// flickering as they shrink, with ember flecks and dark smoke.
+				for (let i = 0, c = cnt(n * 3); i < c; i++) put('fire', { size: size * rand(0.32, 0.62), life: life * rand(0.7, 1.3), v: V(rand(-0.35, 0.35), rise * rand(0.6, 1.4), rand(-0.2, 0.2)), s0: 1, s1: 0.25, flick: true, sway: { a: rand(0.2, 0.5), f: rand(8, 14) }, rot: rand(-0.35, 0.35), tint: pale(0.3) });
+				for (let i = 0, c = cnt(n * 1.2); i < c; i++) put('ember', { size: size * rand(0.16, 0.28), life: life * rand(1, 1.6), v: V(rand(-0.8, 0.8), rise * rand(1, 1.8), rand(-0.3, 0.3)), grav: -1.2, s1: 0.2, spin: rand(-6, 6) });
+				if (!soft || Math.random() < 0.4) for (let i = 0, c = cnt(n * 0.6); i < c; i++) put('smoke', { size: size * rand(0.7, 1.1), life: life * rand(1.3, 1.8), v: V(rand(-0.2, 0.2), rise * 0.5, 0), s0: 0.5, s1: 1.5, tint: '#5A5148', alpha: 0.85, spin: rand(-0.5, 0.5), drag: 0.6 });
+				break;
+			}
+			case 'spark-01': {
+				// Spark streaks: ink-outlined, thrown radially (or up, from a flame), turned along their flight, with a few chips.
+				const up = rise >= 1;
+				for (let i = 0, c = cnt(n * 1.2); i < c; i++) {
+					const a = up ? Math.PI / 2 + rand(-0.9, 0.9) : rand(0, TAU), sp = up ? rise * rand(0.6, 1.2) : rand(1.6, 3.4) * (0.6 + size);
+					put('streak', { size: size * rand(0.8, 1.2), life: life * rand(0.7, 1.1), v: V(Math.cos(a) * sp, Math.sin(a) * sp, rand(-0.3, 0.3)), face: true, grav: up ? -1 : -5, drag: 1.5, s1: 0.3, tint: colour });
+				}
+				for (let i = 0, c = cnt(n * 0.4); i < c; i++) { const a = rand(0, TAU), sp = rand(1, 2.6); put('chip', { size: size * 0.35, life: life * rand(0.7, 1.1), v: V(Math.cos(a) * sp, Math.sin(a) * sp + 0.6, rand(-0.3, 0.3)), grav: -6, spin: rand(-12, 12), s1: 0.4, tint: colour }); }
+				break;
+			}
+			case 'star-04': {
+				// Glitter and sparks: embers and thin streaks climbing off the body.
+				for (let i = 0, c = cnt(n * 1.5); i < c; i++) put(i % 3 ? 'ember' : 'streak', { size: size * rand(0.4, 0.7), life: life * rand(0.8, 1.2), v: V(rand(-0.8, 0.8), rise * rand(0.6, 1.3), rand(-0.3, 0.3)), grav: -2, s1: 0.3, spin: rand(-5, 5), tint: colour, face: i % 3 === 0 });
+				break;
+			}
+			case 'star-06': {
+				// A flash: a radial burst of spark streaks and chips from one point.
+				const cn = Math.round(clamp(6 + size * 2.5, 8, 16) * lite);
+				for (let i = 0; i < cn; i++) {
+					const a = (i / cn) * TAU + rand(-0.2, 0.2), sp = size * rand(1.4, 2.6);
+					put('streak', { size: clamp(size * 0.3, 0.28, 0.9) * rand(0.8, 1.2), life: life * rand(0.9, 1.5), v: V(Math.cos(a) * sp, Math.sin(a) * sp, rand(-0.3, 0.3)), face: true, drag: 2.5, s1: 0.4, tint: colour, off: V(0, 0, 0) });
+				}
+				for (let i = 0, c = Math.round(cn * 0.5); i < c; i++) { const a = rand(0, TAU), sp = size * rand(0.8, 1.6); put('chip', { size: clamp(size * 0.14, 0.12, 0.4), life: life * rand(1, 1.6), v: V(Math.cos(a) * sp, Math.sin(a) * sp, rand(-0.3, 0.3)), grav: -5, spin: rand(-12, 12), s1: 0.4, tint: colour, off: V(0, 0, 0) }); }
+				break;
+			}
+			case 'flake': {
+				// Frost: a burst of tiny jagged shards flying out and falling,
+				// crust flecks clinging to the body, and a little mist.
+				for (let i = 0, c = cnt(n * 3); i < c; i++) { const a = rand(0, TAU), sp = rand(0.8, 2.2); put('chip', { size: size * rand(0.28, 0.5), life: life * rand(0.9, 1.4), v: V(Math.cos(a) * sp * (0.6 + spread), Math.sin(a) * sp + rise * rand(0, 1) + 0.4, rand(-0.4, 0.4)), grav: -4.5, drag: 0.8, spin: rand(-9, 9), s1: 0.5, tint: colour }); }
+				for (let i = 0, c = cnt(n); i < c; i++) put('chip', { size: size * rand(0.14, 0.22), life: life * rand(1.4, 2.2), v: V(rand(-0.05, 0.05), rand(-0.05, 0.1)), s1: 0.6, tint: '#FFFFFF' });
+				if (!soft || Math.random() < 0.5) for (let i = 0, c = cnt(n * 0.5); i < c; i++) put('puff', { size: size * rand(0.9, 1.4), life: life * rand(1.2, 1.7), v: V(rand(-0.15, 0.15), rand(0.05, 0.3)), s0: 0.4, s1: 1.5, tint: '#CFE6FF', alpha: 0.55, drag: 0.5 });
+				break;
+			}
+			case 'twirl-01': {
+				// A swirl is a ring of mist and shards winding round the body.
+				const blood = col.r > 0.7 && col.g < 0.35;
+				const cn = cnt(4 + 3 * n), dir = spin < 0 ? -1 : 1;
+				for (let i = 0; i < cn; i++) {
+					const a = (i / cn) * TAU, r = size * rand(0.25, 0.45);
+					put(blood ? 'goo' : i % 3 ? 'puff' : 'chip', { size: size * rand(0.25, 0.45), life: life * rand(0.9, 1.2), v: V(0, rise * rand(0.3, 1)), orbit: { c: at, r, a, w: dir * rand(4, 7) }, s0: 0.5, s1: 1, tint: colour, alpha: blood ? 1 : 0.8, off: V(0, rand(-0.2, 0.2), 0) });
+				}
+				break;
+			}
+			case 'circle-01': {
+				// Poison: clusters of bubbles rising and popping, goo dripping.
+				const drip = rise < 0;
+				if (!drip) for (let i = 0, c = cnt(n * 2); i < c; i++) put('bubble', { size: size * rand(0.8, 2.2), life: life * rand(0.8, 1.5), v: V(rand(-0.1, 0.1), rise * rand(0.4, 1.1)), sway: { a: rand(0.15, 0.4), f: rand(3, 6) }, s0: 0.4, s1: 1, pop: true, tint: colour, rot: 0 });
+				for (let i = 0, c = drip ? cnt(n * 2) : Math.round(n * 0.4 * lite); i < c; i++) put('goo', { size: size * rand(0.9, 1.6), life: life * rand(0.8, 1.2), v: V(rand(-0.2, 0.2), drip ? rise * 0.5 : rand(-0.2, 0.3)), grav: -4, s1: 0.7, tint: colour, rot: 0 });
+				break;
+			}
+			case 'smoke-04': {
+				// Lumpy ink smoke (dust, mist, fumes): big puffs and small ones.
+				const kind = lum < 0.35 ? 'smoke' : 'puff';
+				for (let i = 0, c = cnt(n); i < c; i++) put(kind, { size: size * rand(0.6, 1.1), life: life * rand(1, 1.5), v: V(rand(-0.3, 0.3), rise * rand(0.6, 1.2), rand(-0.2, 0.2)), drag: 0.8, s0: 0.45, s1: 1.4, tint: colour, alpha: 0.9, spin: rand(-0.6, 0.6) });
+				for (let i = 0, c = cnt(n * 1.5); i < c; i++) put(kind, { size: size * rand(0.25, 0.42), life: life * rand(0.7, 1.1), v: V(rand(-0.6, 0.6), rise * rand(0.6, 1.4), rand(-0.3, 0.3)), drag: 0.8, s0: 0.6, s1: 1.1, tint: colour, alpha: 0.9, spin: rand(-1, 1) });
+				break;
+			}
+			case 'zig': {
+				// Lightning: jagged ink lines crackling over the body, plus spark flecks.
+				this.arc(at, { n, colour, size, life, spread, soft });
+				for (let i = 0, c = cnt(n * 0.8); i < c; i++) { const a = rand(0, TAU), sp = rand(1.4, 3.2); put('streak', { size: Math.min(0.4, size * 0.4) * rand(0.8, 1.2), life: life * rand(0.9, 1.6), v: V(Math.cos(a) * sp, Math.sin(a) * sp, rand(-0.3, 0.3)), face: true, grav: -4, drag: 1.5, s1: 0.3, tint: pale(0.5) }); }
+				break;
+			}
+			case 'drop': {
+				// Goo and blood: blobs that fall.
+				for (let i = 0, c = cnt(n); i < c; i++) put('goo', { size: size * rand(0.9, 1.4), life: life * rand(0.8, 1.2), v: vel ? vel.clone().add(V(rand(-0.15, 0.15), rand(-0.15, 0.15))) : V(rand(-0.4, 0.4), rise * rand(0.7, 1.3), rand(-0.2, 0.2)), grav: vel ? 0 : -6, s1: 0.6, tint: colour, rot: 0 });
+				break;
+			}
+			case 'trace-01': {
+				// Shards shed (cracked weapons): dark chips that fall.
+				for (let i = 0, c = cnt(n); i < c; i++) put('chip', { size: size * rand(0.5, 0.9), life: life * rand(0.8, 1.2), v: V(rand(-0.4, 0.4), rise * rand(0.7, 1.3), rand(-0.2, 0.2)), grav: -4, spin: rand(-8, 8), s1: 0.6, tint: colour });
+				break;
+			}
+			default: break;
+		}
+	}
+	// Crackling lightning: jagged ink lines (the same brush ribbon as a
+	// weapon's bolts), regenerated every few frames so they crawl and flicker.
+	arc(at, { n = 1, colour = '#C9C2FF', size = 0.5, life = 0.2, spread = 0.3, soft = false } = {}) {
+		this.arcs ||= [];
+		this.arcPool ||= [];
+		const cap = soft ? 4 : 8;
+		const eye = this.camera.getWorldPosition(new THREE.Vector3());
+		for (let i = 0, c = Math.min(n, 3); i < c; i++) {
+			if (this.arcs.length >= cap) return;
+			const st = this.arcPool.pop() || new Stroke(12, ['#FFFFFF', '#FFF6B0', '#8F7FE0'], 0.15);
+			const u = st.mat.uniforms;
+			u.uC2.value.copy(col3(colour));
+			u.uC1.value.copy(col3('#FFFFFF'));
+			u.uC3.value.copy(col3(colour)).multiplyScalar(0.55);
+			st.mat.depthTest = false;
+			st.mesh.renderOrder = 12;
+			st.mesh.visible = true;
+			this.scene.add(st.mesh);
+			// Over the body: mostly up or down it, wandering off the line.
+			const dir = new THREE.Vector3(rand(-0.5, 0.5), rand(0.5, 1) * (Math.random() < 0.5 ? -1 : 1), rand(-0.3, 0.3)).normalize();
+			const start = at.clone().add(new THREE.Vector3(rand(-spread, spread), rand(-spread, spread) * 0.6, rand(-spread, spread) * 0.5));
+			const a = { st, age: 0, life: Math.max(0.12, life * rand(0.9, 1.3)), dir, start, len: Math.max(0.3, size * rand(0.7, 1.1)), t: 99, eye };
+			this.arcs.push(a);
+		}
+	}
+	stepArcs(dt) {
+		if (!this.arcs?.length) return;
+		const pts = [], perp = new THREE.Vector3(), side = new THREE.Vector3();
+		const eye = this.camera.getWorldPosition(new THREE.Vector3());
+		this.arcs = this.arcs.filter((a) => {
+			a.eye = eye;
+			a.age += dt;
+			a.t += dt;
+			const k = a.age / a.life;
+			if (k >= 1) {
+				a.st.mesh.removeFromParent();
+				if (this.arcPool.length < 10) this.arcPool.push(a.st); else a.st.dispose();
+				return false;
+			}
+			if (a.t > 0.035) {
+				a.t = 0;
+				pts.length = 0;
+				perp.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).cross(a.dir).normalize();
+				side.copy(perp);
+				const n = a.st.n;
+				for (let j = 0; j < n; j++) {
+					const f = j / (n - 1), jag = j === 0 || j === n - 1 ? 0 : rand(-1, 1) * 0.07 * a.len * 2.2;
+					pts.push(a.start.clone().addScaledVector(a.dir, f * a.len).addScaledVector(side, jag).addScaledVector(perp.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize(), 0.02));
+				}
+				a.st.set(pts, clamp(a.len * 0.06, 0.02, 0.05), a.eye, 0.3);
+			}
+			a.st.mat.uniforms.uCut.value = 1 - smoothstep(0.7, 1, k) * 0.8;
 			return true;
 		});
 	}
@@ -4972,6 +5392,7 @@ export class ArenaView {
 		this.fx.update(dt, this.camera);
 		this.stepShots(dt);
 		this.stepSprites(dt);
+		this.stepArcs(dt);
 		this.stepTimed(dt);
 		this.stepDizzy(dt);
 		this.stepNums(this.rawDt || dt);
@@ -4997,9 +5418,9 @@ export class ArenaView {
 			}
 		}
 		this.env?.update(rawDt);
-		for (const a of this.ambients || []) a?.update(dt);
+		// (the powers update after the fighters are posed, below)
 		for (const [i, f] of (this.flags || []).entries()) f.rotation.y = Math.sin(this.time * 3 + i) * 0.35;
-		if (!this.fight) return;
+		if (!this.fight) { for (const a of this.ambients || []) a?.update(dt); return; }
 		const f = this.fight.f;
 		const over = this.fight.over;
 		for (let i = 0; i < 2; i++) {
@@ -5119,6 +5540,9 @@ export class ArenaView {
 				for (const e of ud.eyes) e.scale.set(1, 0.2, 1.4); // x_x
 			}
 		}
+		// After the fighters have moved: the power reads "up" and the eye from
+		// the weapon's final pose this frame, not last frame's.
+		for (const a of this.ambients || []) a?.update(dt);
 		this.camUpdate(dt);
 	}
 
@@ -5518,8 +5942,6 @@ export class CarouselView {
 			this.weapon.scale.lerpVectors(L.fromS, L.toS, k);
 			if (L.t >= L.dur) this.lay = null;
 		}
-		// After the plinth and weapon have moved, so the aura never trails them.
-		this.ambient?.update(dt);
 		this.cone.material.opacity = 0.17 + Math.sin(this.time * 1.3) * 0.03;
 		// After one full show of the weapon's moves, the fighter's routine.
 		if (!this.sigDone && !this.signing && this.time > 4.1) this.signature();
@@ -5577,6 +5999,9 @@ export class CarouselView {
 			if (!front) col.lerp(new THREE.Color(0xd8cbb0), 0.45);
 			ud.body.color.copy(col);
 		});
+		// After the plinth, the fighters and the weapon have all moved, so the
+		// power never trails the spear it rides on.
+		this.ambient?.update(dt);
 	}
 
 	bind(canvas) { for (const [k, fn] of Object.entries(this._handlers)) canvas.addEventListener(k, fn); }

@@ -678,8 +678,14 @@ async function askModel(d) {
 	c.fillStyle = '#ffffff';
 	c.fillRect(0, 0, 512, 512);
 	drawOutline(c, d.outline, { x: 24, y: 24, w: 464, h: 464 }, { line: 4 });
+	// The smith's shout waits on this (see renderRead).
+	let aiFinished;
+	d.aiDone = new Promise((r) => { aiFinished = r; });
+	// Local play (a plain static server has no /api) uses the live classifier.
+	const host = location.hostname;
+	const local = host === 'localhost' || host === '127.0.0.1' || host.endsWith('.localhost');
 	try {
-		const res = await fetch('/api/onecraft-classify', {
+		const res = await fetch(local ? 'https://terrancehah.com/api/onecraft-classify' : '/api/onecraft-classify', {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify({ image: cv.toDataURL('image/png') }),
@@ -689,8 +695,11 @@ async function askModel(d) {
 		d.type = type;
 		d.bonus = type === 'oddity' ? rollOddityBonus() : null;
 		refreshDraft();
-		if (current === 'read') renderRead();
+		// Still before the shout: the reveal reads the new type itself. Only a
+		// late answer, after the reveal, redraws the screen.
+		if (current === 'read' && !$('read-go').disabled) renderRead();
 	} catch { /* no answer: keep the shape rules' reading */ }
+	finally { aiFinished(); }
 }
 
 function refreshDraft() {
@@ -712,13 +721,13 @@ function renderRead() {
 	const words = () => ({
 		lead: named ? tx('read.leadNamed') : tx('read.leadType'),
 		type: named ? tx('read.named', { name: nm.oddity(draft.oddity, named.name) }) : nm.typeA(draft.type),
-		verdict: named ? tx('read.verdictNamed', { name: nm.oddity(draft.oddity, named.name) }) : odd ? tx('read.verdictOdd') : tx('read.verdict', { type: nm.typeA(draft.type, true) }),
+		verdict: named ? tx('read.verdictNamed', { name: nm.oddity(draft.oddity, named.name) }) : (draft.type === 'oddity') ? tx('read.verdictOdd') : tx('read.verdict', { type: nm.typeA(draft.type, true) }),
 		go: owned ? tx('read.goOwned') : named ? tx('read.goNamed') : tx('read.goForge'),
 		note: owned
 			? tx('read.noteOwned')
 			: named
 			? tx('read.noteNamed')
-			: odd
+			: draft.type === 'oddity'
 			? tx('read.noteOdd', { bonus: ODDITY_BONUSES[draft.bonus] ? nm.bonus(draft.bonus).toLowerCase() : tx('read.surprise') })
 			: nm.typeStyle(draft.type).toLowerCase(), // numbers stay hidden until it's finished
 	});
@@ -749,10 +758,18 @@ function renderRead() {
 			readShownFor = draft;
 			sheet.classList.remove('is-beholding');
 			bubble.hidden = true;
+			let shouting = false;
 			const shout = () => {
-				if (current !== 'read' || !bubble.hidden) return;
-				bubble.hidden = false; bubble.classList.remove('is-on'); void bubble.offsetWidth; bubble.classList.add('is-on');
-				readReveal();
+				if (current !== 'read' || !bubble.hidden || shouting) return;
+				shouting = true;
+				// Wait for the AI's answer (up to ~6 s), so the shout is its verdict.
+				Promise.race([draft.aiDone || Promise.resolve(), new Promise((r) => setTimeout(r, 6000))]).then(() => {
+					if (current !== 'read' || readShownFor !== draft) return;
+					bubble.textContent = words().verdict;
+					$('read-seal').hidden = !(draft.type === 'oddity' || !!named) || !!named;
+					bubble.hidden = false; bubble.classList.remove('is-on'); void bubble.offsetWidth; bubble.classList.add('is-on');
+					readReveal();
+				});
 			};
 			// The smith's story tells us its beats (see HallView.read).
 			hall.onReadBeat = (beat) => {
