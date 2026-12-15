@@ -3,7 +3,7 @@
 // account in its store and hands the key over with setKey().
 
 // The Worker's address. Placeholder until the real one is set.
-export const ONLINE_API = 'https://onecraft-online.workers.dev';
+export const ONLINE_API = 'https://onecraft-online.terrancehah.workers.dev';
 // Three champion slots, numbered from 0.
 export const SLOTS = [0, 1, 2];
 export const NAME_MAX = 20;

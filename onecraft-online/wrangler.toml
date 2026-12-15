@@ -5,4 +5,4 @@ compatibility_date = "2026-12-01"
 [[d1_databases]]
 binding = "DB"
 database_name = "onecraft"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
+database_id = "efe1b205-a2f0-43ce-b9cc-cd389cb81f5c"
