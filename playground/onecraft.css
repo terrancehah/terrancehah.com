@@ -1484,3 +1484,11 @@ body.craft {
 
 /* A relic's signature move shouts its name: bigger than a crit, in gold. */
 .burst.is-signature { font-size: 4rem; color: #ffd36a; -webkit-text-stroke-width: 9px; }
+
+/* The relic a repeat discovery led to: its card flashes gold twice. */
+.armory-item.is-relic.is-found { animation: relic-found 0.9s ease-out 2; }
+@keyframes relic-found {
+	0%, 100% { box-shadow: 0 0 0 3px #e2b33c, var(--craft-shadow), 0 0 22px 4px rgb(255 205 90 / 0.55); }
+	40% { box-shadow: 0 0 0 5px #ffd36a, var(--craft-shadow), 0 0 40px 14px rgb(255 205 90 / 0.95); }
+}
+@media (prefers-reduced-motion: reduce) { .armory-item.is-relic.is-found { animation: none; } }
