@@ -178,11 +178,15 @@ test('pure builds go to extremes: one aspect maxed, weak ones lower', () => {
 	for (const [key, m] of Object.entries(R.MATERIALS)) {
 		const { tiers, pure } = swordWith({ head: key, haft: key, grip: key }).stats;
 		assert.equal(pure, key);
-		assert.equal(tiers[m.signature], 6, `${key} peaks`);
+		// assert.equal(tiers[m.signature], 6, `${key} peaks`); // pure builds no longer reach tier 6 (relics only)
+		assert.equal(tiers[m.signature], R.PURE_PEAKS[key] ?? R.PURE_PEAK, `${key} peaks`);
+		assert.ok(R.PURE_TRICKS[key], `${key} has a trick`);
+		assert.equal(R.makeFighter(swordWith({ head: key, haft: key, grip: key }), 0).pure, key);
 		for (const [aspect, r] of Object.entries(m.rating)) if (aspect !== m.signature && r <= 2) assert.equal(tiers[aspect], 1 + (r - 1) * 0.75 - 1, `${key} ${aspect} sinks`);
 	}
 	assert.equal(swordWith({ head: 'iron', haft: 'iron', grip: 'iron' }).stats.integrity, Infinity, 'pure iron never cracks');
-	assert.ok(R.makeFighter(swordWith({ head: 'obsidian', haft: 'obsidian', grip: 'obsidian' }), 0).crit >= 1, 'pure obsidian always crits');
+	// assert.ok(R.makeFighter(swordWith({ head: 'obsidian', haft: 'obsidian', grip: 'obsidian' }), 0).crit >= 1, 'pure obsidian always crits');
+	assert.ok(R.makeFighter(swordWith({ head: 'obsidian', haft: 'obsidian', grip: 'obsidian' }), 0).crit < 1, 'pure obsidian no longer always crits');
 });
 
 test('magic raises the odds of rare and legendary quenches', () => {
