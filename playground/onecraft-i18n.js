@@ -370,6 +370,8 @@ const STRINGS = {
 	'online.tabDuel': ['Duel', '对决'],
 	'online.tabEntries': ['Entries', '参战兵器'],
 	'online.tagRanked': ['Ranked', '天梯'],
+	'online.rankAria': ['Ranked #{pos}, rating {n}', '天梯第{pos}名，积分{n}'],
+	'online.ratedAria': ['Rating {n}', '积分{n}'],
 	'online.tagUnranked': ['Unranked · friendly', '友谊赛'],
 	'online.tagOnline': ['Online · {owner}', '在线 · {owner}'],
 	'online.tagHouse': ['House', '本馆'],
