@@ -3853,7 +3853,8 @@ class Rig {
 				disc.scale.setScalar(0.3 * size.x * sc * t.s);
 				disc.renderOrder = 4;
 				disc.frustumCulled = false;
-				pivot.add(disc);
+				// pivot.add(disc); // (was: a skin disc floating over the eye; the eyes are now painted out of the face texture below)
+				(this.koPaint ||= []).push({ pm, skin: skin.clone() });
 				const mat = new THREE.MeshBasicMaterial({ map: koEyeTexture(), transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
 				const eye = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat);
 				eye.scale.setScalar(0.3 * size.x * sc * t.s);
@@ -3865,7 +3866,35 @@ class Rig {
 				eye.userData.disc = disc;
 				this.ko.push(eye);
 			}
+			// Replace, not cover: a copy of the face texture with the painted eyes filled in with skin, swapped in while the spirals show.
+			const map = skull.material?.map, img = map?.image, uv = skull.geometry.attributes.uv, pa = skull.geometry.attributes.position;
+			if (img?.width && uv && this.koPaint) {
+				const cv = document.createElement('canvas');
+				cv.width = img.width; cv.height = img.height;
+				const cg = cv.getContext('2d');
+				cg.drawImage(img, 0, 0);
+				const v = new THREE.Vector3();
+				for (const { pm, skin } of this.koPaint) {
+					let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+					for (let i = 0; i < pa.count; i++) {
+						if (v.fromBufferAttribute(pa, i).distanceTo(pm) > 0.16 * size.x) continue;
+						const x = uv.getX(i) * img.width, y = uv.getY(i) * img.height;
+						x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y);
+					}
+					if (!isFinite(x0)) continue;
+					cg.fillStyle = `#${skin.getHexString(THREE.SRGBColorSpace)}`;
+					cg.beginPath();
+					cg.ellipse((x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2 + 2, (y1 - y0) / 2 + 2, 0, 0, Math.PI * 2);
+					cg.fill();
+				}
+				const bare = map.clone();
+				bare.image = cv;
+				bare.needsUpdate = true;
+				skull.material = skull.material.clone(); // this fighter's own copy (both sides may share a character)
+				this.koSkull = { mesh: skull, orig: map, bare };
+			}
 		}
+		if (this.koSkull) { const m = this.koSkull.mesh.material, want = show ? this.koSkull.bare : this.koSkull.orig; if (m.map !== want) { m.map = want; m.needsUpdate = true; } }
 		for (const e of this.ko) if (e.parent) e.parent.visible = show;
 		if (!show) return;
 		if (!calm) for (const e of this.ko) e.rotation.z -= dt * (Math.PI * 2) / 1.5; // one turn per 1.5 s, both the same way
@@ -6631,7 +6660,10 @@ export class ArenaView {
 				// if (over && !won) rig.koEyes(dt, reducedMotion());
 				// const dazed = (over && !won) || (!over && fi.stunned > 0);
 				// (fi.stunned is never set by the rules; a stagger's daze lives in the view's s.dizzy timer.)
-				const dazed = (over && !won) || (!over && s.dizzy > 0);
+				// const dazed = (over && !won) || (!over && s.dizzy > 0);
+				// Stunned = staggered (the view's daze timer) or frozen: both shout STUNNED!
+				// const dazed = (over && !won) || (!over && (s.dizzy > 0.05 || fi.frozen > 0));
+				const dazed = (over && !won) || (!over && s.dizzy > 0.05); // staggered only, never frozen
 				if (dazed || rig.ko) rig.koEyes(dt, reducedMotion(), dazed);
 				if (rig.bowFx) this.stepBow(i, rig, dt);
 				const lunge = ['windup', 'swing', 'recover'].includes(fi.phase) && !over && !fi.ranged ? pose(fi.type, fi.phase, clamp(t, 0, 1), s.variant).lunge * 0.6 : 0;
