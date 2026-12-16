@@ -14,7 +14,9 @@ const K = 32;
 const START_RATING = 1000;
 // Anti-farming: repeat fights of the same challenger weapon vs the same defender weapon inside this window pay less.
 export const REPEAT_WINDOW_MS = 24 * 3600 * 1000;
-export const REPEAT_FACTORS = [1, 0.5, 0.25, 0.1];
+// export const REPEAT_FACTORS = [1, 0.5, 0.25, 0.1];
+// Repeats never cut deeper than a big rating gap (×0.5).
+export const REPEAT_FACTORS = [1, 0.85, 0.7, 0.6, 0.5];
 // Elo with scaling. repeats = earlier fights of this pair in the window. Zero-sum: the loser's delta mirrors the winner's.
 export function eloDeltas(challengerRating, defenderRating, challengerWon, repeats = 0) {
 	const expectedA = 1 / (1 + 10 ** ((defenderRating - challengerRating) / 400));

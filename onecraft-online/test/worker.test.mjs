@@ -134,10 +134,10 @@ assert.equal(d.json.repeats, 0);
 {
 	const f = eloDeltas(1000, 1000, true, 0).aDelta;
 	assert.equal(f, 16);
-	assert.equal(eloDeltas(1000, 1000, true, 1).aDelta, 8);
-	assert.equal(eloDeltas(1000, 1000, true, 2).aDelta, 4);
-	assert.equal(eloDeltas(1000, 1000, true, 9).aDelta, 1.6);
-	assert.equal(eloDeltas(1000, 1000, false, 1).aDelta, -8);
+	assert.equal(eloDeltas(1000, 1000, true, 1).aDelta, 13.6);
+	assert.equal(eloDeltas(1000, 1000, true, 2).aDelta, 11.2);
+	assert.equal(eloDeltas(1000, 1000, true, 9).aDelta, 8);
+	assert.equal(eloDeltas(1000, 1000, false, 1).aDelta, -13.6);
 	const farm = eloDeltas(1400, 1000, true, 0), plain = 32 * (1 - 1 / (1 + 10 ** (-1)));
 	assert.ok(Math.abs(farm.aDelta - plain * 0.5) < 0.01, 'gap beyond 300 halves the gain');
 	const up = eloDeltas(1000, 1400, true, 0), upPlain = 32 * (1 - 1 / (1 + 10 ** 1));
