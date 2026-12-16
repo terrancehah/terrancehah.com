@@ -2,7 +2,7 @@
 // See README.md for the API. The fight itself is the game's own pure rules
 // (playground/onecraft-rules.js), so the server and the client agree.
 import {
-	weaponFromOutline, simulate, makeRng, randomName, rarityOf, TRAITS, WIELDERS, BLESSINGS, ODDITY_BONUSES, MATERIALS, STRENGTH, RULES_VERSION,
+	weaponFromOutline, hydrateRecord, simulate, makeRng, randomName, rarityOf, TRAITS, WIELDERS, BLESSINGS, ODDITY_BONUSES, MATERIALS, STRENGTH, RULES_VERSION,
 } from '../../playground/onecraft-rules.js';
 import { TYPES, upgradeBands } from '../../playground/onecraft-shape.js';
 import { SHEET } from '../../playground/onecraft-presets.js';
@@ -184,16 +184,18 @@ export const hydrateStats = { calls: 0 }; // full weaponFromOutline hydrations (
 export function hydrate(rec, cacheKey = null) {
 	if (cacheKey && hydrateCache.has(cacheKey)) return hydrateCache.get(cacheKey);
 	hydrateStats.calls++;
-	let w = weaponFromOutline(rec.outline, rec.grip, rec);
-	const old = rec.bands;
-	if ((old && !old.lassos && isFinite(old.gripEnd) && isFinite(old.headStart)) || (!old && rec.type === 'bow')) {
-		try {
-			const bands = upgradeBands(w.analysis, old, w.pxPerM, rec.type);
-			rec = { ...rec, bands };
-			w = weaponFromOutline(rec.outline, rec.grip, rec);
-		} catch { /* keep the old seams */ }
-	}
-	const out = { ...rec, stats: w.stats, analysis: w.analysis, pxPerM: w.pxPerM };
+	const out = hydrateRecord(rec); // the same function the game uses
+	// Old copy, now shared:
+	// let w = weaponFromOutline(rec.outline, rec.grip, rec);
+	// const old = rec.bands;
+	// if ((old && !old.lassos && isFinite(old.gripEnd) && isFinite(old.headStart)) || (!old && rec.type === 'bow')) {
+	// try {
+	// const bands = upgradeBands(w.analysis, old, w.pxPerM, rec.type);
+	// rec = { ...rec, bands };
+	// w = weaponFromOutline(rec.outline, rec.grip, rec);
+	// } catch { /* keep the old seams */ }
+	// }
+	// const out = { ...rec, stats: w.stats, analysis: w.analysis, pxPerM: w.pxPerM };
 	if (cacheKey) {
 		if (hydrateCache.size > 200) hydrateCache.delete(hydrateCache.keys().next().value);
 		hydrateCache.set(cacheKey, out);
@@ -213,7 +215,9 @@ export const packJson = (o) => JSON.stringify(o, (k, v) => (typeof v === 'number
 export const packHydrated = (rec) => packJson(fightSubset(hydrate(rec)));
 export const unpackHydrated = (text) => JSON.parse(text, (k, v) => (typeof v === 'string' && v.startsWith('__inf') ? INF[v.slice(5)] : v));
 // A duel side: the stored subset, or (older rows) a fresh hydrate.
-const fighterOf = (row) => (row.hydrated ? unpackHydrated(row.hydrated) : hydrate(parseRecord(row), `${row.id}|${row.updated}`));
+// Fights always build the fighter fresh from the record (the stored blob goes stale when the rules change).
+const fighterOf = (row) => hydrate(parseRecord(row), `${row.id}|${row.updated}|${RULES_VERSION}`);
+// const fighterOf = (row) => (row.hydrated ? unpackHydrated(row.hydrated) : hydrate(parseRecord(row), `${row.id}|${row.updated}`));
 
 // ------------------------------------------------------------- data ---
 
