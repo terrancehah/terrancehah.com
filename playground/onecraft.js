@@ -3031,8 +3031,8 @@ const sameEntry = (c, w) => c.weaponId === `${acct()?.playerId}_${cidOf(w.id)}` 
 // Your ranked entry for a local weapon, if it is one.
 const entryOf = (w) => (w && (rk.me?.champions || []).find((c) => sameEntry(c, w))) || null;
 // Rank tag for a ranked weapon: "#3 · 1061" in the top 50 (from the leaderboard, fetched lazily and refetched after a rated duel), else just the rating.
-function rankTag(w) {
-	const c = entryOf(w);
+// c: a ranked entry/opponent ({ weaponId, rating }); defaults to your entry for the local weapon w.
+function rankTag(w, c = entryOf(w)) {
 	if (!c) return '';
 	if ((!rk.tagIds || rk.tagStale) && !rk.tagBusy && acct()?.key) {
 		rk.tagBusy = true;
@@ -3079,14 +3079,24 @@ function loadDuelOpps(w) {
 }
 
 // A challenger card: the weapon leads (big outline, name, type), the fighter is a small line, the rating a badge top-right.
-const challengerCard = ({ thumb, name, type, fighterKey, tags, rating, btn }) => `
+const challengerCard = ({ thumb, name, type, fighterKey, tags, rating, rank = '', stamp = '', btn }) => `
 	<div class="opp-main">
 		<div class="opp-head">${thumb}<div class="opp-title"><p class="weapon-name">${esc(name)}</p><p class="armory-type">${esc(type)}</p></div></div>
 		<p class="opp-fighter"><span class="opp-fighter-icon" style="--icon-bg:${WIELDERS[fighterKey].look.body}" aria-hidden="true">${faceInner(fighterKey)}</span><span>${esc(nm.wielder(fighterKey))} · ${esc(nm.role(fighterKey))}</span></p>
 		<p class="duel-tags">${tags}</p>
 	</div>
+	${rank || stamp ? `<span class="opp-badges">${rank}${stamp}</span>` : ''}
+	<!-- old rating badge
 	${rating != null ? `<span class="opp-rating" aria-label="${esc(tx('online.foeRating', { n: rating }))}"><b>${rating}</b><small>${esc(tx('online.ratingWord'))}</small></span>` : ''}
+	-->
 	${btn}`;
+
+// A weapon's rarity stamp (the .rarity-badge), small; nothing for a cloaked relic or a record without a power.
+function rarityStamp(rec, cloaked, cls = 'rarity-mini') {
+	if (cloaked || !rec) return '';
+	const k = rarityKey({ trait: rec.trait, rarity: rec.rarity, oddity: rec.oddity || rec.relic });
+	return k ? `<span class="rarity-badge is-${k} ${cls}">${esc(nm.rarity(k))}</span>` : '';
+}
 
 const duelTag = (cls, text) => `<span class="duel-tag ${cls}">${esc(text)}</span>`;
 
@@ -3186,7 +3196,7 @@ function renderDuels() {
 			li.classList.toggle('is-cloaked', cloaked);
 			li.innerHTML = challengerCard({
 				thumb: cloaked ? clothSvg('opp-thumb') : outlineSvg(r.outline, 'opp-thumb'), name: cloaked ? tx('online.hidden') : nm.weapon(r), type: cloaked ? tx('online.relicCloth') : kindLabel(r),
-				fighterKey: it.foe.wielder, tags: duelTag('is-online', tx('online.tagOnline', { owner: o.owner || '?' })), rating: Math.round(o.rating ?? 0),
+				fighterKey: it.foe.wielder, tags: duelTag('is-online', tx('online.tagOnline', { owner: o.owner || '?' })), rating: Math.round(o.rating ?? 0), rank: rankTag(null, o), stamp: rarityStamp(r, cloaked),
 				btn: `<button class="btn btn-small btn-primary"${duelBusy ? ' disabled' : ''}>${busy ? tx('online.fighting') : tx('duels.fight')}</button>`,
 			});
 			/* old layout (fighter first)
@@ -3305,7 +3315,7 @@ function renderOnline() {
 			<div class="champ-body">
 				<p class="armory-type">${tx('online.slot', { n: slot + 1 })}</p>
 				<p class="weapon-name">${esc(nm.weapon(r))}</p>
-				<p class="armory-type">${esc(kindLabel(r))} · ${tx('online.rating', { n: Math.round(c.rating ?? 0) })}</p>
+				<p class="armory-type">${esc(kindLabel(r))} · ${tx('online.rating', { n: Math.round(c.rating ?? 0) })} ${rarityStamp(r, false)}</p>
 				<p class="armory-record"><span class="rec-w">${tx('armory.w', { n: c.wins || 0 })}</span> <span class="rec-l">${tx('armory.l', { n: c.losses || 0 })}</span></p>
 				<p class="champ-fighter">${wk ? `<span class="champ-fighter-icon" style="--icon-bg:${WIELDERS[wk].look.body}" aria-hidden="true">${faceInner(wk)}</span><span>${esc(nm.wielder(wk))}</span>` : ''}</p>
 				<div class="btn-row champ-actions">
@@ -3369,7 +3379,7 @@ function renderBoard(msg) {
 		return `<li class="ink-box board-row${mine.has(r.weaponId) ? ' is-mine' : ''}${r.relic ? ' is-relic' : ''}">
 			<span class="board-rank">${i + 1}</span>
 			${cloaked ? clothSvg('thumb board-thumb') : outlineSvg(r.outline, 'thumb board-thumb')}
-			<div class="board-body"><p class="weapon-name">${esc(name)}${mine.has(r.weaponId) ? ` <small class="board-you">${tx('online.yours')}</small>` : ''}</p>
+			<div class="board-body"><p class="weapon-name">${esc(name)}${mine.has(r.weaponId) ? ` <small class="board-you">${tx('online.yours')}</small>` : ''} ${rarityStamp(r, cloaked)}</p>
 				<p class="armory-type">${getLang() === 'zh' ? `${esc(r.owner || '?')}的${esc(type)}` : `${esc(type)} · ${tx('online.by', { owner: esc(r.owner || '?') })}`}</p></div>
 			<div class="board-score"><b>${Math.round(r.rating ?? 0)}</b><span class="armory-record"><span class="rec-w">${tx('armory.w', { n: r.wins || 0 })}</span> <span class="rec-l">${tx('armory.l', { n: r.losses || 0 })}</span></span></div></li>`;
 	}).join('');
