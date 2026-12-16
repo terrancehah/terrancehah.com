@@ -4618,6 +4618,35 @@ function buildClothBandaged(weapon) {
 	return cloth;
 }
 
+// Ink-flame tongues (designer variant 1): one shared 4-cell atlas of tall jagged
+// licking tongues, some with a dark-red sliver. Each cell is its own texture view.
+let flameTex = null, flameGeo = null;
+function flameTextures() {
+	if (flameTex) return flameTex;
+	flameGeo = new THREE.PlaneGeometry(1, 1);
+	flameGeo.translate(0, 0.5, 0); // base at the origin, tip at +y
+	flameTex = [0, 1, 2, 3].map((n) => {
+		const c = document.createElement('canvas');
+		c.width = 64; c.height = 128;
+		const g = c.getContext('2d');
+		const tongue = (hw, h, sway, fill) => {
+			g.fillStyle = fill; g.beginPath(); g.moveTo(32 - hw, 126);
+			const steps = 7;
+			for (let i = 1; i <= steps; i++) { const u = i / steps, w = hw * (1 - u) * (1 + 0.35 * Math.sin(u * 9 + n * 2)); g.lineTo(32 - w + Math.sin(u * 5 + n) * sway * u, 126 - u * h); }
+			g.lineTo(32 + Math.sin(5 + n) * sway, 126 - h - 6);
+			for (let i = steps; i >= 1; i--) { const u = i / steps, w = hw * (1 - u) * (1 + 0.35 * Math.cos(u * 8 + n)); g.lineTo(32 + w + Math.sin(u * 5 + n) * sway * u, 126 - u * h); }
+			g.lineTo(32 + hw, 126); g.closePath(); g.fill();
+		};
+		tongue(22, 116, 12, '#1b140f');
+		tongue(11, 80, 8, '#1b140f');
+		if (n % 2) tongue(5, 70, 6, '#7a1420'); // dark-red sliver
+		const t = new THREE.CanvasTexture(c);
+		t.colorSpace = THREE.SRGBColorSpace;
+		return t;
+	});
+	return flameTex;
+}
+
 // The live cloak: the old cloth that follows the weapon's outline (buildClothHugging),
 // masked by the black ink-fog particle system. The bandage hull and mosaic plane
 // (buildClothBandaged) are no longer used.
@@ -4626,25 +4655,49 @@ function buildCloth(weapon) {
 	const calm = reducedMotion();
 	const cloth = buildClothHugging(weapon);
 
-	// ---- black fog: ink-smoke puffs drifting and orbiting the weapon ----
-	puffTextures();
+	// ---- previous black fog (round ink-smoke puffs), kept for reference ----
+	// puffTextures();
+	// const fog = new THREE.Group();
+	// const count = calm ? 14 : 40;
+	// const base = clamp(hull.maxR * 2.4, 0.11, 0.22);
+	// const puffs = [];
+	// const spawn = (p, fresh) => {
+	// 	p.life = rand(1.6, 3.2);
+	// 	p.t = fresh ? rand(0, p.life) : 0;
+	// 	p.y0 = lerp(hull.y0 - 0.05, hull.y1 + 0.05, Math.random());
+	// 	p.rad = hull.at(clamp(p.y0, hull.y0, hull.y1)) * rand(0.55, 1.25) + 0.02;
+	// 	p.a0 = rand(0, 6.28);
+	// 	p.w = (Math.random() < 0.5 ? -1 : 1) * rand(0.6, 1.4);
+	// 	p.rise = rand(0.03, 0.12);
+	// 	p.size = base * rand(0.7, 1.3);
+	// 	p.roll = rand(0, 6.28); p.spin = rand(-0.6, 0.6);
+	// };
+	// for (let i = 0; i < count; i++) {
+	// 	const m = new THREE.Mesh(puffGeo, puffMaterial(i % 5 === 0 ? 2 : i % 4 === 0 ? 1 : 0));
+	// 	m.userData.shared = true; m.renderOrder = 7;
+	// 	const p = { m }; spawn(p, true); puffs.push(p); fog.add(m);
+	// }
+	// step: p.m.position.set(cos(a)*rad, p.y0 + p.rise*p.t, sin(a)*rad); scale base*(0.6+0.6k); opacity sin(PI k)^0.7*0.88
+	// ---- ink flames: pooled camera-facing tongues rising off the weapon's outline ----
+	flameTextures();
 	const fog = new THREE.Group();
-	const count = calm ? 14 : 40;
-	const base = clamp(hull.maxR * 2.4, 0.11, 0.22);
+	const count = calm ? 60 : 100;
+	const len = Math.max(hull.y1 - hull.y0, 0.3);
 	const puffs = [];
 	const spawn = (p, fresh) => {
-		p.life = rand(1.6, 3.2);
+		p.life = rand(0.9, 1.7);
 		p.t = fresh ? rand(0, p.life) : 0;
-		p.y0 = lerp(hull.y0 - 0.05, hull.y1 + 0.05, Math.random());
-		p.rad = hull.at(clamp(p.y0, hull.y0, hull.y1)) * rand(0.55, 1.25) + 0.02;
+		p.y0 = lerp(hull.y0, hull.y1, Math.random());
+		p.rad = hull.at(clamp(p.y0, hull.y0, hull.y1)) * rand(0.4, 1.1);
 		p.a0 = rand(0, 6.28);
-		p.w = (Math.random() < 0.5 ? -1 : 1) * rand(0.6, 1.4);
-		p.rise = rand(0.03, 0.12);
-		p.size = base * rand(0.7, 1.3);
-		p.roll = rand(0, 6.28); p.spin = rand(-0.6, 0.6);
+		p.rise = rand(0.12, 0.3) * Math.max(len, 0.5);
+		p.h = rand(0.18, 0.42) * Math.max(len, 0.5) + 0.08;
+		p.wd = p.h * rand(0.22, 0.38);
+		p.ph = rand(0, 6.28); p.sw = rand(0.8, 1.6);
 	};
 	for (let i = 0; i < count; i++) {
-		const m = new THREE.Mesh(puffGeo, puffMaterial(i % 5 === 0 ? 2 : i % 4 === 0 ? 1 : 0));
+		const mat = new THREE.MeshBasicMaterial({ map: flameTex[i % 4], transparent: true, opacity: 0, depthWrite: false });
+		const m = new THREE.Mesh(flameGeo, mat);
 		m.userData.shared = true; // shared geometry; materials freed by onDispose below
 		m.renderOrder = 7;
 		const p = { m };
@@ -4652,24 +4705,39 @@ function buildCloth(weapon) {
 		puffs.push(p);
 		fog.add(m);
 	}
+	// faint dark halo: one soft sprite behind the weapon
+	const hc = document.createElement('canvas'); hc.width = hc.height = 64;
+	const hg = hc.getContext('2d'), gr = hg.createRadialGradient(32, 32, 2, 32, 32, 32);
+	gr.addColorStop(0, 'rgba(27,20,15,0.5)'); gr.addColorStop(1, 'rgba(27,20,15,0)');
+	hg.fillStyle = gr; hg.fillRect(0, 0, 64, 64);
+	const haloTex = new THREE.CanvasTexture(hc);
+	const halo = new THREE.Mesh(flameGeo, new THREE.MeshBasicMaterial({ map: haloTex, transparent: true, opacity: 0.6, depthWrite: false }));
+	halo.geometry = new THREE.PlaneGeometry(1, 1); // own centred geometry (flameGeo has its base at the origin)
+	halo.position.set(0, (hull.y0 + hull.y1) / 2, 0);
+	halo.scale.set(Math.max(hull.maxR * 7, 0.5), len * 1.5, 1);
+	halo.renderOrder = 6;
+	fog.add(halo);
 	cloth.add(fog);
-	cloth.userData.onDispose = () => { for (const p of puffs) p.m.material.dispose(); };
+	cloth.userData.onDispose = () => { for (const p of puffs) p.m.material.dispose(); halo.geometry.dispose(); halo.material.dispose(); haloTex.dispose(); };
 
 	const wq = new THREE.Quaternion(), bq = new THREE.Quaternion(), rq = new THREE.Quaternion();
-	const zAxis = new THREE.Vector3(0, 0, 1);
-	// Per frame: turn the puffs to the camera and drift the fog.
+	const zAxis = new THREE.Vector3(0, 0, 1), upL = new THREE.Vector3();
+	// Per frame: face the camera, rise, sway, stretch and fade each tongue.
 	cloth.userData.step = (dt, camera) => {
 		cloth.getWorldQuaternion(wq);
 		bq.copy(wq).invert().multiply(camera.quaternion);
-		const sp = calm ? 0.3 : 1;
+		upL.set(0, 1, 0).applyQuaternion(wq.clone().invert()); // world up in cloth space
+		halo.quaternion.copy(bq);
+		const sp = calm ? 0 : 1;
 		for (const p of puffs) {
 			p.t += dt * sp;
 			if (p.t >= p.life) spawn(p, false);
-			const k = p.t / p.life, a = p.a0 + (calm ? 0 : p.w * p.t), rad = p.rad * (1 + 0.15 * Math.sin(p.t * 2 + p.a0));
-			p.m.position.set(Math.cos(a) * rad, p.y0 + p.rise * p.t, Math.sin(a) * rad);
-			p.m.scale.setScalar(p.size * (0.6 + 0.6 * k));
-			p.m.material.opacity = Math.pow(Math.sin(Math.PI * k), 0.7) * 0.88;
-			p.m.quaternion.copy(bq).multiply(rq.setFromAxisAngle(zAxis, p.roll + p.t * p.spin));
+			const k = p.t / p.life, r = calm ? 0.5 : k, rise = p.rise * r;
+			p.m.position.set(Math.cos(p.a0) * p.rad + upL.x * rise, p.y0 + upL.y * rise, Math.sin(p.a0) * p.rad + upL.z * rise);
+			const grow = Math.sin(Math.PI * Math.min(r * 1.1, 1)) ;
+			p.m.scale.set(p.wd * (0.6 + 0.5 * grow), p.h * (0.5 + 0.9 * r), 1);
+			p.m.material.opacity = calm ? 0.9 : Math.pow(Math.sin(Math.PI * k), 0.6) * 0.95;
+			p.m.quaternion.copy(bq).multiply(rq.setFromAxisAngle(zAxis, calm ? 0 : Math.sin(p.t * p.sw * 3 + p.ph) * 0.28));
 		}
 	};
 	return cloth;
@@ -6593,16 +6661,18 @@ export class ArenaView {
 			this.scraps.push({ m, v, spin: new THREE.Vector3(rand(-9, 9), rand(-9, 9), rand(-9, 9)), t: 0, life: rand(1.1, 1.8), ph: rand(0, 6.28) });
 		}
 		// A burst of black fog puffs flying outward with the scraps.
-		puffTextures();
+		// puffTextures();
+		flameTextures(); // the burst throws the ink flame tongues outward
 		for (let i = 0; i < 14; i++) {
-			const mat = puffMaterial(i % 3);
+			// const mat = puffMaterial(i % 3);
+			const mat = new THREE.MeshBasicMaterial({ map: flameTex[i % 4], transparent: true, opacity: 0.9, depthWrite: false });
 			mat.opacity = 0.9;
-			const m = new THREE.Mesh(puffGeo, mat);
+			const m = new THREE.Mesh(flameGeo, mat);
 			m.userData.shared = true;
 			m.position.copy(at);
 			m.renderOrder = 7;
 			this.scene.add(m);
-			this.scraps.push({ puff: true, m, v: new THREE.Vector3(rand(-1, 1), rand(-0.3, 1), rand(-1, 1)).normalize().multiplyScalar(rand(1.2, 3)), size: rand(0.18, 0.34), t: 0, life: rand(0.8, 1.4) });
+			this.scraps.push({ puff: true, m, v: new THREE.Vector3(rand(-1, 1), rand(-0.3, 1), rand(-1, 1)).normalize().multiplyScalar(rand(1.2, 3)), size: rand(0.18, 0.34), flame: true, t: 0, life: rand(0.8, 1.4) });
 		}
 		// A short white ink flash ring and a few spark streaks.
 		const ringMat = (c) => new THREE.MeshBasicMaterial({ color: c, transparent: true, side: THREE.DoubleSide, depthWrite: false });
@@ -6644,6 +6714,11 @@ export class ArenaView {
 				p.v.multiplyScalar(Math.exp(-2.5 * dt));
 				p.m.position.addScaledVector(p.v, dt);
 				p.m.quaternion.copy(this.camera.quaternion);
+				if (p.flame) { // tongue points along its flight, drawn in screen space
+					const vc = p.v.clone().applyQuaternion(this.camera.quaternion.clone().invert());
+					p.m.rotateZ(Math.atan2(-vc.x, vc.y));
+					p.m.scale.set(p.size * 0.9, p.size * 2.4 * (0.5 + 0.9 * Math.min(1, k * 1.5)), 1);
+				} else
 				p.m.scale.setScalar(p.size * (0.5 + 0.9 * Math.min(1, k * 1.5)));
 				p.m.material.opacity = 0.9 * Math.max(0, 1 - k * k);
 				if (k >= 1) { p.m.removeFromParent(); p.m.material.dispose(); list.splice(n, 1); }
