@@ -117,6 +117,28 @@ function barnDoors(then) {
 		}, calm ? 50 : 250);
 	}, calm ? 50 : 450);
 }
+// The side-opening version, in two halves so a scene can change behind it:
+// close() slides the panels in from the left and right until they meet;
+// open() slides them apart and clears them away. Each returns a promise.
+function sideDoors() {
+	const wrap = document.createElement('div');
+	wrap.className = 'letterbox-wipe is-side';
+	wrap.innerHTML = '<span class="letterbox-bar is-left"></span><span class="letterbox-bar is-right"></span>';
+	document.body.appendChild(wrap);
+	setTimeout(() => wrap.remove(), 12000); // safety net: an error mid-sequence never leaves the doors on screen
+	const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+	return {
+		close: () => new Promise((res) => {
+			requestAnimationFrame(() => requestAnimationFrame(() => wrap.classList.add('is-shut')));
+			setTimeout(() => { sfx.play('thud', { volume: 0.7, rate: 0.8 }); res(); }, calm ? 80 : 480);
+		}),
+		open: () => new Promise((res) => {
+			wrap.classList.remove('is-shut');
+			wrap.classList.add('is-open');
+			setTimeout(() => { wrap.remove(); res(); }, calm ? 100 : 550);
+		}),
+	};
+}
 let mod3d = null;
 let preloadRigs = null; // fetches the rigged fighters (about 1.8 MB) when they'll be needed
 const threeReady = import('./onecraft-3d.js')
@@ -3595,9 +3617,27 @@ const actions = {
 			const hall = (await threeReady) ? ensureHallView() : null;
 			if (hall && current === 'forge' && await mount3d(stageEl, hall, () => {})) {
 				const skip = () => hall.skipSmithCinematic();
+				// Doors close, the stage goes full screen behind them, doors open on the cinematic.
+				const doors = sideDoors();
+				await doors.close();
 				stageEl.classList.add('is-smith-cin');
+				stage.resize();
 				stageEl.addEventListener('click', skip);
-				try { await hall.playSmithCinematic(); } finally { stageEl.removeEventListener('click', skip); stageEl.classList.remove('is-smith-cin'); }
+				try {
+					const played = hall.playSmithCinematic();
+					doors.open();
+					await played;
+					// At the end they close again; the stage goes back to normal behind them.
+					const out = sideDoors();
+					await out.close();
+					stageEl.removeEventListener('click', skip);
+					stageEl.classList.remove('is-smith-cin');
+					stage.resize();
+					empowering = false;
+					if (current === 'forge') goEmpower('quench');
+					await out.open();
+					return;
+				} finally { stageEl.removeEventListener('click', skip); stageEl.classList.remove('is-smith-cin'); stage.resize(); }
 			}
 		} catch (err) { console.warn(err); }
 		empowering = false;
