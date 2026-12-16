@@ -1602,6 +1602,11 @@ body.craft {
 .letterbox-bar.is-bottom { bottom: 0; transform: translateY(101%); }
 .letterbox-wipe.is-shut .letterbox-bar { transform: none; }
 .letterbox-wipe.is-open .letterbox-bar { transition: transform 0.5s ease-out; }
+/* Side variant: the two panels slide in from the left and right edges. */
+.letterbox-wipe.is-side .letterbox-bar { top: 0; bottom: 0; height: auto; width: 50.5%; }
+.letterbox-wipe.is-side .letterbox-bar.is-left { left: 0; right: auto; transform: translateX(-101%); }
+.letterbox-wipe.is-side .letterbox-bar.is-right { right: 0; left: auto; transform: translateX(101%); }
+.letterbox-wipe.is-side.is-shut .letterbox-bar { transform: none; }
 @media (prefers-reduced-motion: reduce) { .letterbox-bar, .letterbox-wipe.is-open .letterbox-bar { transition-duration: 0.05s; } }
 
 /* ---------------------------------------- fight words: colours & bubbles --- */
@@ -1845,6 +1850,8 @@ body.craft {
 
 /* The forge-to-empower cinematic owns the forge stage: only its picture shows. */
 .is-smith-cin > :not(canvas) { visibility: hidden; }
+/* Full screen while it plays: the stage covers the viewport above the page UI. */
+.stage.is-smith-cin { position: fixed; inset: 0; z-index: 90; width: auto; height: auto; max-width: none; max-height: none; margin: 0; border-radius: 0; border: 0; box-shadow: none; }
 
 /* ---------------------------------------- duels: weapon-first cards --- */
 /* .opponent.challenger { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 10px; } */
