@@ -16,7 +16,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS players_recovery_hash ON players (recovery_has
 CREATE TABLE IF NOT EXISTS weapons (
   id TEXT PRIMARY KEY,
   player_id TEXT NOT NULL,
-  slot INTEGER NOT NULL CHECK (slot BETWEEN 0 AND 2),
+  slot INTEGER CHECK (slot BETWEEN 0 AND 2), -- NULL = retired (swapped out or deleted); keeps rating/wins/losses for when it returns
   record TEXT NOT NULL,
   hydrated TEXT, -- fight-ready subset of the hydrated weapon (see fightSubset in worker.js)
   relic TEXT,
@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS weapons (
   created INTEGER NOT NULL,
   updated INTEGER NOT NULL,
   traits TEXT NOT NULL DEFAULT '[]',
+  retired INTEGER, -- when it left its slot (ms), NULL while a champion
   UNIQUE (player_id, slot)
 );
 CREATE INDEX IF NOT EXISTS weapons_rating ON weapons (rating);

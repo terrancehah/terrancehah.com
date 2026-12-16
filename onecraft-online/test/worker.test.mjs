@@ -283,6 +283,23 @@ assert.equal(reset.json.champions[0].wins, 0);
 assert.equal((await call('DELETE', '/v1/champions/0', { key: A.key })).json.champions.length, 2);
 ok('rating keep/reset, delete');
 
+// ---- soft retire: swapped-out/deleted weapons keep their stats and get them back ----
+{
+	const back = await call('PUT', '/v1/champions', { key: A.key, body: { weapons: [{ slot: 0, record: aRecs[0] }] } });
+	const c0 = back.json.champions.find((c) => c.slot === 0);
+	assert.equal(c0.rating, 1000 + d.json.delta, 'a re-entered weapon gets its rating back');
+	assert.equal(c0.wins + c0.losses, 1);
+	await call('PUT', '/v1/champions', { key: A.key, body: { weapons: [{ slot: 0, record: recordFrom('sword', 'wa-new') }] } });
+	assert.ok(!(await call('GET', '/v1/leaderboard')).json.weapons.some((w) => w.weaponId === aId), 'retired weapon off the leaderboard');
+	assert.ok(!(await call('GET', '/v1/opponents?n=12')).json.opponents.some((w) => w.weaponId === aId), 'retired weapon not an opponent');
+	assert.ok(!(await call('GET', '/v1/me', { key: A.key })).json.champions.some((c) => c.weaponId === aId));
+	const bId0 = (await call('GET', '/v1/me', { key: B.key })).json.champions[0].weaponId;
+	assert.equal((await call('POST', '/v1/duel', { key: B.key, body: { championId: bId0, opponentId: aId } })).status, 404, 'cannot duel a retired weapon');
+	const again = await call('PUT', '/v1/champions', { key: A.key, body: { weapons: [{ slot: 0, record: aRecs[0] }] } });
+	assert.equal(again.json.champions.find((c) => c.slot === 0).rating, 1000 + d.json.delta);
+}
+ok('retired weapons keep stats and return');
+
 // ---- leaderboard: relic outline hidden ----
 const lb = (await call('GET', '/v1/leaderboard')).json.weapons;
 const lbRelic = lb.find((w) => w.relic === 'buster');
