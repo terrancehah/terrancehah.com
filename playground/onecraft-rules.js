@@ -6,6 +6,10 @@ import { TYPES, analyse, guessType, partProfile, partBands, pxPerMFor, partThick
 import { PRESETS, PRESET_GRIP, SHEET } from './onecraft-presets.js';
 import { ODDITIES } from './onecraft-oddities.js';
 
+// Fight-rules version. Bump whenever fight rules change (anything that can change a duel's winner);
+// the ranked Worker rejects duels from a client on another version (409), so replays never contradict results.
+export const RULES_VERSION = '2026-12-16a';
+
 // ------------------------------------------------------------ helpers ---
 
 // Seeded RNG so fights and rolls can be replayed in tests.

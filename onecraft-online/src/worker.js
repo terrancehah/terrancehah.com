@@ -2,7 +2,7 @@
 // See README.md for the API. The fight itself is the game's own pure rules
 // (playground/onecraft-rules.js), so the server and the client agree.
 import {
-	weaponFromOutline, simulate, makeRng, randomName, rarityOf, TRAITS, WIELDERS, BLESSINGS, ODDITY_BONUSES, MATERIALS, STRENGTH,
+	weaponFromOutline, simulate, makeRng, randomName, rarityOf, TRAITS, WIELDERS, BLESSINGS, ODDITY_BONUSES, MATERIALS, STRENGTH, RULES_VERSION,
 } from '../../playground/onecraft-rules.js';
 import { TYPES, upgradeBands } from '../../playground/onecraft-shape.js';
 import { SHEET } from '../../playground/onecraft-presets.js';
@@ -428,6 +428,8 @@ async function opponents(url, req, env) {
 
 async function duel(req, env, player) {
 	const body = await readBody(req);
+	// Client and Worker must run the same fight rules, or the replay would contradict the result. Checked before anything is spent or changed.
+	if (body.rules !== RULES_VERSION) return json({ error: 'rules', rules: RULES_VERSION }, 409);
 	const mine = await env.DB.prepare('SELECT * FROM weapons WHERE id = ? AND player_id = ? AND slot IS NOT NULL').bind(String(body.championId || ''), player.id).first();
 	if (!mine) throw new HttpError(404, 'Unknown champion');
 	const foe = await env.DB.prepare('SELECT w.*, p.name AS owner FROM weapons w JOIN players p ON p.id = w.player_id WHERE w.id = ? AND w.slot IS NOT NULL').bind(String(body.opponentId || '')).first();
@@ -456,7 +458,7 @@ async function duel(req, env, player) {
 			.bind(duelId, now, mine.id, foe.id, player.id, foe.player_id, a.name, b.name, seed, winner, aDelta, bDelta),
 	]);
 	return json({
-		duelId, seed, winner, challengerWielder,
+		duelId, seed, winner, challengerWielder, rules: RULES_VERSION,
 		ratingBefore: round(mine.rating, 1), ratingAfter: round(mine.rating + aDelta, 1), delta: aDelta, foeDelta: bDelta, repeats,
 		champion: { weaponId: mine.id, slot: mine.slot, record: parseRecord(mine), relic: mine.relic || null },
 		opponent: { weaponId: foe.id, record: parseRecord(foe), owner: foe.owner, name: foe.owner, rating: round(foe.rating, 1), relic: foe.relic || null },

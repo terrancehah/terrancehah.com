@@ -7,7 +7,7 @@ import { TYPES, readWeapon, mirrorOutline, closeStroke, rate, dist, physicalStat
 import {
 	MATERIALS, ASPECTS, PART_ASPECTS, pureOf, pureText, weaponStats, BLOCK, DEFAULT_COLOURS, TRAITS, TRAIT_BLURB, LIQUIDS, RARITY, MAX_REQUENCH, ODDITY_BONUSES, BLESSINGS, WIELDERS, STRENGTH,
 	rollQuench, quenchOdds, offerBlessings, offerBlessers, BLESSERS, rollOddityBonus, randomName, dailyPrompt, weaponFromOutline, presetWeapon,
-	createFight, stepFight, describeEvent, describe, traitFx, fightSummary, pick, liquidFor, CROSS, crossFor,
+	RULES_VERSION, createFight, stepFight, describeEvent, describe, traitFx, fightSummary, pick, liquidFor, CROSS, crossFor,
 } from './onecraft-rules.js';
 import { PRESETS, PRESET_GRIP, SHEET, swordOutline } from './onecraft-presets.js';
 import { drawOutline, outlinePath, drawCard, shareCanvas } from './onecraft-card.js';
@@ -3064,6 +3064,7 @@ async function rankedDuelFrom(entry, o, wielder = null) {
 	renderDuels();
 	try {
 		const res = await onlineApi.duel(entry.weaponId, o.weaponId, wielder);
+		if (res.rules !== RULES_VERSION) throw new onlineApi.OnlineError('rules', 409); // safety net: never replay across rule versions
 		// Both sides exactly as the Worker fought them (sanitised), not our copies.
 		const rec = res.opponent?.record || o.record;
 		const relic = res.opponent?.relic ?? o.relic;
@@ -3180,7 +3181,7 @@ const rk = { stale: true, me: null, loading: false, msg: '', busy: '', restoring
 const acct = () => store.data.online || null;
 const slotChamp = (slot) => rk.me?.champions?.find((c) => c.slot === slot) || null;
 
-const ONLINE_ERR = { network: 'online.err.network', limit: 'online.err.limit', auth: 'online.err.auth', bad: 'online.err.bad', server: 'online.err.server' };
+const ONLINE_ERR = { network: 'online.err.network', limit: 'online.err.limit', auth: 'online.err.auth', bad: 'online.err.bad', rules: 'online.err.rules', server: 'online.err.server' };
 const errText = (err) => tx(ONLINE_ERR[err?.kind] || 'online.err.network');
 
 // A relic under cloth: the weapon's place is kept, its shape is not shown.
@@ -3457,6 +3458,7 @@ async function rankedFight(wielder = null) {
 	renderOnline();
 	try {
 		const res = await onlineApi.duel(c.weaponId, f.opp.weaponId, wielder);
+		if (res.rules !== RULES_VERSION) throw new onlineApi.OnlineError('rules', 409); // safety net: never replay across rule versions
 		// Both sides exactly as the Worker fought them (sanitised), not our copies.
 		const rec = res.opponent?.record || f.opp.record;
 		const relic = res.opponent?.relic ?? f.opp.relic;
