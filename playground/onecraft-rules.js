@@ -2,13 +2,14 @@
 // smith's blessings, wielders, names, daily prompts and the scripted duel.
 // Pure (no DOM, no three.js) so everything here runs in Node tests.
 
-import { TYPES, analyse, guessType, partProfile, partBands, pxPerMFor, partThickness } from './onecraft-shape.js';
+// import { TYPES, analyse, guessType, partProfile, partBands, pxPerMFor, partThickness } from './onecraft-shape.js';
+import { TYPES, analyse, guessType, partProfile, partBands, pxPerMFor, partThickness, upgradeBands } from './onecraft-shape.js';
 import { PRESETS, PRESET_GRIP, SHEET } from './onecraft-presets.js';
 import { ODDITIES } from './onecraft-oddities.js';
 
 // Fight-rules version. Bump whenever fight rules change (anything that can change a duel's winner);
 // the ranked Worker rejects duels from a client on another version (409), so replays never contradict results.
-export const RULES_VERSION = '2026-12-16a';
+export const RULES_VERSION = '2026-12-16b';
 
 // ------------------------------------------------------------ helpers ---
 
@@ -1160,4 +1161,21 @@ export function describeEvent(e, names) {
 		case 'ko': return { icon: '★', text: e.timeout ? `Time! ${names[e.winner]} wins on points` : `${names[1 - e.winner]} is down. ${names[e.winner]} wins!` };
 		default: return { icon: '·', text: '' };
 	}
+}
+
+// Saved record -> weapon with fresh analysis and stats. The ONE implementation:
+// the game and the Worker both call it, so a fighter is the same on both sides.
+export function hydrateRecord(rec) {
+	let w = weaponFromOutline(rec.outline, rec.grip, rec);
+	// Older weapons: seams become lassos (same parts), and a bow with no
+	// seams of its own gets its string found.
+	const old = rec.bands;
+	if ((old && !old.lassos && isFinite(old.gripEnd) && isFinite(old.headStart)) || (!old && rec.type === 'bow')) {
+		try {
+			const bands = upgradeBands(w.analysis, old, w.pxPerM, rec.type);
+			rec = { ...rec, bands };
+			w = weaponFromOutline(rec.outline, rec.grip, rec);
+		} catch { /* keep the old seams */ }
+	}
+	return { ...rec, stats: w.stats, analysis: w.analysis, pxPerM: w.pxPerM };
 }

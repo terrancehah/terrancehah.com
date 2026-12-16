@@ -6,7 +6,7 @@
 import { TYPES, readWeapon, mirrorOutline, closeStroke, rate, dist, physicalStats, pxPerMFor, partBands, clampBands, partAt, partOf, seamLine, seamPaths, partMask, upgradeBands, withLassos, cleanLassos, lassoLoop, loopsAt, loopHitsWeapon, partName, localToSheet, sheetToLocal } from './onecraft-shape.js';
 import {
 	MATERIALS, ASPECTS, PART_ASPECTS, pureOf, pureText, weaponStats, BLOCK, DEFAULT_COLOURS, TRAITS, TRAIT_BLURB, LIQUIDS, RARITY, MAX_REQUENCH, ODDITY_BONUSES, BLESSINGS, WIELDERS, STRENGTH,
-	rollQuench, quenchOdds, offerBlessings, offerBlessers, BLESSERS, rollOddityBonus, randomName, dailyPrompt, weaponFromOutline, presetWeapon,
+	rollQuench, quenchOdds, offerBlessings, offerBlessers, BLESSERS, rollOddityBonus, randomName, dailyPrompt, weaponFromOutline, hydrateRecord, presetWeapon,
 	RULES_VERSION, SIM_DT, createFight, stepFight, describeEvent, describe, traitFx, fightSummary, pick, liquidFor, CROSS, crossFor,
 } from './onecraft-rules.js';
 import { PRESETS, PRESET_GRIP, SHEET, swordOutline } from './onecraft-presets.js';
@@ -64,21 +64,25 @@ const store = {
 
 const roundPts = (pts) => pts.map((p) => ({ x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 10) / 10 }));
 
-// Saved record → weapon with fresh analysis and stats.
-function hydrate(rec) {
-	let w = weaponFromOutline(rec.outline, rec.grip, rec);
-	// Older weapons: seams become lassos (same parts), and a bow with no
-	// seams of its own gets its string found.
-	const old = rec.bands;
-	if ((old && !old.lassos && isFinite(old.gripEnd) && isFinite(old.headStart)) || (!old && rec.type === 'bow')) {
-		try {
-			const bands = upgradeBands(w.analysis, old, w.pxPerM, rec.type);
-			rec = { ...rec, bands };
-			w = weaponFromOutline(rec.outline, rec.grip, rec);
-		} catch { /* keep the old seams */ }
-	}
-	return { ...rec, stats: w.stats, analysis: w.analysis, pxPerM: w.pxPerM };
-}
+// Saved record → weapon with fresh analysis and stats (one shared implementation in onecraft-rules.js).
+const hydrate = hydrateRecord;
+
+// Old copy, now shared:
+// // Saved record → weapon with fresh analysis and stats.
+// function hydrate(rec) {
+// let w = weaponFromOutline(rec.outline, rec.grip, rec);
+// // Older weapons: seams become lassos (same parts), and a bow with no
+// // seams of its own gets its string found.
+// const old = rec.bands;
+// if ((old && !old.lassos && isFinite(old.gripEnd) && isFinite(old.headStart)) || (!old && rec.type === 'bow')) {
+// try {
+// const bands = upgradeBands(w.analysis, old, w.pxPerM, rec.type);
+// rec = { ...rec, bands };
+// w = weaponFromOutline(rec.outline, rec.grip, rec);
+// } catch { /* keep the old seams */ }
+// }
+// return { ...rec, stats: w.stats, analysis: w.analysis, pxPerM: w.pxPerM };
+// }
 
 // ------------------------------------------------------------- 3D ---
 
@@ -2832,7 +2836,12 @@ let duelRng = 1;
 async function endFight(won, f) {
 	if (stage) stage.timeScale = 1;
 	const ranked = duel.ranked;
-	if (ranked) won = ranked.result.winner === 0; // the Worker has the last word
+	// if (ranked) won = ranked.result.winner === 0; // the Worker has the last word
+	if (ranked) {
+		// The Worker has the last word; a differing local replay is a rules mismatch worth seeing in the console.
+		if ((won ? 0 : 1) !== ranked.result.winner) console.warn('OneCraft: local replay disagrees with the Worker', { seed: ranked.seed, local: won ? 0 : 1, worker: ranked.result.winner });
+		won = ranked.result.winner === 0;
+	}
 	// The fanfare already played during the settle and ended with the stamp.
 	roster = null; // fresh challengers after every duel
 	// Ranked bouts count on the ladder, not in the practice record.
@@ -2841,11 +2850,16 @@ async function endFight(won, f) {
 	const rec = store.data.weapons.find((w) => w.id === (ranked ? ranked.localId : duel.playerId));
 	if (rec) {
 		// Only ranked fights count in a weapon's wins/losses; friendly ones keep a separate tally.
-		if (ranked) {
-			if (won) rec.wins = (rec.wins || 0) + 1;
-			else rec.losses = (rec.losses || 0) + 1;
-		} else if (won) rec.friendlyWins = (rec.friendlyWins || 0) + 1;
-		else rec.friendlyLosses = (rec.friendlyLosses || 0) + 1;
+		// Ranked tallies come from the server's entry (shown via recordOf), so no separate local count is kept for them.
+		// if (ranked) {
+		// 	if (won) rec.wins = (rec.wins || 0) + 1;
+		// 	else rec.losses = (rec.losses || 0) + 1;
+		// } else if (won) rec.friendlyWins = (rec.friendlyWins || 0) + 1;
+		// else rec.friendlyLosses = (rec.friendlyLosses || 0) + 1;
+		if (!ranked) {
+			if (won) rec.friendlyWins = (rec.friendlyWins || 0) + 1;
+			else rec.friendlyLosses = (rec.friendlyLosses || 0) + 1;
+		}
 	}
 	// if (!ranked) {
 	if (rec || !ranked) {
@@ -3509,10 +3523,11 @@ function renderRankedResult(won) {
 	const res = r.result;
 	const rec = res.opponent?.record || {};
 	const hide = duel.cloaked && !won;
+	// Old line: after: Math.round(res.ratingAfter) -- now before + delta, so the three numbers always add up.
 	el.className = `ink-box ranked-result ${won ? 'is-win' : 'is-loss'}`;
 	el.innerHTML = `
 		<p class="ranked-delta">${signed(res.delta)}</p>
-		<p class="online-h">${tx('online.ratingChange', { before: Math.round(res.ratingBefore), after: Math.round(res.ratingAfter), delta: signed(res.delta) })}</p>
+		<p class="online-h">${tx('online.ratingChange', { before: Math.round(res.ratingBefore), after: Math.round(res.ratingBefore + res.delta), delta: signed(res.delta) })}</p>
 		<p class="ranked-foe-delta">${tx('online.foeRatingChange', { owner: esc(r.owner || '?'), delta: signed(-(res.delta || 0)) })}</p>
 		<p class="opp-weapon">${hide ? clothSvg('opp-thumb') : outlineSvg(rec.outline, 'opp-thumb')}<span>${getLang() === 'zh' ? `${esc(r.owner)}的<b>${esc(hide ? tx('online.hidden') : nm.weapon(rec))}</b> · ${esc(hide ? tx('kind.relic') : kindLabel(rec))}` : `<b>${esc(hide ? tx('online.hidden') : nm.weapon(rec))}</b> · ${esc(hide ? tx('kind.relic') : kindLabel(rec))} · ${tx('online.by', { owner: esc(r.owner) })}`}</span></p>
 		<button class="btn btn-small" data-action="ranked-back">${tx('online.backRanked')}</button>`;

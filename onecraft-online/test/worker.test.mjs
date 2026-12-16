@@ -204,7 +204,20 @@ ok(`duel (winner ${d.json.winner}, delta ${d.json.delta}); server winner equals 
 		ms += performance.now() - t0; runs++;
 		assert.equal(r.status, 200);
 	}
-	assert.equal(hydrateStats.calls, before, 'duel path made no weaponFromOutline call');
+	// assert.equal(hydrateStats.calls, before, 'duel path made no weaponFromOutline call');
+	// Fights now build fighters fresh from the record (cached per weapon+version), never from the stored blob.
+	assert.ok(hydrateStats.calls - before <= 3, 'duel path hydrates each weapon at most once');
+	// A stale stored blob must not matter: poison it, fight again, same result as a fresh hydrate.
+	{
+		const keep = env.DB.raw.prepare('SELECT hydrated FROM weapons WHERE id = ?').get(aId).hydrated;
+		env.DB.raw.prepare('UPDATE weapons SET hydrated = ?, updated = updated + 1 WHERE id = ?').run(packJson({ name: 'stale', stats: { power: 0 } }), aId);
+		const r = await call('POST', '/v1/duel', { key: A.key, body: { rules: RULES_VERSION, championId: aId, opponentId: foeId } });
+		assert.equal(r.status, 200);
+		const row = env.DB.raw.prepare('SELECT * FROM weapons WHERE id = ?').get(aId);
+		const loc = simulate({ ...hydrate(JSON.parse(row.record)), wielder: r.json.challengerWielder }, hydrate(r.json.opponent.record), r.json.seed);
+		assert.equal(loc.winner, r.json.winner, 'stale stored blob ignored');
+		env.DB.raw.prepare('UPDATE weapons SET hydrated = ? WHERE id = ?').run(keep, aId);
+	}
 	console.log(`   duel handler (incl. D1 shim): ${(ms / runs).toFixed(1)} ms avg over ${runs}`);
 	// stored subset == full hydrate, over every pair and 25 seeds
 	let fights = 0;
