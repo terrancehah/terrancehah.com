@@ -3680,7 +3680,9 @@ const actions = {
 	},
 	'inspect-share': () => {
 		const rec = store.data.weapons.find((w) => w.id === inspectId);
-		if (rec) openShare(rec);
+		// The card shows the same tally as the armory: the server's count for a ranked entry.
+		if (rec) openShare(recordOf(rec));
+		// if (rec) openShare(rec);
 	},
 	lang: () => setLang(getLang() === 'zh' ? 'en' : 'zh'),
 	'share-close': () => $('share-modal').close(),
