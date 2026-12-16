@@ -3148,7 +3148,7 @@ function renderDuels() {
 				<p class="weapon-name"></p>
 				<p class="armory-type">${esc(kindLabel(w))}${t ? ` · ${esc(nm.trait(w.trait))}` : ''}</p>
 				${known ? `<p class="duel-tags">${entry ? duelTag('is-ranked', tx('online.tagRanked')) + rankTag(w) : duelTag('is-friendly', tx('online.tagUnranked'))}</p>` : ''}
-				<button class="btn btn-small" data-action="swap-duel-weapon">${tx('duels.swap')}</button>
+				<button class="btn btn-small" style="align-self: flex-end;" data-action="swap-duel-weapon">${tx('duels.swap')}</button>
 			</div>`;
 		card.querySelector('.weapon-name').textContent = nm.weapon(w);
 	}
@@ -3310,19 +3310,21 @@ function renderOnline() {
 		const r = c.record || {};
 		const searching = rk.busy === `find${slot}`;
 		const wk = WIELDERS[r.wielder] ? r.wielder : null;
-		return `<li class="ink-box champ-slot is-viewable" data-action="ranked-view" data-slot="${slot}" tabindex="0" role="button" aria-label="${esc(tx('armory.inspect', { name: nm.weapon(r) }))}">
-			<span class="stamped">${outlineSvg(r.outline, 'thumb champ-thumb')}${rarityStamp(r, false)}</span>
+		return `<li class="ink-box champ-slot is-viewable" data-action="ranked-view" data-slot="${slot}" tabindex="0" role="button" aria-label="${esc(tx("armory.inspect", { name: nm.weapon(r) }))}">
+			<span class="stamped">${outlineSvg(r.outline, "thumb champ-thumb")}${rarityStamp(r, false)}</span>
 			<div class="champ-body">
-				<p class="armory-type">${tx('online.slot', { n: slot + 1 })}</p>
+				<p class="armory-type">${tx("online.slot", { n: slot + 1 })}</p>
 				<p class="weapon-name">${esc(nm.weapon(r))}</p>
-				<p class="armory-type">${esc(kindLabel(r))} · ${tx('online.rating', { n: Math.round(c.rating ?? 0) })}</p>
-				<p class="armory-record"><span class="rec-w">${tx('armory.w', { n: c.wins || 0 })}</span> <span class="rec-l">${tx('armory.l', { n: c.losses || 0 })}</span></p>
-				<p class="champ-fighter">${wk ? `<span class="champ-fighter-icon" style="--icon-bg:${WIELDERS[wk].look.body}" aria-hidden="true">${faceInner(wk)}</span><span>${esc(nm.wielder(wk))}</span>` : ''}</p>
+				<p class="armory-type">${esc(kindLabel(r))} · ${tx("online.rating", { n: Math.round(c.rating ?? 0) })}</p>
+				<p class="armory-record"><span class="rec-w">${tx("armory.w", { n: c.wins || 0 })}</span> <span class="rec-l">${tx("armory.l", { n: c.losses || 0 })}</span></p>
+                <span style="display: flex; align-items: center; gap: 8px;">
+				<p class="champ-fighter">${wk ? `<span class="champ-fighter-icon" style="--icon-bg:${WIELDERS[wk].look.body}" aria-hidden="true">${faceInner(wk)}</span><span>${esc(nm.wielder(wk))}</span>` : ""}</p>
+                <button class="btn btn-small" data-action="ranked-fighter" data-slot="${slot}"${rk.busy ? " disabled" : ""}>${tx("online.changeFighter")}</button>
+				</span>
 				<div class="btn-row champ-actions">
-					<button class="btn btn-small" data-action="ranked-fighter" data-slot="${slot}"${rk.busy ? ' disabled' : ''}>${tx('online.changeFighter')}</button>
-					<!-- <button class="btn btn-small btn-primary" data-action="ranked-find" data-slot="${slot}"${rk.busy ? ' disabled' : ''}>${searching ? tx('online.searching') : tx('online.find')}</button> -->
-					<button class="btn btn-small" data-action="ranked-set" data-slot="${slot}">${tx('online.changeChampion')}</button>
-					<button class="btn btn-small" data-action="ranked-retire" data-slot="${slot}"${rk.busy ? ' disabled' : ''}>${tx('online.retire')}</button>
+					<!-- <button class="btn btn-small btn-primary" data-action="ranked-find" data-slot="${slot}"${rk.busy ? " disabled" : ""}>${searching ? tx("online.searching") : tx("online.find")}</button> -->
+					<button class="btn btn-small" data-action="ranked-set" data-slot="${slot}">${tx("online.changeChampion")}</button>
+					<button class="btn btn-small" data-action="ranked-retire" data-slot="${slot}"${rk.busy ? " disabled" : ""}>${tx("online.retire")}</button>
 				</div>
 			</div></li>`;
 	}).join('');
@@ -3376,12 +3378,14 @@ function renderBoard(msg) {
 		// const name = cloaked ? tx('online.hidden') : key ? nm.oddity(key, r.name) : r.name;
 		const name = cloaked ? tx('online.hidden') : nm.weapon({ name: r.name, customName: r.customName, oddity: key });
 		const type = r.relic ? tx('kind.relic') : nm.type(r.type).toLowerCase();
-		return `<li class="ink-box board-row${mine.has(r.weaponId) ? ' is-mine' : ''}${r.relic ? ' is-relic' : ''}">
+		return `<li class="ink-box board-row${mine.has(r.weaponId) ? " is-mine" : ""}${r.relic ? " is-relic" : ""}">
 			<span class="board-rank">${i + 1}</span>
-			<span class="stamped">${cloaked ? clothSvg('thumb board-thumb') : outlineSvg(r.outline, 'thumb board-thumb')}${rarityStamp(r, cloaked)}</span>
-			<div class="board-body"><p class="weapon-name">${esc(name)}${mine.has(r.weaponId) ? ` <small class="board-you">${tx('online.yours')}</small>` : ''}</p>
-				<p class="armory-type">${getLang() === 'zh' ? `${esc(r.owner || '?')}的${esc(type)}` : `${esc(type)} · ${tx('online.by', { owner: esc(r.owner || '?') })}`}</p></div>
-			<div class="board-score"><b>${Math.round(r.rating ?? 0)}</b><span class="armory-record"><span class="rec-w">${tx('armory.w', { n: r.wins || 0 })}</span> <span class="rec-l">${tx('armory.l', { n: r.losses || 0 })}</span></span></div></li>`;
+			<span class="stamped">${cloaked ? clothSvg("thumb board-thumb") : outlineSvg(r.outline, "thumb board-thumb")}${rarityStamp(r, cloaked)}</span>
+			<div class="board-body"><p class="weapon-name">${esc(name)}${mine.has(r.weaponId) ? ` <small class="board-you">${tx("online.yours")}</small>` : ""}</p>
+				<p class="armory-type">${getLang() === "zh" ? `${esc(r.owner || "?")}的${esc(type)}` : `${esc(type)} · ${tx("online.by", { owner: esc(r.owner || "?") })}`}</p>
+                <span class="armory-record"><span class="rec-w">${tx("armory.w", { n: r.wins || 0 })}</span> <span class="rec-l">${tx("armory.l", { n: r.losses || 0 })}</span></span>
+                </div>
+			<div class="board-score"><b>${Math.round(r.rating ?? 0)}</b></div></li>`;
 	}).join('');
 	const body = rk.boardBusy ? `<p class="screen-sub">${tx('online.loading')}</p>`
 		: rows ? `<ol class="board-list">${rows}</ol>`

@@ -1336,7 +1336,7 @@ body.craft {
 .armory-power, .armory-bless, .armory-none { font-size: var(--craft-fs-xs); font-weight: 600; padding: 2px 8px; border: var(--craft-line-thin) solid var(--craft-ink); border-radius: 999px; background: var(--craft-sheet); }
 .armory-power { background: var(--chip); color: var(--craft-cream); }
 .armory-none { color: var(--craft-muted); border-style: dashed; }
-.armory-record { margin: 0; font-size: var(--craft-fs-xs); font-weight: 700; }
+.armory-record { margin: 0; font-size: var(--craft-fs-sm); font-weight: 700; }
 .armory-record .rec-w { color: var(--craft-good-deep); }
 .armory-record .rec-l { color: var(--craft-bad); }
 /* On the weapon's stage: the grade top right, zoom bottom right. */
@@ -1756,19 +1756,19 @@ body.craft {
 
 /* ------------------------------------------------- duel weapon card --- */
 
-.duel-card { display: flex; align-items: center; gap: 12px; padding: 10px; cursor: pointer; }
+.duel-card { display: flex; align-items: center; gap: 12px; padding: 10px; cursor: pointer; margin-bottom: 8px;}
 .duel-card:focus-visible { outline: 3px dashed var(--craft-blue); outline-offset: 3px; }
 .duel-card[hidden] { display: none; }
 .duel-card-thumb { flex: none; width: 84px; height: 84px; border: 2px solid var(--craft-ink); border-radius: 8px; background: var(--craft-paper); padding: 4px; }
 .duel-card-thumb path { fill: var(--craft-paper); stroke: var(--craft-ink); stroke-width: 4; stroke-linejoin: round; }
-.duel-card-body { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
+.duel-card-body { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; width: stretch;}
 .duel-card-body .weapon-name { margin: 0; font-size: var(--craft-fs-lg); }
 .duel-card-body .armory-type { margin: 0; }
 .duel-tags { margin: 4px 0 0; display: flex; flex-wrap: wrap; gap: 4px; }
 .duel-card-body .duel-tags { margin: 0; }
-.duel-tag { display: inline-block; padding: 1px 8px; border: var(--craft-line-thin) solid var(--craft-ink); border-radius: 999px; background: var(--craft-paper); color: var(--craft-muted); font-family: var(--craft-font-title); font-size: var(--craft-fs-sm); line-height: 1.5; }
+.duel-tag { display: inline-block; padding: 1px 8px; border: var(--craft-line-thin) solid var(--craft-ink); border-radius: 999px; background: var(--craft-paper); color: var(--craft-muted); font-family: var(--craft-font-title); font-size: var(--craft-fs-md); line-height: 2; }
 .duel-tag.is-ranked { background: var(--craft-ink); color: var(--craft-paper); }
-.rank-tag { display: inline-block; padding: 0 8px; border: var(--craft-line-thin) solid var(--craft-ink); border-radius: 999px; background: var(--craft-sheet); color: var(--craft-ink); font-family: var(--craft-font-title); font-size: var(--craft-fs-sm); font-weight: 700; line-height: 1.5; white-space: nowrap; }
+.rank-tag { display: inline-block; padding: 0 8px; border: var(--craft-line-thin) solid var(--craft-ink); border-radius: 999px; background: var(--craft-sheet); color: var(--craft-ink); font-family: var(--craft-font-title); font-size: var(--craft-fs-md); font-weight: 700; line-height: 2; white-space: nowrap; }
 .rank-tag.is-gold { background: #e8b923; }
 .rank-tag.is-silver { background: #cfd3d8; }
 .rank-tag.is-bronze { background: #cd8a4b; }
@@ -1798,14 +1798,14 @@ body.craft {
 .online-code { margin: 0; padding: 12px; border: 2px dashed var(--craft-ink); border-radius: 8px; background: var(--craft-sheet); font-family: ui-monospace, Menlo, monospace; font-size: var(--craft-fs-lg); word-break: break-all; user-select: all; text-align: center; }
 .link-btn { justify-self: start; padding: 8px 0; border: 0; background: none; color: var(--craft-blue); font: inherit; text-decoration: underline; cursor: pointer; min-height: 44px; }
 .champ-slots { gap: 10px; }
-.champ-slot { display: flex; align-items: center; gap: 12px; padding: 10px; }
+.champ-slot { display: flex; align-items: center; gap: 12px; padding: 14px 16px; }
 .champ-slot.is-empty { border-style: dashed; }
 .champ-thumb { width: 72px; height: 72px; border: 2px solid var(--craft-ink); border-radius: 8px; background: var(--craft-paper); padding: 4px; }
 .champ-body { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
 .champ-body > p { margin: 0; }
 .champ-slot.is-viewable { cursor: pointer; }
 .champ-slot.is-viewable:focus-visible { outline: 3px dashed var(--craft-blue); outline-offset: 2px; }
-.champ-fighter { display: flex; align-items: center; gap: 6px; }
+.champ-fighter { display: flex; align-items: center; gap: 6px; margin-top: 8px; margin-bottom: 8px; }
 .champ-fighter:empty { display: none; }
 .champ-fighter-icon { display: inline-grid; place-items: center; width: 24px; height: 24px; border: 2px solid var(--craft-ink); border-radius: 50%; background: var(--icon-bg); color: #fff; font-weight: 700; font-size: 0.8em; line-height: 1; }
 .champ-actions { gap: 6px; }
@@ -1820,7 +1820,7 @@ body.craft {
 .hist-row.is-lost { border-left-color: var(--craft-red); }
 .hist-res { text-align: right; }
 .hist-when { grid-column: 1 / -1; color: var(--craft-muted); }
-.board-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; }
+.board-row { display: flex; align-items: center; gap: 10px; padding: 14px 16px; }
 .board-row.is-mine { outline: 3px solid var(--craft-blue); outline-offset: 2px; }
 .board-row.is-relic { border-color: #b8860b; }
 .board-rank { flex: none; width: 2ch; text-align: center; font-family: var(--craft-font-title); font-size: var(--craft-fs-lg); }
@@ -1829,7 +1829,7 @@ body.craft {
 .board-body > p { margin: 0; }
 .board-you { color: var(--craft-blue); font-size: var(--craft-fs-sm); }
 .board-score { flex: none; display: flex; flex-direction: column; align-items: flex-end; font-size: var(--craft-fs-sm); }
-.board-score b { font-family: var(--craft-font-title); font-size: var(--craft-fs-lg); }
+.board-score b { font-family: var(--craft-font-title); font-size: var(--craft-fs-xl); }
 .ranked-result { display: grid; gap: 8px; justify-items: start; padding: 14px; }
 .ranked-result .online-h, .ranked-result .opp-weapon { margin: 0; }
 .ranked-delta { margin: 0; font-family: var(--craft-font-title); font-size: 40px; line-height: 1; }
@@ -1868,5 +1868,5 @@ body.craft {
 /* .rarity-mini { font-size: 0.6rem; padding: 2px 6px 0; margin-left: 4px; vertical-align: middle; } */
 /* A weapon's rarity stamped over its thumb's top-left corner (may overlap the drawing), ~30% above the old mini size. */
 .stamped { position: relative; display: inline-block; flex: none; }
-.stamped > .rarity-mini { position: absolute; left: -6px; top: -6px; z-index: 2; font-size: 0.6rem; padding: 2px 6px 0; transform: rotate(-18deg); /* was 0.78rem, 3px 8px 1px, -8deg */ white-space: nowrap; pointer-events: none; }
+.stamped > .rarity-mini { position: absolute; left: -16px; top: 6px; z-index: 2; font-size: 0.6rem; padding: 2px 6px 0; transform: rotate(-25deg); /* was 0.78rem, 3px 8px 1px, -8deg */ white-space: nowrap; pointer-events: none; }
 .opp-badges { position: absolute; top: 8px; right: 10px; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
