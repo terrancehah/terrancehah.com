@@ -2,13 +2,15 @@
 // No DOM and no game state here: the app shell (onecraft.js) keeps the
 // account in its store and hands the key over with setKey().
 
+import { RULES_VERSION } from './onecraft-rules.js';
+
 // The Worker's address. Placeholder until the real one is set.
 export const ONLINE_API = 'https://onecraft-online.terrancehah.workers.dev';
 // Three champion slots, numbered from 0.
 export const SLOTS = [0, 1, 2];
 export const NAME_MAX = 20;
 
-// A failed call. kind: network | limit | auth | bad | none | server.
+// A failed call. kind: network | rules | limit | auth | bad | none | server.
 export class OnlineError extends Error {
 	constructor(kind, status = 0, detail = '') {
 		super(`${kind}${status ? ` (${status})` : ''}${detail ? `: ${detail}` : ''}`);
@@ -44,6 +46,7 @@ async function call(method, path, body) {
 	try { data = await res.json(); } catch { /* no body */ }
 	if (res.ok) return data;
 	const detail = data?.error || data?.message || '';
+	if (res.status === 409 && data?.error === 'rules') throw new OnlineError('rules', 409, detail);
 	if (res.status === 429) throw new OnlineError('limit', 429, detail);
 	if (res.status === 401 || res.status === 403) throw new OnlineError('auth', res.status, detail);
 	if (res.status >= 500) throw new OnlineError('server', res.status, detail);
@@ -65,7 +68,8 @@ export async function opponents(forId = null, n = 6) {
 	const data = await call('GET', `/v1/opponents?n=${n}${forId ? `&for=${encodeURIComponent(forId)}` : ''}`);
 	return Array.isArray(data?.opponents) ? data.opponents : [];
 }
-export const duel = (championId, opponentId, wielder) => call('POST', '/v1/duel', wielder ? { championId, opponentId, wielder } : { championId, opponentId });
+// export const duel = (championId, opponentId, wielder) => call('POST', '/v1/duel', wielder ? { championId, opponentId, wielder } : { championId, opponentId });
+export const duel = (championId, opponentId, wielder) => call('POST', '/v1/duel', { championId, opponentId, rules: RULES_VERSION, ...(wielder ? { wielder } : {}) });
 // The Worker answers { weapons: [...] }; this hands back the array.
 export async function leaderboard(owned = []) {
 	const data = await call('GET', `/v1/leaderboard${owned.length ? `?owned=${encodeURIComponent(owned.join(','))}` : ''}`);

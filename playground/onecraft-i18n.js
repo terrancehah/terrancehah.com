@@ -423,6 +423,7 @@ const STRINGS = {
 	'online.err.limit': ['Easy, smith. Too many requests. Try again in a minute.', '别急，铁匠。请求太频繁了，过一分钟再试。'],
 	'online.err.auth': ['The hall does not know this account. Restore it with your recovery code.', '天梯认不出这个账号。请用恢复码找回。'],
 	'online.err.bad': ['The hall turned that down. Check what you typed.', '天梯没有接受，检查一下填写的内容。'],
+	'online.err.rules': ['The game was updated. Refresh the page to keep dueling.', '游戏已更新。刷新页面后才能继续对决。'],
 	'online.err.server': ['The ranked hall is having trouble. Try again later.', '天梯那边出了点岔子，稍后再试。'],
 	'online.err.name': ['Pick a name of 1 to 20 characters.', '名号要 1 到 20 个字。'],
 	'online.err.code': ['Type your recovery code first.', '先填上恢复码。'],

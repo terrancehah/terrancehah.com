@@ -71,7 +71,7 @@ http://127.0.0.1:*; `OPTIONS` returns 204. Body max 128 KB (413).
 | `PUT /v1/champions` | yes | `{weapons:[{slot:0..2, record}]}` (1 to 3; `record.id` required, unique; only the listed slots change, others are kept) | `{champions:[Champion]}` |
 | `DELETE /v1/champions/:slot` | yes | | `{champions:[Champion]}` |
 | `POST /v1/match` | yes | `{championId}` | `{opponent:{weaponId, record, owner, rating, relic}}`, or 204 if none |
-| `POST /v1/duel` | yes | `{championId, opponentId, wielder?}` | `{duelId, seed, winner, challengerWielder, ratingBefore, ratingAfter, delta, champion:{weaponId, slot, record, relic}, opponent:{weaponId, record, owner, name, rating, relic}}` |
+| `POST /v1/duel` | yes | `{championId, opponentId, rules, wielder?}`; `rules` must equal the Worker's `RULES_VERSION` (from `onecraft-rules.js`), else 409 `{error:'rules', rules}` before anything changes | `{duelId, seed, winner, challengerWielder, rules, ratingBefore, ratingAfter, delta, champion:{weaponId, slot, record, relic}, opponent:{weaponId, record, owner, name, rating, relic}}` |
 | `GET /v1/leaderboard?owned=k1,k2` | no | | `{weapons:[{weaponId, name, customName, oddity, type, trait, rarity, owner, rating, wins, losses, relic, outline?}]}` top 50; `outline` omitted for a relic unless its key is in `owned` |
 | `GET /v1/opponents?for=<weaponId>&n=6` | optional | | `{opponents:[{weaponId, record, owner, rating, relic}]}` up to `n` (1 to 12, default 6) other players' weapons: nearest in rating to `for` if given (and known), else a random sample. Never your own (when a valid key is sent) nor `for`'s owner. Works without auth. |
 | `GET /v1/history` | yes | | `{history:[Duel]}` last 30 |
@@ -80,7 +80,7 @@ http://127.0.0.1:*; `OPTIONS` returns 204. Body max 128 KB (413).
 is `<playerId>_<record.id>` (use it for `championId` / `opponentId`).
 `Duel` (history) = `{id, at, seed, role: "challenger"|"defender", won, delta, weapon:{id,name,customName,oddity}, opponent:{id,name,owner,customName,oddity}}`. `customName` (boolean) and `oddity` (relic key or null) come from the weapon's stored record, so clients can translate generated names per viewer; a weapon since retired reads as `customName: false`.
 
-Rules: replacing a slot with a different `record.id` deletes the old weapon and
+Rules: `/v1/duel` needs `rules` = `RULES_VERSION` (bump it in `onecraft-rules.js` whenever fight rules change, then redeploy); a stale or missing value gets 409 and no rating change, so a client's local replay never contradicts the Worker's result. Replacing a slot with a different `record.id` deletes the old weapon and
 starts the new one at rating 1000; the same `record.id` in the same slot keeps
 rating and counters (the same id in another slot is 400, delete first).
 `match` picks randomly among the 10 other-player weapons nearest in rating.

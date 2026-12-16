@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import worker, { eloDeltas, hydrate, hydrateStats, unpackHydrated, packJson, LIMITS } from '../src/worker.js';
-import { presetWeapon, WIELDERS, simulate, makeRng } from '../../playground/onecraft-rules.js';
+import { presetWeapon, WIELDERS, simulate, makeRng, RULES_VERSION } from '../../playground/onecraft-rules.js';
 import { ODDITIES } from '../../playground/onecraft-oddities.js';
 
 // ---- a tiny D1-shaped adapter over node:sqlite ----
@@ -114,7 +114,16 @@ ok('match');
 
 // ---- duel: server == local simulate ----
 const foeId = m.json.opponent.weaponId;
-const d = await call('POST', '/v1/duel', { key: A.key, body: { championId: aId, opponentId: foeId } });
+{
+	const before = env.DB.raw.prepare('SELECT COUNT(*) n FROM duels').get().n;
+	for (const body of [{ championId: aId, opponentId: foeId }, { championId: aId, opponentId: foeId, rules: 'old' }]) {
+		const r = await call('POST', '/v1/duel', { key: A.key, body });
+		assert.equal(r.status, 409, 'rules mismatch/missing');
+		assert.deepEqual(r.json, { error: 'rules', rules: RULES_VERSION });
+	}
+	assert.equal(env.DB.raw.prepare('SELECT COUNT(*) n FROM duels').get().n, before, 'no duel inserted on 409');
+}
+const d = await call('POST', '/v1/duel', { key: A.key, body: { rules: RULES_VERSION, championId: aId, opponentId: foeId } });
 assert.equal(d.status, 200, JSON.stringify(d.json));
 const rowA = env.DB.raw.prepare('SELECT record FROM weapons WHERE id=?').get(aId);
 const rowB = env.DB.raw.prepare('SELECT record FROM weapons WHERE id=?').get(foeId);
@@ -150,8 +159,8 @@ for (let s = 1; s <= 25; s++) {
 	const y = simulate(hydrate(JSON.parse(rowA.record)), hydrate(JSON.parse(rowB.record), 'k'), s);
 	assert.equal(x.winner, y.winner);
 }
-assert.equal((await call('POST', '/v1/duel', { key: A.key, body: { championId: aId, opponentId: aRecs[1].id } })).status, 404);
-assert.equal((await call('POST', '/v1/duel', { key: A.key, body: { championId: aId, opponentId: put.json.champions[1].weaponId } })).status, 400, 'own weapon');
+assert.equal((await call('POST', '/v1/duel', { key: A.key, body: { rules: RULES_VERSION, championId: aId, opponentId: aRecs[1].id } })).status, 404);
+assert.equal((await call('POST', '/v1/duel', { key: A.key, body: { rules: RULES_VERSION, championId: aId, opponentId: put.json.champions[1].weaponId } })).status, 400, 'own weapon');
 // ---- duel with a chosen wielder: stored entry untouched, server == local simulate ----
 {
 	const wkeys = Object.keys(WIELDERS);
@@ -160,7 +169,7 @@ assert.equal((await call('POST', '/v1/duel', { key: A.key, body: { championId: a
 	const before = JSON.stringify(env.DB.raw.prepare('SELECT record, hydrated FROM weapons WHERE id=?').get(aId));
 	for (let i = 0; i < 25; i++) {
 		env.DB.raw.prepare('UPDATE players SET duels_today = 0 WHERE id = ?').run(A.playerId);
-		const r = await call('POST', '/v1/duel', { key: A.key, body: { championId: aId, opponentId: foeId, wielder: other } });
+		const r = await call('POST', '/v1/duel', { key: A.key, body: { rules: RULES_VERSION, championId: aId, opponentId: foeId, wielder: other } });
 		assert.equal(r.status, 200, JSON.stringify(r.json));
 		assert.equal(r.json.challengerWielder, other);
 		const mineRec = { ...JSON.parse(rowA.record), wielder: other };
@@ -169,7 +178,7 @@ assert.equal((await call('POST', '/v1/duel', { key: A.key, body: { championId: a
 	}
 	assert.equal(JSON.stringify(env.DB.raw.prepare('SELECT record, hydrated FROM weapons WHERE id=?').get(aId)), before, 'stored entry unchanged');
 	env.DB.raw.prepare('UPDATE players SET duels_today = 0 WHERE id = ?').run(A.playerId);
-	const bad = await call('POST', '/v1/duel', { key: A.key, body: { championId: aId, opponentId: foeId, wielder: 'nobody' } });
+	const bad = await call('POST', '/v1/duel', { key: A.key, body: { rules: RULES_VERSION, championId: aId, opponentId: foeId, wielder: 'nobody' } });
 	assert.equal(bad.json.challengerWielder, storedW, 'invalid wielder falls back to stored');
 	// put the ladder back as later checks expect it
 	env.DB.raw.prepare('DELETE FROM duels WHERE id != ?').run(d.json.duelId);
@@ -191,7 +200,7 @@ ok(`duel (winner ${d.json.winner}, delta ${d.json.delta}); server winner equals 
 	let ms = 0, runs = 0;
 	for (const a of [aId, put.json.champions[1].weaponId]) {
 		const t0 = performance.now();
-		const r = await call('POST', '/v1/duel', { key: A.key, body: { championId: a, opponentId: foeId } });
+		const r = await call('POST', '/v1/duel', { key: A.key, body: { rules: RULES_VERSION, championId: a, opponentId: foeId } });
 		ms += performance.now() - t0; runs++;
 		assert.equal(r.status, 200);
 	}
@@ -211,7 +220,7 @@ ok(`duel (winner ${d.json.winner}, delta ${d.json.delta}); server winner equals 
 		}
 	}
 	console.log(`   ${fights} fights identical; ${inf} stored weapon(s) with Infinity integrity`);
-	const dd = (await call('POST', '/v1/duel', { key: A.key, body: { championId: aId, opponentId: foeId } })).json;
+	const dd = (await call('POST', '/v1/duel', { key: A.key, body: { rules: RULES_VERSION, championId: aId, opponentId: foeId } })).json;
 	assert.equal(dd.champion.weaponId, aId);
 	assert.equal(dd.champion.record.id, JSON.parse(rowA.record).id);
 	const t0 = performance.now();
@@ -294,7 +303,7 @@ ok('rating keep/reset, delete');
 	assert.ok(!(await call('GET', '/v1/opponents?n=12')).json.opponents.some((w) => w.weaponId === aId), 'retired weapon not an opponent');
 	assert.ok(!(await call('GET', '/v1/me', { key: A.key })).json.champions.some((c) => c.weaponId === aId));
 	const bId0 = (await call('GET', '/v1/me', { key: B.key })).json.champions[0].weaponId;
-	assert.equal((await call('POST', '/v1/duel', { key: B.key, body: { championId: bId0, opponentId: aId } })).status, 404, 'cannot duel a retired weapon');
+	assert.equal((await call('POST', '/v1/duel', { key: B.key, body: { rules: RULES_VERSION, championId: bId0, opponentId: aId } })).status, 404, 'cannot duel a retired weapon');
 	const again = await call('PUT', '/v1/champions', { key: A.key, body: { weapons: [{ slot: 0, record: aRecs[0] }] } });
 	assert.equal(again.json.champions.find((c) => c.slot === 0).rating, 1000 + d.json.delta);
 }
@@ -324,11 +333,11 @@ ok('recover issues a new key');
 const bW = (await call('GET', '/v1/me', { key: B.key })).json.champions[0].weaponId;
 const aW = (await call('GET', '/v1/me', { key: A.key })).json.champions[0].weaponId;
 env.DB.raw.prepare('UPDATE players SET duels_today = ?, day = ? WHERE id = ?').run(LIMITS.duelsPerDay, new Date().toISOString().slice(0, 10), A.playerId);
-const limited = await call('POST', '/v1/duel', { key: A.key, body: { championId: aW, opponentId: bW } });
+const limited = await call('POST', '/v1/duel', { key: A.key, body: { rules: RULES_VERSION, championId: aW, opponentId: bW } });
 assert.equal(limited.status, 429);
 assert.ok(limited.json.error);
 env.DB.raw.prepare("UPDATE players SET day = '2000-01-01' WHERE id = ?").run(A.playerId);
-assert.equal((await call('POST', '/v1/duel', { key: A.key, body: { championId: aW, opponentId: bW } })).status, 200, 'resets next day');
+assert.equal((await call('POST', '/v1/duel', { key: A.key, body: { rules: RULES_VERSION, championId: aW, opponentId: bW } })).status, 200, 'resets next day');
 env.DB.raw.prepare('UPDATE players SET champ_updates_today = ? WHERE id = ?').run(LIMITS.championUpdatesPerDay, B.playerId);
 assert.equal((await call('PUT', '/v1/champions', { key: B.key, body: { weapons: [{ slot: 0, record: recordFrom('sword', 'zz') }] } })).status, 429);
 const tooBig = await worker.fetch(new Request('https://onecraft.test/v1/register', { method: 'POST', body: JSON.stringify({ name: 'a', pad: 'x'.repeat(130 * 1024) }) }), env);
