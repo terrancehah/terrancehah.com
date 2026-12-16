@@ -99,8 +99,19 @@ export function preload(names) {
 	return Promise.all(names.flatMap((n) => (GROUPS[n] || [n]).map(fileBuffer)));
 }
 
+// Time of a clip's loudest sample (cached on the buffer).
+function clipPeak(buf) {
+	if (buf.peakT == null) {
+		const d = buf.getChannelData(0);
+		let m = 0, at = 0;
+		for (let i = 0; i < d.length; i++) { const v = Math.abs(d[i]); if (v > m) { m = v; at = i; } }
+		buf.peakT = at / buf.sampleRate;
+	}
+	return buf.peakT;
+}
+
 // Play one sound from a group. volume 0..1, rate around 1, pan -1..1.
-export function play(name, { volume = 1, rate = 1, pan = 0, detune = 0.06, delay = 0, bus = 'sfx' } = {}) {
+export function play(name, { volume = 1, rate = 1, pan = 0, detune = 0.06, delay = 0, bus = 'sfx', peak = null } = {}) {
 	const c = context();
 	// Until the first tap the context is suspended: sounds started now would
 	// all burst out at once when it wakes, so skip them.
@@ -112,6 +123,8 @@ export function play(name, { volume = 1, rate = 1, pan = 0, detune = 0.06, delay
 	const src = c.createBufferSource();
 	src.buffer = buf;
 	src.playbackRate.value = rate * (1 + (Math.random() * 2 - 1) * detune);
+	// peak: start late enough that the clip's loudest moment lands this many seconds from now (whooshes peaking at contact).
+	if (peak != null) delay += Math.max(0, peak - clipPeak(buf) / src.playbackRate.value);
 	const gain = c.createGain();
 	gain.gain.value = volume;
 	let node = src.connect(gain);

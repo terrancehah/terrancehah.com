@@ -3393,7 +3393,9 @@ const RIG_ATTACKS = {
 };
 // The index of a weapon's chop in its move list (the ultimate's downward cut).
 const chopVariant = (type) => Math.max(0, (RIG_ATTACKS[type] || RIG_ATTACKS.sword).findIndex((n) => /Chop/.test(n)));
-const HIT_AT = { '2H_Melee_Attack_Chop': 0.5, '2H_Melee_Attack_Spin': 0.55, '2H_Melee_Attack_Spinning': 0.5, '1H_Melee_Attack_Stab': 0.42, '2H_Melee_Attack_Stab': 0.42 };
+// const HIT_AT = { '2H_Melee_Attack_Chop': 0.5, '2H_Melee_Attack_Spin': 0.55, '2H_Melee_Attack_Spinning': 0.5, '1H_Melee_Attack_Stab': 0.42, '2H_Melee_Attack_Stab': 0.42 };
+// Contact frames measured from the weapon-hand bone: end of the fast arc, as a fraction of the clip.
+const HIT_AT = { '1H_Melee_Attack_Chop': 0.57, '1H_Melee_Attack_Slice_Diagonal': 0.44, '1H_Melee_Attack_Slice_Horizontal': 0.26, '1H_Melee_Attack_Stab': 0.27, '2H_Melee_Attack_Chop': 0.52, '2H_Melee_Attack_Slice': 0.4, '2H_Melee_Attack_Spin': 0.55, '2H_Melee_Attack_Spinning': 0.5, '2H_Melee_Attack_Stab': 0.27, 'Dualwield_Melee_Attack_Chop': 0.48, 'Spellcast_Shoot': 0.3, 'Unarmed_Melee_Attack_Kick': 0.39, 'Unarmed_Melee_Attack_Punch_A': 0.33, 'Unarmed_Melee_Attack_Punch_B': 0.31 };
 const RIG_TWO_HANDED = new Set(['axe', 'spear', 'staff', 'scythe', 'blunt']);
 const ONE_SHOT = new Set(['Hit_A', 'Hit_B', 'Block_Hit', 'Dodge_Left', 'Dodge_Right', 'Dodge_Backward', 'Death_A', 'Death_B', 'Jump_Full_Short']);
 
@@ -4791,6 +4793,8 @@ export class ArenaView {
 		this.shake = 0;
 		this.shakeBias = [1, 1];
 		this.hitTL = [];
+		this.fin = null; // the finishing-blow cinematic (see event / camUpdate)
+		this.finRoll = 0;
 		this.stompShake = null;
 		this.intro = reducedMotion() ? 1 : 0;
 		this.orbit = 0;
@@ -4900,8 +4904,9 @@ export class ArenaView {
 		// A relic's signature move becomes a cinematic: the world holds, a cut-in
 		// plays, the striker leaps and cuts down. The blow's own effects run
 		// when it lands (the same event, marked cin).
-		if (e.kind === 'hit' && e.sig && !e.cin && !e.blocked && !calm && !this.cine && !this.fight.over && this.intro >= 1 && this.rigs?.[e.by]) {
-			this.cine = { e, by: e.by, t: 0, state: 'eyes', hit: false, y: 0, adv: 0, ring: false };
+		if (e.kind === 'hit' && e.sig && !e.cin && !e.blocked && !calm && !this.cine && (!this.fight.over || this.fight.f[1 - e.by].hp <= 0) && this.intro >= 1 && this.rigs?.[e.by]) {
+			// (A killing ultimate plays in full too: kill marks it, so the KO waits for the blow.)
+			this.cine = { e, by: e.by, t: 0, state: 'eyes', hit: false, y: 0, adv: 0, ring: false, kill: !!this.fight.over };
 			return;
 		}
 		if (e.kind === 'parry') {
@@ -5020,6 +5025,12 @@ export class ArenaView {
 				}
 				// (Old: this.hitTL = F.tl.map((g) => ({ ...g }));)
 				if (e.sig) { this.shake = e.cin ? 0.42 : 0.34; this.punch = 2; }
+				// The finishing blow: a strong hit-stop, then slow motion and a tight
+				// punch-in on the pair (update / camUpdate run it on real time).
+				if (!e.blocked && this.fight.over && this.fight.f[target].hp <= 0 && !this.fin) {
+					this.stop = Math.max(this.stop, 0.12);
+					this.fin = { t: 0, hold: this.stop, target, by: e.by, tilt: dir };
+				}
 			}
 			this.beat?.(e.crit ? 'crit' : e.blocked ? 'block' : 'hit', target);
 		} else if (e.kind === 'shot') {
@@ -5947,6 +5958,8 @@ export class ArenaView {
 			const dir = c.by === 0 ? 1 : -1;
 			// The blow itself: every existing signature effect, then the big ones.
 			this.event({ ...c.e, cin: true });
+			for (const fn of c.after || []) fn(); // the KO the page held back
+			c.after = null;
 			const at = foe.position.clone().setY(1.2);
 			at.z += 0.3;
 			this.fx.marks.slash(at, this.camera, '#FFD36A', 4.2, Math.PI / 2 + 0.12, 0.6);
@@ -5992,6 +6005,7 @@ export class ArenaView {
 		}
 		this.stop = 0;
 		this.hitTL = [];
+		this.fin = null;
 		this.shot = { kind: 'wide', t: 0, dur: Infinity, side: 0, cut: false };
 		this.celeb = { side: winnerSide === 0 || winnerSide === 1 ? winnerSide : -1, t: 0, a0: null, lying: !!lying };
 	}
@@ -6293,6 +6307,8 @@ export class ArenaView {
 	// Kept for older callers.
 	hit(side) { this.event({ kind: 'hit', by: 1 - side, crit: false, blocked: false }); }
 	frozen() { return this.stop > 0 || !!this.cine; }
+	// True while the finishing-blow cinematic plays (the page waits for it before the settle).
+	finishing() { return !!this.fin || !!this.cine; }
 
 	crack(side) {
 		const w = this.weapons[side];
@@ -6341,6 +6357,14 @@ export class ArenaView {
 			if (reducedMotion()) this.hitTL.length = 0;
 			else { const g = this.hitTL[0]; g.dur -= rawDt; tsc = Math.min(tsc, g.scale); if (g.dur <= 0) this.hitTL.shift(); }
 		}
+		if (this.fin) {
+			// Finishing blow: after the hold, 0.25x for ~0.45 s, easing back to 1x by 0.9 s.
+			const F = this.fin;
+			F.t += rawDt;
+			const u = (F.t - F.hold) / 0.9;
+			if (u >= 1 || reducedMotion()) this.fin = null;
+			else if (u >= 0) tsc = Math.min(tsc, 0.25 + 0.75 * ease(clamp((u - 0.5) / 0.5, 0, 1)));
+		}
 		dt *= tsc;
 		// The ultimate runs at full speed, ahead of the hit-stop it ends with.
 		if (this.cine?.state === 'act') this.stepCine(dt);
@@ -6380,7 +6404,7 @@ export class ArenaView {
 		for (const [i, f] of (this.flags || []).entries()) f.rotation.y = Math.sin(this.time * 3 + i) * 0.35;
 		if (!this.fight) { for (const a of this.ambients || []) a?.update(dt); return; }
 		const f = this.fight.f;
-		const over = this.fight.over;
+		const over = this.fight.over && !(this.cine?.kill && !this.cine.hit); // (a killing ultimate: nobody falls until its blow lands)
 		for (let i = 0; i < 2; i++) {
 			const fi = f[i], war = this.warriors[i], ud = war.userData, s = this.state[i];
 			// Fighters move on the floor in x and z and always face each other;
@@ -6678,10 +6702,10 @@ export class ArenaView {
 		let lift = (1 - ie) * 4.5; // starts high, looking well down at the pair
 		d *= 0.8 + 0.2 * ie;
 		let cx = this.camMid;
-		if (this.fight.over) {
+		if (this.fight.over && !this.cine) {
 			// (Was the winner: the orbit now always circles the player's fighter, side 0.)
 			const w = this.warriors[0]; // this.warriors[this.fight.winner]
-			this.orbit += dt * 0.5;
+			if (!this.fin) this.orbit += dt * 0.5; // (holds during the finishing blow)
 			cx += (w.position.x - cx) * Math.min(1, this.orbit);
 			angle += this.orbit * 0.6;
 			d *= 1 - Math.min(0.3, this.orbit * 0.3);
@@ -6727,6 +6751,21 @@ export class ArenaView {
 				pos.set(cx + Math.sin(this.time * 0.3) * 1.2, 1.3 + d * 0.3 + e * 1.4, this.camMidZ + d * (1 + 0.35 * e));
 				look.set(cx, 0.9 + tall + e * 0.4, this.camMidZ - e * 1);
 			}
+		}
+		// The finishing blow: the camera punches in (0.15 s) on the pair, leaning
+		// toward the loser, with a slight dutch tilt, then eases back out.
+		const fin = this.fin && !this.cine ? this.fin : null;
+		this.finRoll = 0;
+		if (fin) {
+			const end = fin.hold + 0.9;
+			const p = ease(clamp(fin.t / 0.15, 0, 1)) * (1 - ease(clamp((fin.t - (end - 0.35)) / 0.35, 0, 1)));
+			const lx = this.warriors[fin.target]?.position.x ?? cx;
+			const span = Math.abs(f[1].x - f[0].x) + 2.4;
+			const kt = clamp(Math.max(3.4, span / 2 / Math.tan(hFov / 2)) / d, 0.55, 1);
+			const rel = pos.clone().sub(look);
+			look.x += (lx - look.x) * 0.4 * p;
+			pos.copy(look).addScaledVector(rel, 1 - (1 - kt) * p);
+			this.finRoll = fin.tilt * 0.05 * p;
 		}
 		// The victory orbit: once the fight is won, the camera circles the winner
 		// (a mid-shot from a little below, a full turn in 8 s). A draw circles
@@ -6776,13 +6815,13 @@ export class ArenaView {
 			shot.cut = false;
 		} else {
 			// (The victory orbit runs on real time, through the slow-motion KO.)
-			const r = cin ? 1 : this.celeb ? Math.min(1, (this.rawDt || dt) * (2 + 5 * ease(clamp(this.celeb.t / 1.5, 0, 1)))) : Math.min(1, dt * (shot.kind === 'crane' ? 2.2 : 3.5));
+			const r = cin ? 1 : fin ? Math.min(1, (this.rawDt || dt) * 14) : this.celeb ? Math.min(1, (this.rawDt || dt) * (2 + 5 * ease(clamp(this.celeb.t / 1.5, 0, 1)))) : Math.min(1, dt * (shot.kind === 'crane' ? 2.2 : 3.5));
 			const py = this.camPos.y, ly = this.camLook.y;
 			this.camPos.lerp(pos, r);
 			this.camLook.lerp(look, r);
 			// Vertical calm: the height and the look height change at a bounded rate
 			// (except in the cinematics), so no shot ever swings the frame up or down.
-			if (!cin && !this.celeb && this.intro >= 1) {
+			if (!cin && !fin && !this.celeb && this.intro >= 1) {
 				this.camPos.y = py + clamp(this.camPos.y - py, -1.5 * dt, 1.5 * dt);
 				this.camLook.y = ly + clamp(this.camLook.y - ly, -1.0 * dt, 1.0 * dt);
 			}
@@ -6805,7 +6844,7 @@ export class ArenaView {
 		this.camera.position.x += sx + stx;
 		this.camera.position.y += sy + sty;
 		this.camera.lookAt(this.camLook);
-		this.camera.rotation.z += this.roll;
+		this.camera.rotation.z += this.roll + (this.finRoll || 0);
 		void st;
 	}
 }
