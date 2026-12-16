@@ -3806,7 +3806,8 @@ class Rig {
 	}
 	// Knocked out: two spirals ride the head bone over the painted eyes, each
 	// spinning on its own centre (still when motion is reduced).
-	koEyes(dt, calm) {
+	// (Also while stunned: show is false once the stun ends, which hides them again.)
+	koEyes(dt, calm, show = true) {
 		if (!this.ko) {
 			this.ko = [];
 			const head = this.model.getObjectByName('head');
@@ -3865,6 +3866,8 @@ class Rig {
 				this.ko.push(eye);
 			}
 		}
+		for (const e of this.ko) if (e.parent) e.parent.visible = show;
+		if (!show) return;
 		if (!calm) for (const e of this.ko) e.rotation.z -= dt * (Math.PI * 2) / 1.5; // one turn per 1.5 s, both the same way
 	}
 	dispose() {
@@ -6625,7 +6628,9 @@ export class ArenaView {
 					if (mine && cine.state === 'act') drv = this.cinePose(drv, cine, rig);
 				}
 				rig.drive(drv, rdt);
-				if (over && !won) rig.koEyes(dt, reducedMotion());
+				// if (over && !won) rig.koEyes(dt, reducedMotion());
+				const dazed = (over && !won) || (!over && fi.stunned > 0);
+				if (dazed || rig.ko) rig.koEyes(dt, reducedMotion(), dazed);
 				if (rig.bowFx) this.stepBow(i, rig, dt);
 				const lunge = ['windup', 'swing', 'recover'].includes(fi.phase) && !over && !fi.ranged ? pose(fi.type, fi.phase, clamp(t, 0, 1), s.variant).lunge * 0.6 : 0;
 				place(lunge);
