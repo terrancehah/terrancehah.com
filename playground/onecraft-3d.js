@@ -3821,8 +3821,14 @@ class Rig {
 			const sc = m.getMaxScaleOnAxis(), t = KO_EYES[this.key] || KO_EYES.knight;
 			const face = new THREE.Vector3(0, 0, 1).transformDirection(m);
 			const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), face);
+			// The same method as the smith's sleeping eyes (HallView.findEyes): the eyes are modelled
+			// vertices painted dark on the face texture. Find them, so they can be squashed away and the
+			// spirals put exactly where they were.
+			const found = this.findFaceEyes(skull);
 			for (const sx of [-1, 1]) {
-				const pm = new THREE.Vector3(cen.x + (t.dx + sx * t.gap) * size.x, bb.min.y + t.eye * size.y, bb.max.z - 0.1 * size.z + t.dz * size.z);
+				// const pm = new THREE.Vector3(cen.x + (t.dx + sx * t.gap) * size.x, bb.min.y + t.eye * size.y, bb.max.z - 0.1 * size.z + t.dz * size.z);
+				const fe = found?.[sx < 0 ? 0 : 1];
+				const pm = fe ? fe.c.clone().setZ(fe.zMax + 0.004 * size.z) : new THREE.Vector3(cen.x + (t.dx + sx * t.gap) * size.x, bb.min.y + t.eye * size.y, bb.max.z - 0.1 * size.z + t.dz * size.z);
 				const p = pm.clone().applyMatrix4(m);
 				const pivot = new THREE.Group();
 				pivot.position.copy(p);
@@ -3866,9 +3872,9 @@ class Rig {
 				eye.userData.disc = disc;
 				this.ko.push(eye);
 			}
-			// Replace, not cover: a copy of the face texture with the painted eyes filled in with skin, swapped in while the spirals show.
+			// (Was: a face-texture copy with the eyes painted over. Replaced by squashing the eye vertices, as the smith does.)
 			const map = skull.material?.map, img = map?.image, uv = skull.geometry.attributes.uv, pa = skull.geometry.attributes.position;
-			if (img?.width && uv && this.koPaint) {
+			if (false && img?.width && uv && this.koPaint) {
 				const cv = document.createElement('canvas');
 				cv.width = img.width; cv.height = img.height;
 				const cg = cv.getContext('2d');
@@ -3895,9 +3901,50 @@ class Rig {
 			}
 		}
 		if (this.koSkull) { const m = this.koSkull.mesh.material, want = show ? this.koSkull.bare : this.koSkull.orig; if (m.map !== want) { m.map = want; m.needsUpdate = true; } }
+		// Squash the real eyes to nothing while the spirals show; restore them after.
+		if (this.faceEyes && this.faceEyesShut !== show) {
+			this.faceEyesShut = show;
+			const attr = this.faceEyeAttr;
+			for (const e of this.faceEyes) e.idx.forEach((i, k) => attr.setXYZ(i, show ? e.c.x : e.p[k][0], show ? e.c.y : e.p[k][1], show ? e.c.z - 0.01 : e.p[k][2]));
+			attr.needsUpdate = true;
+		}
 		for (const e of this.ko) if (e.parent) e.parent.visible = show;
 		if (!show) return;
 		if (!calm) for (const e of this.ko) e.rotation.z -= dt * (Math.PI * 2) / 1.5; // one turn per 1.5 s, both the same way
+	}
+	// The face's painted eyes as vertex groups (dark texels), left and right, on this rig's own copy
+	// of the head geometry (both sides may share a character). Same detection as HallView.findEyes.
+	findFaceEyes(mesh) {
+		const map = mesh.material?.map, img = map?.image;
+		if (!img?.width || !mesh.geometry.attributes.uv) return null;
+		const c = document.createElement('canvas');
+		c.width = img.width;
+		c.height = img.height;
+		const g = c.getContext('2d', { willReadFrequently: true });
+		g.drawImage(img, 0, 0);
+		const px = g.getImageData(0, 0, c.width, c.height).data;
+		const geo = mesh.geometry.clone();
+		const hull = this.hulls?.find((h) => h.geometry === mesh.geometry);
+		mesh.geometry = geo;
+		if (hull) hull.geometry = geo;
+		const pos = geo.attributes.position, uv = geo.attributes.uv;
+		const eyes = [[], []];
+		for (let i = 0; i < pos.count; i++) {
+			const x = Math.min(c.width - 1, Math.floor(uv.getX(i) * c.width));
+			const y = Math.min(c.height - 1, Math.floor(uv.getY(i) * c.height));
+			const o = (y * c.width + x) * 4;
+			if ((px[o] + px[o + 1] + px[o + 2]) / 3 < 45) eyes[pos.getX(i) < 0 ? 0 : 1].push(i);
+		}
+		if (!eyes[0].length || !eyes[1].length) return null;
+		this.faceEyeAttr = pos;
+		this.faceEyes = eyes.map((idx) => {
+			const c0 = new THREE.Vector3();
+			let zMax = -Infinity;
+			for (const i of idx) { c0.add(new THREE.Vector3().fromBufferAttribute(pos, i)); zMax = Math.max(zMax, pos.getZ(i)); }
+			c0.divideScalar(idx.length);
+			return { idx, c: c0, zMax, p: idx.map((i) => [pos.getX(i), pos.getY(i), pos.getZ(i)]) };
+		});
+		return this.faceEyes;
 	}
 	dispose() {
 		this.mixer.stopAllAction();
