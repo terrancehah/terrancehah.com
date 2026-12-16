@@ -249,7 +249,7 @@
 				<div class="screen-actions inspect-actions" data-bind="showcase-inspect" hidden>
 					<button class="btn btn-danger" data-action="melt"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c2.5 3.2 5 6 5 9.2A5 5 0 0 1 7 12.2C7 9 9.5 6.2 12 3z"/><path d="M9.5 13.5c0 1.6 1.1 2.7 2.5 2.7"/><path d="M5 20h14"/></svg><span data-i18n="show.melt">Melt</span></button>
 					<button class="btn" data-action="inspect-share"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3"/><path d="M8 7l4-4 4 4"/><path d="M5 11v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8"/></svg><span data-i18n="show.share">Share</span></button>
-					<button class="btn btn-go" data-action="inspect-duel"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4l11 11"/><path d="M20 4L9 15"/><path d="M13 17l4 4M7 21l4-4"/><path d="M15 15l2 2M9 15l-2 2"/></svg><span data-i18n="show.duel">Duel</span></button>
+					<button class="btn btn-go" data-action="inspect-duel"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4l11 11"/><path d="M20 4L9 15"/><path d="M13 17l4 4M7 21l4-4"/><path d="M15 15l2 2M9 15l-2 2"/></svg><span data-bind="showcase-duel-label" data-i18n="show.duel">Duel</span></button>
 				</div>
 			</section>
 
@@ -402,6 +402,8 @@
 						<li><span data-i18n="credit.fx">Fight effects and slashes:</span> <a href="https://kenney.nl" rel="noopener" target="_blank">Kenney</a> (CC0)</li>
 						<li><span data-i18n="credit.blades">Blades, blocks and anvil:</span> StarNinjas (CC0); <span data-i18n="credit.steam">steam:</span> bart (CC0)</li>
 						<li><a href="https://opengameart.org/content/free-crowd-cheering-sounds" rel="noopener" target="_blank">Crowd cheering by Gregor Quendel</a> (<a href="https://creativecommons.org/licenses/by/4.0/" rel="noopener" target="_blank">CC-BY 4.0</a>)</li>
+						<li><a href="https://opengameart.org/content/female-warrior-grunts" rel="noopener" target="_blank">Female warrior grunts by SkyRae</a> (CC-BY 3.0); fighter-select music: The Old Tower Inn by RandomMind (CC0)</li>
+						<li>Fighter shouts: <a href="https://kenney.nl/assets/voiceover-pack-fighter" rel="noopener" target="_blank">Voiceover Pack: Fighter by Kenney</a> (CC0)</li>
 						<li><span data-i18n="credit.paper">Paper texture:</span> <a href="https://ambientcg.com/a/Paper003" rel="noopener" target="_blank">ambientCG</a> (CC0)</li>
 						<li><span data-i18n="credit.music">Music:</span> <a href="https://opengameart.org/content/medieval-battle" rel="noopener" target="_blank">Medieval: Battle, Victory Theme and Exploration by RandomMind</a> (CC0)</li>
 						<li><span data-i18n="credit.font">Comic lettering:</span> <a href="https://fonts.google.com/specimen/Bangers" rel="noopener" target="_blank">Bangers</a> (SIL Open Font License)</li>
@@ -443,6 +445,17 @@
 						<li data-i18n-html="guide.head"><b>Head</b>: power and crit.</li>
 						<li data-i18n-html="guide.haft"><b>Haft</b>: durability and block.</li>
 						<li data-i18n-html="guide.grip"><b>Grip</b>: speed and magic.</li>
+					</ul>
+				</section>
+				<section>
+					<h3 data-i18n="guide.hStats">What the stats mean</h3>
+					<ul>
+						<li data-i18n-html="guide.sPower"><b>Power</b>: how hard each blow hits.</li>
+						<li data-i18n-html="guide.sCrit"><b>Crit</b>: the chance a blow lands extra hard.</li>
+						<li data-i18n-html="guide.sDur"><b>Durability</b>: how many blows it takes before it cracks.</li>
+						<li data-i18n-html="guide.sBlock"><b>Block</b>: the chance to turn a blow aside.</li>
+						<li data-i18n-html="guide.sSpeed"><b>Speed</b>: how fast you swing. Heavy builds swing slower.</li>
+						<li data-i18n-html="guide.sMagic"><b>Magic</b>: how much luck the quench pours into your power.</li>
 					</ul>
 				</section>
 				<section>

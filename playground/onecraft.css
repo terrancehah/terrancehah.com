@@ -744,9 +744,14 @@ body.craft {
 .carousel-dots { display: flex; justify-content: center; gap: 8px; margin-top: -4px; }
 .carousel-dots span { width: 10px; height: 10px; border-radius: 50%; border: var(--craft-line-thin) solid var(--craft-ink); background: var(--craft-sheet); transition: transform 200ms; }
 .carousel-dots span.on { background: var(--dot); transform: scale(1.35); }
-.wielder-card { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; align-items: start; animation: log-in 0.25s ease-out; }
+/* .wielder-card { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; align-items: start; animation: log-in 0.25s ease-out; } */
+.wielder-card { display: grid; gap: 8px; animation: log-in 0.25s ease-out; }
+.wielder-card > p { margin: 0; }
+.wielder-head { display: flex; align-items: center; gap: 12px; }
+.wielder-id { min-width: 0; display: grid; gap: 2px; }
 .wielder-card .choice-icon {
-	grid-row: span 4;
+	flex: none;
+	/* grid-row: span 4; */
 	width: 48px;
 	height: 48px;
 	border-radius: 50% 46% 52% 48%;
@@ -1822,3 +1827,29 @@ body.craft {
 .ranked-delta { margin: 0; font-family: var(--craft-font-title); font-size: 40px; line-height: 1; }
 .ranked-result.is-win .ranked-delta { color: var(--craft-blue); }
 .ranked-result.is-loss .ranked-delta { color: var(--craft-red); }
+
+/* A freshly forged weapon: the Duel button is the one thing to press. */
+.inspect-actions.is-forged .btn-go { flex: 2.2; font-size: var(--craft-fs-lg, 1.1em); box-shadow: 4px 4px 0 var(--craft-ink); }
+
+/* Fighter portraits inside the round icons. */
+.choice-icon, .champ-fighter-icon { overflow: hidden; }
+.face-img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+/* The forge-to-empower cinematic owns the forge stage: only its picture shows. */
+.is-smith-cin > :not(canvas) { visibility: hidden; }
+
+/* ---------------------------------------- duels: weapon-first cards --- */
+.opponent.challenger { position: relative; align-items: flex-start; padding-right: 76px; flex-wrap: wrap; }
+.opp-main { flex: 1; min-width: 0; display: grid; gap: 6px; }
+.opp-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.opponent .opp-thumb { width: 64px; height: 64px; padding: 4px; border-radius: 8px; }
+.opp-title { min-width: 0; }
+.opp-title .weapon-name { margin: 0; font-size: var(--craft-fs-lg); line-height: 1.1; overflow-wrap: anywhere; }
+.opp-title .armory-type { margin: 2px 0 0; }
+.opp-fighter { margin: 0; display: flex; align-items: center; gap: 6px; font-size: var(--craft-fs-sm); color: var(--craft-muted); }
+.opp-fighter-icon { flex: none; width: 22px; height: 22px; overflow: hidden; border: var(--craft-line-thin) solid var(--craft-ink); border-radius: 50%; background: var(--icon-bg); display: grid; place-items: center; font-size: var(--craft-fs-xs); color: var(--craft-cream); }
+.opp-rating { position: absolute; top: 8px; right: 10px; display: flex; flex-direction: column; align-items: center; padding: 2px 10px; border: var(--craft-line) solid var(--craft-ink); border-radius: 8px; background: var(--craft-sheet); line-height: 1; }
+.opp-rating b { font-family: var(--craft-font-title); font-size: var(--craft-fs-xl); }
+.opp-rating small { font-size: var(--craft-fs-xs); text-transform: uppercase; letter-spacing: 0.08em; color: var(--craft-muted); }
+.opponent.challenger > .btn { flex: 0 0 100%; width: auto; margin: 0 0 0 auto; max-width: max-content; }
+.ranked-foe-delta { margin: 0; font-size: var(--craft-fs-xs); color: var(--craft-muted); }

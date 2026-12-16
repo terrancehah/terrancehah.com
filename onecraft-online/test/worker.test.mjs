@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import worker, { hydrate, hydrateStats, unpackHydrated, packJson, LIMITS } from '../src/worker.js';
+import worker, { eloDeltas, hydrate, hydrateStats, unpackHydrated, packJson, LIMITS } from '../src/worker.js';
 import { presetWeapon, WIELDERS, simulate, makeRng } from '../../playground/onecraft-rules.js';
 import { ODDITIES } from '../../playground/onecraft-oddities.js';
 
@@ -128,6 +128,22 @@ assert.ok(d.json.delta !== 0);
 assert.equal(d.json.delta > 0, d.json.winner === 0);
 const foeAfter = env.DB.raw.prepare('SELECT rating, wins, losses FROM weapons WHERE id=?').get(foeId);
 assert.equal(foeAfter.rating, 1000 - d.json.delta);
+assert.equal(d.json.foeDelta, -d.json.delta);
+assert.equal(d.json.repeats, 0);
+// anti-farming: repeats shrink the delta, upsets/farming scale, always zero-sum
+{
+	const f = eloDeltas(1000, 1000, true, 0).aDelta;
+	assert.equal(f, 16);
+	assert.equal(eloDeltas(1000, 1000, true, 1).aDelta, 8);
+	assert.equal(eloDeltas(1000, 1000, true, 2).aDelta, 4);
+	assert.equal(eloDeltas(1000, 1000, true, 9).aDelta, 1.6);
+	assert.equal(eloDeltas(1000, 1000, false, 1).aDelta, -8);
+	const farm = eloDeltas(1400, 1000, true, 0), plain = 32 * (1 - 1 / (1 + 10 ** (-1)));
+	assert.ok(Math.abs(farm.aDelta - plain * 0.5) < 0.01, 'gap beyond 300 halves the gain');
+	const up = eloDeltas(1000, 1400, true, 0), upPlain = 32 * (1 - 1 / (1 + 10 ** 1));
+	assert.ok(Math.abs(up.aDelta - upPlain * 1.25) < 0.01, 'upset bonus x1.25 at a 400 gap');
+	for (const r of [[1000, 1250, true, 1], [1500, 900, false, 2]]) { const x = eloDeltas(...r); assert.equal(x.aDelta + x.bDelta, 0); }
+}
 // many seeds: server-style hydrate of stored records is deterministic
 for (let s = 1; s <= 25; s++) {
 	const x = simulate(hydrate(JSON.parse(rowA.record)), hydrate(JSON.parse(rowB.record)), s);

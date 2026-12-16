@@ -16,10 +16,61 @@ function tear(amp, top) {
 }
 const strip = (amp) => `polygon(${[...tear(amp, true), ...tear(amp, false)].join(', ')})`;
 
+// A censor mosaic standing in for a hidden word: a canvas of ink-gridded
+// random blocks, as long as the word. The real text never reaches the DOM or
+// the pixels (only its length is used). Call .shuffle() to re-roll the blocks.
+// Replaced by the heavy-blur maskedWord below; kept, unused.
+export function maskedMosaic(name, colour = '#ffd36a') {
+	const len = Math.max(4, Math.min(14, String(name).length));
+	const cols = len * 2, rows = 4, PX = 10;
+	const cv = document.createElement('canvas');
+	cv.width = cols * PX; cv.height = rows * PX;
+	cv.className = 'masked-mosaic';
+	cv.style.width = `${(len * 0.62).toFixed(2)}em`;
+	cv.setAttribute('aria-hidden', 'true');
+	const g = cv.getContext('2d');
+	const tones = ['#1b140f', '#1b140f', '#3a322b', colour, colour, '#fffaf0'];
+	cv.shuffle = () => {
+		for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+			g.fillStyle = tones[Math.floor(Math.random() * tones.length)];
+			g.fillRect(c * PX, r * PX, PX, PX);
+			g.strokeStyle = '#1b140f'; g.lineWidth = 2;
+			g.strokeRect(c * PX + 1, r * PX + 1, PX - 2, PX - 2);
+		}
+		g.strokeStyle = '#1b140f'; g.lineWidth = 6;
+		g.strokeRect(3, 3, cv.width - 6, cv.height - 6);
+	};
+	cv.shuffle();
+	return cv;
+}
+
+// Which blur treatment hides a cloaked skill name (see onecraft-blur-preview.html):
+// 1 plain heavy blur, 2 blur + ink smear streaks, 3 blur + jitter shimmer,
+// 4 double-exposure ghost blur, 5 blur behind ink scribble bars.
+export const BLUR_VARIANT = 3;
+
+// A hidden word: the real word, blurred past reading (CSS filter; the styled
+// word inherits the caller's comic font, colour and ink stroke). Returns an
+// element: aria-hidden and unselectable. `variant` overrides BLUR_VARIANT.
+export function maskedWord(name, colour = '#ffd36a', variant = BLUR_VARIANT) {
+	const text = String(name).toUpperCase();
+	const el = document.createElement('span');
+	el.className = `masked-word mw-v${variant}`;
+	el.setAttribute('aria-hidden', 'true');
+	el.style.setProperty('--mw-colour', colour);
+	const add = (cls, txt) => { const s = document.createElement('span'); s.className = cls; if (txt) s.textContent = txt; el.append(s); return s; };
+	if (variant === 4) add('mw-text mw-ghost', text);
+	add('mw-text', text);
+	if (variant === 2) for (let i = 0; i < 4; i++) add(`mw-smear mw-smear-${i}`);
+	if (variant === 5) for (let i = 0; i < 3; i++) add(`mw-bar mw-bar-${i}`);
+	return el;
+}
+
 // Plays the cut-in inside root. eyes: a canvas, an image or a data URL (may be
 // null: the strip then shows the name only). name: the skill's shout.
-// colour: the accent (the relic's glow). Resolves when it has cleared away.
-export function playCutIn({ root, eyes = null, name = '', colour = '#ffd36a' } = {}) {
+// colour: the accent (the relic's glow). masked: show the name as a censor
+// mosaic instead (a cloaked relic's skill stays secret). Resolves when it has cleared away.
+export function playCutIn({ root, eyes = null, name = '', colour = '#ffd36a', masked = false } = {}) {
 	if (!root) return Promise.resolve();
 	const el = document.createElement('div');
 	el.className = 'cutin';
@@ -42,12 +93,15 @@ export function playCutIn({ root, eyes = null, name = '', colour = '#ffd36a' } =
 	ink.append(view);
 	const word = document.createElement('div');
 	word.className = 'cutin-word';
-	word.textContent = String(name).toUpperCase();
+	let shuffle = null;
+	if (masked) {
+		word.append(maskedWord(name, colour));
+	} else word.textContent = String(name).toUpperCase();
 	band.append(paper, ink);
 	el.append(rays, band, word);
 	root.append(el);
 
-	const done = (resolve) => { el.remove(); resolve(); };
+	const done = (resolve) => { clearInterval(shuffle); el.remove(); resolve(); };
 	if (reduced()) {
 		// No slamming: a short fade in and out.
 		return new Promise((resolve) => {

@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>OneCraft: cloaked skill name blur variants</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+	body { margin: 0; padding: 24px; background: #f3e9d2; color: #1b140f; font: 16px/1.4 system-ui, sans-serif; }
+	h1 { margin: 0 0 4px; font: 400 32px Impact, 'Arial Black', sans-serif; letter-spacing: 0.04em; }
+	p { margin: 0 0 20px; }
+	.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 20px; }
+	.cell { border: 3px solid #1b140f; background: #fffaf0; padding: 8px; }
+	.cell h2 { margin: 0 0 6px; font-size: 16px; }
+	.stage { position: relative; height: 250px; overflow: hidden; background: #e7d9b8; }
+	.band { position: absolute; left: -10%; width: 120%; bottom: 30px; height: 100px; background: #1b140f; border-top: 4px solid #ffd36a; transform: rotate(-3deg); }
+	.word { position: absolute; left: 0; width: 100%; top: 40px; text-align: center; white-space: nowrap; transform: rotate(-6deg);
+		font: 400 64px/1 Impact, 'Arial Black', sans-serif; letter-spacing: 0.04em; color: #ffd36a;
+		-webkit-text-stroke: 10px #1b140f; paint-order: stroke fill; text-shadow: 5px 5px 0 #1b140f; }
+	.masked-word { position: relative; display: inline-block; }
+	.mw-text { display: inline-block; filter: blur(7px); }
+	.mw-smear, .mw-bar { position: absolute; left: -4%; width: 108%; background: #1b140f; }
+	.mw-v2 .mw-smear { height: 6px; opacity: 0.8; transform: skewX(-32deg); filter: blur(1px); }
+	.mw-v2 .mw-smear-0 { top: 22%; left: -10%; width: 70%; }
+	.mw-v2 .mw-smear-1 { top: 44%; left: 25%; width: 85%; }
+	.mw-v2 .mw-smear-2 { top: 62%; left: -5%; width: 60%; }
+	.mw-v2 .mw-smear-3 { top: 80%; left: 35%; width: 70%; }
+	.mw-v3 .mw-text { animation: jit 0.28s steps(1, end) infinite; }
+	@keyframes jit {
+		0% { transform: translate(0, 0); filter: blur(6px); }
+		25% { transform: translate(2px, -1px); filter: blur(9px); }
+		50% { transform: translate(-2px, 1px); filter: blur(6px); }
+		75% { transform: translate(1px, 2px); filter: blur(10px); }
+	}
+	.mw-v4 .mw-text { filter: blur(4px); }
+	.mw-v4 .mw-ghost { position: absolute; left: 0; top: 0; transform: translate(5px, -3px); filter: blur(10px); opacity: 0.6; }
+	.mw-v5 .mw-bar { height: 8px; border-radius: 4px; }
+	.mw-v5 .mw-bar-0 { top: 18%; transform: rotate(-4deg); }
+	.mw-v5 .mw-bar-1 { top: 46%; transform: rotate(3deg); }
+	.mw-v5 .mw-bar-2 { top: 72%; transform: rotate(-2deg); }
+</style>
+</head>
+<body>
+<h1>Cloaked skill name: blur variants</h1>
+<p>Default is variant 1 (BLUR_VARIANT in onecraft-cutin.js). Static, self-contained. Reference shows the real word.</p>
+<div class="grid">
+	<div class="cell"><h2>Reference (readable)</h2><div class="stage"><div class="band"></div><div class="word">BRAVER SLASH</div></div></div>
+	<div class="cell"><h2>1  Plain heavy blur</h2><div class="stage"><div class="band"></div><div class="word"><span class="masked-word mw-v1"><span class="mw-text">BRAVER SLASH</span></span></div></div></div>
+	<div class="cell"><h2>2  Blur + ink smear streaks</h2><div class="stage"><div class="band"></div><div class="word"><span class="masked-word mw-v2"><span class="mw-text">BRAVER SLASH</span><span class="mw-smear mw-smear-0"></span><span class="mw-smear mw-smear-1"></span><span class="mw-smear mw-smear-2"></span><span class="mw-smear mw-smear-3"></span></span></div></div></div>
+	<div class="cell"><h2>3  Blur + jitter shimmer</h2><div class="stage"><div class="band"></div><div class="word"><span class="masked-word mw-v3"><span class="mw-text">BRAVER SLASH</span></span></div></div></div>
+	<div class="cell"><h2>4  Double-exposure ghost blur</h2><div class="stage"><div class="band"></div><div class="word"><span class="masked-word mw-v4"><span class="mw-text mw-ghost">BRAVER SLASH</span><span class="mw-text">BRAVER SLASH</span></span></div></div></div>
+	<div class="cell"><h2>5  Blur behind ink scribble bars</h2><div class="stage"><div class="band"></div><div class="word"><span class="masked-word mw-v5"><span class="mw-text">BRAVER SLASH</span><span class="mw-bar mw-bar-0"></span><span class="mw-bar mw-bar-1"></span><span class="mw-bar mw-bar-2"></span></span></div></div></div>
+</div>
+</body>
+</html>

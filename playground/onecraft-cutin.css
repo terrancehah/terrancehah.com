@@ -43,6 +43,38 @@
 	text-shadow: 6px 6px 0 var(--craft-ink, #1b140f);
 	will-change: transform, opacity;
 }
+/* The old censor mosaic canvas (maskedMosaic), unused now. */
+.masked-mosaic {
+	display: inline-block; height: 0.78em; vertical-align: middle; image-rendering: pixelated;
+	filter: drop-shadow(5px 5px 0 var(--craft-ink, #1b140f));
+}
+/* A hidden skill name (cloaked relics): the real word, blurred past reading.
+   Variants: .mw-v1 plain, .mw-v2 smear streaks, .mw-v3 jitter, .mw-v4 ghost, .mw-v5 scribble bars. */
+.masked-word { position: relative; display: inline-block; user-select: none; -webkit-user-select: none; pointer-events: none; }
+.masked-word .mw-text { display: inline-block; filter: blur(0.22em); }
+.masked-word .mw-smear, .masked-word .mw-bar {
+	position: absolute; left: -4%; width: 108%; pointer-events: none;
+	background: var(--craft-ink, #1b140f);
+}
+.mw-v2 .mw-smear { height: 0.09em; opacity: 0.8; transform: skewX(-32deg); filter: blur(1px); }
+.mw-v2 .mw-smear-0 { top: 22%; left: -10%; width: 70%; }
+.mw-v2 .mw-smear-1 { top: 44%; left: 25%; width: 85%; }
+.mw-v2 .mw-smear-2 { top: 62%; left: -5%; width: 60%; }
+.mw-v2 .mw-smear-3 { top: 80%; left: 35%; width: 70%; }
+.mw-v3 .mw-text { animation: mw-jitter 0.28s steps(1, end) infinite; }
+@keyframes mw-jitter {
+	0% { transform: translate(0, 0); filter: blur(0.18em); }
+	25% { transform: translate(0.03em, -0.02em); filter: blur(0.28em); }
+	50% { transform: translate(-0.03em, 0.02em); filter: blur(0.2em); }
+	75% { transform: translate(0.02em, 0.03em); filter: blur(0.3em); }
+}
+.mw-v4 .mw-text:not(.mw-ghost) { filter: blur(0.07em); }
+.mw-v4 .mw-ghost { position: absolute; left: 0; top: 0; transform: translate(0.07em, -0.04em); filter: blur(0.16em); opacity: 0.6; }
+.mw-v5 .mw-bar { height: 0.13em; border-radius: 0.06em; }
+.mw-v5 .mw-bar-0 { top: 18%; transform: rotate(-4deg); }
+.mw-v5 .mw-bar-1 { top: 46%; transform: rotate(3deg); }
+.mw-v5 .mw-bar-2 { top: 72%; transform: rotate(-2deg); }
+@media (prefers-reduced-motion: reduce) { .mw-v3 .mw-text { animation: none; } }
 @media (prefers-reduced-motion: reduce) {
 	.cutin-rays { mix-blend-mode: normal; opacity: 0.25; }
 }

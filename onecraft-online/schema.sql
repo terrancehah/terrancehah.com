@@ -54,3 +54,6 @@ CREATE TABLE IF NOT EXISTS reg_limits (
   n INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (ip_hash, day)
 );
+
+-- Anti-farming lookup (repeat fights of one weapon pair). Also in migrations/0001-duels-pair-index.sql for existing databases.
+CREATE INDEX IF NOT EXISTS duels_pair ON duels (a_weapon, b_weapon, at);

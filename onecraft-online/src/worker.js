@@ -12,6 +12,22 @@ import { isBlocked } from './filter.js';
 export const LIMITS = { duelsPerDay: 60, championUpdatesPerDay: 30, registrationsPerIpPerDay: 10, bodyBytes: 128 * 1024, recordBytes: 64 * 1024, outlinePoints: 2000 };
 const K = 32;
 const START_RATING = 1000;
+// Anti-farming: repeat fights of the same challenger weapon vs the same defender weapon inside this window pay less.
+export const REPEAT_WINDOW_MS = 24 * 3600 * 1000;
+export const REPEAT_FACTORS = [1, 0.5, 0.25, 0.1];
+// Elo with scaling. repeats = earlier fights of this pair in the window. Zero-sum: the loser's delta mirrors the winner's.
+export function eloDeltas(challengerRating, defenderRating, challengerWon, repeats = 0) {
+	const expectedA = 1 / (1 + 10 ** ((defenderRating - challengerRating) / 400));
+	let aDelta = K * ((challengerWon ? 1 : 0) - expectedA);
+	const winnerRating = challengerWon ? challengerRating : defenderRating;
+	const loserRating = challengerWon ? defenderRating : challengerRating;
+	const gap = winnerRating - loserRating;
+	let scale = REPEAT_FACTORS[Math.min(Math.max(0, repeats), REPEAT_FACTORS.length - 1)];
+	if (gap > 200) scale *= gap >= 300 ? 0.5 : 1 - 0.5 * ((gap - 200) / 100); // farming a far weaker weapon
+	else if (gap < -200) scale *= 1 + 0.25 * Math.min(1, (-gap - 200) / 200); // upset: up to x1.25 at a 400 gap
+	aDelta = round(aDelta * scale);
+	return { aDelta, bDelta: -aDelta };
+}
 
 class HttpError extends Error {
 	constructor(status, message) { super(message); this.status = status; }
@@ -361,8 +377,9 @@ async function opponents(url, req, env) {
 	const n = Math.min(12, Math.max(1, Math.floor(Number(url.searchParams.get('n'))) || 6));
 	const forId = (url.searchParams.get('for') || '').slice(0, 80);
 	const exclude = new Set();
+	let viewerId = null;
 	if (/^Bearer\s+\S+$/.test(req.headers.get('Authorization') || '')) {
-		try { exclude.add((await authenticate(req, env)).id); } catch { /* a bad key just means nothing to exclude */ }
+		try { viewerId = (await authenticate(req, env)).id; exclude.add(viewerId); } catch { /* a bad key just means nothing to exclude */ }
 	}
 	let anchor = null;
 	if (forId) {
@@ -373,13 +390,26 @@ async function opponents(url, req, env) {
 	const notMine = skip.length ? `WHERE w.player_id NOT IN (${skip.map(() => '?').join(',')})` : '';
 	const sql = `SELECT w.*, p.name AS owner FROM weapons w JOIN players p ON p.id = w.player_id ${notMine}`;
 	let rows;
+	// Rotation: weapons this player fought in the last 24h go to the back of the line,
+	// and the rest are shuffled with a (day, player, weapon) seed, so the list is steady
+	// within a day yet differs between days, players and after every fight.
+	const recent = new Set();
+	if (viewerId) {
+		const since = Date.now() - 24 * 3600 * 1000;
+		const seen = (await env.DB.prepare('SELECT b_weapon AS w FROM duels WHERE a_player = ? AND at > ? ORDER BY at DESC LIMIT 60').bind(viewerId, since).all()).results;
+		for (const r of seen) recent.add(r.w);
+	}
+	const rng = makeRng(hashCode(`${today()}|${viewerId || 'anon'}|${forId}`) || 1);
+	const shuffle = (arr) => { for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; } return arr; };
+	const rotate = (list) => {
+		if (!viewerId) return shuffle(list);
+		return [...shuffle(list.filter((r) => !recent.has(r.id))), ...shuffle(list.filter((r) => recent.has(r.id)))];
+	};
 	if (anchor) {
-		// Nearest 2n by rating, then n of them at random so the list varies.
-		rows = (await env.DB.prepare(`${sql} ORDER BY ABS(w.rating - ?) LIMIT ?`).bind(...skip, anchor.rating, n * 2).all()).results;
-		for (let i = rows.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [rows[i], rows[j]] = [rows[j], rows[i]]; }
-		rows = rows.slice(0, n);
+		// Nearest 4n by rating (a wider pool, so fresh faces remain), unseen ones first, then n.
+		rows = rotate((await env.DB.prepare(`${sql} ORDER BY ABS(w.rating - ?) LIMIT ?`).bind(...skip, anchor.rating, n * 4).all()).results).slice(0, n);
 	} else {
-		rows = (await env.DB.prepare(`${sql} ORDER BY RANDOM() LIMIT ?`).bind(...skip, n).all()).results;
+		rows = rotate((await env.DB.prepare(`${sql} ORDER BY RANDOM() LIMIT ?`).bind(...skip, n * 2).all()).results).slice(0, n);
 	}
 	return json({ opponents: rows.map((row) => ({ weaponId: row.id, record: parseRecord(row), owner: row.owner, rating: round(row.rating, 1), relic: row.relic || null })) });
 }
@@ -402,10 +432,10 @@ async function duel(req, env, player) {
 	const result = simulate(a, b, seed);
 	const winner = result.winner === 1 ? 1 : 0;
 
-	const expectedA = 1 / (1 + 10 ** ((foe.rating - mine.rating) / 400));
-	const aDelta = round(K * ((winner === 0 ? 1 : 0) - expectedA));
-	const bDelta = -aDelta;
 	const now = Date.now();
+	const repeats = (await env.DB.prepare('SELECT COUNT(*) AS n FROM duels WHERE a_weapon = ? AND b_weapon = ? AND at > ?').bind(mine.id, foe.id, now - REPEAT_WINDOW_MS).first())?.n || 0;
+	// (old, symmetric) const expectedA = 1 / (1 + 10 ** ((foe.rating - mine.rating) / 400)); const aDelta = round(K * ((winner === 0 ? 1 : 0) - expectedA));
+	const { aDelta, bDelta } = eloDeltas(mine.rating, foe.rating, winner === 0, repeats);
 	const duelId = newId('d');
 	await env.DB.batch([
 		env.DB.prepare('UPDATE weapons SET rating = rating + ?, wins = wins + ?, losses = losses + ? WHERE id = ?').bind(aDelta, winner === 0 ? 1 : 0, winner === 0 ? 0 : 1, mine.id),
@@ -415,7 +445,7 @@ async function duel(req, env, player) {
 	]);
 	return json({
 		duelId, seed, winner, challengerWielder,
-		ratingBefore: round(mine.rating, 1), ratingAfter: round(mine.rating + aDelta, 1), delta: aDelta,
+		ratingBefore: round(mine.rating, 1), ratingAfter: round(mine.rating + aDelta, 1), delta: aDelta, foeDelta: bDelta, repeats,
 		champion: { weaponId: mine.id, slot: mine.slot, record: parseRecord(mine), relic: mine.relic || null },
 		opponent: { weaponId: foe.id, record: parseRecord(foe), owner: foe.owner, name: foe.owner, rating: round(foe.rating, 1), relic: foe.relic || null },
 	});
