@@ -1461,8 +1461,11 @@ pen.el.addEventListener('pointerup', (e) => {
 	if (!loop || !loopHitsWeapon(a, loop)) return showPartTip(null, at, tx('lasso.missed'));
 	const l = loopsNow();
 	// The player's first loop replaces the game's guess for that part.
-	if (l.auto[part]) { l[part] = []; l.auto[part] = false; }
-	l[part].push(loop);
+	// if (l.auto[part]) { l[part] = []; l.auto[part] = false; }
+	// l[part].push(loop);
+	// A new loop replaces every earlier loop of that part (the game's guess or the player's own).
+	l[part] = [loop];
+	l.auto[part] = false;
 	applyLassos(l, part);
 	showPartTip(null, at, tx('lasso.added', { part: PART_LABEL[part].toLowerCase() }));
 });
