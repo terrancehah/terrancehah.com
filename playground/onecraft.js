@@ -3081,11 +3081,11 @@ function loadDuelOpps(w) {
 // A challenger card: the weapon leads (big outline, name, type), the fighter is a small line, the rating a badge top-right.
 const challengerCard = ({ thumb, name, type, fighterKey, tags, rating, rank = '', stamp = '', btn }) => `
 	<div class="opp-main">
-		<div class="opp-head">${thumb}<div class="opp-title"><p class="weapon-name">${esc(name)}</p><p class="armory-type">${esc(type)}</p></div></div>
+		<div class="opp-head"><span class="stamped">${thumb}${stamp}</span><div class="opp-title"><p class="weapon-name">${esc(name)}</p><p class="armory-type">${esc(type)}</p></div></div>
 		<p class="opp-fighter"><span class="opp-fighter-icon" style="--icon-bg:${WIELDERS[fighterKey].look.body}" aria-hidden="true">${faceInner(fighterKey)}</span><span>${esc(nm.wielder(fighterKey))} · ${esc(nm.role(fighterKey))}</span></p>
 		<p class="duel-tags">${tags}</p>
 	</div>
-	${rank || stamp ? `<span class="opp-badges">${rank}${stamp}</span>` : ''}
+	${rank ? `<span class="opp-badges">${rank}</span>` : ''} <!-- (was rank + stamp here; the stamp now sits on the thumb) -->
 	<!-- old rating badge
 	${rating != null ? `<span class="opp-rating" aria-label="${esc(tx('online.foeRating', { n: rating }))}"><b>${rating}</b><small>${esc(tx('online.ratingWord'))}</small></span>` : ''}
 	-->
@@ -3311,11 +3311,11 @@ function renderOnline() {
 		const searching = rk.busy === `find${slot}`;
 		const wk = WIELDERS[r.wielder] ? r.wielder : null;
 		return `<li class="ink-box champ-slot is-viewable" data-action="ranked-view" data-slot="${slot}" tabindex="0" role="button" aria-label="${esc(tx('armory.inspect', { name: nm.weapon(r) }))}">
-			${outlineSvg(r.outline, 'thumb champ-thumb')}
+			<span class="stamped">${outlineSvg(r.outline, 'thumb champ-thumb')}${rarityStamp(r, false)}</span>
 			<div class="champ-body">
 				<p class="armory-type">${tx('online.slot', { n: slot + 1 })}</p>
 				<p class="weapon-name">${esc(nm.weapon(r))}</p>
-				<p class="armory-type">${esc(kindLabel(r))} · ${tx('online.rating', { n: Math.round(c.rating ?? 0) })} ${rarityStamp(r, false)}</p>
+				<p class="armory-type">${esc(kindLabel(r))} · ${tx('online.rating', { n: Math.round(c.rating ?? 0) })}</p>
 				<p class="armory-record"><span class="rec-w">${tx('armory.w', { n: c.wins || 0 })}</span> <span class="rec-l">${tx('armory.l', { n: c.losses || 0 })}</span></p>
 				<p class="champ-fighter">${wk ? `<span class="champ-fighter-icon" style="--icon-bg:${WIELDERS[wk].look.body}" aria-hidden="true">${faceInner(wk)}</span><span>${esc(nm.wielder(wk))}</span>` : ''}</p>
 				<div class="btn-row champ-actions">
@@ -3378,8 +3378,8 @@ function renderBoard(msg) {
 		const type = r.relic ? tx('kind.relic') : nm.type(r.type).toLowerCase();
 		return `<li class="ink-box board-row${mine.has(r.weaponId) ? ' is-mine' : ''}${r.relic ? ' is-relic' : ''}">
 			<span class="board-rank">${i + 1}</span>
-			${cloaked ? clothSvg('thumb board-thumb') : outlineSvg(r.outline, 'thumb board-thumb')}
-			<div class="board-body"><p class="weapon-name">${esc(name)}${mine.has(r.weaponId) ? ` <small class="board-you">${tx('online.yours')}</small>` : ''} ${rarityStamp(r, cloaked)}</p>
+			<span class="stamped">${cloaked ? clothSvg('thumb board-thumb') : outlineSvg(r.outline, 'thumb board-thumb')}${rarityStamp(r, cloaked)}</span>
+			<div class="board-body"><p class="weapon-name">${esc(name)}${mine.has(r.weaponId) ? ` <small class="board-you">${tx('online.yours')}</small>` : ''}</p>
 				<p class="armory-type">${getLang() === 'zh' ? `${esc(r.owner || '?')}的${esc(type)}` : `${esc(type)} · ${tx('online.by', { owner: esc(r.owner || '?') })}`}</p></div>
 			<div class="board-score"><b>${Math.round(r.rating ?? 0)}</b><span class="armory-record"><span class="rec-w">${tx('armory.w', { n: r.wins || 0 })}</span> <span class="rec-l">${tx('armory.l', { n: r.losses || 0 })}</span></span></div></li>`;
 	}).join('');
