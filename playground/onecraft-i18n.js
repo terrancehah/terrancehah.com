@@ -190,8 +190,8 @@ const STRINGS = {
 	'pure.lost': [', but {list} sink lower', '，代价是{list}垫底'],
 	'guide.title': [null, '怎么锻造'],
 	'guide.hParts': [null, '三个部位'],
-	'guide.head': [null, '<b>头部</b>：威力和暴击。'],
-	'guide.haft': [null, '<b>杆身</b>：耐久和格挡。'],
+	'guide.head': ['<b>Head</b>: power and crit.', '<b>头部</b>：威力和暴击。'],
+	'guide.haft': ['<b>Haft</b>: durability and block.', '<b>杆身</b>：耐久和格挡。'],
 	'guide.grip': [null, '<b>握把</b>：速度和魔力。'],
 	'guide.string': ['<b>String</b>: power and crit.', '<b>弦</b>：威力和暴击。'],
 	'guide.body': ['<b>Body</b>: durability and block.', '<b>弓身</b>：耐久和格挡。'],
@@ -282,7 +282,7 @@ const STRINGS = {
 	'show.toArena': [null, '进竞技场 →'],
 	'show.melt': [null, '熔掉'],
 	'show.share': [null, '分享'],
-	'show.duel': [null, '决斗'],
+	'show.duel': ['Duel', '决斗'],
 	'show.forged': ['Forged! Ready to duel?', '锻成了！来一场决斗吧？'],
 	'show.duelNow': ['Duel now →', '马上决斗 →'],
 	'show.everything': [null, '这把武器的全部本事'],
@@ -504,7 +504,7 @@ const ZH = {
 		frostbite: '命中会让对手手脚发僵，出手变慢。叠够三层，直接冻成冰雕。',
 		fiery: '命中会点着对手，挨一下能烧好几秒。',
 		venom: '命中带毒，最多叠三层，对手嘀嗒嘀嗒地掉血。',
-		storm: '偶尔引下一道闪电，那一击多一半伤害。格挡稍差。',
+		storm: '偶尔引下一道闪电，那一击多一半伤害。超过 100% 时可连劈两道。格挡稍差。',
 		keen: '刃更锋利：每一击伤害更高。别的啥也不变。',
 		lucky: '手气爆棚，暴击多得多。',
 		swift: '挥得快多了，就是格挡差一点。',
@@ -679,7 +679,7 @@ export function describeL(fx, potency = 1) {
 	if (fx.element === 'frost') pros.push(`命中会冻人：每层让对手慢 12%，叠满 3 层冻住 ${(0.9 + 0.3 * potency).toFixed(1)} 秒`);
 	if (fx.element === 'burn') pros.push(`命中点着对手：每秒 ${(1.6 * potency).toFixed(1)} 点伤害，烧 3 秒`);
 	if (fx.element === 'venom') pros.push(`命中下毒，最多叠 3 层：每层每秒 ${(0.6 * potency).toFixed(1)} 点伤害，持续 5 秒`);
-	if (fx.storm) pros.push(`有 ${pct(fx.storm)} 几率引下闪电，那一击多 50% 伤害`);
+	if (fx.storm) pros.push(fx.storm > 1 ? `有 ${pct(fx.storm)} 几率引下闪电，那一击多 50% 伤害（超过 100% 还可能再劈一道）` : `有 ${pct(fx.storm)} 几率引下闪电，那一击多 50% 伤害`);
 	if (fx.dmgMul && fx.dmgMul !== 1) say(fx.dmgMul > 1, `每击伤害 ${sign(fx.dmgMul - 1)}${pct(fx.dmgMul - 1)}`);
 	if (fx.rateMul && fx.rateMul !== 1) say(fx.rateMul > 1, fx.rateMul > 1 ? `攻速 +${pct(fx.rateMul - 1)}` : `出手慢 ${pct(1 - fx.rateMul)}`);
 	if (fx.critAdd) say(fx.critAdd > 0, `暴击率 ${sign(fx.critAdd)}${pct(fx.critAdd)}`);
@@ -704,10 +704,25 @@ export function pureTextL(key) {
 	const base = pureText(key);
 	if (lang !== 'zh') return base;
 	const m = MATERIALS[key] || MATERIALS.iron;
+	// const peak = {
+	// 	power: '砸得更狠，伤害 +25%', crit: '招招暴击（直到裂开）', durability: '永远不裂',
+	// 	block: '能挡下三成多的攻击', speed: '挥得快一半', magic: '淬火运气翻三倍，力量 ×1.6',
+	// }[m.signature];
 	const peak = {
-		power: '砸得更狠，伤害 +25%', crit: '招招暴击（直到裂开）', durability: '永远不裂',
-		block: '能挡下三成多的攻击', speed: '挥得快一半', magic: '淬火运气翻三倍，力量 ×1.6',
-	}[m.signature];
+		oak: '五分之一的命中会连出两击；迅捷淬火强一半',
+		worldtree: '元素伤害更高，还会缓缓为你疗伤',
+		ruby: '火焰、狂暴、吸血的效果更强；没有淬火时，命中也会留下轻微灼伤',
+		// sapphire: '霜冻与风暴积累得快一倍',
+		sapphire: '霜冻与风暴积累得快一倍，冻结时长不再衰减，唤雷可连劈两次',
+		gold: '淬火必定生效，幸运大幅增强；没淬火时，三次攻击有一次会落空',
+		meteorgold: '每第三次命中引来陨石：伤害 +50%，无法格挡',
+		bone: '霜冻与吸血更强，每次命中回复伤害的五分之一',
+		obsidian: '暴击会让对手流血；剧毒与锋利更强；仍然裂得早',
+		diamond: '每第十二击必定暴击（但这一击可以被挡或被招架）',
+		bronze: '被格挡时仍打出 80% 伤害，更容易打出踉跄',
+		iron: '永不裂开，不会被打出踉跄',
+		darksteel: '每次格挡都让攻击者踉跄，并让其武器多磨损一倍',
+	}[key] || '';
 	const lost = Object.keys(ASPECTS).filter((k) => k !== m.signature && m.rating[k] <= 2).map((k) => nm.aspect(k));
 	return { peak, lost };
 }
@@ -722,6 +737,7 @@ export function describeEventL(e, names) {
 			return { icon: e.crit ? '✶' : e.counter ? '↺' : '⚔', text: `${text}${e.blocked ? '（被挡掉一半）' : ''}` };
 		}
 		case 'miss': return { icon: '·', text: e.dodged ? `${names[1 - e.by]}闪开了` : `${names[e.by]}挥了个空` };
+		case 'meteor': return { icon: '☄', text: `陨石砸向${names[e.on]}！` };
 		case 'parry': return { icon: '⚔', text: `${names[e.on]}招架住了${names[e.by]}！` };
 		case 'poke': return { icon: '➝', text: `${names[e.by]}把对手逼退` };
 		case 'shot': return { icon: '➶', text: `${names[e.by]}${{ arrow: '射出一箭', bolt: '甩出一发魔法弹', bullet: '开火了' }[e.shot] || '发射了'}` };
@@ -733,6 +749,7 @@ export function describeEventL(e, names) {
 				burning: ['🔥', `${n}着火了`],
 				poisoned: ['☠', `${n}中毒 ×${e.stacks}`],
 				staggered: ['✺', `${n}踉跄了一下`],
+				bleeding: ['✺', `${n}在流血`],
 				thorns: ['✳', `${n}被荆棘扎了 ${e.amount} 点`],
 				'struck by lightning': ['ϟ', `闪电劈中${n}，${e.amount} 点`],
 				'second wind': ['❀', `${n}缓过一口气`],

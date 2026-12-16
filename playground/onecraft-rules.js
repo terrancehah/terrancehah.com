@@ -60,8 +60,9 @@ export const PARTS = ['head', 'haft', 'grip'];
 export const PART_ASPECTS = { head: ['power', 'crit'], haft: ['durability', 'block'], grip: ['speed', 'magic'] };
 
 // What each tier of an aspect is worth. Ratings run 1–5; a pure build (all
-// three parts one material) pushes its signature to tier 6 and drops each
-// weak aspect (rated 1–2) one tier lower.
+// three parts one material) keeps its signature at PURE_PEAK, drops each weak
+// aspect (rated 1–2) one tier lower, and gains a trick (PURE_TRICKS). Tier 6
+// is now only for named relics.
 export const TIERS = {
 	power: [0.8, 0.88, 0.95, 1, 1.05, 1.1, 1.24], // × damage
 	crit: [0, 0, 0.03, 0.06, 0.09, 0.12, 1], // + crit chance (tier 6: every blow)
@@ -167,6 +168,8 @@ export const pureOf = (colours) => (colours.head === colours.haft && colours.haf
 // The highest level a mixed build can reach (of 6). Above it: pure builds,
 // and later, rare oddities and hidden weapons.
 export const ORDINARY_MAX = 4.5;
+export const PURE_PEAK = 5; // a pure build's signature tier (was 6); PURE_PEAKS tunes single materials
+export const PURE_PEAKS = {};
 export function tiersFor(colours) {
 	const pure = pureOf(colours);
 	const out = {};
@@ -177,7 +180,10 @@ export function tiersFor(colours) {
 		// spots one lower.
 		const r = m.rating[aspect];
 		let t = 1 + (r - 1) * 0.75;
-		if (pure) t = m.signature === aspect ? 6 : r <= 2 ? t - 1 : t;
+		// if (pure) t = m.signature === aspect ? 6 : r <= 2 ? t - 1 : t;
+		// A pure build keeps its signature at the best ordinary tier (a pure
+		// build is never worse than a mixed one); its edge is its trick (PURE_TRICKS).
+		if (pure) t = m.signature === aspect ? (PURE_PEAKS[pure] ?? PURE_PEAK) : r <= 2 ? t - 1 : t;
 		out[aspect] = t;
 	}
 	// Levels add the cross-part nudges to the owning part's level, but a
@@ -190,16 +196,68 @@ export function tiersFor(colours) {
 	return { tiers: out, levels, pure };
 }
 
-// What a pure build does, in words: its peak and what it gives up.
+// What a pure build does, in words: its trick and what it gives up.
+export const PURE_TRICKS = {
+	oak: 'a fifth of landed swings strike twice; Swift is half again as strong',
+	worldtree: 'elemental damage hits harder, and it slowly mends you',
+	ruby: 'Fiery, Berserk and Vampiric are stronger; bare, its hits leave a light burn',
+	// sapphire: 'Frostbite and Stormcall build up twice as fast',
+	sapphire: 'Frostbite and Stormcall build up twice as fast, its freezes never weaken, and Stormcall can strike twice',
+	gold: 'its quench always triggers and Lucky is far stronger; bare, one blow in three slips past you',
+	meteorgold: 'every third hit calls a meteor: +50% damage that cannot be blocked',
+	bone: 'Frostbite and Vampiric are stronger, and every hit heals a fifth of its damage',
+	obsidian: 'crits leave a bleed; Venom and Keen are stronger; it still cracks early',
+	diamond: 'every twelfth blow is a sure crit (though that one can be blocked)',
+	bronze: 'a block only blunts its hits to 80%, and it staggers more',
+	iron: 'never cracks and cannot be staggered',
+	darksteel: 'each block staggers the attacker and wears their weapon twice over',
+};
 export function pureText(key) {
 	const m = matOf(key);
-	const peak = {
-		power: 'hits a quarter harder', crit: 'every blow crits (until it cracks)', durability: 'never cracks',
-		block: 'blocks over a third of blows', speed: 'swings half again as fast', magic: 'triples quench luck, powers ×1.6',
-	}[m.signature];
+	// const peak = {
+	// 	power: 'hits a quarter harder', crit: 'every blow crits (until it cracks)', durability: 'never cracks',
+	// 	block: 'blocks over a third of blows', speed: 'swings half again as fast', magic: 'triples quench luck, powers ×1.6',
+	// }[m.signature];
+	const peak = PURE_TRICKS[key] || '';
 	const lost = Object.keys(ASPECTS).filter((k) => k !== m.signature && m.rating[k] <= 2).map((k) => ASPECTS[k].label.toLowerCase());
 	return { peak, lost };
 }
+
+// Pure-build tricks: how much each material strengthens its matching quenches
+// (the quench's own numbers, as if its strength were multiplied).
+export const PURE_QUENCH = {
+	oak: { swift: 1.5 },
+	// worldtree: its 1.5 is on elemental damage itself (elemMul), not the quench's strength.
+	// ruby: { fiery: 1.6, berserk: 1.6, vampiric: 1.6 }, // tuned down: too strong with Fiery/Vampiric
+	ruby: { fiery: 1.3, berserk: 1.3, vampiric: 1.3 },
+	// sapphire: its tricks are on build-up speed; a little extra on the quench itself (tuned)
+	// sapphire: { frostbite: 1.4, storm: 1.2 },
+	sapphire: { frostbite: 0.9, storm: 0.85 }, // retuned: freezes ignore DR, storm overflows to 200%
+	// gold: { lucky: 1.5 },
+	gold: { lucky: 4 },
+	// bone: { frostbite: 1.5, vampiric: 1.5 },
+	bone: { frostbite: 2, vampiric: 1.5 },
+	obsidian: { venom: 1.5, keen: 1.5 },
+};
+// Other tunable trick numbers (the commented figure is the first design value).
+export const PURE_FX = {
+	oakDouble: 0.2, // 0.25
+	worldtreeRegen: 0.8, // 0.6 hp/s
+	worldtreeElem: 1.0, // 1.5 (venom with its affinity ran to 73%)
+	rubyBareBurn: 0.5, goldBareMiss: 0.3, // 0.1
+	goldElem: 1.2, // gold's always-on quench: its arcs and elements hit a little harder
+	meteorEvery: 3, // 5
+	meteorMul: 1.5, // 1.6
+	boneHeal: 0.2, // 0.05
+	bleedShare: 0.8, // 0.3
+	bleedTime: 3,
+	diamondEvery: 12, // 3
+	bronzeBlockCut: 0.8, bronzeStagger: 0.3, // 0.06
+	darksteelBlock: 0, // +0.04
+};
+// A pure build's signature tier is PURE_PEAK unless tuned here: the
+// strong ones are held back, the quench-hungry ones lifted.
+Object.assign(PURE_PEAKS, { diamond: 1.5, darksteel: 2.5, gold: 5.5, bone: 5, sapphire: 5.5, meteorgold: 4, bronze: 5.5, obsidian: 5 });
 
 // Thickness of the forged piece, metres. Blades are thin, blunt heads puffy.
 const THICKNESS = { sword: 0.012, axe: 0.02, blunt: 0.026, spear: 0.012, scythe: 0.01, staff: 0.022, bow: 0.012, gun: 0.03, oddity: 0.015 };
@@ -252,7 +310,8 @@ export function weaponStats(a, type, colours = DEFAULT_COLOURS, pxPerM = 360, ma
 	// const heft = mass <= 6 ? mass * 1.25 : 7.5 + 4 * (1 - Math.exp(-(mass - 6) / 4));
 	const heft = mass <= 6 ? mass * 1.25 : 7.5 + 0.8 * (mass - 6);
 	const power = (7.5 + heft) * (0.85 + reach * 0.25) * (TYPES[type]?.mult ?? 1) * tv('power');
-	const integrity = levels.durability >= 6 ? Infinity : Math.round(tv('durability'));
+	// const integrity = levels.durability >= 6 ? Infinity : Math.round(tv('durability'));
+	const integrity = levels.durability >= 6 || pure === 'iron' ? Infinity : Math.round(tv('durability'));
 	const crit = 0.05 + tv('crit');
 	const block = tv('block');
 	// The wand draws more luck from the quench.
@@ -275,7 +334,7 @@ export function describe(fx, potency = 1) {
 	if (fx.element === 'frost') pros.push(`Hits chill: the foe swings 12% slower per stack. 3 stacks freeze them for ${(0.9 + 0.3 * potency).toFixed(1)} s`);
 	if (fx.element === 'burn') pros.push(`Hits set the foe burning: ${(1.6 * potency).toFixed(1)} damage/s for 3 s`);
 	if (fx.element === 'venom') pros.push(`Hits poison, stacking ×3: ${(0.6 * potency).toFixed(1)} damage/s per stack for 5 s`);
-	if (fx.storm) pros.push(`${pct(fx.storm)} chance a hit arcs for +50% damage`);
+	if (fx.storm) pros.push(fx.storm > 1 ? `${pct(fx.storm)} chance a hit arcs for +50% damage (over 100%: a second arc may follow)` : `${pct(fx.storm)} chance a hit arcs for +50% damage`);
 	if (fx.dmgMul && fx.dmgMul !== 1) say(fx.dmgMul > 1, `${fx.dmgMul > 1 ? '+' : '−'}${pct(fx.dmgMul - 1)} damage per hit`);
 	if (fx.rateMul && fx.rateMul !== 1) say(fx.rateMul > 1, fx.rateMul > 1 ? `+${pct(fx.rateMul - 1)} attack speed` : `${pct(1 - fx.rateMul)} slower swings`);
 	if (fx.critAdd) say(fx.critAdd > 0, `${fx.critAdd > 0 ? '+' : '−'}${pct(fx.critAdd)} crit chance`);
@@ -317,7 +376,7 @@ export const TRAIT_BLURB = {
 	frostbite: 'Your hits chill the foe and slow their swings. Three chills freeze them solid for a moment.',
 	fiery: 'Your hits set the foe alight: they keep burning for a few seconds after each blow.',
 	venom: 'Your hits poison. Up to three doses tick away at once.',
-	storm: 'Now and then a hit calls down lightning for half again the damage. Slightly worse at blocking.',
+	storm: 'Now and then a hit calls down lightning for half again the damage. Above 100% it can strike twice. Slightly worse at blocking.',
 	keen: 'A sharper edge: every hit does more damage. Nothing else changes.',
 	lucky: 'Far more critical hits.',
 	swift: 'You swing a lot faster, but block a little less.',
@@ -534,7 +593,10 @@ export function traitFx(w) {
 	if (!w.trait || !TRAITS[w.trait]) return { fx: {}, potency: 1 };
 	const strength = w.strength ?? RARITY[w.rarity]?.power ?? 1;
 	const potency = strength * (WIELDERS[w.wielder]?.fx.potencyMul ?? 1) * (masteryFx(w)?.potencyMul ?? 1) * (w.stats?.potency ?? 1) * (TYPE_FX[w.type]?.potencyMul ?? 1);
-	return { fx: TRAITS[w.trait].fx(potency), potency };
+	// return { fx: TRAITS[w.trait].fx(potency), potency };
+	// A pure build makes its matching quench stronger (PURE_QUENCH).
+	const mul = PURE_QUENCH[w.stats?.pure]?.[w.trait] ?? 1;
+	return { fx: TRAITS[w.trait].fx(potency * mul), potency: potency * mul };
 }
 
 // ------------------------------------------------------------ names ----
@@ -665,6 +727,8 @@ export function makeFighter(w, side) {
 		element: null, potency: traitFx(w).potency,
 		// A relic's signature move (see onecraft-oddities.js), and its count.
 		signature: ODDITIES[w.oddity]?.signature || null, swings: 0,
+		// A pure build's trick (see PURE_TRICKS) and its counters.
+		pure: st.pure || null, blows: 0, landed: 0, elemMul: 1, frostStep: 1,
 	};
 	let rate = 1;
 	let staggerRaw = 0; // the Heavy quench's stagger: the specialist quench skips the soft cap
@@ -688,6 +752,14 @@ export function makeFighter(w, side) {
 		if (fx.toughMul) f.integrity *= fx.toughMul;
 	}
 	f.integrity = Math.max(3, Math.round(f.integrity)); // Infinity stays Infinity
+	// Pure-build tricks that change the fighter's numbers.
+	if (f.pure === 'worldtree') f.elemMul = PURE_FX.worldtreeElem;
+	if (f.pure === 'ruby' && !w.trait) { f.element = 'burn'; f.potency = PURE_FX.rubyBareBurn; }
+	if (f.pure === 'sapphire') { f.frostStep = 2; /* f.storm = Math.min(1, f.storm * 2); */ f.storm = Math.min(2, f.storm * 2); }
+	if (f.pure === 'gold' && w.trait) { if (f.storm) f.storm = 1; if (staggerRaw) staggerRaw = 1; f.elemMul = PURE_FX.goldElem; }
+	if (f.pure === 'bone') f.lifesteal += PURE_FX.boneHeal;
+	if (f.pure === 'bronze') f.stagger += PURE_FX.bronzeStagger;
+	if (f.pure === 'darksteel') f.block += PURE_FX.darksteelBlock;
 	f.windup /= rate;
 	f.recover /= rate;
 	f.crit = clamp(f.crit, 0, 1);
@@ -708,6 +780,7 @@ export function makeFighter(w, side) {
 		f.stagger += lerp(f.mass, [[3, 0.06], [6, 0.1], [16, 0.18]]) - (TYPE_FX.blunt.staggerAdd || 0);
 		f.typeFx.blockCut = lerp(f.mass, [[3, 0.7], [6, 0.8], [16, 0.9]]);
 	}
+	if (f.pure === 'bronze') f.typeFx.blockCut = Math.max(f.typeFx.blockCut ?? FIGHT.blockCut, PURE_FX.bronzeBlockCut);
 	if (w.type === 'axe') f.typeFx.breakWear = lerp(f.mass, [[3, 1.5], [6, 2], [16, 3]]);
 	let lightDodge = 0;
 	if (w.type === 'staff' || w.type === 'gun') lightDodge = lerp(f.mass, [[1, 0.03], [3, 0]]);
@@ -727,7 +800,7 @@ export function makeFighter(w, side) {
 		...f, maxHp: f.hp, maxIntegrity: f.integrity,
 		x: side === 0 ? -FIGHT.start / 2 : FIGHT.start / 2, z: 0,
 		phase: 'idle', t: 0, cool: 0.4 + side * 0.3,
-		frost: 0, frozen: 0, freezeN: 0, lastFrozenAt: -Infinity, burn: 0, venom: 0, venomT: 0, slowT: 0, stunned: 0,
+		bleed: 0, bleedDps: 0, frost: 0, frozen: 0, freezeN: 0, lastFrozenAt: -Infinity, burn: 0, venom: 0, venomT: 0, slowT: 0, stunned: 0,
 	};
 }
 
@@ -785,11 +858,22 @@ function strike(s, me, foe, scale = 1, counter = false) {
 		emit(s, { kind: 'miss', by: me.side, dodged: gap <= me.reach + 0.1 && foe.dodge > 0 });
 		return;
 	}
+	// Pure gold with no quench: one incoming blow in ten slips past.
+	if (foe.pure === 'gold' && !foe.trait && rng() < PURE_FX.goldBareMiss) {
+		emit(s, { kind: 'miss', by: me.side, dodged: true });
+		return;
+	}
 	// It lands as a crit (so no parry, no block), with its own multiplier.
-	const crit = !!sig || rng() < me.crit;
+	// const crit = !!sig || rng() < me.crit;
+	// Pure diamond's third blow is a sure crit, but one that can still be blocked or parried.
+	const natural = !!sig || rng() < me.crit;
+	const forced = me.pure === 'diamond' && !counter && ++me.blows % PURE_FX.diamondEvery === 0;
+	const crit = natural || forced;
+	// Pure meteorgold's fifth landed hit calls a meteor: harder, and nothing stops it.
+	const meteor = me.pure === 'meteorgold' && !counter && !shot && ++me.landed % PURE_FX.meteorEvery === 0;
 	// Parried: the blades meet, the blow goes wide and nothing lands. The
 	// attacker is thrown off balance; the defender may cut back at once.
-	if (!crit && !counter && !shot && foe.phase !== 'swing' && foe.frozen <= 0 && rng() < foe.parry * (me.typeFx?.parryShrug ?? 1)) {
+	if (!natural && !meteor && !counter && !shot && foe.phase !== 'swing' && foe.frozen <= 0 && rng() < foe.parry * (me.typeFx?.parryShrug ?? 1)) {
 		emit(s, { kind: 'parry', by: me.side, on: foe.side });
 		me.phase = 'recover';
 		me.t = -FIGHT.parryOpen;
@@ -800,9 +884,12 @@ function strike(s, me, foe, scale = 1, counter = false) {
 	}
 	const fury = 1 + me.berserk * (1 - me.hp / me.maxHp);
 	let dmg = me.dmg * (0.85 + rng() * 0.3) * (sig ? sig.mul : crit ? FIGHT.critMul : 1) * fury * scale;
-	if (foe.frozen > 0) dmg *= 1.25;
+	// if (foe.frozen > 0) dmg *= 1.25;
+	if (foe.frozen > 0) dmg *= 1 + 0.25 * me.elemMul;
+	if (meteor) dmg *= PURE_FX.meteorMul;
 	if (shot) dmg *= RANGED_FX.dmgMul;
-	const blocked = !crit && rng() < foe.block;
+	// const blocked = !crit && rng() < foe.block;
+	const blocked = !natural && !meteor && rng() < foe.block;
 	if (blocked) dmg *= me.typeFx?.blockCut ?? FIGHT.blockCut;
 	// Long weapons are clumsy when the foe is right on top of them.
 	if (me.typeFx?.closeMul && gap < 0.9) dmg *= me.typeFx.closeMul;
@@ -812,11 +899,30 @@ function strike(s, me, foe, scale = 1, counter = false) {
 	// that made the faster fighter's lead snowball into whiff after whiff.
 	if (foe.phase === 'windup' || foe.phase === 'swing') push = Math.min(push, Math.max(0.05, foe.reach + 0.1 - gap));
 	stepToward(foe, me, -push);
-	emit(s, { kind: 'hit', by: me.side, dmg, crit, blocked, counter, sig: sig?.name || null, verb: sig?.verb || TYPES[me.type]?.verb || 'HIT!' });
+	if (meteor) emit(s, { kind: 'meteor', by: me.side, on: foe.side, dmg });
+	emit(s, { kind: 'hit', by: me.side, dmg, crit, blocked, counter, sig: sig?.name || null, verb: meteor ? 'METEOR!' : sig?.verb || TYPES[me.type]?.verb || 'HIT!', meteor });
+	me.struck = true;
 	hurt(s, foe, dmg, me.side);
 	if (s.over) return;
-	wear(s, me, blocked || crit ? 1.5 : 1);
+	const wearBy = blocked || crit ? 1.5 : 1;
+	wear(s, me, wearBy);
 	if (blocked) wear(s, foe, me.typeFx?.breakWear ?? 1);
+	// Pure darksteel: a block staggers the attacker and wears their weapon twice over.
+	if (blocked && foe.pure === 'darksteel') {
+		wear(s, me, wearBy);
+		if (me.pure !== 'iron' && s.time >= (me.stagUntil ?? 0)) {
+			me.stagUntil = s.time + STAGGER_IMMUNE;
+			if (me.phase === 'windup') me.t = Math.max(0, me.t - 0.45 * (me.wl ?? me.windup)); else { me.phase = 'recover'; me.t = 0; }
+			stepToward(me, foe, -0.2);
+			emit(s, { kind: 'status', on: me.side, status: 'staggered' });
+		}
+	}
+	// Pure obsidian: a crit leaves a bleed (a share of the blow over a few seconds).
+	if (crit && me.pure === 'obsidian') {
+		if (foe.bleed <= 0) emit(s, { kind: 'status', on: foe.side, status: 'bleeding' });
+		foe.bleed = PURE_FX.bleedTime;
+		foe.bleedDps = Math.max(foe.bleedDps || 0, (dmg * PURE_FX.bleedShare) / PURE_FX.bleedTime);
+	}
 	if (me.lifesteal) me.hp = Math.min(me.maxHp, me.hp + dmg * me.lifesteal);
 	if (foe.thorns) {
 		const back = Math.round(dmg * foe.thorns);
@@ -826,15 +932,20 @@ function strike(s, me, foe, scale = 1, counter = false) {
 			if (s.over) return;
 		}
 	}
-	if (me.storm && rng() < me.storm) {
-		const arc = Math.round(dmg * 0.5);
+	// if (me.storm && rng() < me.storm) {
+	// Overflow: storm up to 200%. Each whole 100% is a sure arc; the remainder is the chance of one more.
+	const arcs = me.storm ? Math.floor(me.storm) + (rng() < me.storm - Math.floor(me.storm) ? 1 : 0) : 0;
+	for (let a = 0; a < arcs; a++) {
+		// const arc = Math.round(dmg * 0.5);
+		const arc = Math.round(dmg * 0.5 * me.elemMul);
 		emit(s, { kind: 'status', on: foe.side, status: 'struck by lightning', amount: arc });
 		hurt(s, foe, arc, me.side);
 		if (s.over) return;
 	}
 	const p = me.potency;
 	if (me.element === 'frost') {
-		foe.frost += 1;
+		// foe.frost += 1;
+		foe.frost += me.frostStep;
 		foe.slowT = 4;
 		if (foe.frost >= 3) {
 			foe.frost = 0;
@@ -843,7 +954,9 @@ function strike(s, me, foe, scale = 1, counter = false) {
 			// resets after 8 s unfrozen (measured from when the last freeze ended).
 			if (s.time - (foe.lastFrozenAt ?? -Infinity) > 8) foe.freezeN = 0;
 			foe.freezeN = (foe.freezeN ?? 0) + 1;
-			foe.frozen = (0.9 + 0.3 * p) * (foe.freezeN === 1 ? 1 : foe.freezeN === 2 ? 0.75 : 0.5);
+			// foe.frozen = (0.9 + 0.3 * p) * (foe.freezeN === 1 ? 1 : foe.freezeN === 2 ? 0.75 : 0.5);
+			// Pure sapphire freezes ignore the diminishing returns.
+			foe.frozen = (0.9 + 0.3 * p) * (me.pure === 'sapphire' || foe.freezeN === 1 ? 1 : foe.freezeN === 2 ? 0.75 : 0.5);
 			foe.lastFrozenAt = s.time + foe.frozen;
 			foe.phase = 'idle';
 			emit(s, { kind: 'status', on: foe.side, status: 'frozen' });
@@ -851,17 +964,17 @@ function strike(s, me, foe, scale = 1, counter = false) {
 	} else if (me.element === 'burn') {
 		if (foe.burn <= 0) emit(s, { kind: 'status', on: foe.side, status: 'burning' });
 		foe.burn = 3;
-		foe.burnDps = 1.6 * p;
+		foe.burnDps = 1.6 * p * me.elemMul;
 	} else if (me.element === 'venom') {
 		foe.venom = Math.min(3, foe.venom + 1);
 		foe.venomT = 5;
-		foe.venomDps = 0.6 * p;
+		foe.venomDps = 0.6 * p * me.elemMul;
 		emit(s, { kind: 'status', on: foe.side, status: 'poisoned', stacks: foe.venom });
 	}
 	// if (me.stagger && (foe.phase === 'windup' ? rng() < me.stagger * 1.6 : rng() < me.stagger)) {
 	// A staggered foe shrugs off further staggers for a moment (stagger immunity), so stacked stagger sources
 	// cannot chain-lock them: that snowball (free hits after each flinch) was what made the brute's mace win ~65%.
-	if (me.stagger && s.time >= (foe.stagUntil ?? 0) && (foe.phase === 'windup' ? rng() < me.stagger * 1.6 : rng() < me.stagger)) {
+	if (me.stagger && foe.pure !== 'iron' && s.time >= (foe.stagUntil ?? 0) && (foe.phase === 'windup' ? rng() < me.stagger * 1.6 : rng() < me.stagger)) {
 		foe.stagUntil = s.time + STAGGER_IMMUNE;
 		// foe.phase = 'recover';
 		// foe.t = 0;
@@ -874,6 +987,11 @@ function strike(s, me, foe, scale = 1, counter = false) {
 }
 
 function tickStatus(s, me, foe, dt) {
+	if (me.pure === 'worldtree' && me.hp > 0) me.hp = Math.min(me.maxHp, me.hp + PURE_FX.worldtreeRegen * dt);
+	if (me.bleed > 0) {
+		me.bleed -= dt;
+		hurt(s, me, me.bleedDps * dt, foe.side);
+	}
 	if (me.burn > 0) {
 		me.burn -= dt;
 		hurt(s, me, (me.burnDps || 3.2) * dt, foe.side);
@@ -960,7 +1078,10 @@ export function stepFight(s, dt) {
 				me.phase = 'recover';
 				me.t = 0;
 			} else if (me.t >= FIGHT.swing) {
+				me.struck = false;
 				const out = strike(s, me, foe);
+				// Pure oak: a landed swing sometimes strikes twice, the second at once.
+				if (me.pure === 'oak' && me.struck && !s.over && s.rng() < PURE_FX.oakDouble) strike(s, me, foe);
 				me.phase = 'recover';
 				// A parried swing leaves its wielder open for longer.
 				me.t = out === 'parried' ? -FIGHT.parryOpen : 0;
@@ -1007,6 +1128,7 @@ export function describeEvent(e, names) {
 			return { icon: e.crit ? '✶' : e.counter ? '↺' : '⚔', text: `${names[e.by]} ${how} for ${e.dmg}${e.blocked ? ' (blocked half)' : ''}` };
 		}
 		case 'miss': return { icon: '·', text: e.dodged ? `${names[1 - e.by]} dodges` : `${names[e.by]} whiffs` };
+		case 'meteor': return { icon: '☄', text: `A meteor falls on ${names[e.on]}!` };
 		case 'parry': return { icon: '⚔', text: `${names[e.on]} parries ${names[e.by]}!` };
 		case 'poke': return { icon: '➝', text: `${names[e.by]} keeps them at bay` };
 		case 'shot': return { icon: '➶', text: `${names[e.by]} ${{ arrow: 'looses an arrow', bolt: 'casts a bolt', bullet: 'fires' }[e.shot] || 'shoots'}` };
@@ -1018,6 +1140,7 @@ export function describeEvent(e, names) {
 				burning: ['🔥', `${n} catches fire`],
 				poisoned: ['☠', `${n} is poisoned ×${e.stacks}`],
 				staggered: ['✺', `${n} staggers`],
+				bleeding: ['✺', `${n} is bleeding`],
 				thorns: ['✳', `${n} is cut by thorns for ${e.amount}`],
 				'struck by lightning': ['ϟ', `Lightning arcs into ${n} for ${e.amount}`],
 				'second wind': ['❀', `${n} gets a second wind`],

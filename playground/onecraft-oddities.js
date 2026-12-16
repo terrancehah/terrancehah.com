@@ -24,7 +24,9 @@ export const ODDITIES = {
 		},
 		// Its own levels, above anything a mixed build reaches (4.5): a
 		// legend's numbers. Speed stays modest; it is huge.
-		levels: { power: 5.5, durability: 5.5, block: 5, crit: 4.5, speed: 3.5, magic: 3 },
+		// levels: { power: 5.5, durability: 5.5, block: 5, crit: 4.5, speed: 3.5, magic: 3 },
+		// Relics may reach tier 6 (tierValue and the tables still support it); only pure builds stopped using it.
+		levels: { power: 6, durability: 6, block: 5, crit: 4.5, speed: 3.5, magic: 3 },
 		// Its signature move: every fifth swing is a huge overhead blow that
 		// can't be parried or blocked.
 		// Its finer model: two holes through the blade just above the guard
