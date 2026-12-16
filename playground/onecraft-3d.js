@@ -4647,6 +4647,55 @@ function flameTextures() {
 	return flameTex;
 }
 
+// Black evil-fog wisps: four torn-smoke variants (streak, curl, ragged cloud, tendrils),
+// near-black with soft alpha falloff and irregular noisy edges. Shared across cloaks and bursts.
+let wispTex = null, wispGeo = null;
+function wispTextures() {
+	if (wispTex) return wispTex;
+	wispGeo = new THREE.PlaneGeometry(1, 1);
+	wispTex = [0, 1, 2, 3].map((n) => {
+		const S = 128, c = document.createElement('canvas');
+		c.width = c.height = S;
+		const g = c.getContext('2d');
+		const cols = ['27,20,15', '20,15,11', '13,9,8'];
+		const blob = (x, y, r, a) => {
+			const gr = g.createRadialGradient(x, y, 0, x, y, r);
+			const col = cols[(Math.random() * 3) | 0];
+			gr.addColorStop(0, 'rgba(' + col + ',' + a + ')'); gr.addColorStop(1, 'rgba(' + col + ',0)');
+			g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, 6.2832); g.fill();
+		};
+		// A noisy path of overlapping soft blobs: the ragged body of the wisp.
+		const stroke = (pt, steps, r0, r1, a) => {
+			for (let i = 0; i <= steps; i++) {
+				const u = i / steps, [x, y] = pt(u);
+				blob(x + rand(-4, 4), y + rand(-4, 4), lerp(r0, r1, Math.sin(Math.PI * u)) * rand(0.6, 1.2), a * rand(0.5, 1));
+			}
+		};
+		if (n === 0) { // long torn streak
+			for (let k = 0; k < 3; k++) { const y0 = 64 + rand(-14, 14), ph = rand(0, 6); stroke((u) => [8 + u * 112, y0 + Math.sin(u * 7 + ph) * 8], 26, 3, 14, 0.55); }
+		} else if (n === 1) { // curl
+			stroke((u) => { const a = u * 4.6 + 0.4, r = 46 - u * 30; return [64 + Math.cos(a) * r, 64 + Math.sin(a) * r]; }, 34, 4, 15, 0.6);
+			stroke((u) => [20 + u * 40, 100 - u * 30], 12, 3, 8, 0.4);
+		} else if (n === 2) { // ragged cloud
+			for (let k = 0; k < 28; k++) { const a = rand(0, 6.28), d = rand(0, 40); blob(64 + Math.cos(a) * d, 64 + Math.sin(a) * d * 0.7, rand(8, 24), rand(0.25, 0.6)); }
+		} else { // tendrils
+			for (let k = 0; k < 5; k++) { const a = rand(0, 6.28), ph = rand(0, 6); stroke((u) => [64 + Math.cos(a + Math.sin(u * 5 + ph) * 0.5) * u * 58, 64 + Math.sin(a + Math.sin(u * 5 + ph) * 0.5) * u * 58], 18, 2, 11, 0.5); }
+			blob(64, 64, 22, 0.6);
+		}
+		// Tear the edge: erase random bites, then fade everything toward the border.
+		g.globalCompositeOperation = 'destination-out';
+		for (let k = 0; k < 40; k++) blob(rand(0, S), rand(0, S), rand(3, 9), rand(0.2, 0.7));
+		const ed = g.createRadialGradient(64, 64, 26, 64, 64, 64);
+		ed.addColorStop(0, 'rgba(0,0,0,0)'); ed.addColorStop(1, 'rgba(0,0,0,1)');
+		g.fillStyle = ed; g.fillRect(0, 0, S, S);
+		g.globalCompositeOperation = 'source-over';
+		const t = new THREE.CanvasTexture(c);
+		t.colorSpace = THREE.SRGBColorSpace;
+		return t;
+	});
+	return wispTex;
+}
+
 // The live cloak: the old cloth that follows the weapon's outline (buildClothHugging),
 // masked by the black ink-fog particle system. The bandage hull and mosaic plane
 // (buildClothBandaged) are no longer used.
@@ -4679,25 +4728,56 @@ function buildCloth(weapon) {
 	// }
 	// step: p.m.position.set(cos(a)*rad, p.y0 + p.rise*p.t, sin(a)*rad); scale base*(0.6+0.6k); opacity sin(PI k)^0.7*0.88
 	// ---- ink flames: pooled camera-facing tongues rising off the weapon's outline ----
-	flameTextures();
+	// flameTextures();
+	// const fog = new THREE.Group();
+	// const count = calm ? 60 : 100;
+	// const len = Math.max(hull.y1 - hull.y0, 0.3);
+	// const puffs = [];
+	// const spawn = (p, fresh) => {
+		// p.life = rand(0.9, 1.7);
+		// p.t = fresh ? rand(0, p.life) : 0;
+		// p.y0 = lerp(hull.y0, hull.y1, Math.random());
+		// p.rad = hull.at(clamp(p.y0, hull.y0, hull.y1)) * rand(0.4, 1.1);
+		// p.a0 = rand(0, 6.28);
+		// p.rise = rand(0.12, 0.3) * Math.max(len, 0.5);
+		// p.h = rand(0.18, 0.42) * Math.max(len, 0.5) + 0.08;
+		// p.wd = p.h * rand(0.22, 0.38);
+		// p.ph = rand(0, 6.28); p.sw = rand(0.8, 1.6);
+	// };
+	// for (let i = 0; i < count; i++) {
+		// const mat = new THREE.MeshBasicMaterial({ map: flameTex[i % 4], transparent: true, opacity: 0, depthWrite: false });
+		// const m = new THREE.Mesh(flameGeo, mat);
+		// m.userData.shared = true; // shared geometry; materials freed by onDispose below
+		// m.renderOrder = 7;
+		// const p = { m };
+		// spawn(p, true);
+		// puffs.push(p);
+		// fog.add(m);
+	// }
+	// ---- evil black fog: pooled, large, overlapping torn-smoke wisps hiding the outline ----
+	wispTextures();
 	const fog = new THREE.Group();
-	const count = calm ? 60 : 100;
+	const count = calm ? 70 : 110;
 	const len = Math.max(hull.y1 - hull.y0, 0.3);
+	const base = clamp(hull.maxR * 3.6, 0.22, 0.42);
 	const puffs = [];
 	const spawn = (p, fresh) => {
-		p.life = rand(0.9, 1.7);
+		p.life = rand(2.4, 4.6);
 		p.t = fresh ? rand(0, p.life) : 0;
-		p.y0 = lerp(hull.y0, hull.y1, Math.random());
-		p.rad = hull.at(clamp(p.y0, hull.y0, hull.y1)) * rand(0.4, 1.1);
+		p.y0 = lerp(hull.y0 - 0.05, hull.y1 + 0.05, Math.random());
+		p.rad = hull.at(clamp(p.y0, hull.y0, hull.y1)) * rand(0.2, 1.0);
 		p.a0 = rand(0, 6.28);
-		p.rise = rand(0.12, 0.3) * Math.max(len, 0.5);
-		p.h = rand(0.18, 0.42) * Math.max(len, 0.5) + 0.08;
-		p.wd = p.h * rand(0.22, 0.38);
-		p.ph = rand(0, 6.28); p.sw = rand(0.8, 1.6);
+		p.w = (Math.random() < 0.5 ? -1 : 1) * rand(0.15, 0.5);
+		p.rise = rand(0.015, 0.05) * Math.max(len, 0.5);
+		p.curl = Math.random() < 0.3 ? rand(0.08, 0.22) : rand(-0.02, 0.05); // some wisps curl off the edge
+		p.size = base * rand(0.9, 1.7);
+		p.asp = rand(0.7, 1.9);
+		p.roll = rand(0, 6.28); p.spin = rand(-0.35, 0.35);
+		p.ph = rand(0, 6.28);
 	};
 	for (let i = 0; i < count; i++) {
-		const mat = new THREE.MeshBasicMaterial({ map: flameTex[i % 4], transparent: true, opacity: 0, depthWrite: false });
-		const m = new THREE.Mesh(flameGeo, mat);
+		const mat = new THREE.MeshBasicMaterial({ map: wispTex[i % 4], transparent: true, opacity: 0, depthWrite: false });
+		const m = new THREE.Mesh(wispGeo, mat);
 		m.userData.shared = true; // shared geometry; materials freed by onDispose below
 		m.renderOrder = 7;
 		const p = { m };
@@ -4711,7 +4791,7 @@ function buildCloth(weapon) {
 	gr.addColorStop(0, 'rgba(27,20,15,0.5)'); gr.addColorStop(1, 'rgba(27,20,15,0)');
 	hg.fillStyle = gr; hg.fillRect(0, 0, 64, 64);
 	const haloTex = new THREE.CanvasTexture(hc);
-	const halo = new THREE.Mesh(flameGeo, new THREE.MeshBasicMaterial({ map: haloTex, transparent: true, opacity: 0.6, depthWrite: false }));
+	const halo = new THREE.Mesh(wispGeo, new THREE.MeshBasicMaterial({ map: haloTex, transparent: true, opacity: 0.6, depthWrite: false }));
 	halo.geometry = new THREE.PlaneGeometry(1, 1); // own centred geometry (flameGeo has its base at the origin)
 	halo.position.set(0, (hull.y0 + hull.y1) / 2, 0);
 	halo.scale.set(Math.max(hull.maxR * 7, 0.5), len * 1.5, 1);
@@ -4721,23 +4801,41 @@ function buildCloth(weapon) {
 	cloth.userData.onDispose = () => { for (const p of puffs) p.m.material.dispose(); halo.geometry.dispose(); halo.material.dispose(); haloTex.dispose(); };
 
 	const wq = new THREE.Quaternion(), bq = new THREE.Quaternion(), rq = new THREE.Quaternion();
-	const zAxis = new THREE.Vector3(0, 0, 1), upL = new THREE.Vector3();
+	const zAxis = new THREE.Vector3(0, 0, 1); // (old step also used upL = new THREE.Vector3())
 	// Per frame: face the camera, rise, sway, stretch and fade each tongue.
+	// cloth.userData.step = (dt, camera) => {
+		// cloth.getWorldQuaternion(wq);
+		// bq.copy(wq).invert().multiply(camera.quaternion);
+		// upL.set(0, 1, 0).applyQuaternion(wq.clone().invert()); // world up in cloth space
+		// halo.quaternion.copy(bq);
+		// const sp = calm ? 0 : 1;
+		// for (const p of puffs) {
+			// p.t += dt * sp;
+			// if (p.t >= p.life) spawn(p, false);
+			// const k = p.t / p.life, r = calm ? 0.5 : k, rise = p.rise * r;
+			// p.m.position.set(Math.cos(p.a0) * p.rad + upL.x * rise, p.y0 + upL.y * rise, Math.sin(p.a0) * p.rad + upL.z * rise);
+			// const grow = Math.sin(Math.PI * Math.min(r * 1.1, 1)) ;
+			// p.m.scale.set(p.wd * (0.6 + 0.5 * grow), p.h * (0.5 + 0.9 * r), 1);
+			// p.m.material.opacity = calm ? 0.9 : Math.pow(Math.sin(Math.PI * k), 0.6) * 0.95;
+			// p.m.quaternion.copy(bq).multiply(rq.setFromAxisAngle(zAxis, calm ? 0 : Math.sin(p.t * p.sw * 3 + p.ph) * 0.28));
+		// }
+	// };
+	// Per frame: face the camera, drift round the weapon and up, spin slowly, breathe and fade each wisp.
 	cloth.userData.step = (dt, camera) => {
 		cloth.getWorldQuaternion(wq);
 		bq.copy(wq).invert().multiply(camera.quaternion);
-		upL.set(0, 1, 0).applyQuaternion(wq.clone().invert()); // world up in cloth space
 		halo.quaternion.copy(bq);
 		const sp = calm ? 0 : 1;
 		for (const p of puffs) {
 			p.t += dt * sp;
 			if (p.t >= p.life) spawn(p, false);
-			const k = p.t / p.life, r = calm ? 0.5 : k, rise = p.rise * r;
-			p.m.position.set(Math.cos(p.a0) * p.rad + upL.x * rise, p.y0 + upL.y * rise, Math.sin(p.a0) * p.rad + upL.z * rise);
-			const grow = Math.sin(Math.PI * Math.min(r * 1.1, 1)) ;
-			p.m.scale.set(p.wd * (0.6 + 0.5 * grow), p.h * (0.5 + 0.9 * r), 1);
-			p.m.material.opacity = calm ? 0.9 : Math.pow(Math.sin(Math.PI * k), 0.6) * 0.95;
-			p.m.quaternion.copy(bq).multiply(rq.setFromAxisAngle(zAxis, calm ? 0 : Math.sin(p.t * p.sw * 3 + p.ph) * 0.28));
+			const k = calm ? 0.5 : p.t / p.life, t = calm ? 0 : p.t;
+			const a = p.a0 + p.w * t, rad = p.rad + p.curl * k;
+			p.m.position.set(Math.cos(a) * rad, p.y0 + p.rise * k * p.life, Math.sin(a) * rad);
+			const s = p.size * (0.75 + 0.35 * k) * (1 + 0.1 * Math.sin(t * 1.3 + p.ph));
+			p.m.scale.set(s * p.asp, s, 1);
+			p.m.material.opacity = Math.pow(Math.sin(Math.PI * k), 0.5) * 0.85;
+			p.m.quaternion.copy(bq).multiply(rq.setFromAxisAngle(zAxis, p.roll + t * p.spin));
 		}
 	};
 	return cloth;
@@ -6625,6 +6723,17 @@ export class ArenaView {
 			else if (c.userData.clVis !== undefined) { c.visible = c.userData.clVis; delete c.userData.clVis; }
 		}
 		if (cloth) cloth.visible = on;
+		// Evil black fog tearing outward: wisp textures flung out and dissipating.
+		wispTextures();
+		for (let i = 0; i < 30; i++) {
+			const mat = new THREE.MeshBasicMaterial({ map: wispTex[i % 4], transparent: true, opacity: 0.9, depthWrite: false });
+			const m = new THREE.Mesh(wispGeo, mat);
+			m.userData.shared = true;
+			m.position.copy(at);
+			m.renderOrder = 7;
+			this.scene.add(m);
+			this.scraps.push({ puff: true, m, v: new THREE.Vector3(rand(-1, 1), rand(-0.3, 1), rand(-1, 1)).normalize().multiplyScalar(rand(1.5, 3.8)), size: rand(0.35, 0.7), wisp: true, roll: rand(0, 6.28), spin: rand(-1.2, 1.2), t: 0, life: rand(0.9, 1.7) });
+		}
 		if (this.trails?.[side]) this.trails[side].mesh.visible = !on;
 	}
 	// The KO: the cloth tears away in a burst of ink scraps and the relic shows.
@@ -6662,18 +6771,18 @@ export class ArenaView {
 		}
 		// A burst of black fog puffs flying outward with the scraps.
 		// puffTextures();
-		flameTextures(); // the burst throws the ink flame tongues outward
-		for (let i = 0; i < 14; i++) {
+		// flameTextures(); // the burst throws the ink flame tongues outward
+		// for (let i = 0; i < 14; i++) {
 			// const mat = puffMaterial(i % 3);
-			const mat = new THREE.MeshBasicMaterial({ map: flameTex[i % 4], transparent: true, opacity: 0.9, depthWrite: false });
-			mat.opacity = 0.9;
-			const m = new THREE.Mesh(flameGeo, mat);
-			m.userData.shared = true;
-			m.position.copy(at);
-			m.renderOrder = 7;
-			this.scene.add(m);
-			this.scraps.push({ puff: true, m, v: new THREE.Vector3(rand(-1, 1), rand(-0.3, 1), rand(-1, 1)).normalize().multiplyScalar(rand(1.2, 3)), size: rand(0.18, 0.34), flame: true, t: 0, life: rand(0.8, 1.4) });
-		}
+			// const mat = new THREE.MeshBasicMaterial({ map: flameTex[i % 4], transparent: true, opacity: 0.9, depthWrite: false });
+			// mat.opacity = 0.9;
+			// const m = new THREE.Mesh(flameGeo, mat);
+			// m.userData.shared = true;
+			// m.position.copy(at);
+			// m.renderOrder = 7;
+			// this.scene.add(m);
+			// this.scraps.push({ puff: true, m, v: new THREE.Vector3(rand(-1, 1), rand(-0.3, 1), rand(-1, 1)).normalize().multiplyScalar(rand(1.2, 3)), size: rand(0.18, 0.34), flame: true, t: 0, life: rand(0.8, 1.4) });
+		// }
 		// A short white ink flash ring and a few spark streaks.
 		const ringMat = (c) => new THREE.MeshBasicMaterial({ color: c, transparent: true, side: THREE.DoubleSide, depthWrite: false });
 		const ring = new THREE.Group();
@@ -6714,7 +6823,10 @@ export class ArenaView {
 				p.v.multiplyScalar(Math.exp(-2.5 * dt));
 				p.m.position.addScaledVector(p.v, dt);
 				p.m.quaternion.copy(this.camera.quaternion);
-				if (p.flame) { // tongue points along its flight, drawn in screen space
+				if (p.wisp) { // torn smoke: spins slowly, billows and thins out
+					p.m.rotateZ(p.roll + p.t * p.spin);
+					p.m.scale.set(p.size * (0.7 + 1.1 * Math.min(1, k * 1.3)) * 1.4, p.size * (0.7 + 1.1 * Math.min(1, k * 1.3)), 1);
+				} else if (p.flame) { // tongue points along its flight, drawn in screen space
 					const vc = p.v.clone().applyQuaternion(this.camera.quaternion.clone().invert());
 					p.m.rotateZ(Math.atan2(-vc.x, vc.y));
 					p.m.scale.set(p.size * 0.9, p.size * 2.4 * (0.5 + 0.9 * Math.min(1, k * 1.5)), 1);
