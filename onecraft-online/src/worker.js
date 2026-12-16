@@ -241,7 +241,8 @@ async function spend(env, player, column, limit) {
 }
 
 async function championsOf(env, playerId) {
-	const { results } = await env.DB.prepare('SELECT * FROM weapons WHERE player_id = ? ORDER BY slot').bind(playerId).all();
+	// const { results } = await env.DB.prepare('SELECT * FROM weapons WHERE player_id = ? ORDER BY slot').bind(playerId).all();
+	const { results } = await env.DB.prepare('SELECT * FROM weapons WHERE player_id = ? AND slot IS NOT NULL ORDER BY slot').bind(playerId).all();
 	return results.map(publicWeapon);
 }
 
@@ -327,23 +328,30 @@ async function putChampions(req, env, player) {
 		prepared.push({ slot, weaponId, ...sanitiseRecord(item.record, weaponId) });
 	}
 	await spend(env, player, 'champ_updates_today', LIMITS.championUpdatesPerDay);
+	// Retired weapons (slot NULL) stay in `existing` so entering one again brings its rating back.
 	const existing = (await env.DB.prepare('SELECT id, slot FROM weapons WHERE player_id = ?').bind(player.id).all()).results;
 	const now = Date.now();
 	const stmts = [];
 	const db = env.DB;
 	for (const p of prepared) {
-		const here = existing.find((w) => w.slot === p.slot);
+		const here = existing.find((w) => w.slot === p.slot); // slot is never null in p, so retired rows do not match
 		const same = existing.find((w) => w.id === p.weaponId);
 		const text = JSON.stringify(p.record);
 		const hyd = packHydrated(p.record);
-		if (same && same.slot !== p.slot) throw bad('That weapon is already a champion in another slot; delete it first');
-		if (same) {
+		if (same && same.slot !== null && same.slot !== p.slot) throw bad('That weapon is already a champion in another slot; delete it first');
+		if (same && same.slot === p.slot) {
 			// Same weapon: the drawing is refreshed, the rating stays.
 			stmts.push(db.prepare('UPDATE weapons SET record = ?, hydrated = ?, relic = ?, updated = ? WHERE id = ?').bind(text, hyd, p.relic, now, p.weaponId));
 			continue;
 		}
-		// A different weapon takes the slot: the old one goes, the rating starts over.
-		if (here) stmts.push(db.prepare('DELETE FROM weapons WHERE id = ?').bind(here.id));
+		// A different weapon takes the slot: the old one is retired (slot NULL), keeping its rating.
+		// if (here) stmts.push(db.prepare('DELETE FROM weapons WHERE id = ?').bind(here.id));
+		if (here) stmts.push(db.prepare('UPDATE weapons SET slot = NULL, retired = ? WHERE id = ?').bind(now, here.id));
+		if (same) {
+			// A retired weapon comes back: rating, wins and losses restored, drawing refreshed.
+			stmts.push(db.prepare('UPDATE weapons SET slot = ?, retired = NULL, record = ?, hydrated = ?, relic = ?, updated = ? WHERE id = ?').bind(p.slot, text, hyd, p.relic, now, p.weaponId));
+			continue;
+		}
 		stmts.push(db.prepare('INSERT INTO weapons (id, player_id, slot, record, hydrated, relic, rating, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
 			.bind(p.weaponId, player.id, p.slot, text, hyd, p.relic, START_RATING, now, now));
 	}
@@ -355,17 +363,18 @@ async function deleteChampion(env, player, slotText) {
 	const slot = Number(slotText);
 	if (!Number.isInteger(slot) || slot < 0 || slot > 2) throw bad('slot must be 0 to 2');
 	await spend(env, player, 'champ_updates_today', LIMITS.championUpdatesPerDay);
-	await env.DB.prepare('DELETE FROM weapons WHERE player_id = ? AND slot = ?').bind(player.id, slot).run();
+	// await env.DB.prepare('DELETE FROM weapons WHERE player_id = ? AND slot = ?').bind(player.id, slot).run();
+	await env.DB.prepare('UPDATE weapons SET slot = NULL, retired = ? WHERE player_id = ? AND slot = ?').bind(Date.now(), player.id, slot).run();
 	return json({ champions: await championsOf(env, player.id) });
 }
 
 async function match(req, env, player) {
 	const body = await readBody(req);
-	const mine = await env.DB.prepare('SELECT * FROM weapons WHERE id = ? AND player_id = ?').bind(String(body.championId || ''), player.id).first();
+	const mine = await env.DB.prepare('SELECT * FROM weapons WHERE id = ? AND player_id = ? AND slot IS NOT NULL').bind(String(body.championId || ''), player.id).first();
 	if (!mine) throw new HttpError(404, 'Unknown champion');
 	const { results } = await env.DB.prepare(
 		`SELECT w.*, p.name AS owner FROM weapons w JOIN players p ON p.id = w.player_id
-		 WHERE w.player_id != ? ORDER BY ABS(w.rating - ?) LIMIT 10`,
+		 WHERE w.player_id != ? AND w.slot IS NOT NULL ORDER BY ABS(w.rating - ?) LIMIT 10`,
 	).bind(player.id, mine.rating).all();
 	if (!results.length) return new Response(null, { status: 204 });
 	const row = results[Math.floor(Math.random() * results.length)];
@@ -389,7 +398,8 @@ async function opponents(url, req, env) {
 		if (anchor) exclude.add(anchor.player_id);
 	}
 	const skip = [...exclude];
-	const notMine = skip.length ? `WHERE w.player_id NOT IN (${skip.map(() => '?').join(',')})` : '';
+	// const notMine = skip.length ? `WHERE w.player_id NOT IN (${skip.map(() => '?').join(',')})` : '';
+	const notMine = `WHERE w.slot IS NOT NULL${skip.length ? ` AND w.player_id NOT IN (${skip.map(() => '?').join(',')})` : ''}`;
 	const sql = `SELECT w.*, p.name AS owner FROM weapons w JOIN players p ON p.id = w.player_id ${notMine}`;
 	let rows;
 	// Rotation: weapons this player fought in the last 24h go to the back of the line,
@@ -418,9 +428,9 @@ async function opponents(url, req, env) {
 
 async function duel(req, env, player) {
 	const body = await readBody(req);
-	const mine = await env.DB.prepare('SELECT * FROM weapons WHERE id = ? AND player_id = ?').bind(String(body.championId || ''), player.id).first();
+	const mine = await env.DB.prepare('SELECT * FROM weapons WHERE id = ? AND player_id = ? AND slot IS NOT NULL').bind(String(body.championId || ''), player.id).first();
 	if (!mine) throw new HttpError(404, 'Unknown champion');
-	const foe = await env.DB.prepare('SELECT w.*, p.name AS owner FROM weapons w JOIN players p ON p.id = w.player_id WHERE w.id = ?').bind(String(body.opponentId || '')).first();
+	const foe = await env.DB.prepare('SELECT w.*, p.name AS owner FROM weapons w JOIN players p ON p.id = w.player_id WHERE w.id = ? AND w.slot IS NOT NULL').bind(String(body.opponentId || '')).first();
 	if (!foe) throw new HttpError(404, 'Unknown opponent');
 	if (foe.player_id === player.id) throw bad('You cannot duel your own weapon');
 	await spend(env, player, 'duels_today', LIMITS.duelsPerDay);
@@ -456,7 +466,7 @@ async function duel(req, env, player) {
 async function leaderboard(url, env) {
 	const owned = new Set((url.searchParams.get('owned') || '').split(',').map((s) => s.trim()).filter(Boolean));
 	const { results } = await env.DB.prepare(
-		`SELECT w.*, p.name AS owner FROM weapons w JOIN players p ON p.id = w.player_id ORDER BY w.rating DESC, w.wins DESC LIMIT 50`,
+		`SELECT w.*, p.name AS owner FROM weapons w JOIN players p ON p.id = w.player_id WHERE w.slot IS NOT NULL ORDER BY w.rating DESC, w.wins DESC LIMIT 50`,
 	).all();
 	return json({
 		weapons: results.map((row) => {
