@@ -2204,20 +2204,27 @@ function runFight() {
 			for (const e of evs) { duelEvents.push(e); onFightEvent(e, names); }
 			holdHp(evs, pre);
 		}
-		if (fight.over) hpHold = [null, null]; // the final bar always matches the sim
+		if (fight.over && !arenaView?.cine?.kill) hpHold = [null, null]; // the final bar always matches the sim (a killing ultimate holds it until the blow)
 		updateHud();
 		if (fight.over) {
 			const won = fight.winner === 0;
 			const f = fight;
 			fight = null;
 			// A cloaked relic is unveiled when it falls.
-			if (won && duel.cloaked) arenaView?.revealRelic?.(1);
+			if (won && duel.cloaked) { const kc = arenaView?.cine; if (kc?.kill && !kc.hit) (kc.after ||= []).push(() => arenaView?.revealRelic?.(1)); else arenaView?.revealRelic?.(1); }
 			// The finishing blow plays out in slow motion.
-			if (stage && !reducedMotion()) stage.timeScale = 0.3;
+			// (A killing blow runs its own cinematic in the view: hit-stop, slow motion, punch-in.)
+			if (stage && !reducedMotion() && !arenaView?.finishing?.()) stage.timeScale = 0.3;
 			// The ring celebrates first (orbit, confetti or rubbish, victory music),
-			// the stamp ends it, then the arena blurs into the result.
-			startSettle(won, winnerSideOf(f));
-			if (settle) settle.onEnd = () => endFight(won, f);
+			// the stamp ends it, then the arena blurs into the result. It waits for the cinematic.
+			const begin = () => {
+				if (current !== 'arena') return;
+				updateHud();
+				if (arenaView?.finishing?.()) { fightRaf = requestAnimationFrame(begin); return; }
+				startSettle(won, winnerSideOf(f));
+				if (settle) settle.onEnd = () => endFight(won, f);
+			};
+			begin();
 			return;
 		}
 		fightRaf = requestAnimationFrame(loop);
@@ -2241,8 +2248,8 @@ function arenaSound(kind, { type, shot, wood, foe, foeWood, by } = {}) {
 		// Heavy heads whoosh low, staves swish light; a bow's swing is the draw, so it stays silent (the release follows).
 		// Unsharpened weapons (maces, staves, bows) all swing with the heavy swish, slowed a touch.
 		if (type === 'bow') { /* the draw is silent; the release follows */ }
-		else if (!sharp) sfx.play('dodge', { volume: 0.5, rate: 0.85 });
-		else sfx.play('swing', { volume: 0.45, rate: 1.05 });
+		else if (!sharp) sfx.play('dodge', { volume: 0.5, rate: 0.85, peak: 0.19 });
+		else sfx.play('swing', { volume: 0.45, rate: 1.05, peak: 0.19 });
 		// if (type === 'blunt') sfx.play('swing-heavy', { volume: 0.5 });
 		// else if (type === 'staff') sfx.play('swing-staff', { volume: 0.4 });
 		// else if (type !== 'bow') sfx.play('swing', { volume: 0.45, rate: 1.05 });
@@ -2562,6 +2569,9 @@ function crowdReact(e) {
 
 const popSlotUse = [];
 function onFightEvent(e, names) {
+	// A killing ultimate: the KO (sound, text, crowd) waits for its blow to land.
+	const kc = arenaView?.cine;
+	if (e.kind === 'ko' && kc?.kill && !kc.hit) { (kc.after ||= []).push(() => onFightEvent(e, names)); return; }
 	crowdReact(e);
 	if (e.kind === 'status' && STATUS_SOUND[e.status]) sfx.play(STATUS_SOUND[e.status][0], { volume: STATUS_SOUND[e.status][1] });
 	if (e.kind === 'status' && e.status === 'staggered') staggerUntil[e.on] = performance.now() + 900;
@@ -2775,7 +2785,7 @@ let hpHold = [null, null];
 const DRAIN_MS = 550;
 function holdHp(evs, pre) {
 	const f = fight?.f;
-	if (!f || fight.over) return;
+	if (!f || (fight.over && !arenaView?.cine?.kill)) return;
 	const c = arenaView?.cine;
 	if (c && !c.hit && stage?.view === arenaView) {
 		// A signature cinematic began: both bars wait for the blow.
