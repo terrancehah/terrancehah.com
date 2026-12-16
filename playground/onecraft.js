@@ -7,7 +7,7 @@ import { TYPES, readWeapon, mirrorOutline, closeStroke, rate, dist, physicalStat
 import {
 	MATERIALS, ASPECTS, PART_ASPECTS, pureOf, pureText, weaponStats, BLOCK, DEFAULT_COLOURS, TRAITS, TRAIT_BLURB, LIQUIDS, RARITY, MAX_REQUENCH, ODDITY_BONUSES, BLESSINGS, WIELDERS, STRENGTH,
 	rollQuench, quenchOdds, offerBlessings, offerBlessers, BLESSERS, rollOddityBonus, randomName, dailyPrompt, weaponFromOutline, presetWeapon,
-	RULES_VERSION, createFight, stepFight, describeEvent, describe, traitFx, fightSummary, pick, liquidFor, CROSS, crossFor,
+	RULES_VERSION, SIM_DT, createFight, stepFight, describeEvent, describe, traitFx, fightSummary, pick, liquidFor, CROSS, crossFor,
 } from './onecraft-rules.js';
 import { PRESETS, PRESET_GRIP, SHEET, swordOutline } from './onecraft-presets.js';
 import { drawOutline, outlinePath, drawCard, shareCanvas } from './onecraft-card.js';
@@ -2146,7 +2146,8 @@ async function startDuel(playerRec, foe, wielder = playerRec.wielder, ranked = n
 	arenaTurn = (arenaTurn + 1) % ARENA_KINDS.length;
 	const ok = await mount3d($('arena-stage'), arenaView, () => { arenaView.setFighters(player, opp, fight, ARENA_KINDS[arenaTurn]); arenaView.setCloaked?.(1, duel.cloaked); });
 	if (current !== 'arena') return;
-	if (!ok) logLine({ icon: '·', text: tx('arena.noGl') }, -1);
+	// (Was: a '3D unavailable' log line; it also fired when a setup step threw while the 3D arena still showed.)
+	// if (!ok) logLine({ icon: '·', text: tx('arena.noGl') }, -1);
 	await reveal(foe);
 	if (current !== 'arena') return;
 	await countdown();
@@ -2189,7 +2190,9 @@ async function countdown() {
 function runFight() {
 	let last = performance.now();
 	let acc = 0;
-	const STEP = 1 / 60;
+	// const STEP = 1 / 60;
+	// const STEP = 1 / 30;
+	const STEP = SIM_DT; // the same step as simulate() on the Worker (single source in onecraft-rules.js)
 	const names = [nm.weapon(duel.player), duel.cloaked ? tx('online.hidden') : nm.weapon(duel.opp)];
 	const loop = (now) => {
 		if (!fight) return;
@@ -2943,7 +2946,7 @@ function renderArmory() {
 			<p class="weapon-name"></p>
 			<p class="armory-type">${esc(kindLabel(w))}</p>
 			<p class="armory-kit">${t ? `<span class="armory-power" style="--chip:${t.colour}">${esc(nm.trait(w.trait))}</span>` : `<span class="armory-none">${tx('armory.noPower')}</span>`}${bl ? `<span class="armory-bless">${blessingIcon(w.blessing)}${esc(nm.blessing(w.blessing))}</span>` : ''}</p>
-			<p class="armory-record"><span class="rec-w">${tx('armory.w', { n: w.wins || 0 })}</span> <span class="rec-l">${tx('armory.l', { n: w.losses || 0 })}</span></p>`;
+			<p class="armory-record"><span class="rec-w">${tx('armory.w', { n: w.wins || 0 })}</span> <span class="rec-l">${tx('armory.l', { n: w.losses || 0 })}</span> ${rankTag(w)}</p>`;
 		li.querySelector('.weapon-name').textContent = nm.weapon(w);
 		setRarityBadge(li.querySelector('.armory-rarity'), w);
 		// In pick mode a tap chooses the duel weapon and returns to the duels.
@@ -3013,6 +3016,22 @@ const cidOf = (id) => String(id ?? '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 4
 const sameEntry = (c, w) => c.weaponId === `${acct()?.playerId}_${cidOf(w.id)}` || c.record?.id === w.id;
 // Your ranked entry for a local weapon, if it is one.
 const entryOf = (w) => (w && (rk.me?.champions || []).find((c) => sameEntry(c, w))) || null;
+// Rank tag for a ranked weapon: "#3 · 1061" in the top 50 (from the leaderboard, fetched lazily and refetched after a rated duel), else just the rating.
+function rankTag(w) {
+	const c = entryOf(w);
+	if (!c) return '';
+	if ((!rk.tagIds || rk.tagStale) && !rk.tagBusy && acct()?.key) {
+		rk.tagBusy = true;
+		onlineApi.leaderboard(store.data.weapons.map((x) => x.oddity).filter(Boolean))
+			.then((rows) => { rk.tagIds = rows.slice(0, 50).map((r) => r.weaponId); rk.tagStale = false; })
+			.catch(() => { rk.tagIds = rk.tagIds || []; })
+			.finally(() => { rk.tagBusy = false; if (current === 'armory') renderArmory(); else if (current === 'duels' && duelsView === 'practice') renderDuels(); });
+	}
+	const i = (rk.tagIds || []).indexOf(c.weaponId), pos = i < 0 ? 0 : i + 1, n = Math.round(c.rating ?? 0);
+	const tier = pos === 1 ? 'gold' : pos === 2 ? 'silver' : pos === 3 ? 'bronze' : pos <= 10 && pos ? 'top' : pos ? 'board' : 'none';
+	const aria = pos ? tx('online.rankAria', { pos, n }) : tx('online.ratedAria', { n });
+	return `<span class="rank-tag is-${tier}" role="img" aria-label="${esc(aria)}">${pos ? `#${pos} · ` : ''}${n}</span>`;
+}
 
 function loadDuelOpps(w) {
 	if (duelOpps?.forId === w.id) return;
@@ -3072,6 +3091,7 @@ async function rankedDuelFrom(entry, o, wielder = null) {
 		const mine = res.champion?.record || entry.record;
 		const foe = { wielder: rec.wielder, weapon: hydrate(rec), source: {} };
 		entry.rating = res.ratingAfter;
+		rk.tagStale = true;
 		if (res.winner === 0) entry.wins = (entry.wins || 0) + 1; else entry.losses = (entry.losses || 0) + 1;
 		duelBusy = '';
 		rk.stale = true;
@@ -3103,7 +3123,7 @@ function renderDuels() {
 			<div class="duel-card-body">
 				<p class="weapon-name"></p>
 				<p class="armory-type">${esc(kindLabel(w))}${t ? ` · ${esc(nm.trait(w.trait))}` : ''}</p>
-				${known ? `<p class="duel-tags">${entry ? duelTag('is-ranked', tx('online.tagRanked')) : duelTag('is-friendly', tx('online.tagUnranked'))}</p>` : ''}
+				${known ? `<p class="duel-tags">${entry ? duelTag('is-ranked', tx('online.tagRanked')) + rankTag(w) : duelTag('is-friendly', tx('online.tagUnranked'))}</p>` : ''}
 				<button class="btn btn-small" data-action="swap-duel-weapon">${tx('duels.swap')}</button>
 			</div>`;
 		card.querySelector('.weapon-name').textContent = nm.weapon(w);
@@ -3467,6 +3487,7 @@ async function rankedFight(wielder = null) {
 		const foe = { wielder: rec.wielder, weapon: hydrate(rec), source: {} };
 		// The champion fights as the Worker has it, so the same fight plays.
 		c.rating = res.ratingAfter;
+		rk.tagStale = true;
 		if (res.winner === 0) c.wins = (c.wins || 0) + 1; else c.losses = (c.losses || 0) + 1;
 		rk.found = null;
 		rk.busy = '';

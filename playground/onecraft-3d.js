@@ -3551,7 +3551,7 @@ class Rig {
 	seatBow() {
 		const w = this.bowHeld, g = w?.userData.bowGrip;
 		if (!g) return;
-		w.position.set(g.x, g.y, 0).negate().applyQuaternion(w.quaternion);
+		w.position.set(g.x, g.y, 0).negate().applyQuaternion(w.quaternion).multiplyScalar(w.scale.x); // scaled weapons (carousel) shift by the scaled grip
 	}
 	orientBow() {
 		const w = this.bowHeld, str = w?.userData.bowString;
@@ -7153,11 +7153,12 @@ export class CarouselView {
 				if (old.userData.rig) return;
 				const rig = new Rig(k);
 				this.platform.remove(old);
-				if (this.weapon?.parent === old.userData.wrist) old.userData.wrist.remove(this.weapon);
+				if (this.weapon?.parent === old.userData.wrist || this.weapon?.parent === old.userData.rig?.leftWrist) this.weapon.parent.remove(this.weapon);
 				disposeTree(old);
 				this.warriors[i] = this.place(rig.group, k, i);
 			});
-			if (this.weapon) this.warriors[this.index].userData.wrist.add(this.weapon);
+			// if (this.weapon) this.warriors[this.index].userData.wrist.add(this.weapon);
+			this.holdWeapon();
 			this.restoreWeapon();
 			this.time = 0;
 			this.sigDone = false;
@@ -7188,7 +7189,8 @@ export class CarouselView {
 		// Whoever was mid-routine stops, and the weapon goes back in hand.
 		const was = this.warriors[prev]?.userData.rig;
 		if (was?.script && prev !== this.index) { was.script = null; was.mixer.stopAllAction(); was.w = {}; }
-		if (this.weapon) this.warriors[this.index]?.userData.wrist.add(this.weapon);
+		// if (this.weapon) this.warriors[this.index]?.userData.wrist.add(this.weapon);
+		this.holdWeapon();
 		this.restoreWeapon();
 		// They show the weapon's moves first; the routine comes after.
 		if (prev !== this.index || snap) {
@@ -7196,6 +7198,24 @@ export class CarouselView {
 			this.sigDone = false;
 			this.warriors[this.index]?.userData.rig?.react('Jump_Full_Short');
 		}
+	}
+
+	// Where the front fighter holds the weapon: a bow rides in the left hand at
+	// its marked grip (the arena's Rig.holdBow); everything else in the right wrist.
+	holdWeapon() {
+		const w = this.weapon, rig = this.warriors[this.index]?.userData.rig;
+		if (!w) return;
+		if (this.bowRig && this.bowRig !== rig) this.bowRig.bowHeld = null;
+		this.bowRig = null;
+		if (this.type === 'bow' && rig?.hasBow() && rig.handL) {
+			w.rotation.set(0, 0, 0);
+			rig.holdBow(w);
+			this.bowRig = rig;
+		} else this.warriors[this.index]?.userData.wrist.add(w);
+	}
+	handOf(i = this.index) {
+		const ud = this.warriors[i]?.userData;
+		return this.type === 'bow' && ud?.rig?.hasBow() && ud.rig.handL ? ud.rig.leftWrist : ud?.wrist;
 	}
 
 	// Each wielder's routine: set the weapon down, do their thing, pick it
@@ -7237,7 +7257,7 @@ export class CarouselView {
 
 	grabWeapon() {
 		const wpn = this.weapon;
-		const wrist = this.warriors[this.index]?.userData.wrist;
+		const wrist = this.handOf();
 		if (!wpn || !wrist || !this.held) return;
 		wrist.attach(wpn);
 		const h = this.held;

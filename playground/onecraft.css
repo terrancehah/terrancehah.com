@@ -1768,6 +1768,12 @@ body.craft {
 .duel-card-body .duel-tags { margin: 0; }
 .duel-tag { display: inline-block; padding: 1px 8px; border: var(--craft-line-thin) solid var(--craft-ink); border-radius: 999px; background: var(--craft-paper); color: var(--craft-muted); font-family: var(--craft-font-title); font-size: var(--craft-fs-sm); line-height: 1.5; }
 .duel-tag.is-ranked { background: var(--craft-ink); color: var(--craft-paper); }
+.rank-tag { display: inline-block; padding: 0 8px; border: var(--craft-line-thin) solid var(--craft-ink); border-radius: 999px; background: var(--craft-sheet); color: var(--craft-ink); font-family: var(--craft-font-title); font-size: var(--craft-fs-sm); font-weight: 700; line-height: 1.5; white-space: nowrap; }
+.rank-tag.is-gold { background: #e8b923; }
+.rank-tag.is-silver { background: #cfd3d8; }
+.rank-tag.is-bronze { background: #cd8a4b; }
+.rank-tag.is-top { background: var(--craft-blue); color: var(--craft-sheet); }
+.rank-tag.is-none { background: var(--craft-paper); color: var(--craft-muted); }
 .duel-tag.is-online { border-color: var(--craft-blue); color: var(--craft-blue); }
 .opponent.is-cloaked { background: var(--craft-paper); }
 .pick-banner { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; background: var(--craft-paper); font-family: var(--craft-font-title); }

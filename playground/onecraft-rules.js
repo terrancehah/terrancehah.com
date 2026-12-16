@@ -1117,7 +1117,11 @@ export function stepFight(s, dt) {
 }
 
 // Runs a whole fight headless (tests, and a fallback if WebGL is missing).
-export function simulate(a, b, seed = 1, dt = 1 / 30) {
+// The one fight time step: the Worker's verdict and the arena's replay both use it, or the rng draws land on other ticks and the fights diverge.
+export const SIM_DT = 1 / 30;
+
+// export function simulate(a, b, seed = 1, dt = 1 / 30) {
+export function simulate(a, b, seed = 1, dt = SIM_DT) {
 	const s = createFight(a, b, seed);
 	const log = [];
 	while (!s.over) log.push(...stepFight(s, dt));
