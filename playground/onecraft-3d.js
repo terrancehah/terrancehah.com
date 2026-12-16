@@ -8259,7 +8259,10 @@ export class HallView {
 		if (this.cin?.started && this.size) {
 			// Letterbox: black bars top and bottom close in to a 16:9 band.
 			const { w, h } = this.size, band = Math.min(h, (w * 9) / 16);
-			const bh = lerp(h, band, ease(clamp(this.cin.t / 0.35, 0, 1))), y = (h - bh) / 2;
+			// const bh = lerp(h, band, ease(clamp(this.cin.t / 0.35, 0, 1))), y = (h - bh) / 2;
+			// Barn-door transition: the bars slide in to the 16:9 band at the start and back out at the end.
+			const inK = ease(clamp(this.cin.t / 0.5, 0, 1)), outK = ease(clamp((this.cin.dur - this.cin.t) / 0.5, 0, 1));
+			const bh = lerp(h, band, Math.min(inK, outK)), y = (h - bh) / 2;
 			const prev = renderer.getClearColor(new THREE.Color()), prevA = renderer.getClearAlpha();
 			renderer.setScissorTest(false);
 			renderer.setViewport(0, 0, w, h);

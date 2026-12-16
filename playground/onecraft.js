@@ -3618,24 +3618,24 @@ const actions = {
 			if (hall && current === 'forge' && await mount3d(stageEl, hall, () => {})) {
 				const skip = () => hall.skipSmithCinematic();
 				// Doors close, the stage goes full screen behind them, doors open on the cinematic.
-				const doors = sideDoors();
-				await doors.close();
+				// const doors = sideDoors();
+				// await doors.close();
 				stageEl.classList.add('is-smith-cin');
 				stage.resize();
 				stageEl.addEventListener('click', skip);
 				try {
 					const played = hall.playSmithCinematic();
-					doors.open();
+					// doors.open();
 					await played;
 					// At the end they close again; the stage goes back to normal behind them.
-					const out = sideDoors();
-					await out.close();
+					// const out = sideDoors();
+					// await out.close();
 					stageEl.removeEventListener('click', skip);
 					stageEl.classList.remove('is-smith-cin');
 					stage.resize();
 					empowering = false;
 					if (current === 'forge') goEmpower('quench');
-					await out.open();
+					// await out.open();
 					return;
 				} finally { stageEl.removeEventListener('click', skip); stageEl.classList.remove('is-smith-cin'); stage.resize(); }
 			}
