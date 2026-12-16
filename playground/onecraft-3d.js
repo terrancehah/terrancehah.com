@@ -6629,7 +6629,9 @@ export class ArenaView {
 				}
 				rig.drive(drv, rdt);
 				// if (over && !won) rig.koEyes(dt, reducedMotion());
-				const dazed = (over && !won) || (!over && fi.stunned > 0);
+				// const dazed = (over && !won) || (!over && fi.stunned > 0);
+				// (fi.stunned is never set by the rules; a stagger's daze lives in the view's s.dizzy timer.)
+				const dazed = (over && !won) || (!over && s.dizzy > 0);
 				if (dazed || rig.ko) rig.koEyes(dt, reducedMotion(), dazed);
 				if (rig.bowFx) this.stepBow(i, rig, dt);
 				const lunge = ['windup', 'swing', 'recover'].includes(fi.phase) && !over && !fi.ranged ? pose(fi.type, fi.phase, clamp(t, 0, 1), s.variant).lunge * 0.6 : 0;
