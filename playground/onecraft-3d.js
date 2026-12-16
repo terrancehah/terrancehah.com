@@ -65,6 +65,7 @@ function inked(geometry, material, width = 0.012) {
 function disposeTree(root) {
 	root.userData.rig?.dispose();
 	root.traverse((o) => {
+		o.userData.onDispose?.(); // extra cleanup an object registers for itself (the cloak's fog)
 		if (o.userData.shared) return; // geometry and textures shared with the loaded model
 		if (o.isMesh || o.isPoints || o.isLine) {
 			o.geometry.dispose();
@@ -4148,8 +4149,9 @@ function clothGeometry(src, grow) {
 	return geo;
 }
 
-// The cloth: an ink-outlined linen wrap with a tied tail near the grip.
-function buildCloth(weapon) {
+// The old cloth: hugged the weapon's own silhouette (too easy to recognise).
+// Kept for reference; buildCloth below replaced it.
+function buildClothHugging(weapon) {
 	const ud = weapon.userData;
 	const cloth = new THREE.Group();
 	const mat = toon({ map: clothTexture() });
@@ -4205,6 +4207,364 @@ function scrapMaterials() {
 		return new THREE.MeshBasicMaterial({ map: t, transparent: true, side: THREE.DoubleSide, depthWrite: false });
 	});
 	return scrapMats;
+}
+
+// ---- the unrecognisable wrap: padded bandage bundle, mosaic and black fog ----
+
+const CLOTH_OLD = '#B3A680', CLOTH_OLD_SHADOW = '#8F8264';
+
+// Old yellowed-grey linen bandage: frayed torn edges, stains, ink edge lines
+// and a few cross-threads. Runs along u (x); tiles along u.
+function bandageTexture() {
+	const W = 256, H = 128;
+	const c = document.createElement('canvas');
+	c.width = W; c.height = H;
+	const g = c.getContext('2d');
+	const edge = (base, ph) => (x) => base + Math.sin((x / W) * Math.PI * 2 * 3 + ph) * 3 + Math.sin((x / W) * Math.PI * 2 * 9 + ph * 2) * 2 + rand(-1.6, 1.6);
+	const top = edge(16, rand(0, 6)), bot = edge(112, rand(0, 6));
+	const tops = [], bots = [];
+	for (let x = 0; x <= W; x += 4) { tops.push([x, top(x)]); bots.push([x, bot(x)]); }
+	const path = () => {
+		g.beginPath();
+		tops.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+		for (let i = bots.length - 1; i >= 0; i--) g.lineTo(bots[i][0], bots[i][1]);
+		g.closePath();
+	};
+	g.save();
+	path();
+	const grad = g.createLinearGradient(0, 0, 0, H);
+	grad.addColorStop(0, CLOTH_OLD); grad.addColorStop(0.5, '#BDB08C'); grad.addColorStop(1, CLOTH_OLD_SHADOW);
+	g.fillStyle = grad;
+	g.fill();
+	g.clip();
+	// Weave lines along the strip.
+	g.strokeStyle = 'rgba(80,66,40,0.2)'; g.lineWidth = 1;
+	for (let y = 20; y < 110; y += 4) { g.beginPath(); g.moveTo(0, y + rand(-1, 1)); g.lineTo(W, y + rand(-1, 1)); g.stroke(); }
+	// Stains: tea-brown and grey blotches.
+	for (let i = 0; i < 6; i++) {
+		const x = rand(0, W), y = rand(20, 108), r = rand(10, 30);
+		const st = g.createRadialGradient(x, y, 1, x, y, r);
+		st.addColorStop(0, i % 3 ? 'rgba(96,66,30,0.4)' : 'rgba(60,56,50,0.35)');
+		st.addColorStop(1, 'rgba(96,66,30,0)');
+		g.fillStyle = st;
+		g.fillRect(x - r, y - r, r * 2, r * 2);
+	}
+	// Cross-threads.
+	g.strokeStyle = 'rgba(27,20,15,0.5)'; g.lineWidth = 2;
+	for (let i = 0; i < 7; i++) {
+		const x = rand(0, W);
+		g.beginPath(); g.moveTo(x, rand(22, 40)); g.lineTo(x + rand(-4, 4), rand(86, 106)); g.stroke();
+	}
+	g.restore();
+	// Frayed threads sticking out past both edges.
+	g.strokeStyle = CLOTH_OLD_SHADOW; g.lineWidth = 2.2; g.lineCap = 'round';
+	for (let i = 0; i < 46; i++) {
+		const x = rand(0, W), up = i % 2;
+		const y = up ? top(x) : bot(x), d = rand(3, 9) * (up ? -1 : 1);
+		g.beginPath(); g.moveTo(x, y); g.lineTo(x + rand(-3, 3), y + d); g.stroke();
+	}
+	// Thin ink lines along both edges.
+	g.strokeStyle = INK_CSS; g.lineWidth = 4; g.lineJoin = 'round';
+	for (const pts of [tops, bots]) {
+		g.beginPath();
+		pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+		g.stroke();
+	}
+	const t = new THREE.CanvasTexture(c);
+	t.wrapS = THREE.RepeatWrapping;
+	t.colorSpace = THREE.SRGBColorSpace;
+	return t;
+}
+const INK_CSS = '#1b140f';
+
+// The softened, padded hull of a weapon: radius per height band, dilated,
+// heavily blurred and padded so spikes, holes and hooks vanish into a lumpy bundle.
+function clothHull(weapon) {
+	const ud = weapon.userData;
+	const geos = (ud.geos || []).filter((g) => g?.attributes?.position);
+	let y0 = Infinity, y1 = -Infinity;
+	for (const g of geos) {
+		if (!g.boundingBox) g.computeBoundingBox();
+		y0 = Math.min(y0, g.boundingBox.min.y); y1 = Math.max(y1, g.boundingBox.max.y);
+	}
+	if (!(y1 > y0)) { y0 = -0.1; y1 = Math.max(0.5, ud.length || 1); }
+	const N = 20, raw = new Array(N).fill(0);
+	for (const g of geos) {
+		const pos = g.attributes.position;
+		for (let i = 0; i < pos.count; i++) {
+			const b = clamp(Math.floor(((pos.getY(i) - y0) / (y1 - y0)) * N), 0, N - 1);
+			raw[b] = Math.max(raw[b], Math.abs(pos.getX(i)), Math.abs(pos.getZ(i)));
+		}
+	}
+	const blur = (a) => a.map((v, i) => (a[Math.max(0, i - 1)] + 2 * v + a[Math.min(N - 1, i + 1)]) / 4);
+	let r = raw.map((v, i) => Math.max(v, raw[Math.max(0, i - 1)], raw[Math.min(N - 1, i + 1)])); // dilate
+	for (let k = 0; k < 4; k++) r = blur(r);
+	r = r.map((v, i) => Math.max(0.055, v * 1.25 + 0.035) * (1 + Math.sin(i * 1.9) * 0.07)); // pad, a little lumpy
+	r[0] *= 0.7; r[N - 1] *= 0.7;
+	const at = (y) => {
+		const f = clamp(((y - y0) / (y1 - y0)) * N - 0.5, 0, N - 1), i = Math.floor(f), j = Math.min(N - 1, i + 1);
+		return lerp(r[i], r[j], f - i);
+	};
+	return { y0, y1, at, maxR: Math.max(...r) };
+}
+
+// One long overlapping bandage winding up the hull in a helix.
+function bandageStrip(hull, ya, yb, w, pitch, dir, phase, lift) {
+	const steps = Math.max(8, Math.ceil(((yb - ya) / pitch) * 18));
+	const pos = [], uv = [], idx = [];
+	let arc = 0, prev = null;
+	for (let i = 0; i <= steps; i++) {
+		const yc = lerp(ya, yb, i / steps), th = phase + dir * ((yc - hull.y0) / pitch) * Math.PI * 2;
+		const pair = [yc - w / 2, yc + w / 2].map((y) => {
+			const rr = hull.at(clamp(y, hull.y0, hull.y1)) + lift;
+			return [Math.cos(th) * rr, y, Math.sin(th) * rr * 0.92];
+		});
+		if (prev) arc += Math.hypot(pair[0][0] - prev[0], pair[0][1] - prev[1], pair[0][2] - prev[2]);
+		prev = pair[0];
+		pos.push(...pair[0], ...pair[1]);
+		uv.push(arc / 0.3, 0, arc / 0.3, 1);
+		if (i) { const a = i * 2; idx.push(a - 2, a - 1, a, a - 1, a + 1, a); }
+	}
+	const geo = new THREE.BufferGeometry();
+	geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+	geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+	geo.setIndex(idx);
+	geo.computeVertexNormals();
+	return geo;
+}
+
+// A long loose bandage end, draped in a gentle curve (hangs along -Y).
+function bandageEnd(len, w) {
+	const geo = new THREE.PlaneGeometry(len, w, 8, 1);
+	geo.rotateZ(-Math.PI / 2);
+	geo.translate(0, -len / 2, 0);
+	const p = geo.attributes.position;
+	for (let i = 0; i < p.count; i++) p.setX(i, p.getX(i) + Math.sin((-p.getY(i) / len) * Math.PI * 1.4) * 0.025);
+	geo.computeVertexNormals();
+	return geo;
+}
+
+// Black ink-smoke puffs: dark and charcoal blobs, drawn once and shared.
+let puffTex = null, puffGeo = null;
+function puffTextures() {
+	if (puffTex) return puffTex;
+	puffTex = [['#0f0b08', 0], ['#2a231d', 1], ['#3a322b', 2]].map(([fill, n]) => {
+		const c = document.createElement('canvas');
+		c.width = c.height = 64;
+		const g = c.getContext('2d');
+		const blobs = [[32, 32, 17]];
+		for (let i = 0; i < 6; i++) { const a = (i / 6) * 6.283 + n; blobs.push([32 + Math.cos(a) * 12, 32 + Math.sin(a) * 11, rand(8, 12)]); }
+		g.fillStyle = fill; g.strokeStyle = INK_CSS; g.lineWidth = 7; g.lineJoin = 'round';
+		for (const [x, y, rr] of blobs) { g.beginPath(); g.arc(x, y, rr, 0, 6.283); g.stroke(); }
+		for (const [x, y, rr] of blobs) { g.beginPath(); g.arc(x, y, rr, 0, 6.283); g.fill(); }
+		const t = new THREE.CanvasTexture(c);
+		t.colorSpace = THREE.SRGBColorSpace;
+		return t;
+	});
+	puffGeo = new THREE.PlaneGeometry(1, 1);
+	return puffTex;
+}
+const puffMaterial = (n) => new THREE.MeshBasicMaterial({ map: puffTextures()[n % 3], transparent: true, opacity: 0, depthWrite: false });
+
+// The cloak: padded hull + helical bandages + long loose ends, a thin censor
+// mosaic over it and a ring of black fog. All children of the returned group,
+// so they follow the weapon and are freed with it.
+// Unused now (designer wants the outline-hugging cloth back); kept for reference.
+function buildClothBandaged(weapon) {
+	const hull = clothHull(weapon);
+	const calm = reducedMotion();
+	const cloth = new THREE.Group();
+	const H = hull.y1 - hull.y0;
+	// Dark core so the gaps between bandages read as shadow.
+	const prof = [[0.001, hull.y0 - 0.03]];
+	for (let i = 0; i <= 16; i++) { const y = lerp(hull.y0, hull.y1, i / 16); prof.push([hull.at(y) * 0.93, y]); }
+	prof.push([0.001, hull.y1 + 0.03]);
+	cloth.add(inked(new THREE.LatheGeometry(prof.map(([x, y]) => new THREE.Vector2(x, y)), 14), toon({ color: '#4b4032' }), 0.012));
+	// Bandage strips: different widths, pitches, tilts (direction) and overlaps.
+	const mat = toon({ map: bandageTexture(), side: THREE.DoubleSide, alphaTest: 0.45 });
+	const specs = [[0, 1, 0.07, 0.2, 1], [0.04, 0.9, 0.06, 0.16, -1], [0.1, 1, 0.075, 0.24, 1], [0, 0.8, 0.05, 0.14, -1], [0.2, 1, 0.065, 0.19, 1], [0, 0.6, 0.07, 0.22, -1]];
+	specs.forEach(([a, b, w, pitch, dir], i) => {
+		const strip = new THREE.Mesh(bandageStrip(hull, hull.y0 + H * a, hull.y0 + H * b, w, pitch, dir, rand(0, 6.28), 0.004 * (i + 1)), mat);
+		cloth.add(strip);
+	});
+	// Long loose ends, hanging and swaying (stepCloth drives userData.strips).
+	const strips = [];
+	const knot = (x, y, z) => {
+		const t = new THREE.Group();
+		t.position.set(x, y, z);
+		t.add(inked(new THREE.SphereGeometry(0.024, 10, 8), toon({ color: CLOTH_OLD_SHADOW }), 0.008));
+		cloth.add(t);
+		return t;
+	};
+	const addEnd = (tail, len, rotZ) => {
+		const hang = new THREE.Group();
+		hang.rotation.z = rotZ;
+		hang.add(new THREE.Mesh(bandageEnd(len, 0.045), mat));
+		tail.add(hang);
+		strips.push(hang);
+	};
+	const ya = hull.y0 + H * 0.1, yb = hull.y0 + H * 0.72;
+	const tailA = knot(hull.at(ya) * 0.9, ya, hull.at(ya) * 0.4);
+	[[0.5, -0.4], [0.38, 0], [0.62, 0.4]].forEach(([len, rz]) => addEnd(tailA, len, rz));
+	const tailB = knot(-hull.at(yb) * 0.9, yb, -hull.at(yb) * 0.3);
+	addEnd(tailB, 0.45, 0.7);
+	cloth.userData.strips = strips;
+	cloth.userData.base = strips.map((s) => s.rotation.z);
+	cloth.userData.isCloth = true;
+
+	// ---- the thin censor mosaic: blocks hugging the bundle, low opacity ----
+	const BS = 0.05;
+	const mw = hull.maxR * 2 + BS * 2, mh = H + BS * 2;
+	const cols = Math.max(3, Math.min(12, Math.round(mw / BS))), rows = Math.max(3, Math.min(40, Math.round(mh / BS)));
+	const bw = mw / cols, bh = mh / rows, PX = 14;
+	const mc = document.createElement('canvas');
+	mc.width = cols * PX; mc.height = rows * PX;
+	const mg = mc.getContext('2d');
+	const tones = ['#8E7F62', '#CDBF9F', '#6b6154', '#9a948a', '#7a6a55', '#b3a78d', '#4b4032'];
+	const cells = [];
+	for (let ry = 0; ry < rows; ry++) for (let cx = 0; cx < cols; cx++) {
+		const y = hull.y1 + BS - (ry + 0.5) * bh, x = (cx + 0.5) * bw - mw / 2;
+		const inside = y >= hull.y0 - BS && y <= hull.y1 + BS && Math.abs(x) <= hull.at(clamp(y, hull.y0, hull.y1)) + bw * 0.6;
+		if (inside) cells.push({ cx, ry, c: Math.floor(Math.random() * tones.length) });
+	}
+	const paint = () => {
+		mg.clearRect(0, 0, mc.width, mc.height);
+		for (const k of cells) {
+			mg.fillStyle = tones[k.c];
+			mg.fillRect(k.cx * PX, k.ry * PX, PX, PX);
+			mg.strokeStyle = INK_CSS; mg.lineWidth = 1.5;
+			mg.strokeRect(k.cx * PX + 0.75, k.ry * PX + 0.75, PX - 1.5, PX - 1.5);
+		}
+		mosaicTex.needsUpdate = true;
+	};
+	const mosaicTex = new THREE.CanvasTexture(mc);
+	mosaicTex.colorSpace = THREE.SRGBColorSpace;
+	mosaicTex.magFilter = THREE.NearestFilter;
+	mosaicTex.minFilter = THREE.LinearFilter;
+	mosaicTex.generateMipmaps = false;
+	paint();
+	const mosaic = new THREE.Mesh(new THREE.PlaneGeometry(mw, mh), new THREE.MeshBasicMaterial({ map: mosaicTex, transparent: true, opacity: 0.42, depthWrite: false, side: THREE.DoubleSide }));
+	mosaic.position.y = (hull.y0 + hull.y1) / 2;
+	mosaic.renderOrder = 6;
+	cloth.add(mosaic);
+
+	// ---- black fog: ink-smoke puffs drifting and orbiting the bundle ----
+	puffTextures();
+	const fog = new THREE.Group();
+	const count = calm ? 14 : 40;
+	const base = clamp(hull.maxR * 2.4, 0.11, 0.22);
+	const puffs = [];
+	const spawn = (p, fresh) => {
+		p.life = rand(1.6, 3.2);
+		p.t = fresh ? rand(0, p.life) : 0;
+		p.y0 = lerp(hull.y0 - 0.05, hull.y1 + 0.05, Math.random());
+		p.rad = hull.at(clamp(p.y0, hull.y0, hull.y1)) * rand(0.55, 1.25) + 0.02;
+		p.a0 = rand(0, 6.28);
+		p.w = (Math.random() < 0.5 ? -1 : 1) * rand(0.6, 1.4);
+		p.rise = rand(0.03, 0.12);
+		p.size = base * rand(0.7, 1.3);
+		p.roll = rand(0, 6.28); p.spin = rand(-0.6, 0.6);
+	};
+	for (let i = 0; i < count; i++) {
+		const m = new THREE.Mesh(puffGeo, puffMaterial(i % 5 === 0 ? 2 : i % 4 === 0 ? 1 : 0));
+		m.userData.shared = true; // shared geometry; materials freed by onDispose below
+		m.renderOrder = 7;
+		const p = { m };
+		spawn(p, true);
+		puffs.push(p);
+		fog.add(m);
+	}
+	cloth.add(fog);
+	cloth.userData.onDispose = () => { for (const p of puffs) p.m.material.dispose(); };
+
+	const wq = new THREE.Quaternion(), bq = new THREE.Quaternion(), rq = new THREE.Quaternion(), tmp = new THREE.Vector3();
+	const zAxis = new THREE.Vector3(0, 0, 1);
+	let shimmer = 0;
+	// Per frame: turn the mosaic and puffs to the camera, drift the fog,
+	// reshuffle a few mosaic blocks now and then.
+	cloth.userData.step = (dt, camera) => {
+		cloth.getWorldQuaternion(wq);
+		bq.copy(wq).invert().multiply(camera.quaternion);
+		tmp.copy(camera.position);
+		cloth.worldToLocal(tmp);
+		mosaic.rotation.y = Math.atan2(tmp.x, tmp.z);
+		if (!calm) {
+			shimmer += dt;
+			if (shimmer > 0.18) {
+				shimmer = 0;
+				for (const k of cells) if (Math.random() < 0.3) k.c = Math.floor(Math.random() * tones.length);
+				paint();
+			}
+		}
+		const sp = calm ? 0.3 : 1;
+		for (const p of puffs) {
+			p.t += dt * sp;
+			if (p.t >= p.life) spawn(p, false);
+			const k = p.t / p.life, a = p.a0 + (calm ? 0 : p.w * p.t), rad = p.rad * (1 + 0.15 * Math.sin(p.t * 2 + p.a0));
+			p.m.position.set(Math.cos(a) * rad, p.y0 + p.rise * p.t, Math.sin(a) * rad);
+			p.m.scale.setScalar(p.size * (0.6 + 0.6 * k));
+			p.m.material.opacity = Math.pow(Math.sin(Math.PI * k), 0.7) * 0.88;
+			p.m.quaternion.copy(bq).multiply(rq.setFromAxisAngle(zAxis, p.roll + p.t * p.spin));
+		}
+	};
+	return cloth;
+}
+
+// The live cloak: the old cloth that follows the weapon's outline (buildClothHugging),
+// masked by the black ink-fog particle system. The bandage hull and mosaic plane
+// (buildClothBandaged) are no longer used.
+function buildCloth(weapon) {
+	const hull = clothHull(weapon);
+	const calm = reducedMotion();
+	const cloth = buildClothHugging(weapon);
+
+	// ---- black fog: ink-smoke puffs drifting and orbiting the weapon ----
+	puffTextures();
+	const fog = new THREE.Group();
+	const count = calm ? 14 : 40;
+	const base = clamp(hull.maxR * 2.4, 0.11, 0.22);
+	const puffs = [];
+	const spawn = (p, fresh) => {
+		p.life = rand(1.6, 3.2);
+		p.t = fresh ? rand(0, p.life) : 0;
+		p.y0 = lerp(hull.y0 - 0.05, hull.y1 + 0.05, Math.random());
+		p.rad = hull.at(clamp(p.y0, hull.y0, hull.y1)) * rand(0.55, 1.25) + 0.02;
+		p.a0 = rand(0, 6.28);
+		p.w = (Math.random() < 0.5 ? -1 : 1) * rand(0.6, 1.4);
+		p.rise = rand(0.03, 0.12);
+		p.size = base * rand(0.7, 1.3);
+		p.roll = rand(0, 6.28); p.spin = rand(-0.6, 0.6);
+	};
+	for (let i = 0; i < count; i++) {
+		const m = new THREE.Mesh(puffGeo, puffMaterial(i % 5 === 0 ? 2 : i % 4 === 0 ? 1 : 0));
+		m.userData.shared = true; // shared geometry; materials freed by onDispose below
+		m.renderOrder = 7;
+		const p = { m };
+		spawn(p, true);
+		puffs.push(p);
+		fog.add(m);
+	}
+	cloth.add(fog);
+	cloth.userData.onDispose = () => { for (const p of puffs) p.m.material.dispose(); };
+
+	const wq = new THREE.Quaternion(), bq = new THREE.Quaternion(), rq = new THREE.Quaternion();
+	const zAxis = new THREE.Vector3(0, 0, 1);
+	// Per frame: turn the puffs to the camera and drift the fog.
+	cloth.userData.step = (dt, camera) => {
+		cloth.getWorldQuaternion(wq);
+		bq.copy(wq).invert().multiply(camera.quaternion);
+		const sp = calm ? 0.3 : 1;
+		for (const p of puffs) {
+			p.t += dt * sp;
+			if (p.t >= p.life) spawn(p, false);
+			const k = p.t / p.life, a = p.a0 + (calm ? 0 : p.w * p.t), rad = p.rad * (1 + 0.15 * Math.sin(p.t * 2 + p.a0));
+			p.m.position.set(Math.cos(a) * rad, p.y0 + p.rise * p.t, Math.sin(a) * rad);
+			p.m.scale.setScalar(p.size * (0.6 + 0.6 * k));
+			p.m.material.opacity = Math.pow(Math.sin(Math.PI * k), 0.7) * 0.88;
+			p.m.quaternion.copy(bq).multiply(rq.setFromAxisAngle(zAxis, p.roll + p.t * p.spin));
+		}
+	};
+	return cloth;
 }
 
 export class ArenaView {
@@ -4285,6 +4645,8 @@ export class ArenaView {
 		this.powers = recs.map((r) => r.trait || null);
 		for (const p of this.sprites || []) { p.m.removeFromParent(); p.m.material.dispose(); }
 		this.sprites = [];
+		for (const ice of this.ice || []) for (const p of ice?.list || []) { p.m.removeFromParent(); p.m.material.dispose(); }
+		this.ice = [];
 		for (const a of this.arcs || []) { a.st.mesh.removeFromParent(); a.st.dispose(); }
 		for (const st of this.arcPool || []) st.dispose();
 		this.arcs = [];
@@ -4690,6 +5052,8 @@ export class ArenaView {
 				this.state[on].dizzy = 1.2;
 				this.shove(on, 0.5, { out: 0.09, hold: 0.12, back: 0.4, lean: 0.3, wobble: 0.05 });
 				this.sprite(body.clone().setY(1.9), 'star-04', { n: 3, colour: '#FFE27A', size: 0.35, life: 0.5, rise: 0.5, spread: 0.3 });
+				// A ring of ink-outlined dust chips knocked loose round the head.
+				for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU + rand(-0.3, 0.3); this.piece(body.clone().setY(1.85), 'chip', { size: 0.2, life: rand(0.45, 0.7), v: new THREE.Vector3(Math.cos(a) * 1.6, rand(0.4, 1.4), Math.sin(a) * 0.5), grav: -5, spin: rand(-9, 9), s1: 0.4, tint: i % 2 ? '#FFE27A' : '#FFF6D0' }); }
 				break;
 			case 'burning':
 				this.sprite(body, 'flame-01', { n: 5, colour: '#FF9A3C', size: 0.6, life: 0.6, rise: 1.5, spread: 0.35 });
@@ -4710,26 +5074,89 @@ export class ArenaView {
 				this.sprite(body, 'twirl-01', { n: 2, colour: '#BFE4FF', size: 1.5, life: 0.7, rise: 0.1, spin: 4 });
 				this.sprite(body, 'flake', { n: 10, colour: '#DFF3FF', size: 0.4, life: 0.7, rise: 0.4, spread: 0.55 });
 				this.sprite(body, 'star-06', { colour: '#DFF3FF', size: 2.2, life: 0.3, rise: 0, spread: 0 });
+				this.iceOn(on); // the mound itself: held until the freeze ends
 				break;
 			case 'struck by lightning':
 				this.sprite(body, 'zig', { n: 8, colour: '#C9C2FF', size: 1.0, life: 0.25, rise: 0, spread: 0.5 });
 				this.sprite(body, 'star-06', { colour: '#FFFFFF', size: 1.6, life: 0.2, rise: 0, spread: 0 });
+				// Scorched ink chips blown off the body.
+				this.sprite(body, 'trace-01', { n: 5, colour: '#2A2430', size: 0.28, life: 0.6, rise: 0.8, spread: 0.3, add: false });
 				(this.timed ||= []).push({ kind: 'zap', side: on, t: 0, dur: 0.6, acc: 0 });
 				break;
 			case 'thorns': // thrown back at the striker
 				this.sprite(body, 'spark-01', { n: 10, colour: '#FF5A4A', size: 0.5, life: 0.5, rise: 0.8, spread: 0.8 });
 				this.sprite(body, 'star-04', { n: 4, colour: '#FF8A7A', size: 0.4, life: 0.5, rise: 0.6, spread: 0.5 });
+				// Ink-outlined thorn barbs (pointed streaks, brown and green) flung back at the striker.
+				{
+					const to = this.warriors[by]?.position, dx = to ? Math.sign(to.x - body.x) || 1 : 1;
+					for (let i = 0; i < 9; i++) this.piece(body, 'streak', { size: rand(0.35, 0.55), life: rand(0.35, 0.55), v: new THREE.Vector3(dx * rand(3, 6), rand(-0.6, 1.8), rand(-0.4, 0.4)), face: true, grav: -3, drag: 0.8, s1: 0.5, tint: i % 3 ? '#6E8F3A' : '#7A4A22', off: new THREE.Vector3(rand(-0.2, 0.2), rand(-0.4, 0.5), 0) });
+				}
 				break;
 			case 'second wind':
 				this.sprite(body, 'circle-01', { n: 12, colour: '#9AE56A', size: 0.25, life: 1.1, rise: 1.6, spread: 0.5 });
 				this.sprite(body, 'star-04', { n: 10, colour: '#FFD36A', size: 0.4, life: 1.1, rise: 1.8, spread: 0.5 });
+				// Leaf-green ink chips spiralling up round the body.
+				this.sprite(body, 'twirl-01', { colour: '#9AE56A', size: 1.1, life: 0.9, rise: 1.2, spin: 5 });
 				break;
 			case 'cracked': // dark shards fall off the weapon
 				this.sprite(this.tipOf(on, 0.6), 'trace-01', { n: 6, colour: '#3B342C', size: 0.3, life: 0.8, rise: -1.2, spread: 0.2, add: false });
 				this.sprite(this.tipOf(on, 0.6), 'smoke-04', { n: 2, colour: '#8f857a', size: 0.4, life: 0.6, rise: 0.1, spread: 0.1, add: false });
+				this.sprite(this.tipOf(on, 0.6), 'spark-01', { n: 3, colour: '#FFF1D0', size: 0.25, life: 0.4, rise: 0.4, spread: 0.1 });
 				break;
 			default: break;
 		}
+	}
+	// Frozen: a mound of chunky ink-outlined ice chips builds up round the
+	// legs and body (low, big ones first), holds for the whole freeze, then
+	// bursts into flying shards (iceOff).
+	iceOn(side) {
+		const war = this.warriors[side];
+		if (!war) return;
+		this.iceOff(side, false);
+		const calm = reducedMotion(), N = calm ? 12 : 22, list = [];
+		for (let i = 0; i < N; i++) {
+			const k = i / N, h = k ** 1.3 * 1.4, a = rand(0, TAU), r = lerp(0.5, 0.2, h / 1.4) * rand(0.7, 1.1);
+			const name = pieceName('chip');
+			const tint = i % 4 === 3 ? '#FFFFFF' : i % 2 ? '#BFE4FF' : '#8EC8F2';
+			const m = new THREE.Sprite(this.takeMat(name, tint));
+			m.renderOrder = 11;
+			m.scale.setScalar(0.001);
+			m.material.rotation = rand(0, TAU);
+			this.scene.add(m);
+			list.push({ m, name, tint, o: new THREE.Vector3(Math.cos(a) * r, h + 0.1, Math.sin(a) * r * 0.8 + 0.1), size: lerp(0.62, 0.34, h / 1.4) * rand(0.85, 1.15), delay: calm ? 0 : k * 0.3 });
+		}
+		(this.ice ||= [])[side] = { list, t: 0 };
+	}
+	iceOff(side, shatter) {
+		const ice = this.ice?.[side];
+		if (!ice) return;
+		this.ice[side] = null;
+		const calm = reducedMotion();
+		for (const p of ice.list) {
+			if (shatter && !calm && (this.sprites?.length || 0) < SPRITE_CAP.hard) {
+				const d = new THREE.Vector3(p.o.x, 0, p.o.z).normalize();
+				this.piece(p.m.position, 'chip', { size: p.size * 0.75, life: rand(0.5, 0.85), v: new THREE.Vector3(d.x * rand(1.5, 3.8), rand(1, 3.6), d.z * rand(0.6, 1.6)), grav: -9, spin: rand(-12, 12), s1: 0.5, tint: p.tint });
+			}
+			p.m.removeFromParent();
+			this.giveMat(p.name, p.m.material);
+		}
+		if (shatter && !calm) {
+			const at = this.warriors[side]?.position.clone().setY(0.9);
+			if (at) this.sprite(at, 'flake', { n: 5, colour: '#DFF3FF', size: 0.4, life: 0.6, rise: 0.5, spread: 0.4 });
+		}
+	}
+	stepIce(dt) {
+		this.ice?.forEach((ice, side) => {
+			if (!ice) return;
+			const war = this.warriors[side];
+			if (!war || !this.fight || this.fight.over || !(this.fight.f[side].frozen > 0)) { this.iceOff(side, !!war); return; }
+			ice.t += dt;
+			for (const p of ice.list) {
+				const q = clamp((ice.t - p.delay) / 0.2, 0, 1);
+				p.m.position.copy(war.position).add(p.o);
+				p.m.scale.setScalar(p.size * q * (1 + 0.25 * Math.sin(q * Math.PI)));
+			}
+		});
 	}
 	// Short-lived emitters that run for a moment after their event: the
 	// crackle of a lightning strike, life streaming from foe to striker.
@@ -5805,6 +6232,7 @@ export class ArenaView {
 		this.stepCloth(dt);
 		this.stepShots(dt);
 		this.stepSprites(dt);
+		this.stepIce(dt);
 		this.stepArcs(dt);
 		this.stepTimed(dt);
 		this.stepDizzy(dt);
@@ -6022,6 +6450,18 @@ export class ArenaView {
 			this.scene.add(m);
 			this.scraps.push({ m, v, spin: new THREE.Vector3(rand(-9, 9), rand(-9, 9), rand(-9, 9)), t: 0, life: rand(1.1, 1.8), ph: rand(0, 6.28) });
 		}
+		// A burst of black fog puffs flying outward with the scraps.
+		puffTextures();
+		for (let i = 0; i < 14; i++) {
+			const mat = puffMaterial(i % 3);
+			mat.opacity = 0.9;
+			const m = new THREE.Mesh(puffGeo, mat);
+			m.userData.shared = true;
+			m.position.copy(at);
+			m.renderOrder = 7;
+			this.scene.add(m);
+			this.scraps.push({ puff: true, m, v: new THREE.Vector3(rand(-1, 1), rand(-0.3, 1), rand(-1, 1)).normalize().multiplyScalar(rand(1.2, 3)), size: rand(0.18, 0.34), t: 0, life: rand(0.8, 1.4) });
+		}
 		// A short white ink flash ring and a few spark streaks.
 		const ringMat = (c) => new THREE.MeshBasicMaterial({ color: c, transparent: true, side: THREE.DoubleSide, depthWrite: false });
 		const ring = new THREE.Group();
@@ -6045,6 +6485,7 @@ export class ArenaView {
 		for (let i = 0; i < 2; i++) {
 			const cl = this.weapons?.[i]?.userData.cloth;
 			if (!cl?.visible) continue;
+			cl.userData.step?.(dt, this.camera);
 			cl.userData.strips.forEach((s, k) => {
 				s.rotation.z = cl.userData.base[k] + Math.sin(this.time * 5 + k * 1.7) * 0.22;
 				s.rotation.x = Math.sin(this.time * 3.4 + k * 2.3) * 0.18;
@@ -6057,6 +6498,15 @@ export class ArenaView {
 			const p = list[n];
 			p.t += dt;
 			const k = p.t / p.life;
+			if (p.puff) {
+				p.v.multiplyScalar(Math.exp(-2.5 * dt));
+				p.m.position.addScaledVector(p.v, dt);
+				p.m.quaternion.copy(this.camera.quaternion);
+				p.m.scale.setScalar(p.size * (0.5 + 0.9 * Math.min(1, k * 1.5)));
+				p.m.material.opacity = 0.9 * Math.max(0, 1 - k * k);
+				if (k >= 1) { p.m.removeFromParent(); p.m.material.dispose(); list.splice(n, 1); }
+				continue;
+			}
 			if (p.ring) {
 				p.ring.quaternion.copy(this.camera.quaternion);
 				const sc = 0.12 + 1.1 * Math.min(1, k * 1.2);
@@ -6719,6 +7169,7 @@ export class BlessView {
 
 	flare() {
 		this.fx = 0;
+		this.onSound?.('bless', this.key);
 		this.blessedGlow = this.glow.clone();
 		// This blessing's own motes.
 		const fx = BLESS_FX[this.blessing] || { shape: 'gem', colour: '#' + this.glow.getHexString(), motion: 'spiral' };
@@ -7439,6 +7890,26 @@ export class HallView {
 		} catch (err) { console.warn('hall: no depth of field', err); }
 	}
 	render(renderer) {
+		if (this.cin?.started && this.size) {
+			// Letterbox: black bars top and bottom close in to a 16:9 band.
+			const { w, h } = this.size, band = Math.min(h, (w * 9) / 16);
+			const bh = lerp(h, band, ease(clamp(this.cin.t / 0.35, 0, 1))), y = (h - bh) / 2;
+			const prev = renderer.getClearColor(new THREE.Color()), prevA = renderer.getClearAlpha();
+			renderer.setScissorTest(false);
+			renderer.setViewport(0, 0, w, h);
+			renderer.setClearColor(0x000000, 1);
+			renderer.clear();
+			renderer.setClearColor(prev, prevA);
+			renderer.setViewport(0, y, w, bh);
+			renderer.setScissor(0, y, w, bh);
+			renderer.setScissorTest(true);
+			this.camera.aspect = w / bh;
+			this.camera.updateProjectionMatrix();
+			renderer.render(this.scene, this.camera);
+			renderer.setScissorTest(false);
+			renderer.setViewport(0, 0, w, h);
+			return;
+		}
 		if (!this.composer) { this.ensureComposer(renderer); renderer.render(this.scene, this.camera); return; }
 		if (reducedMotion()) { renderer.render(this.scene, this.camera); return; }
 		this.composer.render();
@@ -7670,6 +8141,65 @@ export class HallView {
 		this.hammer && (this.hammer.visible = false);
 		this.closeEyes?.(false);
 		this.smith.perform([{ clip: 'Idle', loop: true, dur: 1e6 }]);
+	}
+	// The forge-to-empower cinematic (~3.5 s): a far letterboxed 16:9 shot from
+	// behind the smith as he hammers at the anvil (the work itself hidden), the
+	// camera tracking left to right with its eye on him. Each blow rings
+	// this.onSound('anvil'). Resolves when it ends; the view then goes back
+	// to its usual routine. (The black bars are drawn by render().)
+	playSmithCinematic() {
+		if (this.cin) return this.cin.promise;
+		const cin = { t: 0, wait: 0, dur: reducedMotion() ? 1.2 : 3.5, started: false, kick: 0 };
+		cin.promise = new Promise((res) => { cin.done = res; });
+		this.cin = cin;
+		return cin.promise;
+	}
+	// A tap skips it: the same ending as running out.
+	skipSmithCinematic() {
+		const cin = this.cin;
+		if (!cin) return;
+		if (cin.started) this.endCin();
+		else { this.cin = null; cin.done(); }
+	}
+	startCin() {
+		const cin = this.cin, anvil = HallView.SPOTS.anvil;
+		cin.started = true;
+		this.reading = false;
+		this.readShot = null;
+		this.setDark(0);
+		if (this.sheet) this.sheet.visible = false;
+		if (this.hammer) this.hammer.visible = true;
+		cin.hid = this.onAnvil || null;
+		if (cin.hid) cin.hid.visible = false; // the weapon stays out of sight
+		this.smith.group.position.set(anvil.at[0], 0, anvil.at[1]);
+		this.move = null;
+		this.yawTo = this.yaw = anvil.face;
+		this.waking = false;
+		if (reducedMotion()) { this.hit(); return; }
+		const chop = this.smith.clips['1H_Melee_Attack_Chop'], cd = (chop?.duration || 1) / 0.85;
+		const n = Math.ceil(cin.dur / cd) + 1;
+		const hits = Array.from({ length: n }, (_, k) => [(k + 0.48) / n, () => this.hit()]);
+		this.routine([{ clip: '1H_Melee_Attack_Chop', loop: true, speed: 0.85, dur: n * cd, face: anvil.face, cues: hits }]);
+	}
+	hit() {
+		this.spark();
+		if (this.cin) this.cin.kick = 1;
+		this.onSound?.('anvil');
+	}
+	// Far behind him (+x), sliding across the room so the picture pans left
+	// to right, always looking at the smith.
+	cinShot(t, dur) {
+		const u = ease(clamp(t / dur, 0, 1)), calm = reducedMotion();
+		const p = this.smith.group.position;
+		return { pos: [5.6, 1.55, calm ? 1.4 : lerp(3.3, -0.3, u)], look: [p.x, 1.05, p.z], width: 3.2, focus: 'smith', still: true };
+	}
+	endCin() {
+		const cin = this.cin;
+		this.cin = null;
+		if (cin.hid) cin.hid.visible = true;
+		if (this.size) { this.camera.aspect = this.size.w / this.size.h; this.camera.updateProjectionMatrix(); }
+		if (cin.started && this.smith && !reducedMotion()) { this.step = null; this.work(); }
+		cin.done();
 	}
 	// The hall's lights, from normal (0) to a dark room round the spotlight (1).
 	setDark(k) {
@@ -7983,6 +8513,18 @@ export class HallView {
 	update(dt) {
 		this.t += dt;
 		const calm = reducedMotion() ? 0.2 : 1;
+		const cin = this.cin;
+		if (cin) {
+			if (!cin.started) {
+				cin.wait += dt;
+				if (this.smith && this.ready) this.startCin();
+				else if (cin.wait > 2) { this.cin = null; cin.done(); } // never loaded: don't hang
+			} else {
+				cin.t += dt;
+				cin.kick = Math.max(0, cin.kick - dt * 6);
+				if (cin.t >= cin.dur) this.endCin();
+			}
+		}
 		this.flash = Math.max(0, (this.flash || 0) - dt * 4);
 		this.forge.intensity = 11 + Math.sin(this.t * 3) * 1.5 * calm + this.flash * 9;
 		if (this.smith) {
@@ -8041,7 +8583,8 @@ export class HallView {
 			if (s.life <= 0 || s.m.position.y < 0) s.m.visible = false;
 		}
 		// The shot, with a slow handheld drift.
-		const sh = (this.reading && this.readShot) || HALL_SHOTS[this.shot];
+		const sh = this.cin?.started ? this.cinShot(this.cin.t, this.cin.dur) : (this.reading && this.readShot) || HALL_SHOTS[this.shot];
+		if (this.cin?.started && this.size) { this.camera.aspect = 16 / 9; this.camera.updateProjectionMatrix(); }
 		const drift = Math.sin(this.t * 0.2) * 0.12 * calm * (this.reading ? 0.3 : 1);
 		// Back the camera off along its line until the shot's width fits.
 		const look = new THREE.Vector3(...sh.look), from = new THREE.Vector3(...sh.pos);
@@ -8067,7 +8610,7 @@ export class HallView {
 		const need = lerp(sh.width, 1.9, tubK) / 2 / Math.tan(hHalf);
 		if (dir.length() < need) dir.setLength(need);
 		from.copy(look).add(dir);
-		this.camera.position.set(from.x + drift, from.y + Math.sin(this.t * 0.31) * 0.03 * calm, from.z - drift * 0.5);
+		this.camera.position.set(from.x + drift, from.y + Math.sin(this.t * 0.31) * 0.03 * calm - (this.cin?.kick || 0) * 0.025 * calm, from.z - drift * 0.5);
 		this.camera.lookAt(look);
 		if (this.bokeh) {
 			const target = sh.focus === 'racks' ? new THREE.Vector3(-0.9, 1.1, -1.7) : this.smith ? this.smith.group.position.clone().setY(1.1) : new THREE.Vector3(0.6, 1.1, 0.55);

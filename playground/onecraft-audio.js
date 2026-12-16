@@ -19,6 +19,11 @@ const GROUPS = {
 	chop: ['chop'],
 	anvil: ['anvil-1', 'anvil-2', 'anvil-3', 'anvil-4'],
 	sizzle: ['sizzle-1', 'sizzle-2', 'sizzle-3'],
+	'grunt-female': ['grunt-female-1', 'grunt-female-2', 'grunt-female-3', 'grunt-female-4'],
+	'shout-knight': ['shout-knight-1', 'shout-knight-2'],
+	'shout-brute': ['shout-brute-1', 'shout-brute-2'],
+	'shout-monk': ['shout-monk-1', 'shout-monk-2'],
+	'shout-hercules': ['shout-hercules-1', 'shout-hercules-2'],
 	'crowd-ambience': ['crowd-ambience'],
 	'crowd-roar': ['crowd-roar'],
 };

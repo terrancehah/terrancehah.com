@@ -41,3 +41,22 @@ music-hall     <- "Medieval: Exploration" by RandomMind
                https://opengameart.org/content/medieval-victory-theme
                https://opengameart.org/content/medieval-exploration
                License: CC0 1.0 (public domain). Converted to mono AAC.
+
+grunt-female-1..4 <- "Female Warrior Grunts" (Grunts HD Deep) by SkyRae, cut into four
+               https://opengameart.org/content/female-warrior-grunts
+               License: CC-BY 3.0. Attribution: SkyRae
+music-inn      <- "Medieval: The Old Tower Inn" by RandomMind (loop version)
+               https://opengameart.org/content/medieval-the-old-tower-inn
+               License: CC0 1.0
+bless-words    <- "Magic Words + Healing" (magic_words), trimmed
+               https://opengameart.org/content/magic-words-healing-sound-effect
+               License: CC0 1.0
+bless-magical  <- "Magic Spell SFX" (magical_6)
+               https://opengameart.org/content/magic-spell-sfx
+               License: CC0 1.0
+bless-roar     <- "CC0 Deep Monster Roar", trimmed
+               https://opengameart.org/content/cc0-deep-monster-roar
+               License: CC0 1.0
+shout-knight/brute/monk/hercules-1..2 <- "Voiceover Pack: Fighter" by Kenney (fight, ready, kill_it, combo, begin, prepare_yourself, multi_kill, winner)
+               https://kenney.nl/assets/voiceover-pack-fighter
+               License: CC0 1.0

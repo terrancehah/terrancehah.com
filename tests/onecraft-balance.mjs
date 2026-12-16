@@ -15,7 +15,7 @@ export function build(type, wielder, quench = null) {
 	const p = PRESETS[OUTLINE[type]];
 	return R.weaponFromOutline(p.outline(), PRESET_GRIP, {
 		type, name: type, colours: p.colours, wielder: wielder === 'baseline' ? null : wielder,
-		trait: quench?.trait || null, strength: quench?.strength ?? null,
+		trait: quench?.trait || null, strength: quench?.strength ?? null, blessing: quench?.blessing || null,
 	});
 }
 
@@ -25,6 +25,9 @@ export const SCENARIOS = [
 	{ id: 'sword+keen rare', type: 'sword', quench: { trait: 'keen', strength: 1.45 } },
 	{ id: 'sword+frost legend', type: 'sword', quench: { trait: 'frostbite', strength: 2 } },
 	{ id: 'sword+storm legend', type: 'sword', quench: { trait: 'storm', strength: 2 } },
+	// Strong magic on a non-staff weapon: any fighter must still do well.
+	{ id: 'sword+fiery rare+bless', type: 'sword', quench: { trait: 'fiery', strength: 1.6, blessing: 'whetstone' } },
+	{ id: 'spear+storm rare', type: 'spear', quench: { trait: 'storm', strength: 1.6 } },
 	{ id: 'axe+heavy rare', type: 'axe', quench: { trait: 'heavy', strength: 1.45 } },
 	// Every quench power on a sword at mid strength (what most real weapons carry).
 	...Object.keys(R.TRAITS).map((t) => ({ id: `q:${t}`, type: 'sword', quench: { trait: t, strength: 1.3 } })),
@@ -77,4 +80,16 @@ if (import.meta.url === `file://${process.argv[1]}`) {
 	console.log('\nFighter x weapon scenario win rate');
 	console.log('scenario'.padEnd(20) + FIGHTERS.filter((x) => x !== 'baseline').map((f) => f.slice(0, 8).padStart(9)).join(''));
 	for (const sc of SCENARIOS) console.log(sc.id.padEnd(20) + FIGHTERS.filter((x) => x !== 'baseline').map((f) => pc(st[f].by[sc.id].w / st[f].by[sc.id].n).padStart(9)).join(''));
+
+	// Mastery check: average win rate in each fighter's mastery scenarios vs the rest.
+	console.log('\nMastery check (avg scenario win rate: with mastery / without)');
+	for (const f of FIGHTERS.filter((x) => x !== 'baseline')) {
+		const inM = [], out = [];
+		for (const sc of SCENARIOS) {
+			const c = st[f].by[sc.id];
+			(R.masters(f, build(sc.type, f, sc.quench)) ? inM : out).push(c.w / c.n);
+		}
+		const avg = (a) => (a.length ? pc(a.reduce((x, y) => x + y, 0) / a.length) : '  -');
+		console.log(`${f.padEnd(9)} ${avg(inM)} (${inM.length})  /  ${avg(out)} (${out.length})`);
+	}
 }

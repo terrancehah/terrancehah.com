@@ -12,7 +12,7 @@ import {
 import { PRESETS, PRESET_GRIP, SHEET, swordOutline } from './onecraft-presets.js';
 import { drawOutline, outlinePath, drawCard, shareCanvas } from './onecraft-card.js';
 import * as sfx from './onecraft-audio.js';
-import { playCutIn } from './onecraft-cutin.js';
+import { playCutIn, maskedWord } from './onecraft-cutin.js';
 import { finishOf, fightSummary as summaryOf } from './onecraft-summary.js';
 import { ODDITIES, matchOddity, oddityScores } from './onecraft-oddities.js';
 import * as onlineApi from './onecraft-online.js';
@@ -123,12 +123,12 @@ const threeReady = import('./onecraft-3d.js')
 		arenaView = new mod.ArenaView();
 		arenaView.onSound = arenaSound;
 		// A relic's ultimate: the eye cut-in with its name, then the leap.
-		arenaView.onCutIn = ({ name, eyes }) => {
+		arenaView.onCutIn = ({ name, eyes, side }) => {
 			// The cin hit itself stays inside the 3D view; mark the ultimate for the result summary.
 			duelEvents.push({ kind: 'cutin', cin: true, time: fight?.time ?? 0 });
 			// The crowd keeps quiet over the cut-in, then reacts to it.
 			crowd.hold = true;
-			const shown = playCutIn({ root: $('arena-stage'), eyes, name: nm.verb(name), colour: '#ffd36a' });
+			const shown = playCutIn({ root: $('arena-stage'), eyes, name: nm.verb(name), colour: '#ffd36a', masked: !!duel?.cloaked && side === 1 });
 			Promise.resolve(shown).then(() => { crowd.hold = false; crowdSay('ultimate', 1, true); });
 			return shown;
 		};
@@ -194,7 +194,7 @@ function show(name) {
 	if (name !== 'arena') sfx.stop('crowd-ambience');
 	// Music: a calm tune in the forge hall, the battle theme in the arena,
 	// none elsewhere (the result screen plays its own short fanfare).
-	sfx.music(name === 'home' ? 'music-hall' : name === 'arena' ? 'music-battle' : null, { volume: name === 'home' ? 0.16 : 0.2 });
+	sfx.music(name === 'home' ? 'music-hall' : name === 'arena' ? 'music-battle' : name === 'fighter' ? 'music-inn' : null, { volume: name === 'home' ? 0.16 : name === 'fighter' ? 0.14 : 0.2 });
 	if (name !== 'armory') { pickingDuel = false; pickSlot = null; }
 	if (name === 'duels' && current !== 'duels') { rk.stale = true; duelOpps = null; }
 	current = name;
@@ -242,6 +242,7 @@ function ensureHallView() {
 		hallView.onStrike = () => { if (current === 'home') sfx.play('anvil', { volume: 0.28, rate: 1.15, detune: 0.05 }); };
 		// A hiss as the work goes in the tub; a clatter as he jolts awake.
 		hallView.onSound = (kind) => {
+			if (kind === 'anvil') { if (current === 'home' || current === 'forge') sfx.play('anvil', { volume: 0.5 }); return; } // the forge-to-empower cinematic
 			if (current !== 'home') return;
 			if (kind === 'quench') sfx.play('slice', { volume: 0.3, rate: 0.45 });
 			else if (kind === 'wake') { sfx.play('clash', { volume: 0.4, rate: 1.3 }); sfx.play('thud', { volume: 0.5, delay: 0.35 }); }
@@ -1494,6 +1495,7 @@ for (const b of document.querySelectorAll('[data-part]')) b.addEventListener('cl
 const STEPS = ['quench', 'blessing']; // the fighter is chosen before each duel
 const stepDone = (step) => (step === 'quench' ? !!draft.trait : step === 'blessing' ? !!draft.blessing : !!draft.wielder);
 
+let empowering = false; // the forge-to-empower cinematic is playing
 function goEmpower(step = draft.step || 'quench') {
 	// The fighters will be needed at the wielder step: start fetching now.
 	threeReady.then((ok) => ok && preloadRigs?.().catch(() => {}));
@@ -1811,7 +1813,16 @@ function renderBlessings() {
 }
 
 function ensureBlessView() {
-	if (!blessView && mod3d) blessView = new mod3d.BlessView();
+	if (!blessView && mod3d) {
+		blessView = new mod3d.BlessView();
+		// Each blesser's sound lands with the light ray (the rite's flare).
+		blessView.onSound = (kind, key) => {
+			if (kind !== 'bless' || current !== 'empower') return;
+			const v = { priest: ['bless-words', 1], divine: ['bless-words', 0.8], angel: ['bless-magical', 1], nun: ['bless-magical', 1], devil: ['bless-roar', 0.6], hercules: ['shout-hercules', 0.85] }[key];
+			if (v) sfx.play(v[0], { volume: 0.7, rate: v[1] });
+		};
+		sfx.preload(['bless-words', 'bless-magical', 'bless-roar', 'shout-hercules']);
+	}
 	return blessView;
 }
 
@@ -1875,18 +1886,49 @@ function fighterSub() {
 	$('fighter-sub').textContent = tx('fighter.sub', { name: nm.weapon(pending.rec), against });
 }
 
+// A fighter's face for the round icons: the head-and-shoulders portrait when the
+// rigs are loaded, else the role's first letter (and a redraw once they arrive).
+let facesAsked = false;
+function faceInner(key) {
+	const pic = stage && mod3d && WIELDERS[key] ? mod3d.portrait(stage, WIELDERS[key].look) : null;
+	if (pic) return `<img class="face-img" src="${pic}" alt="">`;
+	if (!facesAsked) {
+		facesAsked = true;
+		threeReady.then((ok) => ok && preloadRigs?.().then(() => {
+			facesAsked = false;
+			if (current === 'duels') renderDuels();
+			else if (current === 'fighter') renderWielders();
+		}).catch(() => { facesAsked = false; }));
+	}
+	return [...nm.role(key)][0];
+}
+
 function renderWielders(fresh = false) {
 	if (!pending) return;
 	const i = WIELDER_KEYS.indexOf(pending.key);
 	const w = WIELDERS[pending.key];
 	$('carousel-dots').innerHTML = WIELDER_KEYS.map((k, j) => `<span class="${j === i ? 'on' : ''}" style="--dot:${WIELDERS[k].look.body}"></span>`).join('');
 	$('wielder-card').innerHTML = `
-		<span class="choice-icon" style="--icon-bg:${w.look.body}">${[...nm.role(pending.key)][0]}</span>
-		<p class="choice-title">${nm.wielder(pending.key)}</p><p class="choice-sub">${tx('fighter.of', { role: nm.role(pending.key), i: i + 1, n: WIELDER_KEYS.length })}</p>
-		${prosCons(describeL(w.fx))}`;
+		<div class="wielder-head"><span class="choice-icon" style="--icon-bg:${w.look.body}">${faceInner(pending.key)}</span>
+		<div class="wielder-id"><p class="choice-title">${nm.wielder(pending.key)}</p><p class="choice-sub">${tx('fighter.of', { role: nm.role(pending.key), i: i + 1, n: WIELDER_KEYS.length })}</p></div></div>
+		${prosCons(describeL(w.fx))}
+		${tx('mastery.' + pending.key) !== 'mastery.' + pending.key ? `<p class="choice-sub">${esc(tx('fighter.mastery', { what: tx('mastery.' + pending.key) }))}</p>` : ''}`;
 	$('fighter-go').textContent = tx(pending.entrySlot != null ? 'fighter.goEntry' : 'fighter.go', { name: nm.wielder(pending.key) });
+	shoutWielder(pending.key);
 	if (!fresh && stage?.view === carouselView) carouselView.select(i);
 	else mount3d($('carousel-stage'), carouselView, () => current === 'fighter' && carouselView.setWielders(WIELDER_KEYS, hydrate(pending.rec), i), $('carousel-fallback'));
+}
+
+// A fighter's shout when they come into view (debounced while you swipe past).
+// Only the fighters with a recorded shout speak: Vesna and Ilse, Brannoc, Ogg and Pell.
+const WIELDER_SHOUT = { knight: { name: 'shout-knight', rate: 1 }, brute: { name: 'shout-brute', rate: 0.78 }, monk: { name: 'shout-monk', rate: 1 }, duelist: { name: 'grunt-female', rate: 1 }, mystic: { name: 'grunt-female', rate: 0.88 } };
+let shoutTimer = 0;
+function shoutWielder(key) {
+	clearTimeout(shoutTimer);
+	const s = WIELDER_SHOUT[key];
+	if (!s) return;
+	sfx.preload([s.name]);
+	shoutTimer = setTimeout(() => { if (current === 'fighter' && pending?.key === key) sfx.play(s.name, { volume: 0.7, rate: s.rate }); }, 280);
 }
 
 function turnCarousel(d) {
@@ -1949,14 +1991,17 @@ function renderShowcase(w, remount = true) {
 	const rec = $('record-line');
 	rec.hidden = isNew;
 	if (!isNew) {
+		if (!inspectEntry) w = recordOf(w);
 		const wins = w.wins || 0, losses = w.losses || 0;
 		rec.innerHTML = wins + losses
 			? `<span class="rec-w">${tx(wins === 1 ? 'rec.win.one' : 'rec.win.other', { n: wins })}</span><span class="rec-l">${tx(losses === 1 ? 'rec.loss.one' : 'rec.loss.other', { n: losses })}</span><span class="rec-rate">${tx('rec.rate', { p: Math.round((100 * wins) / (wins + losses)) })}</span>`
 			: `<span class="rec-none">${tx('rec.none')}</span>`;
 	}
 	// Inspecting: just the back arrow up top; the name says what this is.
-	$('showcase-title').textContent = isNew ? tx('show.behold') : '';
-	$('showcase-title').hidden = !isNew;
+	$('showcase-title').textContent = isNew ? tx('show.behold') : forgedPrompt ? tx('show.forged') : '';
+	$('showcase-title').hidden = !isNew && !forgedPrompt;
+	$('showcase-inspect').classList.toggle('is-forged', forgedPrompt);
+	$('showcase-duel-label').textContent = tx(forgedPrompt ? 'show.duelNow' : 'show.duel');
 	$('showcase-type').textContent = kindLabel(w);
 	setRarityBadge($('showcase-rarity'), w);
 	// An oddity's name is its own: shown, never edited.
@@ -1979,9 +2024,11 @@ function goShowcase() {
 	renderShowcase(draft);
 }
 
-function inspect(id) {
+let forgedPrompt = false; // a weapon just saved from the forge: nudge the player to duel
+function inspect(id, forged = false) {
 	const rec = store.data.weapons.find((w) => w.id === id);
 	if (!rec) return;
+	forgedPrompt = forged;
 	showcaseMode = 'inspect';
 	inspectId = id;
 	inspectEntry = null;
@@ -1994,12 +2041,14 @@ function inspect(id) {
 function inspectEntryWeapon(slot) {
 	const c = slotChamp(slot);
 	if (!c?.record) return;
+	forgedPrompt = false;
 	const local = store.data.weapons.find((w) => sameEntry(c, w));
 	showcaseMode = 'inspect';
 	inspectId = local ? local.id : null;
 	inspectEntry = { rec: { ...c.record, wins: c.wins || 0, losses: c.losses || 0 }, local: !!local };
 	show('showcase');
-	renderShowcase(hydrate(local || inspectEntry.rec));
+	// Opened from a ranked entry: show the ladder's record (defences count there) so both views tally.
+	renderShowcase(hydrate(local ? { ...local, wins: c.wins || 0, losses: c.losses || 0 } : inspectEntry.rec));
 }
 
 $('name').addEventListener('input', (e) => {
@@ -2087,6 +2136,7 @@ async function startDuel(playerRec, foe, wielder = playerRec.wielder, ranked = n
 	duelEvents = [];
 	duelRng = ranked ? ranked.seed : Date.now() & 0xffffff;
 	fight = createFight(player, opp, duelRng);
+	hpHold = [null, null];
 	updateHud();
 	sfx.preload([...ARENA_SOUNDS, 'music-victory']);
 	sfx.loop('crowd-ambience', { volume: 0.32 });
@@ -2147,8 +2197,12 @@ function runFight() {
 		if (arenaView?.frozen()) acc = 0;
 		while (acc >= STEP && !fight.over && !arenaView?.frozen()) {
 			acc -= STEP;
-			for (const e of stepFight(fight, STEP)) { duelEvents.push(e); onFightEvent(e, names); }
+			const pre = [fight.f[0].hp, fight.f[1].hp];
+			const evs = stepFight(fight, STEP);
+			for (const e of evs) { duelEvents.push(e); onFightEvent(e, names); }
+			holdHp(evs, pre);
 		}
+		if (fight.over) hpHold = [null, null]; // the final bar always matches the sim
 		updateHud();
 		if (fight.over) {
 			const won = fight.winner === 0;
@@ -2218,6 +2272,7 @@ sfx.onMuteChange((muted) => {
 });
 
 function stopFight() {
+	hpHold = [null, null];
 	cancelAnimationFrame(fightRaf);
 	stopSettle();
 	fight = null;
@@ -2459,7 +2514,7 @@ function onFightEvent(e, names) {
 		const p = at(s);
 		const el = document.createElement('div');
 		el.className = cls;
-		el.textContent = text;
+		if (text instanceof Node) el.append(text); else el.textContent = text;
 		// Inside the arena window: big comic words near an edge are pulled in
 		// so they're never cut off (they're centred on their point).
 		box.appendChild(el);
@@ -2478,7 +2533,9 @@ function onFightEvent(e, names) {
 		// An ultimate shouts its name in the cut-in instead, not here.
 		if (e.sig && !e.cin && !matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 		const type = (e.by ? duel?.opp : duel?.player)?.type;
-		if (e.sig) pop('burst is-crit is-signature', nm.verb(e.verb), target, -30);
+		// A cloaked foe's signature stays a censor mosaic.
+		if (e.sig && duel?.cloaked && e.by === 1) pop('burst is-crit is-signature is-masked', maskedWord(nm.verb(e.verb), '#ffd36a'), target, -30);
+		else if (e.sig) pop('burst is-crit is-signature', nm.verb(e.verb), target, -30);
 		else if (e.crit) pop('burst is-crit', word('crit'), target, -30);
 		else if (e.blocked) pop('burst is-block', word('block'), target, -30);
 		else if (HIT_WORDS.has(type)) pop(`burst is-t-${type}`, word(`hit.${type}`), target, -30);
@@ -2626,11 +2683,44 @@ function syncWear(m, side) {
 	}
 }
 
+// The sim lands a blow the moment it is stepped, but a cinematic strike or a
+// life-steal drain plays out after. The bar keeps the earlier HP until the
+// view's impact (a signature cinematic's hit; the drain's ~0.55 s), then
+// shows the sim's HP. hpHold[side] = { hp, rel() } while held.
+let hpHold = [null, null];
+const DRAIN_MS = 550;
+function holdHp(evs, pre) {
+	const f = fight?.f;
+	if (!f || fight.over) return;
+	const c = arenaView?.cine;
+	if (c && !c.hit && stage?.view === arenaView) {
+		// A signature cinematic began: both bars wait for the blow.
+		let t0 = 0;
+		for (let i = 0; i < 2; i++) {
+			const lag = i === c.by && f[i].lifesteal > 0 ? DRAIN_MS : 0;
+			hpHold[i] = { hp: hpHold[i]?.hp ?? pre[i], rel: () => {
+				if (arenaView?.cine === c && !c.hit) return false;
+				t0 ||= performance.now();
+				return performance.now() - t0 >= lag;
+			} };
+		}
+		return;
+	}
+	// A life-stealing blow: the heal shows as the drain reaches the striker.
+	for (const e of evs) {
+		if (e.kind !== 'hit' || !(f[e.by].lifesteal > 0) || hpHold[e.by] || f[e.by].hp <= pre[e.by]) continue;
+		const until = performance.now() + DRAIN_MS;
+		hpHold[e.by] = { hp: pre[e.by], rel: () => performance.now() >= until };
+	}
+}
+
 function updateHud() {
 	const f = (fight || arenaView?.fight)?.f;
 	if (!f) return;
 	for (let i = 0; i < 2; i++) {
-		$(`hp-${i}`).style.width = `${(100 * f[i].hp) / f[i].maxHp}%`;
+		if (hpHold[i]?.rel()) hpHold[i] = null;
+		const hpNow = hpHold[i] ? hpHold[i].hp : f[i].hp;
+		$(`hp-${i}`).style.width = `${(100 * hpNow) / f[i].maxHp}%`;
 		syncWear(f[i], i);
 		syncFx(f[i], i);
 		$(`status-${i}`).textContent = statusText(f[i]);
@@ -2653,8 +2743,12 @@ async function endFight(won, f) {
 	// Fights you start count on your armory weapon, ranked ones too (the ladder keeps its own record).
 	const rec = store.data.weapons.find((w) => w.id === (ranked ? ranked.localId : duel.playerId));
 	if (rec) {
-		if (won) rec.wins = (rec.wins || 0) + 1;
-		else rec.losses = (rec.losses || 0) + 1;
+		// Only ranked fights count in a weapon's wins/losses; friendly ones keep a separate tally.
+		if (ranked) {
+			if (won) rec.wins = (rec.wins || 0) + 1;
+			else rec.losses = (rec.losses || 0) + 1;
+		} else if (won) rec.friendlyWins = (rec.friendlyWins || 0) + 1;
+		else rec.friendlyLosses = (rec.friendlyLosses || 0) + 1;
 	}
 	// if (!ranked) {
 	if (rec || !ranked) {
@@ -2720,7 +2814,14 @@ let arenaTurn = Math.floor(Math.random() * ARENA_KINDS.length);
 
 // The relic a repeat discovery led to: its card is scrolled to and flashed.
 let armoryFocus = null;
+// A weapon's ranked tally: the server's numbers when it has an entry (so the armory and the entry agree), else the local ranked fights it started.
+const recordOf = (w) => { const c = entryOf(w); return c ? { ...w, wins: c.wins || 0, losses: c.losses || 0 } : w; };
+let meAsked = false;
 function renderArmory() {
+	if (!meAsked && !rk.me && acct()?.key && !acct().recovery) {
+		meAsked = true;
+		onlineApi.me().then((me) => { rk.me = me; if (current === 'armory') renderArmory(); }).catch(() => { meAsked = false; });
+	}
 	const list = $('armory');
 	const weapons = [...store.data.weapons].reverse();
 	$('armory-empty').hidden = weapons.length > 0;
@@ -2728,7 +2829,8 @@ function renderArmory() {
 	$('armory-pick').hidden = !pickingDuel;
 	if (pickingDuel) $('armory-pick-text').textContent = pickSlot != null ? tx('armory.pickSlot', { n: pickSlot + 1 }) : tx('armory.pick');
 	list.innerHTML = '';
-	for (const w of weapons) {
+	for (const w0 of weapons) {
+		const w = recordOf(w0);
 		const li = document.createElement('li');
 		// A relic's card is framed in gold and its stamp glows.
 		li.className = `ink-box armory-item${w.oddity ? ' is-relic' : ''}`;
@@ -2849,6 +2951,16 @@ function loadDuelOpps(w) {
 	});
 }
 
+// A challenger card: the weapon leads (big outline, name, type), the fighter is a small line, the rating a badge top-right.
+const challengerCard = ({ thumb, name, type, fighterKey, tags, rating, btn }) => `
+	<div class="opp-main">
+		<div class="opp-head">${thumb}<div class="opp-title"><p class="weapon-name">${esc(name)}</p><p class="armory-type">${esc(type)}</p></div></div>
+		<p class="opp-fighter"><span class="opp-fighter-icon" style="--icon-bg:${WIELDERS[fighterKey].look.body}" aria-hidden="true">${faceInner(fighterKey)}</span><span>${esc(nm.wielder(fighterKey))} · ${esc(nm.role(fighterKey))}</span></p>
+		<p class="duel-tags">${tags}</p>
+	</div>
+	${rating != null ? `<span class="opp-rating" aria-label="${esc(tx('online.foeRating', { n: rating }))}"><b>${rating}</b><small>${esc(tx('online.ratingWord'))}</small></span>` : ''}
+	${btn}`;
+
 const duelTag = (cls, text) => `<span class="duel-tag ${cls}">${esc(text)}</span>`;
 
 async function rankedDuelFrom(entry, o, wielder = null) {
@@ -2924,24 +3036,38 @@ function renderDuels() {
 			const c = it.c;
 			const F = WIELDERS[c.wielder];
 			const cw = c.weapon;
+			li.innerHTML = challengerCard({
+				thumb: outlineSvg(cw.outline, 'opp-thumb'), name: nm.weapon(cw), type: kindLabel(cw) + (c.source.armory ? tx('duels.forgedByYou') : ''),
+				fighterKey: c.wielder, tags: duelTag('is-house', tx('online.tagHouse')), rating: null,
+				btn: `<button class="btn btn-small btn-primary">${tx('duels.fight')}</button>`,
+			});
+			/* old layout (fighter first)
 			li.innerHTML = `
-				<span class="choice-icon challenger-icon" style="--icon-bg:${F.look.body}">${[...nm.role(c.wielder)][0]}</span>
+				<span class="choice-icon challenger-icon" style="--icon-bg:${F.look.body}">${faceInner(c.wielder)}</span>
 				<div><p class="weapon-name">${esc(nm.wielder(c.wielder))}</p><p class="weapon-meta">${esc(nm.role(c.wielder))}</p>
 				<p class="opp-weapon"><svg class="opp-thumb" viewBox="0 0 100 100" aria-hidden="true"><path d="${outlinePath(cw.outline)}" /></svg><span><b>${esc(nm.weapon(cw))}</b> · ${esc(kindLabel(cw))}${c.source.armory ? esc(tx('duels.forgedByYou')) : ''}</span></p>
 				<p class="duel-tags">${duelTag('is-house', tx('online.tagHouse'))}</p></div>
 				<button class="btn btn-small btn-primary">${tx('duels.fight')}</button>`;
+			*/
 			li.querySelector('button').addEventListener('click', () => chooseFighter(w, c, 'duels'));
 		} else {
 			const o = it.o, r = o.record, F = WIELDERS[it.foe.wielder];
 			const cloaked = it.foe.cloaked;
 			const busy = duelBusy === o.weaponId;
 			li.classList.toggle('is-cloaked', cloaked);
+			li.innerHTML = challengerCard({
+				thumb: cloaked ? clothSvg('opp-thumb') : outlineSvg(r.outline, 'opp-thumb'), name: cloaked ? tx('online.hidden') : nm.weapon(r), type: cloaked ? tx('online.relicCloth') : kindLabel(r),
+				fighterKey: it.foe.wielder, tags: duelTag('is-online', tx('online.tagOnline', { owner: o.owner || '?' })), rating: Math.round(o.rating ?? 0),
+				btn: `<button class="btn btn-small btn-primary"${duelBusy ? ' disabled' : ''}>${busy ? tx('online.fighting') : tx('duels.fight')}</button>`,
+			});
+			/* old layout (fighter first)
 			li.innerHTML = `
-				<span class="choice-icon challenger-icon" style="--icon-bg:${F.look.body}">${[...nm.role(it.foe.wielder)][0]}</span>
+				<span class="choice-icon challenger-icon" style="--icon-bg:${F.look.body}">${faceInner(it.foe.wielder)}</span>
 				<div><p class="weapon-name">${esc(nm.wielder(it.foe.wielder))}</p><p class="weapon-meta">${esc(nm.role(it.foe.wielder))}</p>
 				<p class="opp-weapon">${cloaked ? clothSvg('opp-thumb') : outlineSvg(r.outline, 'opp-thumb')}<span><b>${esc(cloaked ? tx('online.hidden') : nm.weapon(r))}</b> · ${esc(cloaked ? tx('online.relicCloth') : kindLabel(r))}${entry ? ` · ${esc(tx('online.foeRating', { n: Math.round(o.rating ?? 0) }))}` : ''}</span></p>
 				<p class="duel-tags">${duelTag('is-online', tx('online.tagOnline', { owner: o.owner || '?' }))}</p></div>
 				<button class="btn btn-small btn-primary"${duelBusy ? ' disabled' : ''}>${busy ? tx('online.fighting') : tx('duels.fight')}</button>`;
+			*/
 			// Ranked weapon: a rated duel on the Worker. Otherwise a plain local fight.
 			// li.querySelector('button').addEventListener('click', () => (entry ? rankedDuelFrom(entry, o) : chooseFighter(w, it.foe, 'duels')));
 			// A ranked weapon picks its fighter in the chooser first, like any duel.
@@ -3052,7 +3178,7 @@ function renderOnline() {
 				<p class="weapon-name">${esc(nm.weapon(r))}</p>
 				<p class="armory-type">${esc(kindLabel(r))} · ${tx('online.rating', { n: Math.round(c.rating ?? 0) })}</p>
 				<p class="armory-record"><span class="rec-w">${tx('armory.w', { n: c.wins || 0 })}</span> <span class="rec-l">${tx('armory.l', { n: c.losses || 0 })}</span></p>
-				<p class="champ-fighter">${wk ? `<span class="champ-fighter-icon" style="--icon-bg:${WIELDERS[wk].look.body}" aria-hidden="true">${[...nm.role(wk)][0]}</span><span>${esc(nm.wielder(wk))}</span>` : ''}</p>
+				<p class="champ-fighter">${wk ? `<span class="champ-fighter-icon" style="--icon-bg:${WIELDERS[wk].look.body}" aria-hidden="true">${faceInner(wk)}</span><span>${esc(nm.wielder(wk))}</span>` : ''}</p>
 				<div class="btn-row champ-actions">
 					<button class="btn btn-small" data-action="ranked-fighter" data-slot="${slot}"${rk.busy ? ' disabled' : ''}>${tx('online.changeFighter')}</button>
 					<!-- <button class="btn btn-small btn-primary" data-action="ranked-find" data-slot="${slot}"${rk.busy ? ' disabled' : ''}>${searching ? tx('online.searching') : tx('online.find')}</button> -->
@@ -3270,6 +3396,7 @@ function renderRankedResult(won) {
 	el.innerHTML = `
 		<p class="ranked-delta">${signed(res.delta)}</p>
 		<p class="online-h">${tx('online.ratingChange', { before: Math.round(res.ratingBefore), after: Math.round(res.ratingAfter), delta: signed(res.delta) })}</p>
+		<p class="ranked-foe-delta">${tx('online.foeRatingChange', { owner: esc(r.owner || '?'), delta: signed(-(res.delta || 0)) })}</p>
 		<p class="opp-weapon">${hide ? clothSvg('opp-thumb') : outlineSvg(rec.outline, 'opp-thumb')}<span>${getLang() === 'zh' ? `${esc(r.owner)}的<b>${esc(hide ? tx('online.hidden') : nm.weapon(rec))}</b> · ${esc(hide ? tx('kind.relic') : kindLabel(rec))}` : `<b>${esc(hide ? tx('online.hidden') : nm.weapon(rec))}</b> · ${esc(hide ? tx('kind.relic') : kindLabel(rec))} · ${tx('online.by', { owner: esc(r.owner) })}`}</span></p>
 		<button class="btn btn-small" data-action="ranked-back">${tx('online.backRanked')}</button>`;
 }
@@ -3313,7 +3440,23 @@ const actions = {
 	},
 	'back-read': () => { renderRead(); show('read'); },
 	'draw-info': () => toggleInfo(),
-	empower: () => goEmpower('quench'),
+	empower: async () => {
+		// The smith hammers the work in a short cinematic (tap to skip), then the quench.
+		if (empowering) return;
+		empowering = true;
+		try {
+			const stageEl = $('forge-stage');
+			const hall = (await threeReady) ? ensureHallView() : null;
+			if (hall && current === 'forge' && await mount3d(stageEl, hall, () => {})) {
+				const skip = () => hall.skipSmithCinematic();
+				stageEl.classList.add('is-smith-cin');
+				stageEl.addEventListener('click', skip);
+				try { await hall.playSmithCinematic(); } finally { stageEl.removeEventListener('click', skip); stageEl.classList.remove('is-smith-cin'); }
+			}
+		} catch (err) { console.warn(err); }
+		empowering = false;
+		if (current === 'forge') goEmpower('quench');
+	},
 	step: (el) => { draft.step = el.dataset.step; renderEmpower(); },
 	'step-back': () => {
 		const i = STEPS.indexOf(draft.step);
@@ -3345,7 +3488,9 @@ const actions = {
 		saveDraft();
 		show('armory');
 	},
-	'save-fight': () => chooseFighter(saveDraft(), null, 'showcase'),
+	// 'save-fight': () => chooseFighter(saveDraft(), null, 'showcase'),
+	// Save it, then show the weapon's own view with a clear Duel button, instead of jumping into a fight.
+	'save-fight': () => inspect(saveDraft().id, true),
 	'quick-duel': () => {
 		const w = latestWeapon();
 		if (w) chooseFighter(w, null, 'home');
@@ -3503,7 +3648,7 @@ function rerenderScreen() {
 		$('empower-name').textContent = nm.type(draft.type).toLowerCase();
 		if (quenchModal.open) { $('quench-result').innerHTML = powerCardHtml(draft); $('quench-modal-title').textContent = draft.prevTrait ? tx('quench.retitle') : tx('quench.title'); }
 		renderEmpower();
-	} else if (current === 'showcase' && draft) renderShowcase(showcaseMode === 'new' ? draft : hydrate(store.data.weapons.find((w) => w.id === inspectId) || inspectEntry?.rec || draft), false);
+	} else if (current === 'showcase' && draft) renderShowcase(showcaseMode === 'new' ? draft : hydrate(inspectEntry ? (() => { const l = store.data.weapons.find((w) => w.id === inspectId); return l ? { ...l, wins: inspectEntry.rec.wins, losses: inspectEntry.rec.losses } : inspectEntry.rec; })() : (store.data.weapons.find((w) => w.id === inspectId) || draft)), false);
 	else if (current === 'fighter') { fighterSub(); renderWielders(); }
 }
 

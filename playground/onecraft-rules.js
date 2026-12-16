@@ -102,8 +102,10 @@ export const MATERIALS = {
 	},
 	// The rare six: each as strong overall as the first six, with its own bent.
 	diamond: {
-		label: 'Diamond', base: '#CFEFF5', shade: '#7FB6C2', note: 'Hardest edge there is; it rarely dulls.', density: 0.9, signature: 'crit',
-		rating: { power: 3, crit: 5, durability: 4, block: 2, speed: 2, magic: 1 }, affinity: { keen: 1, frostbite: 0.5 },
+		label: 'Diamond', base: '#CFEFF5', shade: '#7FB6C2', note: 'Hardest edge there is; it rarely dulls.', density: 0.65, signature: 'crit',
+		// Light and quick (a pure build drops ratings of 1-2 a tier, so speed 3 keeps it nimble).
+		// was: density 0.9, speed 2
+		rating: { power: 3, crit: 5, durability: 4, block: 2, speed: 3, magic: 1 }, affinity: { keen: 1, frostbite: 0.5 },
 	},
 	ruby: {
 		label: 'Ruby', base: '#C2203A', shade: '#6E0F1F', note: 'Burns hot in the hand; hits like a hammer.', density: 1, signature: 'power',
@@ -219,16 +221,22 @@ export function weaponStats(a, type, colours = DEFAULT_COLOURS, pxPerM = 360, ma
 	const k = 7800 * 0.3 * massMul;
 	let mass = 0, mv = 0, inertia = 0;
 	const partMass = { head: 0, haft: 0, grip: 0 };
+	let geo = 0; // the same mass at density 1: how big the drawing is
 	for (const b of bins) {
 		// The head is bulkier wherever the player's head seam puts it.
-		const m = b.area * k * partThickness(type, b.part) * (MATERIALS[colours[b.part]] || MATERIALS.iron).density * (b.part === 'head' ? bulk : 1);
+		const dens = (MATERIALS[colours[b.part]] || MATERIALS.iron).density;
+		const m = b.area * k * partThickness(type, b.part) * dens * (b.part === 'head' ? bulk : 1);
+		geo += m / dens;
 		mass += m;
 		mv += m * b.v;
 		inertia += m * b.v * b.v;
 		partMass[b.part] += m;
 	}
 	// Keep weapons holdable: squash extreme masses, keep their distribution.
-	const squash = mass > 0 ? clamp(mass, 0.4, 14) / mass : 1;
+	// The squash follows the drawing's size, not its weight, so a huge mace
+	// still weighs what its materials make it (oak light, gold heavy).
+	// was: const squash = mass > 0 ? clamp(mass, 0.4, 14) / mass : 1;
+	const squash = mass > 0 ? clamp(mass * (geo > 10 ? 10 / geo : 1), 0.4, 16) / mass : 1;
 	mass *= squash;
 	inertia *= squash;
 	for (const p of PARTS) partMass[p] *= squash;
@@ -458,16 +466,35 @@ export function offerBlessers(rng = Math.random, n = 3) {
 }
 
 // Who swings it. Each has their own look in the arena.
-// Balanced with tests/onecraft-balance.mjs: each wins 45-55% against the other
-// four with the same weapon. Speed edges snowball (a fast hit shoves the foe's
-// wind-up out of reach), so rateMul stays within a few percent of 1.
+// Balanced with tests/onecraft-balance.mjs. The weapon is the main thing, so
+// the fighter's own edge is small (each wins 46-54% against the other four,
+// and a little over half against a bare hand). On top of that each has a
+// mastery: weapon kinds (or light weapons) they do better with. Nothing is
+// locked, a strong weapon still shines in anyone's hands. Speed edges snowball
+// (a fast hit shoves the foe's wind-up out of reach), so rateMul stays near 1.
+//   fx: always on (the UI describes this bag)
+//   mastery: { types, light (max kg), fx } extra fx when the weapon qualifies
 export const WIELDERS = {
-	knight: { label: 'Sir Brannoc', role: 'Knight', fx: { hpAdd: 20, blockAdd: 0.05, rateMul: 0.97 }, look: { body: '#2F4BA0', hat: 'helm', build: 1.05 } },
-	duelist: { label: 'Vesna', role: 'Duelist', fx: { rateMul: 1.08, critAdd: 0.06, dodgeAdd: 0.06, hpAdd: -15 }, look: { body: '#2E7A78', hat: 'feather', build: 0.92 } },
-	brute: { label: 'Ogg', role: 'Brute', fx: { dmgMul: 1.18, staggerAdd: 0.1, missMul: 1.6 }, look: { body: '#8A5A33', hat: 'horns', build: 1.2 } },
-	mystic: { label: 'Ilse', role: 'Mystic', fx: { potencyMul: 1.35, dmgMul: 0.97, hpAdd: 14 }, look: { body: '#6B4C8A', hat: 'hood', build: 0.95 } },
-	monk: { label: 'Brother Pell', role: 'Monk', fx: { dodgeAdd: 0.1, counter: 0.15, dmgMul: 0.95 }, look: { body: '#D08A2E', hat: 'band', build: 0.98 } },
+	knight: { label: 'Sir Brannoc', role: 'Knight', fx: { hpAdd: 12, blockAdd: 0.035, rateMul: 0.98 }, mastery: { types: ['sword'], fx: { dmgMul: 1.03, blockAdd: 0.02 } }, look: { body: '#2F4BA0', hat: 'helm', build: 1.05 } },
+	duelist: { label: 'Vesna', role: 'Duelist', fx: { rateMul: 1.06, critAdd: 0.045, dodgeAdd: 0.045, hpAdd: -8 }, mastery: { types: ['spear', 'scythe'], fx: { rateMul: 1.03, critAdd: 0.03 } }, look: { body: '#2E7A78', hat: 'feather', build: 0.92 } },
+	brute: { label: 'Ogg', role: 'Brute', fx: { dmgMul: 1.14, staggerAdd: 0.07, missMul: 1.4 }, mastery: { types: ['blunt', 'axe'], fx: { staggerAdd: 0.08, missMul: 0.9 } }, look: { body: '#8A5A33', hat: 'horns', build: 1.2 } },
+	mystic: { label: 'Ilse', role: 'Mystic', fx: { potencyMul: 1.3, dmgMul: 0.98, hpAdd: 14 }, mastery: { types: ['staff'], fx: { potencyMul: 1.12, hpAdd: 8 } }, look: { body: '#6B4C8A', hat: 'hood', build: 0.95 } },
+	monk: { label: 'Brother Pell', role: 'Monk', fx: { dodgeAdd: 0.08, counter: 0.12, dmgMul: 0.98 }, mastery: { types: ['bow', 'gun'], light: 2, fx: { dodgeAdd: 0.03, missMul: 0.9 } }, look: { body: '#D08A2E', hat: 'band', build: 0.98 } },
+	// knight: { label: 'Sir Brannoc', role: 'Knight', fx: { hpAdd: 20, blockAdd: 0.05, rateMul: 0.97 } },
+	// duelist: { fx: { rateMul: 1.08, critAdd: 0.06, dodgeAdd: 0.06, hpAdd: -15 } },
+	// brute: { fx: { dmgMul: 1.18, staggerAdd: 0.1, missMul: 1.6 } },
+	// mystic: { fx: { potencyMul: 1.35, dmgMul: 0.97, hpAdd: 14 } },
+	// monk: { fx: { dodgeAdd: 0.1, counter: 0.15, dmgMul: 0.95 } },
 };
+
+// The mastery fx if this wielder is good with this weapon, else null.
+export function masteryFx(w) {
+	const m = WIELDERS[w.wielder]?.mastery;
+	if (!m) return null;
+	const ok = m.types?.includes(w.type) || (m.light != null && (w.stats?.mass ?? Infinity) <= m.light);
+	return ok ? m.fx : null;
+}
+export const masters = (wielderKey, w) => !!masteryFx({ ...w, wielder: wielderKey });
 
 // Oddities are 1 of 1 and get one random bonus on top of everything else.
 export const ODDITY_BONUSES = {
@@ -504,7 +531,7 @@ export const TYPE_FX = {
 export function traitFx(w) {
 	if (!w.trait || !TRAITS[w.trait]) return { fx: {}, potency: 1 };
 	const strength = w.strength ?? RARITY[w.rarity]?.power ?? 1;
-	const potency = strength * (WIELDERS[w.wielder]?.fx.potencyMul ?? 1) * (w.stats?.potency ?? 1) * (TYPE_FX[w.type]?.potencyMul ?? 1);
+	const potency = strength * (WIELDERS[w.wielder]?.fx.potencyMul ?? 1) * (masteryFx(w)?.potencyMul ?? 1) * (w.stats?.potency ?? 1) * (TYPE_FX[w.type]?.potencyMul ?? 1);
 	return { fx: TRAITS[w.trait].fx(potency), potency };
 }
 
@@ -616,6 +643,7 @@ export function effectsOf(w) {
 	const list = [traitFx(w).fx, TYPE_FX[w.type] || {}];
 	if (BLESSINGS[w.blessing]) list.push(BLESSINGS[w.blessing].fx);
 	if (WIELDERS[w.wielder]) list.push(WIELDERS[w.wielder].fx);
+	if (masteryFx(w)) list.push(masteryFx(w));
 	if (ODDITY_BONUSES[w.bonus]) list.push(ODDITY_BONUSES[w.bonus].fx);
 	return list;
 }
