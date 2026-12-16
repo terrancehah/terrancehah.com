@@ -194,7 +194,9 @@ function show(name) {
 	if (name !== 'arena') sfx.stop('crowd-ambience');
 	// Music: a calm tune in the forge hall, the battle theme in the arena,
 	// none elsewhere (the result screen plays its own short fanfare).
-	sfx.music(name === 'home' ? 'music-hall' : name === 'arena' ? 'music-battle' : name === 'fighter' ? 'music-inn' : null, { volume: name === 'home' ? 0.16 : name === 'fighter' ? 0.14 : 0.2 });
+	// A loss crossfades the battle theme into the defeat tune on the result screen (wins keep the fanfare).
+	const lost = name === 'result' && document.querySelector('[data-screen="result"]')?.classList.contains('is-loss');
+	sfx.music(lost ? 'music-defeat' : name === 'home' ? 'music-hall' : name === 'arena' ? 'music-battle' : name === 'fighter' ? 'music-inn' : null, { volume: name === 'home' ? 0.16 : name === 'fighter' ? 0.14 : 0.2 });
 	if (name !== 'armory') { pickingDuel = false; pickSlot = null; }
 	if (name === 'duels' && current !== 'duels') { rk.stale = true; duelOpps = null; }
 	current = name;
@@ -1910,7 +1912,7 @@ function renderWielders(fresh = false) {
 	$('carousel-dots').innerHTML = WIELDER_KEYS.map((k, j) => `<span class="${j === i ? 'on' : ''}" style="--dot:${WIELDERS[k].look.body}"></span>`).join('');
 	$('wielder-card').innerHTML = `
 		<div class="wielder-head"><span class="choice-icon" style="--icon-bg:${w.look.body}">${faceInner(pending.key)}</span>
-		<div class="wielder-id"><p class="choice-title">${nm.wielder(pending.key)}</p><p class="choice-sub">${tx('fighter.of', { role: nm.role(pending.key), i: i + 1, n: WIELDER_KEYS.length })}</p></div></div>
+		<div class="wielder-id"><p class="choice-title">${nm.wielder(pending.key)}</p><!-- <p class="choice-sub">${tx('fighter.of', { role: nm.role(pending.key), i: i + 1, n: WIELDER_KEYS.length })}</p> --><p class="choice-sub">${nm.role(pending.key)}</p></div></div>
 		${prosCons(describeL(w.fx))}
 		${tx('mastery.' + pending.key) !== 'mastery.' + pending.key ? `<p class="choice-sub">${esc(tx('fighter.mastery', { what: tx('mastery.' + pending.key) }))}</p>` : ''}`;
 	$('fighter-go').textContent = tx(pending.entrySlot != null ? 'fighter.goEntry' : 'fighter.go', { name: nm.wielder(pending.key) });
@@ -1921,7 +1923,7 @@ function renderWielders(fresh = false) {
 
 // A fighter's shout when they come into view (debounced while you swipe past).
 // Only the fighters with a recorded shout speak: Vesna and Ilse, Brannoc, Ogg and Pell.
-const WIELDER_SHOUT = { knight: { name: 'shout-knight', rate: 1 }, brute: { name: 'shout-brute', rate: 0.78 }, monk: { name: 'shout-monk', rate: 1 }, duelist: { name: 'grunt-female', rate: 1 }, mystic: { name: 'grunt-female', rate: 0.88 } };
+const WIELDER_SHOUT = { knight: { name: 'shout-knight', rate: 1 }, brute: { name: 'shout-brute', rate: 0.85 }, monk: { name: 'grunt-female', rate: 1 }, duelist: { name: 'shout-monk', rate: 1 }, mystic: { name: 'grunt-female', rate: 0.88 } };
 let shoutTimer = 0;
 function shoutWielder(key) {
 	clearTimeout(shoutTimer);
@@ -2138,7 +2140,7 @@ async function startDuel(playerRec, foe, wielder = playerRec.wielder, ranked = n
 	fight = createFight(player, opp, duelRng);
 	hpHold = [null, null];
 	updateHud();
-	sfx.preload([...ARENA_SOUNDS, 'music-victory']);
+	sfx.preload([...ARENA_SOUNDS, 'music-victory', 'music-defeat']);
 	sfx.loop('crowd-ambience', { volume: 0.32 });
 	// A colosseum or a temple courtyard, turn and turn about.
 	arenaTurn = (arenaTurn + 1) % ARENA_KINDS.length;
@@ -2225,28 +2227,85 @@ function runFight() {
 
 // ------------------------------------------------------------- sound ---
 
-const ARENA_SOUNDS = ['swing', 'clash', 'parry', 'thud', 'slice', 'chop', 'crowd-ambience', 'crowd-roar'];
+const ARENA_SOUNDS = ['swing', 'swing-heavy', 'swing-staff', 'clash', 'parry', 'parry-wood', 'thud', 'slice', 'chop', 'crowd-ambience', 'crowd-roar', 'status-burn', 'status-freeze', 'status-storm', 'status-poison', 'hit-blunt', 'hit-sword', 'hit-sword-crit', 'hit-axe', 'hit-axe-crit', 'hit-mace', 'hit-mace-crit', 'hit-wood', 'hit-pierce', 'hit-crit', 'ko-thump', 'break', 'bow-release', 'bow-crit', 'bow-flyby', 'dodge'];
+const STATUS_SOUND = { burning: ['status-burn', 0.5], frozen: ['status-freeze', 0.55], 'struck by lightning': ['status-storm', 0.5], poisoned: ['status-poison', 0.4], cracked: ['break', 0.8] };
 const BLADED = new Set(['sword', 'axe', 'spear', 'scythe']);
 // What the arena hears: blades whoosh, ring off each other, bite or thud.
-function arenaSound(kind, { type, shot } = {}) {
+const WOODEN = new Set(['staff', 'bow']);
+function arenaSound(kind, { type, shot, wood, foe, foeWood, by } = {}) {
 	const sharp = BLADED.has(type);
-	if (kind === 'swing') sfx.play('swing', { volume: 0.45, rate: type === 'blunt' ? 0.8 : type === 'staff' ? 0.9 : 1.05 });
+	// Metal only rings on metal: a bow, staff or wooden/bone head on either side makes it a knock.
+	const soft = (t, w) => WOODEN.has(t) || !!w;
+	const metalOnMetal = !soft(type, wood) && !soft(foe, foeWood);
+	if (kind === 'swing') {
+		// Heavy heads whoosh low, staves swish light; a bow's swing is the draw, so it stays silent (the release follows).
+		// Unsharpened weapons (maces, staves, bows) all swing with the heavy swish, slowed a touch.
+		if (type === 'bow') { /* the draw is silent; the release follows */ }
+		else if (!sharp) sfx.play('dodge', { volume: 0.5, rate: 0.85 });
+		else sfx.play('swing', { volume: 0.45, rate: 1.05 });
+		// if (type === 'blunt') sfx.play('swing-heavy', { volume: 0.5 });
+		// else if (type === 'staff') sfx.play('swing-staff', { volume: 0.4 });
+		// else if (type !== 'bow') sfx.play('swing', { volume: 0.45, rate: 1.05 });
+	}
 	else if (kind === 'shot') {
 		// Loosing: a fast whoosh for arrows and bolts, a sharp crack for guns.
 		if (shot === 'bullet') sfx.play('chop', { volume: 0.8, rate: 1.6 });
-		else sfx.play('swing', { volume: 0.5, rate: shot === 'arrow' ? 1.5 : 1.2 });
+		else if (shot === 'arrow') {
+			sfx.play('bow-release', { volume: 0.7 });
+			sfx.play('bow-flyby', { volume: 0.5, delay: 0.08 });
+		}
+		// A staff's bolt sounds of its element; an unquenched one gets the airy staff swish.
+		else {
+			const fb = fight?.f?.[by];
+			const el = fb?.element === 'burn' ? 'status-burn' : fb?.element === 'frost' ? 'status-freeze' : fb?.element === 'venom' ? 'status-poison' : fb?.storm ? 'status-storm' : null;
+			if (el) sfx.play(el, { volume: 0.45, rate: 1.15 });
+			else sfx.play('swing-staff', { volume: 0.45 });
+		}
+		// else sfx.play('swing', { volume: 0.5, rate: 1.2 });
 	}
-	else if (kind === 'block') sfx.play('clash', { volume: 0.75 });
+	else if (kind === 'block') {
+		if (metalOnMetal) sfx.play('clash', { volume: 0.75 });
+		else {
+			sfx.play('hit-wood', { volume: 0.8 });
+			if (type === 'blunt' || foe === 'blunt') sfx.play('hit-blunt', { volume: 0.45 });
+		}
+	}
 	else if (kind === 'parry') {
-		sfx.play('parry', { volume: 0.95 });
-		crowdRoar(0.22, 2);
+		if (metalOnMetal) sfx.play('parry', { volume: 0.95 });
+		else sfx.play('parry-wood', { volume: 0.95 });
+		sfx.play('dodge', { volume: 0.25, delay: 0.06 }); // the attacker is thrown off
+		crowdRoar(0.35, 2);
 	} else if (kind === 'hit' || kind === 'crit') {
 		const big = kind === 'crit';
-		if (sharp) sfx.play(type === 'axe' ? 'chop' : 'slice', { volume: big ? 0.9 : 0.7 });
-		sfx.play('thud', { volume: sharp ? (big ? 0.6 : 0.35) : big ? 1 : 0.8, rate: type === 'blunt' ? 0.85 : 1 });
+		// Each weapon family has its own body: blades slice or chop, maces crunch, staves knock, bows and spears thunk.
+		// Sword/scythe, axe and mace land with their own flesh-hit clip as the main body (crits use the heavier take).
+		const fleshy = { sword: 'sword', scythe: 'sword', axe: 'axe', blunt: 'mace' }[type];
+		if (fleshy) {
+			sfx.play('hit-' + fleshy + (big ? '-crit' : ''), { volume: big ? 0.95 : 0.8 });
+			sfx.play('thud', { volume: big ? 0.15 : 0.08, rate: type === 'blunt' ? 0.85 : 1 });
+			if (big && soft(type, wood)) sfx.play('hit-wood', { volume: 0.5 });
+			if (big) crowdRoar(0.3, 2.5);
+			return;
+		}
+		const body = type === 'blunt' ? 'hit-blunt' : type === 'staff' ? 'hit-wood' : type === 'spear' ? 'hit-pierce' : null; // bows land like the gun did: just the body thud
+		// const body = type === 'blunt' ? 'hit-blunt' : type === 'staff' ? 'hit-wood' : (type === 'bow' || type === 'spear') ? 'hit-pierce' : null;
+		if (sharp && type !== 'spear') sfx.play(type === 'axe' ? 'chop' : 'slice', { volume: big ? 0.9 : 0.7 });
+		if (body) sfx.play(body, { volume: big ? 0.75 : 0.65 });
+		sfx.play('thud', { volume: sharp || body ? (big ? 0.45 : 0.25) : big ? 1 : 0.8, rate: type === 'blunt' ? 0.85 : 1 });
+		// The crit's heavy layer matches the weapon: only metal blades ring.
+		if (big && type !== 'bow') sfx.play(type === 'blunt' ? 'hit-blunt' : (type === 'spear' ? 'hit-pierce' : (soft(type, wood) ? 'hit-wood' : 'hit-crit')), { volume: type === 'blunt' ? 0.9 : 0.55, rate: type === 'blunt' ? 0.85 : 1 });
+		// A bow's crit adds the arrow's hard impact on top of the thud.
+		if (big && type === 'bow') sfx.play('bow-crit', { volume: 0.8 });
 		if (big) crowdRoar(0.3, 2.5);
-	} else if (kind === 'ko') crowdRoar(0.6, 4);
-	else if (kind === 'dodge') sfx.play('swing', { volume: 0.35, rate: 1.4 });
+	} else if (kind === 'ko') {
+		sfx.play('ko-thump', { volume: 0.8 });
+		crowdRoar(0.6, 4);
+	}
+	else if (kind === 'dodge') {
+		// An arrow whistles past; anything else is a blade's whoosh.
+		if (type === 'bow') sfx.play('bow-flyby', { volume: 0.5 });
+		else sfx.play('dodge', { volume: 0.45 });
+	}
 	else if (kind === 'flash') {
 		// A crit: the arena window flashes white for a moment.
 		const st = $('arena-stage');
@@ -2330,7 +2389,8 @@ function startSettle(won, winnerSide) {
 		// No defeat music: a low thud and a muted crowd.
 		sfx.play('thud', { volume: 0.6, rate: 0.5 });
 		crowdRoar(0.25, stampAt / 1000 + 0.3);
-		arenaView?.celebrate?.(winnerSide);
+		// (Was celebrate(winnerSide): the orbit always circles the player's fighter, lying KO'd.)
+		arenaView?.celebrate?.(0, true);
 		arenaView?.throwTrash?.(1 - winnerSide);
 	}
 	later(() => crowdSay(won ? 'win' : 'lose', 1, true), calm ? 100 : 700);
@@ -2500,8 +2560,10 @@ function crowdReact(e) {
 	} else if (e.kind === 'ko' && !e.timeout) crowdSay('ko', 1, true);
 }
 
+const popSlotUse = [];
 function onFightEvent(e, names) {
 	crowdReact(e);
+	if (e.kind === 'status' && STATUS_SOUND[e.status]) sfx.play(STATUS_SOUND[e.status][0], { volume: STATUS_SOUND[e.status][1] });
 	if (e.kind === 'status' && e.status === 'staggered') staggerUntil[e.on] = performance.now() + 900;
 	if (stage?.view === arenaView) arenaView.event(e);
 	const side = e.kind === 'hit' || e.kind === 'poke' ? e.by : e.kind === 'miss' ? (e.dodged ? 1 - e.by : e.by) : e.kind === 'status' || e.kind === 'parry' ? e.on : -1;
@@ -2510,19 +2572,41 @@ function onFightEvent(e, names) {
 	const box = $('bursts');
 	const r = box.getBoundingClientRect();
 	const at = (s) => (arenaView && stage?.view === arenaView ? arenaView.project(s, r.width, r.height) : { x: r.width * (s ? 0.72 : 0.28), y: r.height * 0.35 });
+	// Scatter: each fighter's words take turns on a ring of slots around their head and shoulders (outer side),
+	// least recently used first, so simultaneous words never sit on one point. Each follows the live fighter.
+	const SLOTS = [[1.0, -0.9], [1.6, -0.2], [1.2, 0.7], [0.3, -1.5], [0.4, 1.1], [1.9, -1.0]];
+	const sz0 = Math.min(1.15, Math.max(0.7, r.width / 900)) * (e.kind === 'hit' && fight?.f?.[e.by]?.dmg ? Math.min(1.2, Math.max(0.8, 0.8 + 0.2 * e.dmg / fight.f[e.by].dmg)) : 1);
 	const pop = (cls, text, s, dy = 0) => {
-		const p = at(s);
 		const el = document.createElement('div');
 		el.className = cls;
 		if (text instanceof Node) el.append(text); else el.textContent = text;
-		// Inside the arena window: big comic words near an edge are pulled in
-		// so they're never cut off (they're centred on their point).
+		el.style.setProperty('--pop-sz', sz0.toFixed(2));
 		box.appendChild(el);
-		const hw = el.offsetWidth / 2 + 6, hh = el.offsetHeight / 2 + 6;
-		el.style.left = `${Math.min(r.width - hw, Math.max(hw, p.x))}px`;
-		el.style.top = `${Math.min(r.height - hh, Math.max(hh, p.y + dy))}px`;
+		const hw = (el.offsetWidth / 2) * sz0 + 6, hh = (el.offsetHeight / 2) * sz0 + 6;
+		const used = (popSlotUse[s] ||= SLOTS.map(() => 0));
+		let k = 0;
+		for (let i = 1; i < SLOTS.length; i++) if (used[i] < used[k]) k = i;
+		used[k] = performance.now() + Math.random();
+		const R = 62 * sz0, out = s ? 1 : -1;
+		const ox = out * SLOTS[k][0] * R + (Math.random() * 14 - 7), oy = SLOTS[k][1] * R + (Math.random() * 14 - 7);
+		const place = () => {
+			const p = at(s);
+			// Edge clamping, so words near an edge are never cut off (they're centred on their point).
+			el.style.left = `${Math.min(r.width - hw, Math.max(hw, p.x + ox))}px`;
+			el.style.top = `${Math.min(r.height - hh, Math.max(hh, p.y + oy))}px`;
+		};
+		place();
 		el.style.setProperty('--tilt', `${(Math.random() * 16 - 8).toFixed(1)}deg`);
-		setTimeout(() => el.remove(), 1000);
+		// Re-projected every frame while it lives (shake, knock-back and camera moves can't detach it). Wall-clock
+		// life, so a hit-stop freeze never eats it: always >= 0.9 s.
+		const born = performance.now();
+		const follow = () => {
+			if (!el.isConnected) return;
+			place();
+			if (performance.now() - born < 1000) requestAnimationFrame(follow); else el.remove();
+		};
+		requestAnimationFrame(follow);
+		// setTimeout(() => el.remove(), 1000);
 	};
 	const bubble = (cls, text, s, dy = 0) => pop(`bubble ${cls}`, text, s, dy);
 	if (e.kind === 'hit') {

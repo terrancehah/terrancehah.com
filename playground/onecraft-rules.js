@@ -249,7 +249,8 @@ export function weaponStats(a, type, colours = DEFAULT_COLOURS, pxPerM = 360, ma
 	const speed = clamp((2.4 / Math.sqrt(inertia + 0.15)) * tv('speed'), 0.6, 4.5);
 	// Weight helps the blow: fully up to 6 kg, then with diminishing returns,
 	// so a huge drawing can't carry a weapon to the top on size alone.
-	const heft = mass <= 6 ? mass * 1.25 : 7.5 + 4 * (1 - Math.exp(-(mass - 6) / 4));
+	// const heft = mass <= 6 ? mass * 1.25 : 7.5 + 4 * (1 - Math.exp(-(mass - 6) / 4));
+	const heft = mass <= 6 ? mass * 1.25 : 7.5 + 0.8 * (mass - 6);
 	const power = (7.5 + heft) * (0.85 + reach * 0.25) * (TYPES[type]?.mult ?? 1) * tv('power');
 	const integrity = levels.durability >= 6 ? Infinity : Math.round(tv('durability'));
 	const crit = 0.05 + tv('crit');
@@ -303,7 +304,7 @@ export const TRAITS = {
 	keen: { label: 'Keen', kind: 'Edge', colour: '#1B140F', fx: (p) => ({ dmgMul: 1 + 0.18 * p }) },
 	lucky: { label: 'Lucky', kind: 'Fortune', colour: '#B8892A', fx: (p) => ({ critAdd: 0.25 * p }) },
 	swift: { label: 'Swift', kind: 'Tempo', colour: '#2E7A78', fx: (p) => ({ rateMul: 1 + 0.4 * p, blockAdd: -0.03 }) },
-	heavy: { label: 'Heavy', kind: 'Force', colour: '#5E5245', fx: (p) => ({ staggerAdd: 0.2 * p, dmgMul: 1 + 0.05 * p, rateMul: 0.9 }) },
+	heavy: { label: 'Heavy', kind: 'Force', colour: '#5E5245', fx: (p) => ({ staggerAdd: 0.2 * p, staggerUncapped: true, dmgMul: 1 + 0.05 * p, rateMul: 0.9 }) },
 	vampiric: { label: 'Vampiric', kind: 'Curse', colour: '#7A1F2E', fx: (p) => ({ lifesteal: 0.3 * p, hpAdd: -10 }) },
 	berserk: { label: 'Berserk', kind: 'Fury', colour: '#A3361C', fx: (p) => ({ berserk: 0.45 * p, blockAdd: -0.06 }) },
 	tempered: { label: 'Tempered', kind: 'Steel', colour: '#46505A', fx: (p) => ({ toughMul: 1 + 0.6 * p, blockAdd: 0.06 * p, hpAdd: 18 * p, rateMul: 0.96 }) },
@@ -476,7 +477,7 @@ export function offerBlessers(rng = Math.random, n = 3) {
 //   mastery: { types, light (max kg), fx } extra fx when the weapon qualifies
 export const WIELDERS = {
 	knight: { label: 'Sir Brannoc', role: 'Knight', fx: { hpAdd: 12, blockAdd: 0.035, rateMul: 0.98 }, mastery: { types: ['sword'], fx: { dmgMul: 1.03, blockAdd: 0.02 } }, look: { body: '#2F4BA0', hat: 'helm', build: 1.05 } },
-	duelist: { label: 'Vesna', role: 'Duelist', fx: { rateMul: 1.06, critAdd: 0.045, dodgeAdd: 0.045, hpAdd: -8 }, mastery: { types: ['spear', 'scythe'], fx: { rateMul: 1.03, critAdd: 0.03 } }, look: { body: '#2E7A78', hat: 'feather', build: 0.92 } },
+	duelist: { label: 'Vesna', role: 'Duelist', fx: { rateMul: 1.07, critAdd: 0.045, dodgeAdd: 0.045, hpAdd: -8 }, mastery: { types: ['spear', 'scythe'], fx: { rateMul: 1.03, critAdd: 0.03 } }, look: { body: '#2E7A78', hat: 'feather', build: 0.92 } },
 	brute: { label: 'Ogg', role: 'Brute', fx: { dmgMul: 1.14, staggerAdd: 0.07, missMul: 1.4 }, mastery: { types: ['blunt', 'axe'], fx: { staggerAdd: 0.08, missMul: 0.9 } }, look: { body: '#8A5A33', hat: 'horns', build: 1.2 } },
 	mystic: { label: 'Ilse', role: 'Mystic', fx: { potencyMul: 1.3, dmgMul: 0.98, hpAdd: 14 }, mastery: { types: ['staff'], fx: { potencyMul: 1.12, hpAdd: 8 } }, look: { body: '#6B4C8A', hat: 'hood', build: 0.95 } },
 	monk: { label: 'Brother Pell', role: 'Monk', fx: { dodgeAdd: 0.08, counter: 0.12, dmgMul: 0.98 }, mastery: { types: ['bow', 'gun'], light: 2, fx: { dodgeAdd: 0.03, missMul: 0.9 } }, look: { body: '#D08A2E', hat: 'band', build: 0.98 } },
@@ -521,7 +522,8 @@ export const TYPE_FX = {
 	spear: { closeMul: 0.85, poke: true },
 	scythe: { critAdd: 0.06, blockAdd: -0.03, poke: true },
 	staff: { potencyMul: 1.35, magicMul: 1.25 },
-	bow: { potencyMul: 1.1, walkMul: 1.12, dodgeAdd: 0.05 },
+	// bow: { potencyMul: 1.1, walkMul: 1.12, dodgeAdd: 0.05 },
+	bow: { potencyMul: 1.1, walkMul: 1.12, dodgeAdd: 0.05 }, // was 0.05; 0.03 tried; dodge vs shots now diminishing instead
 	gun: {},
 	// An oddity's twist: its bonus (below) is bigger, and it's hard to read.
 	oddity: { dodgeAdd: 0.08 },
@@ -665,6 +667,7 @@ export function makeFighter(w, side) {
 		signature: ODDITIES[w.oddity]?.signature || null, swings: 0,
 	};
 	let rate = 1;
+	let staggerRaw = 0; // the Heavy quench's stagger: the specialist quench skips the soft cap
 	for (const fx of effectsOf(w)) {
 		if (fx.dmgMul) f.dmg *= fx.dmgMul;
 		if (fx.rateMul) rate *= fx.rateMul;
@@ -673,7 +676,8 @@ export function makeFighter(w, side) {
 		if (fx.blockAdd) f.block += fx.blockAdd;
 		if (fx.dodgeAdd) f.dodge += fx.dodgeAdd;
 		if (fx.missMul) f.miss *= fx.missMul;
-		if (fx.staggerAdd) f.stagger += fx.staggerAdd;
+		// if (fx.staggerAdd) f.stagger += fx.staggerAdd;
+		if (fx.staggerAdd) { if (fx.staggerUncapped) staggerRaw += fx.staggerAdd; else f.stagger += fx.staggerAdd; }
 		if (fx.lifesteal) f.lifesteal += fx.lifesteal;
 		if (fx.thorns) f.thorns += fx.thorns;
 		if (fx.counter) f.counter += fx.counter;
@@ -691,19 +695,39 @@ export function makeFighter(w, side) {
 	// Parry: the clean, rarer half of blocking, from the guard alone (swing
 	// speed already pays off in more blows; it isn't counted twice).
 	f.parry = clamp(f.block * 0.45, 0, 0.12);
-	f.typeFx = TYPE_FX[w.type] || {};
+	// f.typeFx = TYPE_FX[w.type] || {};
+	// A per-fighter copy (never mutate TYPE_FX): weight scales the type's perks.
+	f.typeFx = { ...(TYPE_FX[w.type] || {}) };
+	const lerp = (m, pts) => { // piecewise-linear through [kg, value] points, flat outside
+		if (m <= pts[0][0]) return pts[0][1];
+		for (let i = 1; i < pts.length; i++) if (m <= pts[i][0]) return pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * (m - pts[i - 1][0]) / (pts[i][0] - pts[i - 1][0]);
+		return pts[pts.length - 1][1];
+	};
+	if (w.type === 'blunt') {
+		// A heavier mace staggers more and crushes guards harder.
+		f.stagger += lerp(f.mass, [[3, 0.06], [6, 0.1], [16, 0.18]]) - (TYPE_FX.blunt.staggerAdd || 0);
+		f.typeFx.blockCut = lerp(f.mass, [[3, 0.7], [6, 0.8], [16, 0.9]]);
+	}
+	if (w.type === 'axe') f.typeFx.breakWear = lerp(f.mass, [[3, 1.5], [6, 2], [16, 3]]);
+	let lightDodge = 0;
+	if (w.type === 'staff' || w.type === 'gun') lightDodge = lerp(f.mass, [[1, 0.03], [3, 0]]);
+	f.dodge += lightDodge;
 	// Weight slows the feet too: light weapons move a little quicker, very
 	// heavy ones (8 kg+) about 15% slower, and dodge a little less.
 	f.walk = FIGHT.walk * clamp(1.08 - 0.025 * f.mass, 0.8, 1.05) * (TYPE_FX[w.type]?.walkMul ?? 1);
-	f.dodge -= Math.max(0, f.mass - 5) * 0.01;
+	// f.dodge -= Math.max(0, f.mass - 5) * 0.01;
+	f.dodge *= clamp(1 - 0.06 * Math.max(0, f.mass - 5), 0.35, 1);
 	f.dodge = clamp(f.dodge, 0, 0.3);
+	// Stagger sources (brute, mastery, mace weight, heavy quench) stack with diminishing returns: each flinch is a free
+	// hit, so the pile-up on a brute's mace was a snowball. Soft cap s/(1+2s).
+	f.stagger = f.stagger / (1 + 2 * f.stagger) + staggerRaw;
 	f.miss = clamp(f.miss, 0.02, 0.4);
 	f.hp = Math.max(60, f.hp);
 	return {
 		...f, maxHp: f.hp, maxIntegrity: f.integrity,
 		x: side === 0 ? -FIGHT.start / 2 : FIGHT.start / 2, z: 0,
 		phase: 'idle', t: 0, cool: 0.4 + side * 0.3,
-		frost: 0, frozen: 0, burn: 0, venom: 0, venomT: 0, slowT: 0, stunned: 0,
+		frost: 0, frozen: 0, freezeN: 0, lastFrozenAt: -Infinity, burn: 0, venom: 0, venomT: 0, slowT: 0, stunned: 0,
 	};
 }
 
@@ -749,13 +773,15 @@ function hurt(s, target, amount, by) {
 	}
 }
 
+const STAGGER_IMMUNE = 1.2; // seconds a staggered fighter cannot be staggered again
 function strike(s, me, foe, scale = 1, counter = false) {
 	const rng = s.rng;
 	const gap = apart(me, foe);
 	const shot = me.ranged ? RANGED[me.ranged] : null;
 	// A signature blow (every few swings, never a counter) can't miss in reach.
 	const sig = me.signature && !counter && ++me.swings % me.signature.every === 0 ? me.signature : null;
-	if (gap > me.reach + 0.1 || (!sig && rng() < me.miss + foe.dodge + (shot ? shot.dodge : 0))) {
+	// if (gap > me.reach + 0.1 || (!sig && rng() < me.miss + foe.dodge + (shot ? shot.dodge : 0))) {
+	if (gap > me.reach + 0.1 || (!sig && rng() < me.miss + (shot ? foe.dodge / (1 + 3 * foe.dodge) + shot.dodge : foe.dodge))) {
 		emit(s, { kind: 'miss', by: me.side, dodged: gap <= me.reach + 0.1 && foe.dodge > 0 });
 		return;
 	}
@@ -812,7 +838,13 @@ function strike(s, me, foe, scale = 1, counter = false) {
 		foe.slowT = 4;
 		if (foe.frost >= 3) {
 			foe.frost = 0;
-			foe.frozen = 0.9 + 0.3 * p;
+			// foe.frozen = 0.9 + 0.3 * p;
+			// Diminishing returns: 1st freeze full, 2nd x0.75, 3rd+ x0.5. The count
+			// resets after 8 s unfrozen (measured from when the last freeze ended).
+			if (s.time - (foe.lastFrozenAt ?? -Infinity) > 8) foe.freezeN = 0;
+			foe.freezeN = (foe.freezeN ?? 0) + 1;
+			foe.frozen = (0.9 + 0.3 * p) * (foe.freezeN === 1 ? 1 : foe.freezeN === 2 ? 0.75 : 0.5);
+			foe.lastFrozenAt = s.time + foe.frozen;
 			foe.phase = 'idle';
 			emit(s, { kind: 'status', on: foe.side, status: 'frozen' });
 		} else emit(s, { kind: 'status', on: foe.side, status: 'chilled', stacks: foe.frost });
@@ -826,13 +858,19 @@ function strike(s, me, foe, scale = 1, counter = false) {
 		foe.venomDps = 0.6 * p;
 		emit(s, { kind: 'status', on: foe.side, status: 'poisoned', stacks: foe.venom });
 	}
-	if (me.stagger && (foe.phase === 'windup' ? rng() < me.stagger * 1.6 : rng() < me.stagger)) {
-		foe.phase = 'recover';
-		foe.t = 0;
+	// if (me.stagger && (foe.phase === 'windup' ? rng() < me.stagger * 1.6 : rng() < me.stagger)) {
+	// A staggered foe shrugs off further staggers for a moment (stagger immunity), so stacked stagger sources
+	// cannot chain-lock them: that snowball (free hits after each flinch) was what made the brute's mace win ~65%.
+	if (me.stagger && s.time >= (foe.stagUntil ?? 0) && (foe.phase === 'windup' ? rng() < me.stagger * 1.6 : rng() < me.stagger)) {
+		foe.stagUntil = s.time + STAGGER_IMMUNE;
+		// foe.phase = 'recover';
+		// foe.t = 0;
+		if (foe.phase === 'windup') foe.t = Math.max(0, foe.t - 0.45 * (foe.wl ?? foe.windup)); else { foe.phase = 'recover'; foe.t = 0; }
 		stepToward(foe, me, -0.2);
 		emit(s, { kind: 'status', on: foe.side, status: 'staggered' });
 	}
-	if (!counter && foe.counter && foe.phase !== 'swing' && rng() < foe.counter) strike(s, foe, me, 0.6, true);
+	// if (!counter && foe.counter && foe.phase !== 'swing' && rng() < foe.counter) strike(s, foe, me, 0.6, true);
+	if (!counter && !me.ranged && foe.counter && foe.phase !== 'swing' && rng() < foe.counter) strike(s, foe, me, 0.6, true);
 }
 
 function tickStatus(s, me, foe, dt) {
@@ -910,9 +948,9 @@ export function stepFight(s, dt) {
 			else if (keep && gap < keep) {
 				if (!slideAlongEdge(me, foe, me.walk * RANGED_FX.retreat * t)) stepToward(me, foe, -me.walk * RANGED_FX.retreat * t);
 			} else if (gap < 0.7) stepToward(me, foe, -me.walk * 0.6 * t);
-			if (me.cool <= 0 && gap <= me.reach) { me.phase = 'windup'; me.t = 0; }
+			if (me.cool <= 0 && gap <= me.reach) { me.phase = 'windup'; me.t = 0; const jit = Math.min(0.2, 0.09 * me.windup); me.wl = me.windup * (1 - jit + 2 * jit * s.rng()); }
 		} else if (me.phase === 'windup') {
-			if (me.t >= me.windup) { me.phase = 'swing'; me.t = 0; }
+			if (me.t >= (me.wl ?? me.windup)) { me.phase = 'swing'; me.t = 0; }
 		} else if (me.phase === 'swing') {
 			if (me.t >= FIGHT.swing && me.ranged) {
 				// Loose the shot: it lands (or misses) when it arrives.

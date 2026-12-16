@@ -3409,6 +3409,47 @@ function inkMaterial(width) {
 	return mat;
 }
 
+// KO spiral eyes (the "loose" variant of onecraft-koeyes-preview.html): one
+// ink spiral drawn once to a transparent texture, shared by every decal.
+function drawSpiralEye(g, cx, cy, r, o = {}) {
+	const turns = o.turns || 2.5, seed = o.seed || 1;
+	const rnd = (i) => { const s = Math.sin(i * 12.9898 + seed * 78.233) * 43758.5453; return s - Math.floor(s); };
+	g.save(); g.lineCap = 'round'; g.lineJoin = 'round';
+	const steps = Math.round(turns * 40), a0 = rnd(99) * 6.28;
+	let px = null, py = null;
+	for (let i = 0; i <= steps; i++) {
+		const t = i / steps, a = a0 + t * turns * Math.PI * 2;
+		const rad = r * (0.08 + 0.84 * t) * (1 + (rnd(i) - 0.5) * 0.08 + Math.sin(a * 0.5 + seed) * 0.04); // uneven
+		const x = cx + Math.cos(a) * rad, y = cy + Math.sin(a) * rad * 0.95;
+		if (px !== null) {
+			g.lineWidth = Math.max(1, r * (0.2 - 0.12 * t)) * (0.9 + rnd(i + 7) * 0.2); // thick centre to thin rim
+			g.strokeStyle = '#1b140f'; g.beginPath(); g.moveTo(px, py); g.lineTo(x, y); g.stroke();
+		}
+		px = x; py = y;
+	}
+	g.restore();
+}
+let koEyeTex = null;
+function koEyeTexture() {
+	if (koEyeTex) return koEyeTex;
+	const c = document.createElement('canvas');
+	c.width = c.height = 128;
+	drawSpiralEye(c.getContext('2d'), 64, 64, 60, { turns: 2.2, seed: 5 });
+	koEyeTex = new THREE.CanvasTexture(c);
+	koEyeTex.colorSpace = THREE.SRGBColorSpace;
+	return koEyeTex;
+}
+// Per rig tuning of the decals, as fractions of the head mesh: dx slides both
+// eyes sideways, eye is the height up the head, dz pushes out (+) of the face,
+// s scales the spirals, gap is each eye's offset from the centre.
+const KO_EYES = {
+	knight: { dx: 0, eye: 0.62, dz: 0.02, s: 1, gap: 0.2 },
+	duelist: { dx: 0, eye: 0.62, dz: 0.02, s: 1, gap: 0.2 },
+	brute: { dx: 0, eye: 0.62, dz: 0.02, s: 1, gap: 0.2 },
+	mystic: { dx: 0, eye: 0.62, dz: 0.02, s: 1, gap: 0.2 },
+	monk: { dx: 0, eye: 0.62, dz: 0.02, s: 1, gap: 0.2 },
+};
+
 class Rig {
 	constructor(key, scheme = null) {
 		const src = rigReady(key);
@@ -3761,8 +3802,73 @@ class Rig {
 		}
 		this.mixer.update(dt);
 	}
+	// Knocked out: two spirals ride the head bone over the painted eyes, each
+	// spinning on its own centre (still when motion is reduced).
+	koEyes(dt, calm) {
+		if (!this.ko) {
+			this.ko = [];
+			const head = this.model.getObjectByName('head');
+			const skull = this.meshes.find((m) => m.isSkinnedMesh && /head/i.test(m.name) && !/hat|helm|hood/i.test(m.name)) || this.meshes.find((m) => m.isSkinnedMesh && /head/i.test(m.name));
+			const bi = skull ? skull.skeleton.bones.indexOf(head) : -1;
+			if (!head || bi < 0) return;
+			skull.geometry.computeBoundingBox();
+			const bb = skull.geometry.boundingBox, size = bb.getSize(new THREE.Vector3()), cen = bb.getCenter(new THREE.Vector3());
+			// Mesh space to the head bone's own space (pose-independent).
+			const m = skull.skeleton.boneInverses[bi].clone().multiply(skull.bindMatrix);
+			const sc = m.getMaxScaleOnAxis(), t = KO_EYES[this.key] || KO_EYES.knight;
+			const face = new THREE.Vector3(0, 0, 1).transformDirection(m);
+			const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), face);
+			for (const sx of [-1, 1]) {
+				const pm = new THREE.Vector3(cen.x + (t.dx + sx * t.gap) * size.x, bb.min.y + t.eye * size.y, bb.max.z - 0.1 * size.z + t.dz * size.z);
+				const p = pm.clone().applyMatrix4(m);
+				const pivot = new THREE.Group();
+				pivot.position.copy(p);
+				pivot.quaternion.copy(q);
+				// Skin coloured disc under the spiral hides the painted eye: the
+				// average light texel of the face around this eye.
+				const skin = new THREE.Color(0xe0b896);
+				const map = skull.material?.map, img = map?.image, uv = skull.geometry.attributes.uv, pa = skull.geometry.attributes.position;
+				if (img?.width && uv) {
+					if (!skull.userData.koPx) {
+						const cv = document.createElement('canvas');
+						cv.width = img.width; cv.height = img.height;
+						const cg = cv.getContext('2d', { willReadFrequently: true });
+						cg.drawImage(img, 0, 0);
+						skull.userData.koPx = cg.getImageData(0, 0, cv.width, cv.height).data;
+					}
+					const px = skull.userData.koPx, v = new THREE.Vector3();
+					let r = 0, gg = 0, bl = 0, n = 0;
+					for (let i = 0; i < pa.count; i++) {
+						if (v.fromBufferAttribute(pa, i).distanceTo(pm) > 0.3 * size.x) continue;
+						const o = (Math.min(img.height - 1, Math.floor(uv.getY(i) * img.height)) * img.width + Math.min(img.width - 1, Math.floor(uv.getX(i) * img.width))) * 4;
+						if ((px[o] + px[o + 1] + px[o + 2]) / 3 < 110) continue;
+						r += px[o]; gg += px[o + 1]; bl += px[o + 2]; n++;
+					}
+					if (n) skin.setRGB(r / n / 255, gg / n / 255, bl / n / 255, THREE.SRGBColorSpace);
+				}
+				const disc = new THREE.Mesh(new THREE.CircleGeometry(0.58, 24), new THREE.MeshBasicMaterial({ color: skin, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+				disc.scale.setScalar(0.3 * size.x * sc * t.s);
+				disc.renderOrder = 4;
+				disc.frustumCulled = false;
+				pivot.add(disc);
+				const mat = new THREE.MeshBasicMaterial({ map: koEyeTexture(), transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+				const eye = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat);
+				eye.scale.setScalar(0.3 * size.x * sc * t.s);
+				eye.renderOrder = 5;
+				eye.frustumCulled = false;
+				eye.rotation.z = sx > 0 ? 2 : 0;
+				pivot.add(eye);
+				head.add(pivot);
+				eye.userData.disc = disc;
+				this.ko.push(eye);
+			}
+		}
+		if (!calm) for (const e of this.ko) e.rotation.z -= dt * (Math.PI * 2) / 1.5; // one turn per 1.5 s, both the same way
+	}
 	dispose() {
 		this.mixer.stopAllAction();
+		for (const e of this.ko || []) { e.parent?.removeFromParent(); e.geometry.dispose(); e.material.dispose(); const d = e.userData.disc; if (d) { d.geometry.dispose(); d.material.dispose(); } }
+		this.ko = null;
 		for (const m of this.mats) m.dispose();
 	}
 }
@@ -4642,6 +4748,8 @@ export class ArenaView {
 		this.colours = recs.map((r) => TRAITS[r.trait]?.colour || null);
 		this.types = recs.map((r) => r.type);
 		this.ranged = recs.map((r) => !!TYPES[r.type]?.ranged);
+		// Wooden or bone heads knock instead of ring (the sound layers check this).
+		this.woody = recs.map((r) => ['oak', 'worldtree', 'bone'].includes(r.colours?.head));
 		this.powers = recs.map((r) => r.trait || null);
 		for (const p of this.sprites || []) { p.m.removeFromParent(); p.m.material.dispose(); }
 		this.sprites = [];
@@ -4812,7 +4920,7 @@ export class ArenaView {
 			// White sparks fly where the blades meet.
 			this.sprite(m.point, 'spark-01', { n: 8, colour: '#FFFFFF', size: 0.45, life: 0.4, rise: 0.3, spread: 0.35 });
 			this.sprite(m.point, 'star-06', { colour: '#FFFFFF', size: 1.3, life: 0.18, rise: 0, spread: 0 });
-			this.onSound?.('parry', { type: this.types[by], at: m.point });
+			this.onSound?.('parry', { type: this.types[by], wood: this.woody[by], foe: this.types[on], foeWood: this.woody[on], at: m.point });
 			if (!calm) {
 				this.shake = 0.18;
 				this.punch = 0.8;
@@ -4835,7 +4943,7 @@ export class ArenaView {
 				this.popNumber(target, e.dmg, 'block');
 				const m = this.ranged?.[e.by] ? { point: this.warriors[target].position.clone().setY(1.1), along1: new THREE.Vector3(1, 0, 0), along2: new THREE.Vector3(0, 1, 0) } : this.bladesMeet(e.by, target);
 				this.fx.clash(m.point, m.along1, m.along2);
-				this.onSound?.('block', { type: this.types[e.by], at: m.point });
+				this.onSound?.('block', { type: this.types[e.by], wood: this.woody[e.by], foe: this.types[target], foeWood: this.woody[target], at: m.point });
 			} else {
 				// A clean hit: a white flash, a slash across the body, and
 				// the blow pushes them back.
@@ -4888,7 +4996,7 @@ export class ArenaView {
 					this.sprite(body, 'flame-01', { n: 8, colour: '#FFC24A', size: 0.9, life: 0.7, rise: 1.6, spread: 0.7 });
 					this.sprite(body, 'spark-01', { n: 14, colour: '#FFF1B0', size: 0.5, life: 0.5, rise: 0.4, spread: 1.2 });
 				}
-				this.onSound?.(e.crit ? 'crit' : 'hit', { type: this.types[e.by], at });
+				this.onSound?.(e.crit ? 'crit' : 'hit', { type: this.types[e.by], wood: this.woody[e.by], at });
 			}
 			if (!calm) {
 				const F = HIT_FEEL[this.types[e.by]] || HIT_FEEL.sword;
@@ -4900,8 +5008,17 @@ export class ArenaView {
 				// hit-stop: the world holds its breath. A plain hit plays the weapon's
 				// own stages (frozen, then dragging, then snapping back); a crit or
 				// signature keeps its long single freeze.
-				if (e.cin || e.sig || e.crit || e.blocked) this.stop = e.cin ? 0.6 : e.sig ? 0.45 : e.crit ? 0.24 : 0.07;
-				else this.hitTL = F.tl.map((g) => ({ ...g }));
+				if (e.cin || e.sig || e.crit || e.blocked) {
+					const dk = clamp(0.7 + 0.6 * (e.dmg || 0) / Math.max(1, this.fight.f[e.by]?.dmg || 1), 0.7, 1.6);
+					this.stop = e.cin ? Math.min(0.7, 0.6 * dk) : (e.sig ? 0.45 : e.crit ? 0.24 : 0.07) * (e.blocked ? 1 : dk);
+				} // (Old: this.stop = e.cin ? 0.6 : e.sig ? 0.45 : e.crit ? 0.24 : 0.07;)
+				else {
+					// Real hit-stop: the weapon's stages summed into one freeze (both rigs and
+					// the sim hold), scaled by how hard the blow was, Smash-style.
+					const base = F.tl.reduce((n, g) => n + g.dur, 0);
+					this.stop = base * clamp(0.7 + 0.6 * (e.dmg || 0) / Math.max(1, this.fight.f[e.by]?.dmg || 1), 0.7, 1.6);
+				}
+				// (Old: this.hitTL = F.tl.map((g) => ({ ...g }));)
 				if (e.sig) { this.shake = e.cin ? 0.42 : 0.34; this.punch = 2; }
 			}
 			this.beat?.(e.crit ? 'crit' : e.blocked ? 'block' : 'hit', target);
@@ -4918,7 +5035,7 @@ export class ArenaView {
 			// Afterimage puffs and a streak where he was.
 			this.sprite(where.clone().setY(1.0), 'smoke-04', { n: 3, colour: '#CFE3FF', size: 1.0, life: 0.5, rise: 0.1, spread: 0.5, add: false });
 			this.sprite(where.clone().setY(1.0), 'trace-01', { n: 3, colour: '#FFFFFF', size: 1.2, life: 0.28, rise: 0, spread: 0.3, rot: Math.PI / 2 });
-			this.onSound?.('dodge');
+			this.onSound?.('dodge', { type: this.types[e.by] });
 			s.dodgeDir = Math.random() < 0.5 ? -1 : 1;
 			// A big, very fast escape (1.2 m in 0.08 s), a held beat, then a slow
 			// return: sideways or straight back, picked at random.
@@ -5564,7 +5681,7 @@ export class ArenaView {
 			this.scene.add(flash);
 			this.shots.push({ m: flash, from, to: from, t: 0, dur: 0.12, kind: 'flash' });
 		}
-		this.onSound?.('shot', { type: this.types[e.by], shot: kind });
+		this.onSound?.('shot', { type: this.types[e.by], shot: kind, by: e.by });
 	}
 	// A drawn bow: the weapon's own string bends into a V. Its two ends stay at
 	// the limb tips and its middle follows the drawing hand (the string's
@@ -5867,7 +5984,7 @@ export class ArenaView {
 	// down. winnerSide: 0 or 1; -1 (a draw) circles the pair. The stage keeps
 	// rendering; stopCelebrate() (or the next setFighters) ends it.
 	static CELEBRATE_TURN = 8;
-	celebrate(winnerSide = -1) {
+	celebrate(winnerSide = -1, lying = false) {
 		if (this.cine) {
 			// Never leave the leaper in the air or the world held.
 			if (this.warriors[this.cine.by]) this.warriors[this.cine.by].position.y = 0;
@@ -5876,7 +5993,7 @@ export class ArenaView {
 		this.stop = 0;
 		this.hitTL = [];
 		this.shot = { kind: 'wide', t: 0, dur: Infinity, side: 0, cut: false };
-		this.celeb = { side: winnerSide === 0 || winnerSide === 1 ? winnerSide : -1, t: 0, a0: null };
+		this.celeb = { side: winnerSide === 0 || winnerSide === 1 ? winnerSide : -1, t: 0, a0: null, lying: !!lying };
 	}
 	stopCelebrate() { this.celeb = null; this.clearParty(); }
 
@@ -6307,10 +6424,10 @@ export class ArenaView {
 			const won = over && this.fight.winner === i;
 			const rig = this.rigs?.[i];
 			if (rig) {
-				const t = fi.phase === 'windup' ? fi.t / fi.windup : fi.phase === 'swing' ? fi.t / 0.24 : fi.phase === 'recover' ? fi.t / fi.recover : 0;
+				const t = fi.phase === 'windup' ? fi.t / (fi.wl ?? fi.windup) : fi.phase === 'swing' ? fi.t / 0.24 : fi.phase === 'recover' ? fi.t / fi.recover : 0;
 				const speed = dt > 0 ? moved / dt : 0;
 				let drv = { type: fi.type, phase: over ? 'idle' : fi.phase, t, variant: s.variant, moving: speed, dying: over && !won, won };
-				let rdt = frozen ? 0 : dt;
+				let rdt = frozen || this.stop > 0 ? 0 : dt; // (hit-stop holds both rigs)
 				const cine = this.cine, mine = cine?.by === i;
 				if (cine) {
 					// Held: all but the leaper stand still until the blow lands.
@@ -6318,6 +6435,7 @@ export class ArenaView {
 					if (mine && cine.state === 'act') drv = this.cinePose(drv, cine, rig);
 				}
 				rig.drive(drv, rdt);
+				if (over && !won) rig.koEyes(dt, reducedMotion());
 				if (rig.bowFx) this.stepBow(i, rig, dt);
 				const lunge = ['windup', 'swing', 'recover'].includes(fi.phase) && !over && !fi.ranged ? pose(fi.type, fi.phase, clamp(t, 0, 1), s.variant).lunge * 0.6 : 0;
 				place(lunge);
@@ -6342,7 +6460,7 @@ export class ArenaView {
 			}
 			if (!(over && !won)) war.rotation.z = s.lean;
 			if (!frozen && !(over && !won)) {
-				const t = fi.phase === 'windup' ? fi.t / fi.windup : fi.phase === 'swing' ? fi.t / 0.24 : fi.phase === 'recover' ? fi.t / fi.recover : 0;
+				const t = fi.phase === 'windup' ? fi.t / (fi.wl ?? fi.windup) : fi.phase === 'swing' ? fi.t / 0.24 : fi.phase === 'recover' ? fi.t / fi.recover : 0;
 				let p = pose(fi.type, over ? 'idle' : fi.phase, clamp(t, 0, 1), s.variant);
 				if (fi.phase === 'idle' || over) {
 					p.arm += Math.sin(this.time * 3 + i) * 0.06;
@@ -6543,11 +6661,11 @@ export class ArenaView {
 		const hFov = 2 * Math.atan(Math.tan(vFov / 2) * this.camera.aspect);
 		let d = Math.max(4.6, (gap / 2 / Math.tan(hFov / 2)) * 0.78);
 		// Punch-in on a hit, eased back out.
-		this.punch = Math.max(0, this.punch - dt * 3);
+		this.punch = Math.max(0, this.punch - (this.rawDt ?? dt) * 3); // (real time: no stall in hit-stop)
 		// (The punch-in scales the whole camera offset from the look target, below:
 		// it only ever moves along the view direction, never up or sideways.)
 		const pk = 1 - this.punch * 0.12;
-		this.shake = Math.max(0, this.shake - dt);
+		this.shake = Math.max(0, this.shake - (this.rawDt ?? dt));
 		const sx = this.shake ? (Math.random() - 0.5) * this.shake * this.shakeBias[0] : 0;
 		const sy = this.shake ? (Math.random() - 0.5) * this.shake * this.shakeBias[1] : 0;
 		if (!this.shake) this.shakeBias = [1, 1];
@@ -6561,7 +6679,8 @@ export class ArenaView {
 		d *= 0.8 + 0.2 * ie;
 		let cx = this.camMid;
 		if (this.fight.over) {
-			const w = this.warriors[this.fight.winner];
+			// (Was the winner: the orbit now always circles the player's fighter, side 0.)
+			const w = this.warriors[0]; // this.warriors[this.fight.winner]
 			this.orbit += dt * 0.5;
 			cx += (w.position.x - cx) * Math.min(1, this.orbit);
 			angle += this.orbit * 0.6;
@@ -6620,8 +6739,9 @@ export class ArenaView {
 			if (cel.a0 === null) cel.a0 = this.camPos ? Math.atan2(this.camPos.x - ox, this.camPos.z - oz) : 0;
 			const a = cel.a0 + (cel.t / ArenaView.CELEBRATE_TURN) * Math.PI * 2;
 			const rad = (w ? 3.4 : 6.4) * narrow;
-			pos.set(ox + Math.sin(a) * rad, w ? 0.85 : 2.4, oz + Math.cos(a) * rad);
-			look.set(ox, w ? 1.3 : 1.0, oz);
+			// (A fighter lying KO'd on the floor: the camera drops low and looks at the ground.)
+			pos.set(ox + Math.sin(a) * rad, w ? (cel.lying ? 0.6 : 0.85) : 2.4, oz + Math.cos(a) * rad);
+			look.set(ox, w ? (cel.lying ? 0.35 : 1.3) : 1.0, oz);
 			shot.cut = false;
 		}
 		// The ultimate: after the cut-in, a hard cut to one wide, high three-

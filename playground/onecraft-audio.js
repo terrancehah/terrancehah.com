@@ -12,8 +12,11 @@ const MUSIC_MUTE_KEY = 'oneCraft.musicMuted';
 // repeats don't sound mechanical.
 const GROUPS = {
 	swing: ['swing-1', 'swing-2', 'swing-3', 'swing-4'],
+	'swing-heavy': ['swing-heavy-1', 'swing-heavy-2'],
+	'swing-staff': ['swing-staff-1', 'swing-staff-2'],
 	clash: ['clash-1', 'clash-2', 'clash-3', 'clash-4', 'clash-5'],
 	parry: ['parry-1', 'parry-2'],
+	'parry-wood': ['parry-wood-1', 'parry-wood-2'],
 	thud: ['thud-1', 'thud-2', 'thud-3', 'thud-4'],
 	slice: ['slice-1', 'slice-2'],
 	chop: ['chop'],
@@ -26,6 +29,26 @@ const GROUPS = {
 	'shout-hercules': ['shout-hercules-1', 'shout-hercules-2'],
 	'crowd-ambience': ['crowd-ambience'],
 	'crowd-roar': ['crowd-roar'],
+	'hit-sword': ['hit-sword-1', 'hit-sword-2'],
+	'hit-sword-crit': ['hit-sword-crit-1', 'hit-sword-crit-2'],
+	'hit-axe': ['hit-axe-1', 'hit-axe-2'],
+	'hit-axe-crit': ['hit-axe-crit-1', 'hit-axe-crit-2'],
+	'hit-mace': ['hit-mace-1', 'hit-mace-2'],
+	'hit-mace-crit': ['hit-mace-crit-1', 'hit-mace-crit-2'],
+	'hit-blunt': ['hit-blunt-1', 'hit-blunt-2'],
+	'hit-wood': ['hit-wood-1', 'hit-wood-2'],
+	'hit-pierce': ['hit-pierce-1', 'hit-pierce-2'],
+	'hit-crit': ['hit-crit-1', 'hit-crit-2'],
+	'ko-thump': ['ko-thump-1', 'ko-thump-2'],
+	break: ['break-1', 'break-2'],
+	'bow-release': ['bow-release'],
+	'bow-crit': ['bow-crit'],
+	'bow-flyby': ['bow-flyby-1', 'bow-flyby-2'],
+	dodge: ['dodge-1', 'dodge-2', 'dodge-3'],
+	'status-burn': ['status-burn'],
+	'status-freeze': ['status-freeze'],
+	'status-storm': ['status-storm'],
+	'status-poison': ['status-poison'],
 };
 
 let ctx = null, master = null, musicBus = null;
