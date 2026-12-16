@@ -57,6 +57,50 @@ bless-magical  <- "Magic Spell SFX" (magical_6)
 bless-roar     <- "CC0 Deep Monster Roar", trimmed
                https://opengameart.org/content/cc0-deep-monster-roar
                License: CC0 1.0
-shout-knight/brute/monk/hercules-1..2 <- "Voiceover Pack: Fighter" by Kenney (fight, ready, kill_it, combo, begin, prepare_yourself, multi_kill, winner)
+shout-hercules-1..2 <- "Voiceover Pack: Fighter" by Kenney (fight, ready, kill_it, combo, begin, prepare_yourself, multi_kill, winner)
                https://kenney.nl/assets/voiceover-pack-fighter
                License: CC0 1.0
+shout-knight/brute/monk-1..2 <- "Male grunt/yelling sounds" by HaelDB (1yell13, 1yell16, 1yell5, 2yell11, 3grunt4, 1yell9)
+               https://opengameart.org/content/male-gruntyelling-sounds
+               License: CC0 1.0 (also offered as OGA-BY 3.0)
+
+music-defeat   <- "Medieval: The Bard's Tale" (loop version) by RandomMind (CC0)
+               https://opengameart.org/content/medieval-the-bards-tale
+               License: CC0 1.0. Converted to AAC (80 kbps).
+
+status-burn   <- "8 Magic Attacks" (8 RPG battle magic SFX) by leohpaz, 04_Fire_explosion_04_medium
+status-freeze <- same pack, 13_Ice_explosion_01
+status-storm  <- same pack, 18_Thunder_02
+status-poison <- same pack, 46_Poison_01
+               (trimmed to ~1.5 s, mono AAC)
+               https://opengameart.org/content/8-magic-attacks
+               License: CC-BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+
+hit-blunt, hit-wood, hit-pierce, hit-crit, ko-thump, break (-1, -2)
+            <- "Impact Sounds" by Kenney (www.kenney.nl): impactPunch_heavy, impactWood_heavy,
+               impactMining, impactMetal_heavy, impactSoft_heavy, impactPlate_heavy (trimmed, mono AAC)
+               https://kenney.nl/assets/impact-sounds
+               License: CC0 1.0 (public domain)
+
+bow-release, bow-crit <- "Crossbow Firing and Hitting Target" by Ali_6868 (Freesound 384919),
+               the firing/twang part and the impact part (cut from the HQ preview, mono AAC)
+               https://freesound.org/s/384919/
+               License: CC0 1.0 (public domain)
+
+bow-flyby (-1, -2) <- "Swishes Sound Pack" (swish-2, swish-12), OpenGameArt
+               https://opengameart.org/content/swishes-sound-pack
+               License: CC0 1.0 (public domain). Converted to mono AAC.
+
+parry-wood (-1, -2) <- "Impact Sounds" by Kenney (www.kenney.nl): impactPlank_medium_000/001 (sped up 1.25x),
+               layered with a trimmed dodge swish (mono AAC)
+               https://kenney.nl/assets/impact-sounds
+               License: CC0 1.0 (public domain)
+
+swing-heavy (-1, -2) <- sword swing clips pitched down (speed 0.6) layered with a low-passed wind sweep (mono AAC)
+swing-staff (-1, -2) <- "8 Magic Attacks" by leohpaz (25_Wind_01 head, trimmed) and a sped-up swing clip (mono AAC)
+
+hit-sword, hit-sword-crit, hit-mace, hit-mace-crit, hit-axe, hit-axe-crit (-1, -2) <- "Fleshy Fight Sounds" by will_leamon
+               (Additional Sound FX by Will Leamon): sword-1a/1b, sword-arm-2a/2b, hammer-1a/1b, hammer-arm-2a/2b;
+               unarmored takes for hits, armored takes for crits; axe layers sword + hammer (mono AAC)
+               https://opengameart.org/content/fleshy-fight-sounds
+               License: OGA-BY 3.0 (attribution required)

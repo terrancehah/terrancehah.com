@@ -402,7 +402,7 @@ body.craft {
 
 .burst {
 	position: absolute;
-	transform: translate(-50%, -50%) rotate(var(--tilt, -6deg));
+	transform: translate(-50%, -50%) rotate(var(--tilt, -6deg)) scale(var(--pop-sz, 1));
 	font-family: var(--craft-font-title);
 	font-size: 1.8rem;
 	color: var(--craft-sheet);
@@ -747,6 +747,8 @@ body.craft {
 /* .wielder-card { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; align-items: start; animation: log-in 0.25s ease-out; } */
 .wielder-card { display: grid; gap: 8px; animation: log-in 0.25s ease-out; }
 .wielder-card > p { margin: 0; }
+.wielder-card > ul { margin: 0; grid-column: 1; }
+.wielder-card { gap: 6px; }
 .wielder-head { display: flex; align-items: center; gap: 12px; }
 .wielder-id { min-width: 0; display: grid; gap: 2px; }
 .wielder-card .choice-icon {
@@ -1622,7 +1624,7 @@ body.craft {
    tail, tilted, one colour per status. */
 .bubble {
 	position: absolute;
-	transform: translate(-50%, -50%) rotate(var(--tilt, -4deg));
+	transform: translate(-50%, -50%) rotate(var(--tilt, -4deg)) scale(var(--pop-sz, 1));
 	font-family: var(--craft-font-comic); font-size: 1.5rem; letter-spacing: 0.05em; line-height: 1;
 	white-space: nowrap;
 	padding: 7px 14px 6px;
@@ -1839,8 +1841,9 @@ body.craft {
 .is-smith-cin > :not(canvas) { visibility: hidden; }
 
 /* ---------------------------------------- duels: weapon-first cards --- */
-.opponent.challenger { position: relative; align-items: flex-start; padding-right: 76px; flex-wrap: wrap; }
-.opp-main { flex: 1; min-width: 0; display: grid; gap: 6px; }
+/* .opponent.challenger { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 10px; } */
+.opponent.challenger { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 10px; }
+.opp-main { min-width: 0; display: grid; gap: 6px; padding-right: 66px; }
 .opp-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .opponent .opp-thumb { width: 64px; height: 64px; padding: 4px; border-radius: 8px; }
 .opp-title { min-width: 0; }
@@ -1851,5 +1854,6 @@ body.craft {
 .opp-rating { position: absolute; top: 8px; right: 10px; display: flex; flex-direction: column; align-items: center; padding: 2px 10px; border: var(--craft-line) solid var(--craft-ink); border-radius: 8px; background: var(--craft-sheet); line-height: 1; }
 .opp-rating b { font-family: var(--craft-font-title); font-size: var(--craft-fs-xl); }
 .opp-rating small { font-size: var(--craft-fs-xs); text-transform: uppercase; letter-spacing: 0.08em; color: var(--craft-muted); }
-.opponent.challenger > .btn { flex: 0 0 100%; width: auto; margin: 0 0 0 auto; max-width: max-content; }
+/* .opponent.challenger > .btn { justify-self: end; width: auto; margin: 0; } */
+.opponent.challenger > .btn { grid-column: 2; grid-row: 1; align-self: end; justify-self: end; width: auto; margin: 0; }
 .ranked-foe-delta { margin: 0; font-size: var(--craft-fs-xs); color: var(--craft-muted); }

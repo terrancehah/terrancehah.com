@@ -74,7 +74,8 @@ test('preset opponents build through the shape pipeline', () => {
 
 // Fair play: every house weapon wins 45-55% of its fights overall, and no
 // type beats another more than 65-35 head to head.
-export function balanceRun(seeds = 48) {
+// export function balanceRun(seeds = 48) {
+export function balanceRun(seeds = 400) { // 48 seeds left ~2.3% sampling noise on a 45-55% band
 	const keys = Object.keys(PRESETS);
 	const times = [];
 	const wins = Object.fromEntries(keys.map((k) => [k, 0]));
@@ -385,8 +386,9 @@ test('wands and bows hold their own against melee, no more', () => {
 // Balance guard: each wielder wins 40-60% against the other four with the
 // same weapon (many weapon types and quenches, fixed seeds). The full tables:
 // node tests/onecraft-balance.mjs
-import { runBalance, SCENARIOS, FIGHTERS } from './onecraft-balance.mjs';
-const field = FIGHTERS.filter((f) => f !== 'baseline');
+import { runBalance, runDominance, SCENARIOS, FIGHTERS } from './onecraft-balance.mjs';
+// const field = FIGHTERS.filter((f) => f !== 'baseline');
+const field = FIGHTERS;
 const balance = runBalance({ duels: 14, fighters: field, seed0: 5000 });
 
 for (const who of field) {
@@ -402,6 +404,26 @@ for (const who of field) {
 		assert.ok(miss < 0.38, `${who} misses ${(100 * miss).toFixed(0)}% of swings`);
 	});
 }
+
+test('every fighter wins 47-53% overall and no fighter-vs-fighter matchup leaves 40-60%', () => {
+	for (const who of field) {
+		const s = balance[who];
+		const rate = s.w / s.n;
+		assert.ok(rate >= 0.47 && rate <= 0.53, `${who} wins ${(100 * rate).toFixed(1)}% overall`);
+	}
+	// Each matchup pooled over every weapon scenario (both sides). Single-scenario matchups
+	// are printed by node tests/onecraft-balance.mjs; they swing with weapon-specific quirks.
+	for (const a of field) for (const b of field) if (a < b) {
+		let w = 0, n = 0;
+		for (const c of Object.values(balance[a].vs[b])) { w += c.w; n += c.n; }
+		assert.ok(w / n >= 0.4 && w / n <= 0.6, `${a} vs ${b}: ${(100 * w / n).toFixed(1)}%`);
+	}
+});
+
+test('a strong weapon beats a weak one over 70% for every fighter pairing', () => {
+	const dom = runDominance({ duels: 8, seed0: 9000 });
+	for (const [id, c] of Object.entries(dom)) assert.ok(c.w / c.n > 0.7, `strong ${id} wins only ${(100 * c.w / c.n).toFixed(1)}%`);
+});
 
 test('no wielder is hopeless or unbeatable on any weapon type', () => {
 	const types = SCENARIOS.filter((sc) => !sc.quench);
