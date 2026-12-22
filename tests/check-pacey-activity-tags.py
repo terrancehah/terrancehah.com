@@ -50,6 +50,7 @@ def forget_saved_laps():
 
 
 client = Mock()
+client.username = "runner@example.com"
 for laps, expected in [
     ([lap(299, 295)], "Race Pace Long"),
     ([lap(180, 295), lap(120, 301)], "Tempo Long"),
@@ -68,6 +69,7 @@ assert tag(shared._with_tag_laps(client, run("Track race", 1.5), goal)) == "Run"
 # A finished run's laps are downloaded once, then read back from the store.
 forget_saved_laps()
 client = Mock()
+client.username = "runner@example.com"
 client.get_activity_splits.return_value = {"lapDTOs": [lap(299, 295)]}
 first = shared._with_tag_laps(client, steady, goal)
 shared._lap_memo.clear()  # a cold instance still finds them in the store

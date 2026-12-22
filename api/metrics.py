@@ -317,7 +317,7 @@ def _build_activity_cards(client, summaries, classification_pace_ms: float) -> d
     source_offsets = []
     # Saved laps for every run in one MGET — a finished run's laps never
     # change, so only runs Pacey has never seen reach Garmin below.
-    _prefetch_tag_laps(summaries, classification_pace_ms)
+    _prefetch_tag_laps(client, summaries, classification_pace_ms)
     for position, activity in enumerate(summaries, start=1):
         type_key = ((activity.get("activityType") or {}).get("typeKey") or "").lower()
         if type_key in ALLOWED_ACTIVITY_TYPES:

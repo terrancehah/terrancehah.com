@@ -127,7 +127,7 @@ async def activities(token: str = "", limit: int = 10, offset: int = 0, mode: st
             else:
                 if any(_needs_tag_laps(a, classification_pace_ms) for a in raw):
                     client = _get_garmin_client(token)
-                    _prefetch_tag_laps(raw, classification_pace_ms)
+                    _prefetch_tag_laps(client, raw, classification_pace_ms)
                     raw = [_with_tag_laps(client, a, classification_pace_ms) for a in raw]
                 slim = [_slim_activity(a, classification_pace_ms) for a in raw]
             scanned = cached["ui_scanned_count"]
@@ -152,7 +152,7 @@ async def activities(token: str = "", limit: int = 10, offset: int = 0, mode: st
     # baseline the cached first page uses tags every fresh page, so a run can
     # never change bands just because it arrived on a later page.
     # Saved laps for this page in one MGET — older runs are rarely new to us.
-    _prefetch_tag_laps(activities, classification_pace_ms)
+    _prefetch_tag_laps(client, activities, classification_pace_ms)
     slim = []
     next_offset = None
     for position, a in enumerate(activities, start=1):

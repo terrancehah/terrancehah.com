@@ -557,13 +557,17 @@ def _garmin_sync_fingerprint(client, synced_at: str | None = None) -> dict | Non
 #
 # A finished run's laps never change, yet the dashboard used to re-download
 # them for up to 60 runs on every load. Each run's laps are now saved once,
-# keyed by Garmin's activity id (globally unique), and read back in one MGET.
+# keyed by the owning account AND Garmin's activity id, and read back in one
+# MGET. The owner is essential: an activity id can arrive from the browser
+# (POST /activities), so an id alone would hand one runner's paces and heart
+# rates to another. With no known owner, laps are neither read nor saved.
 # Two shapes are kept because two Garmin endpoints feed two consumers:
 #   "tag"    — get_activity_splits lapDTOs trimmed to the classifier's fields
 #   "splits" — get_activity_split_summaries rows trimmed to the AI/plan fields
 # Only a successful Garmin answer is saved (an empty lap list included); a
 # failed call is retried next time.
-LAP_CACHE_PREFIX = "race:laps:v1:"
+# v1 entries carried no owner: they are never read again and expire on their own.
+LAP_CACHE_PREFIX = "race:laps:v2:"
 # One year — far beyond every window Pacey reads (60 runs, 8 weeks), so a run
 # is fetched once in practice; the TTL just stops the store growing forever.
 LAP_CACHE_TTL = 3600 * 24 * 365
@@ -574,17 +578,26 @@ _LAP_MEMO_LIMIT = 4000
 _MISSING = object()
 
 
-def _lap_key(kind: str, activity_id) -> str:
-    return f"{LAP_CACHE_PREFIX}{kind}:{activity_id}"
+def _lap_owner(client) -> str:
+    """The account a Garmin client belongs to (lower-cased email), or ""."""
+    username = getattr(client, "username", None)
+    return username.strip().lower() if isinstance(username, str) else ""
 
 
-def _prefetch_saved_laps(kind: str, activity_ids) -> None:
+def _lap_key(owner: str, kind: str, activity_id) -> str:
+    return f"{LAP_CACHE_PREFIX}{owner}:{kind}:{activity_id}"
+
+
+def _prefetch_saved_laps(client, kind: str, activity_ids) -> None:
     """Load saved laps for many runs with one Redis MGET into the memo."""
+    owner = _lap_owner(client)
+    if not owner:
+        return
     keys = []
     for activity_id in activity_ids:
         if activity_id is None:
             continue
-        key = _lap_key(kind, activity_id)
+        key = _lap_key(owner, kind, activity_id)
         if key not in _lap_memo and key not in keys:
             keys.append(key)
     if not keys:
@@ -611,18 +624,24 @@ def _prefetch_saved_laps(kind: str, activity_ids) -> None:
                 _lap_memo[key] = _local_sessions[key]
 
 
-def _get_saved_laps(kind: str, activity_id):
-    """Saved laps for one run, or _MISSING when they have never been saved."""
-    key = _lap_key(kind, activity_id)
+def _get_saved_laps(client, kind: str, activity_id):
+    """Saved laps for one run, or _MISSING when this account has none saved."""
+    owner = _lap_owner(client)
+    if not owner:
+        return _MISSING
+    key = _lap_key(owner, kind, activity_id)
     if key in _lap_memo:
         return _lap_memo[key]
-    _prefetch_saved_laps(kind, [activity_id])
+    _prefetch_saved_laps(client, kind, [activity_id])
     return _lap_memo.get(key, _MISSING)
 
 
-def _save_laps(kind: str, activity_id, laps) -> None:
+def _save_laps(client, kind: str, activity_id, laps) -> None:
     """Save one run's laps for good (best-effort)."""
-    key = _lap_key(kind, activity_id)
+    owner = _lap_owner(client)
+    if not owner:
+        return
+    key = _lap_key(owner, kind, activity_id)
     _lap_memo[key] = laps
     try:
         if _redis:
@@ -2140,23 +2159,23 @@ def _with_tag_laps(client, a, goal_pace_ms):
         return a
     # A finished run's laps never change — read the saved copy first and only
     # ask Garmin for runs we have never seen.
-    saved = _get_saved_laps("tag", a["activityId"])
+    saved = _get_saved_laps(client, "tag", a["activityId"])
     if saved is not _MISSING:
         return dict(a, lapDTOs=saved or [])
     try:
         splits = client.get_activity_splits(str(a["activityId"]))
         laps = [{key: lap[key] for key in ("averageSpeed", "duration", "movingDuration", "intensityType")
                  if key in lap} for lap in splits.get("lapDTOs", []) if isinstance(lap, dict)]
-        _save_laps("tag", a["activityId"], laps)
+        _save_laps(client, "tag", a["activityId"], laps)
     except Exception:
         laps = []
     return dict(a, lapDTOs=laps)
 
 
-def _prefetch_tag_laps(activities, goal_pace_ms) -> None:
+def _prefetch_tag_laps(client, activities, goal_pace_ms) -> None:
     """One Redis MGET for every run in a list that the classifier needs laps for."""
-    _prefetch_saved_laps("tag", [a.get("activityId") for a in activities or []
-                                 if isinstance(a, dict) and _needs_tag_laps(a, goal_pace_ms)])
+    _prefetch_saved_laps(client, "tag", [a.get("activityId") for a in activities or []
+                                         if isinstance(a, dict) and _needs_tag_laps(a, goal_pace_ms)])
 
 
 def _has_quality_laps(laps, goal_pace_ms):
@@ -2415,7 +2434,7 @@ def _split_summary_rows(client, activity_id) -> list | None:
     Returns None only when Garmin could not be reached, so the caller can tell
     "no laps" from "could not ask".
     """
-    saved = _get_saved_laps("splits", activity_id)
+    saved = _get_saved_laps(client, "splits", activity_id)
     if saved is not _MISSING:
         return saved or []
     try:
@@ -2432,7 +2451,7 @@ def _split_summary_rows(client, activity_id) -> list | None:
         splits = []
     rows = [{k: s[k] for k in _SPLIT_SUMMARY_FIELDS if k in s}
             for s in splits if isinstance(s, dict)]
-    _save_laps("splits", activity_id, rows)
+    _save_laps(client, "splits", activity_id, rows)
     return rows
 
 
@@ -2501,8 +2520,8 @@ def _fetch_activities_for_ai(client, limit: int = 30, goal_pace_ms: float = 0, s
     acts = summaries[:limit] if summaries is not None else client.get_activities(0, limit)
     # Read every saved lap set in two MGETs up front; only runs never seen
     # before reach Garmin below.
-    _prefetch_tag_laps(acts, goal_pace_ms)
-    _prefetch_saved_laps("splits", [a.get("activityId") for a in acts if isinstance(a, dict)])
+    _prefetch_tag_laps(client, acts, goal_pace_ms)
+    _prefetch_saved_laps(client, "splits", [a.get("activityId") for a in acts if isinstance(a, dict)])
     # Track how many lap fetches we've done to respect the cap
     lap_fetches = 0
     for a in acts:
@@ -2680,8 +2699,8 @@ def _fetch_recent_activities_with_laps(client, days: int = 14, goal_pace_ms: flo
         return []
 
     # Saved laps for the whole window in two MGETs — see _prefetch_saved_laps.
-    _prefetch_tag_laps(activities, goal_pace_ms)
-    _prefetch_saved_laps("splits", [a.get("activityId") for a in activities if isinstance(a, dict)])
+    _prefetch_tag_laps(client, activities, goal_pace_ms)
+    _prefetch_saved_laps(client, "splits", [a.get("activityId") for a in activities if isinstance(a, dict)])
 
     result = []
     for a in activities:

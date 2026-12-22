@@ -1862,12 +1862,12 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!avatarEl) return;
         if (profileImageUrl) {
             // Try loading the profile image; on error, fall back to initials
-            avatarEl.innerHTML = `<img src="${profileImageUrl}" alt="${displayName || 'Runner'}" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'"/><span class="pacey-avatar-initials" style="display:none">${getInitials(displayName)}</span>`;
+            avatarEl.innerHTML = `<img src="${escapeHtml(profileImageUrl)}" alt="${escapeHtml(displayName || 'Runner')}" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'"/><span class="pacey-avatar-initials" style="display:none">${escapeHtml(getInitials(displayName))}</span>`;
         } else {
             // No profile image — show initials (or runner icon in demo mode)
             const initials = getInitials(displayName);
             if (initials && !window.__demoMode) {
-                avatarEl.innerHTML = `<span class="pacey-avatar-initials">${initials}</span>`;
+                avatarEl.innerHTML = `<span class="pacey-avatar-initials">${escapeHtml(initials)}</span>`;
             } else {
                 // Demo mode or no name — use the Lucide "user" icon as the
                 // profile placeholder (cleaner than a hand-drawn runner figure)
@@ -3954,10 +3954,10 @@ document.addEventListener('DOMContentLoaded', function () {
 
         grid.innerHTML = stats.map(s => `
             <div class="pacey-goal-stat${s.fullWidth ? ' pacey-goal-stat--full' : ''}">
-                <span class="pacey-goal-stat-label">${s.label}</span>
+                <span class="pacey-goal-stat-label">${escapeHtml(s.label)}</span>
                 <div class="pacey-goal-stat-value-row">
-                    <span class="pacey-goal-stat-value">${s.value}</span>
-                    ${s.unit ? `<span class="pacey-goal-stat-unit">${s.unit}</span>` : ''}
+                    <span class="pacey-goal-stat-value">${escapeHtml(s.value)}</span>
+                    ${s.unit ? `<span class="pacey-goal-stat-unit">${escapeHtml(s.unit)}</span>` : ''}
                 </div>
             </div>
         `).join('');
@@ -4174,7 +4174,7 @@ document.addEventListener('DOMContentLoaded', function () {
         el.stats.innerHTML = tiles.map(t => `
             <div class="pacey-course-stat">
                 <span class="pacey-course-stat-label">${t.label}</span>
-                <span class="pacey-course-stat-value">${t.value}${t.unit ? `<span class="pacey-course-stat-unit">${t.unit}</span>` : ''}</span>
+                <span class="pacey-course-stat-value">${escapeHtml(t.value)}${t.unit ? `<span class="pacey-course-stat-unit">${escapeHtml(t.unit)}</span>` : ''}</span>
             </div>
         `).join('');
     }
@@ -6032,7 +6032,7 @@ document.addEventListener('DOMContentLoaded', function () {
             return `
             <div class="pacey-metric-tile" data-metric-label="${t.label}"
                  role="button" tabindex="0" aria-haspopup="dialog"
-                 aria-label="${displayLabel}: ${t.value}${t.unit ? ' ' + t.unit : ''}. Select for details.">
+                 aria-label="${displayLabel}: ${escapeHtml(t.value)}${t.unit ? ' ' + escapeHtml(t.unit) : ''}. Select for details.">
                 ${METRIC_PEG_SVG}
                 <div class="pacey-metric-top">
                     <span class="pacey-metric-icon">${METRIC_ICONS[t.label] || ''}</span>
@@ -6045,8 +6045,8 @@ document.addEventListener('DOMContentLoaded', function () {
                     </svg>
                 </div>
                 <div class="pacey-metric-value-row">
-                    <span class="pacey-metric-value" ${valueStyle}>${t.value}</span>
-                    ${t.unit ? `<span class="pacey-metric-unit">${t.unit}</span>` : ''}
+                    <span class="pacey-metric-value" ${valueStyle}>${escapeHtml(t.value)}</span>
+                    ${t.unit ? `<span class="pacey-metric-unit">${escapeHtml(t.unit)}</span>` : ''}
                 </div>
             </div>`;
         };
@@ -7943,9 +7943,12 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function escapeHtml(str) {
-        const div = document.createElement('div');
-        div.textContent = str == null ? '' : String(str);
-        return div.innerHTML;
+        return (str == null ? '' : String(str))
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
     }
 
     // =========================================================================
@@ -8725,7 +8728,7 @@ document.addEventListener('DOMContentLoaded', function () {
             <a class="pacey-radar-tooltip-link" href="#" data-pillar-index="${dimIndex}">
                 ${escapeHtml(dimName)}${window.__demoMode && chart.canvas.closest('#pacey-page-overview') ? ' · View details' : ''}
             </a>
-            <span class="pacey-radar-tooltip-score">${score}/10</span>
+            <span class="pacey-radar-tooltip-score">${escapeHtml(score)}/10</span>
         `;
 
         // Wire up the link click — same as in the external handler
@@ -8812,7 +8815,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 <a class="pacey-radar-tooltip-link" href="#readiness" data-pillar-index="${dimIndex}">
                     ${escapeHtml(dimName)}${window.__demoMode && chart.canvas.closest('#pacey-page-overview') ? ' · View details' : ''}
                 </a>
-                <span class="pacey-radar-tooltip-score">${score}/10</span>
+                <span class="pacey-radar-tooltip-score">${escapeHtml(score)}/10</span>
             `;
 
             // Wire up the link click — scroll to the corresponding pillar card.
@@ -9877,7 +9880,7 @@ document.addEventListener('DOMContentLoaded', function () {
         return `
             <div class="pacey-overall-insight-header">
                 <div class="pacey-overall-insight-verdict">${escapeHtml(data.verdict)}</div>
-                <div class="pacey-overall-insight-score" style="color: ${scoreColor};">${data.score}<span class="pacey-overall-insight-score-max">/10</span></div>
+                <div class="pacey-overall-insight-score" style="color: ${scoreColor};">${escapeHtml(data.score)}<span class="pacey-overall-insight-score-max">/10</span></div>
             </div>
             <p class="pacey-overall-insight-summary">${escapeHtml(data.summary)}</p>
             <div class="pacey-overall-insight-takeaways">
@@ -9934,7 +9937,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 <div class="pacey-pillar-header">
                     <span class="pacey-pillar-dot" style="background:${RADAR_COLORS[i] || RADAR_COLORS[0]}"></span>
                     <span class="pacey-pillar-name">${escapeHtml(d.name)}</span>
-                    <span class="pacey-pillar-score" style="color:${pillarScoreColor(d.score)}">${d.score}<span class="pacey-pillar-score-max">/10</span></span>
+                    <span class="pacey-pillar-score" style="color:${pillarScoreColor(d.score)}">${escapeHtml(d.score)}<span class="pacey-pillar-score-max">/10</span></span>
                 </div>
                 <div class="pacey-pillar-section pacey-pillar-section--strengths">
                     <span class="pacey-pillar-section-label pacey-pillar-section-label--strengths">Strengths</span>
@@ -10043,7 +10046,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 <div class="pacey-pillar-header">
                     <span class="pacey-pillar-dot" style="background:${RADAR_COLORS[i] || RADAR_COLORS[0]}"></span>
                     <span class="pacey-pillar-name">${escapeHtml(d.name)}</span>
-                    <span class="pacey-pillar-score" style="color:${scoreColor}">${d.score}<span class="pacey-pillar-score-max">/10</span></span>
+                    <span class="pacey-pillar-score" style="color:${scoreColor}">${escapeHtml(d.score)}<span class="pacey-pillar-score-max">/10</span></span>
                 </div>
                 <p class="pacey-pillar-summary">${escapeHtml(d.summary || '')}</p>
                 <span class="pacey-pillar-view-details">View details →</span>
@@ -10705,11 +10708,11 @@ document.addEventListener('DOMContentLoaded', function () {
         if (settingsAvatar) {
             // Copy the same avatar content as the sidebar
             if (profileImageUrl) {
-                settingsAvatar.innerHTML = `<img src="${profileImageUrl}" alt="${displayName || 'Runner'}" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'"/><span class="pacey-avatar-initials" style="display:none">${getInitials(displayName)}</span>`;
+                settingsAvatar.innerHTML = `<img src="${escapeHtml(profileImageUrl)}" alt="${escapeHtml(displayName || 'Runner')}" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'"/><span class="pacey-avatar-initials" style="display:none">${escapeHtml(getInitials(displayName))}</span>`;
             } else {
                 const initials = getInitials(displayName);
                 if (initials && !window.__demoMode) {
-                    settingsAvatar.innerHTML = `<span class="pacey-avatar-initials">${initials}</span>`;
+                    settingsAvatar.innerHTML = `<span class="pacey-avatar-initials">${escapeHtml(initials)}</span>`;
                 } else {
                     // Lucide "user" icon — profile placeholder
                     settingsAvatar.innerHTML = `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>`;
@@ -13038,7 +13041,7 @@ document.addEventListener('DOMContentLoaded', function () {
             const tagClass = WORKOUT_TAG_CLASS[w.type] || 'pacey-run-tag--easy';
             const pace = w.target_pace_min_per_km || '--';
             return `
-                <button class="pacey-plan-next-item" type="button" data-date="${d.date}"
+                <button class="pacey-plan-next-item" type="button" data-date="${escapeHtml(d.date)}"
                         aria-label="${escapeHtml(`${when} ${dayLabel}: ${formatWorkoutTitle(w.title || w.type)}. Show in calendar`)}">
                     <span class="pacey-plan-next-when">
                         <span class="pacey-plan-next-dow">${when}</span>
@@ -13051,7 +13054,7 @@ document.addEventListener('DOMContentLoaded', function () {
                                 <span class="pacey-run-tag ${tagClass}">${escapeHtml(w.type)}</span>
                             </span>
                             <span class="pacey-cal-card-row">
-                                <span class="pacey-cal-card-meta">${w.distance_km ? `${w.distance_km} km · ` : ''}${pace}/km</span>
+                                <span class="pacey-cal-card-meta">${w.distance_km ? `${escapeHtml(w.distance_km)} km · ` : ''}${escapeHtml(pace)}/km</span>
                             </span>
                         </span>
                     </span>
@@ -13119,7 +13122,7 @@ document.addEventListener('DOMContentLoaded', function () {
                             aria-label="View ${escapeHtml(r.name || 'Run')} in activities">
                         <span class="pacey-plan-fitness-run-date">${date}</span>
                         <span class="pacey-plan-fitness-run-name">${escapeHtml(r.name || 'Run')}</span>
-                        <span class="pacey-plan-fitness-run-meta">${dist}${dist ? ' · ' : ''}${pace}/km</span>
+                        <span class="pacey-plan-fitness-run-meta">${escapeHtml(dist)}${dist ? ' · ' : ''}${pace}/km</span>
                         <svg class="pacey-plan-fitness-run-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="9 6 15 12 9 18"/></svg>
                     </button>
                 </li>
@@ -13355,14 +13358,14 @@ document.addEventListener('DOMContentLoaded', function () {
                         </label>
                         <label class="pacey-plan-control">
                             <span class="pacey-plan-control-label">Distance (km)</span>
-                            <input type="number" data-field="distance_km" data-date="${d.date}" value="${w.distance_km ?? ''}" min="0" step="0.5">
+                            <input type="number" data-field="distance_km" data-date="${d.date}" value="${escapeHtml(w.distance_km)}" min="0" step="0.5">
                         </label>
                         <label class="pacey-plan-control">
                             <span class="pacey-plan-control-label">Duration (min)</span>
-                            <input type="number" data-field="duration_min" data-date="${d.date}" value="${w.duration_min ?? ''}" min="0" step="5">
+                            <input type="number" data-field="duration_min" data-date="${d.date}" value="${escapeHtml(w.duration_min)}" min="0" step="5">
                         </label>
                     </div>
-                    <p class="pacey-cal-card-pace">Target pace: ${pace}/km</p>
+                    <p class="pacey-cal-card-pace">Target pace: ${escapeHtml(pace)}/km</p>
                     <p class="pacey-cal-card-desc">${escapeHtml(w.description || '')}</p>
                     <div class="pacey-cal-card-actions">
                         <button class="pacey-cal-save-btn" type="button" data-action="save" data-date="${d.date}">Done</button>
@@ -13384,7 +13387,7 @@ document.addEventListener('DOMContentLoaded', function () {
                         ${synced ? '<span class="pacey-plan-scheduled-badge">Synced</span>' : ''}
                     </div>
                     <div class="pacey-cal-card-row">
-                        <span class="pacey-cal-card-meta">${w.distance_km ? `${w.distance_km} km · ` : ''}${pace}/km</span>
+                        <span class="pacey-cal-card-meta">${w.distance_km ? `${escapeHtml(w.distance_km)} km · ` : ''}${escapeHtml(pace)}/km</span>
                     </div>
                 </div>
             </div>
@@ -13694,9 +13697,9 @@ document.addEventListener('DOMContentLoaded', function () {
                 <span class="pacey-run-tag ${tagClass}">${escapeHtml(w.type)}</span>
             </div>
             <div class="pacey-sheet-meta">
-                ${w.distance_km ? `<span class="pacey-sheet-meta-item"><strong>${w.distance_km}</strong> km</span>` : ''}
-                ${w.duration_min ? `<span class="pacey-sheet-meta-item"><strong>${w.duration_min}</strong> min</span>` : ''}
-                <span class="pacey-sheet-meta-item"><strong>${pace}</strong>/km</span>
+                ${w.distance_km ? `<span class="pacey-sheet-meta-item"><strong>${escapeHtml(w.distance_km)}</strong> km</span>` : ''}
+                ${w.duration_min ? `<span class="pacey-sheet-meta-item"><strong>${escapeHtml(w.duration_min)}</strong> min</span>` : ''}
+                <span class="pacey-sheet-meta-item"><strong>${escapeHtml(pace)}</strong>/km</span>
                 <span class="pacey-sheet-meta-item">${sheetDate}</span>
             </div>
             ${descriptionHtml}

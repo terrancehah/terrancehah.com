@@ -246,7 +246,9 @@ async def _resume_mfa_login(body: GarminAuthRequest):
             "error": "Could not finish the two-factor step. Please start again."
         })
 
-    return await _finish_login(client, body.email or entry.get("email", ""))
+    # Only the email that passed the password step names the session. body.email
+    # is unverified here, and trusting it would open another runner's data.
+    return await _finish_login(client, entry["email"])
 
 
 async def _finish_login(client, email: str):

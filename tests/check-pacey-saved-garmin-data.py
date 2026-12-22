@@ -42,6 +42,7 @@ def run(number, name="Morning Run"):
 
 def fake_client(state):
     client = Mock()
+    client.username = "runner@example.com"
     client.get_device_last_used.side_effect = lambda: {"lastUsedDeviceUploadTime": state["upload_ms"]}
     client.get_activities.side_effect = lambda start, count: state["runs"][start:start + count]
     client.get_activities_by_date.side_effect = lambda a, b: state["runs"]
