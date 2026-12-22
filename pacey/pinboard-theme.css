@@ -1,72 +1,58 @@
 /* =====================================================================
    PACEY — THE BOARD (shared pinboard language)
-   The materials every page is built from: the cork surface, the paper and
-   post-it treatments, pushpins and washi tape, the handwriting assignment,
-   and the shell (sidebar, tab bar, footer) while the board is up.
+   What every page is built from: the plain base and cards, the handwriting
+   assignment, the washing line, the hand-drawn marks (red pencil and one
+   pushpin), and the shell (sidebar, tab bar, footer) while the board is up.
    Page-specific rules belong in the pinboard-<page>.css files, not here.
    ===================================================================== */
 
-/* --- The board itself: whole app sits on cork while Overview is on --- */
-    html:has(#pacey-dashboard-screen:not([hidden])) body { background: var(--pinboard-cork); }
-    html:has(#pacey-dashboard-screen:not([hidden])) .pacey-main {
-        background-color: var(--pinboard-cork);
-        background-image: var(--pinboard-cork-noise), var(--pinboard-cork-fine);
-        background-size: 220px 220px, 80px 80px;
-        background-blend-mode: soft-light, multiply;
-    }
+/* --- The board itself: plain neutral base while Overview is on ---
+   (Dec 2026 legibility refresh) The cork is now the plain page background
+   (--pinboard-cork is remapped to --pacey-plain-bg in pacey-tokens.css) and
+   the grain layers are gone. The handwriting faces, the sketched section
+   underline, the active-tab ring and the washing line stay as light accents. */
+    html:has(#pacey-dashboard-screen:not([hidden])) body { background: var(--pacey-plain-bg); }
+    html:has(#pacey-dashboard-screen:not([hidden])) .pacey-main { background: var(--pacey-plain-bg); }
     html:has(#pacey-dashboard-screen:not([hidden])) .pacey-content { background: transparent; }
-    /* With the dashboard up the page canvas is the cork board, not white, so
-       a refresh doesn't blink white between unload and first paint. */
+    /* With the dashboard up the page canvas is the plain base, so a refresh
+       doesn't blink a different colour between unload and first paint. */
     html:has(#pacey-dashboard-screen:not([hidden])),
-    html:has(#pacey-dashboard-screen:not([hidden])) body { background-color: var(--pinboard-cork); }
+    html:has(#pacey-dashboard-screen:not([hidden])) body { background-color: var(--pacey-plain-bg); }
+    /* Sidebar: a plain surface with a hairline edge, no heavy shadow. It sits
+       outside #pacey-content, so it re-points its own --pacey-* tokens at the
+       plain palette (which already follows the theme). */
     html:has(#pacey-dashboard-screen:not([hidden])) .pacey-sidebar {
-        background-color: var(--pinboard-cork-edge);
-        background-image: var(--pinboard-cork-noise), var(--pinboard-cork-fine);
-        background-size: 220px 220px, 80px 80px;
-        background-blend-mode: soft-light, multiply;
-        border-right: 1px solid rgba(0, 0, 0, 0.18);
-        /* Sidebar sits above the content, so it casts a shadow to the right */
-        box-shadow: 0.5rem 0 1rem -0.5rem rgba(0, 0, 0, 0.45);
-        /* The sidebar sits outside #pacey-content, so the paper token remap
-           below never reached it: its surface was re-themed to cork while its
-           --pacey-* tokens still held the old navy palette. That left the nav,
-           the theme toggle, Settings and the site link reading as a cool
-           blue-grey on a warm brown board. Re-point them at warm tones, the
-           same way the tab bar is handled — light cork takes dark ink, the
-           night board takes cream. */
-        --pacey-navy: #4a4235;
-        --pacey-text: #4a4235;
-        --pacey-muted: #5f5546;
-        --pacey-light: rgba(43, 38, 32, 0.09);
-        --pacey-border: rgba(43, 38, 32, 0.16);
-        --pacey-blue: #1d3557;
+        background: var(--pacey-plain-surface);
+        border-right: 1px solid var(--pacey-plain-separator);
+        box-shadow: none;
+        --pacey-navy: var(--pacey-plain-text);
+        --pacey-text: var(--pacey-plain-text);
+        --pacey-muted: var(--pacey-plain-muted);
+        --pacey-light: var(--pacey-plain-surface-2);
+        --pacey-border: var(--pacey-plain-separator);
+        --pacey-blue: var(--pacey-accent);
     }
-    html[data-theme="dark"]:has(#pacey-dashboard-screen:not([hidden])) .pacey-sidebar {
-        --pacey-navy: #cfd8cf;
-        --pacey-text: #e2dac9;
-        --pacey-muted: #a89d88;
-        --pacey-light: rgba(255, 255, 255, 0.1);
-        --pacey-border: rgba(255, 255, 255, 0.16);
-        --pacey-blue: #f2e9d7;
-    }
-    /* Floating tab bar — a more opaque frosted glass with fixed icon colours,
-       so the buttons stay legible whether a light paper card or the dark cork
-       is behind them. (The glass is the contrast anchor; the icons never need
-       to adapt per-pixel.) */
+    /* Floating tab bar — a plain surface bar, no frosted glass and no
+       per-tab tilt. Icons and the .pacey-tab-label under them are muted;
+       the active tab is the accent. */
     html:has(#pacey-dashboard-screen:not([hidden])) .pacey-tabbar {
-        background: rgba(248, 242, 228, 0.34);
-        backdrop-filter: blur(20px) saturate(150%);
-        -webkit-backdrop-filter: blur(20px) saturate(150%);
-        border-color: rgba(255, 255, 255, 0.4);
+        background: var(--pacey-plain-surface);
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+        border: 1px solid var(--pacey-plain-separator);
+        box-shadow: var(--pinboard-shadow-hover);
     }
-    /* Soften the glass sheen so the bar reads as see-through glass rather
-       than a milky panel */
-    html:has(#pacey-dashboard-screen:not([hidden])) .pacey-tabbar::before {
-        background: linear-gradient(135deg, rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0.05) 30%, transparent 60%);
+    html:has(#pacey-dashboard-screen:not([hidden])) .pacey-tabbar::before { background: none; }
+    html:has(#pacey-dashboard-screen:not([hidden])) .pacey-tab-item,
+    html:has(#pacey-dashboard-screen:not([hidden])) .pacey-tab-item .pacey-tab-label { color: var(--pacey-plain-muted); }
+    html:has(#pacey-dashboard-screen:not([hidden])) .pacey-tab-item .pacey-tab-label {
+        font-family: var(--font-fuzzy);
+        font-size: var(--pacey-text-caption);
+        line-height: 1.1;
     }
-    html:has(#pacey-dashboard-screen:not([hidden])) .pacey-tab-item { color: #4a4235; }
-    html:has(#pacey-dashboard-screen:not([hidden])) .pacey-tab-item.active { color: #1d3557; }
-    /* The active tab is marked with a hand-drawn red ring (below), so the
+    html:has(#pacey-dashboard-screen:not([hidden])) .pacey-tab-item.active,
+    html:has(#pacey-dashboard-screen:not([hidden])) .pacey-tab-item.active .pacey-tab-label { color: var(--pacey-accent); }
+    /* The active tab is marked with a hand-drawn ring (below), so the
        frosted pill indicator is hidden — it stays in the DOM because the
        scroll/route code still positions it, but it no longer paints. */
     html:has(#pacey-dashboard-screen:not([hidden])) .pacey-tab-indicator {
@@ -75,17 +61,11 @@
         -webkit-backdrop-filter: none;
         backdrop-filter: none;
     }
-    html[data-theme="dark"]:has(#pacey-dashboard-screen:not([hidden])) .pacey-tabbar {
-        background: rgba(26, 20, 15, 0.46);
-        border-color: rgba(255, 255, 255, 0.16);
-    }
-    html[data-theme="dark"]:has(#pacey-dashboard-screen:not([hidden])) .pacey-tab-item { color: #cfd8cf; }
-    html[data-theme="dark"]:has(#pacey-dashboard-screen:not([hidden])) .pacey-tab-item.active { color: #f2e9d7; }
 
     /* --- Hand-drawn selection ring on the active floating-tab button ---
-       A red pencil ring, sketched in (stroke-dashoffset) when the tab
-       becomes active. Because the ring lives on the .active element, moving
-       the selection replays the draw automatically. */
+       A pencil ring in the accent colour, sketched in (stroke-dashoffset)
+       when the tab becomes active. Because the ring lives on the .active
+       element, moving the selection replays the draw automatically. */
     html:has(#pacey-dashboard-screen:not([hidden])) .pacey-tab-sketch {
         position: absolute;
         top: 50%;
@@ -98,7 +78,7 @@
     }
     html:has(#pacey-dashboard-screen:not([hidden])) .pacey-tab-sketch-path {
         fill: none;
-        stroke: #c0392b;
+        stroke: var(--pacey-accent);
         stroke-width: 5;
         stroke-linecap: round;
         stroke-linejoin: round;
@@ -119,20 +99,6 @@
         }
     }
 
-    /* Hand-placed look: each floating-tab button sits at its own slight angle,
-       so the row reads as stuck on by hand rather than machine-aligned. */
-    html:has(#pacey-dashboard-screen:not([hidden])) .pacey-tabbar .pacey-tab-item {
-        transform: rotate(var(--tab-tilt, 0deg));
-    }
-    html:has(#pacey-dashboard-screen:not([hidden])) .pacey-tabbar .pacey-tab-item:active {
-        transform: rotate(var(--tab-tilt, 0deg)) scale(0.92);
-    }
-    html:has(#pacey-dashboard-screen:not([hidden])) .pacey-tabbar .pacey-tab-item:nth-child(2) { --tab-tilt: -3deg; }
-    html:has(#pacey-dashboard-screen:not([hidden])) .pacey-tabbar .pacey-tab-item:nth-child(3) { --tab-tilt: 2.5deg; }
-    html:has(#pacey-dashboard-screen:not([hidden])) .pacey-tabbar .pacey-tab-item:nth-child(4) { --tab-tilt: -2deg; }
-    html:has(#pacey-dashboard-screen:not([hidden])) .pacey-tabbar .pacey-tab-item:nth-child(5) { --tab-tilt: 3deg; }
-    html:has(#pacey-dashboard-screen:not([hidden])) .pacey-tabbar .pacey-tab-item:nth-child(6) { --tab-tilt: -1.5deg; }
-
     /* Chart fonts — inherited by the canvases inside the overview. Kept as
        literal stacks (not var() refs) because Chart.js reads them at runtime. */
     html:has(#pacey-dashboard-screen:not([hidden])) {
@@ -140,39 +106,33 @@
         --pacey-chart-body-font: 'Fuzzy Bubbles', 'Caveat', cursive;
     }
 
-    /* --- Paper surface: the overview content reads as sheets on the board --- */
+    /* --- Card surface: the overview content now follows the theme. The board
+       used to pin a light paper palette in both themes; cards are plain
+       surfaces (white in light, dark in dark) and every remapped token
+       follows the plain palette, so accents and ink come straight from the
+       theme's own light/dark values. --- */
     #pacey-content {
-        --pacey-surface: var(--pinboard-paper);
-        --pacey-text: var(--pinboard-ink);
-        --pacey-navy: var(--pinboard-ink);
-        --pacey-border: var(--pinboard-line);
-        --pacey-muted: var(--pinboard-muted);
-        --pacey-light: var(--pinboard-paper-2);
-        --pacey-sky: var(--pinboard-note-blue);
-        /* The paper stays light in both themes, so accents used on it keep
-           their light-mode values even in dark mode. Values are darkened
-           slightly from the app's defaults so they clear 4.5:1 on paper and
-           post-its (the app's originals are tuned for white, not cream). */
-        --pacey-blue: #2a5169;
-        --pacey-accent-green: #2f6a3f;
-        --pacey-accent-amber: #7a5810;
-        --pacey-accent-red: #a83b3b;
-        /* Run-type tags are the exception: they keep the app's brighter
-           light-mode colours so a tag reads the same on every surface. */
-        --pacey-run-easy: #43caca;
-        --pacey-run-lsd: #5a70ca;
-        --pacey-run-race-pace: #2f6fb0;
-        --pacey-run-tempo: #8a6313;
-        --pacey-run-speedwork: #f14040;
-        --pacey-run-warmup: #e7d897;
-        --pacey-run-cross-train: #8a8a8a;
-        --pacey-run-trail: #5f7f3a;
-        --pacey-btn-primary-text: #ffffff;
-        color: var(--pinboard-ink);
+        --pacey-surface: var(--pacey-plain-surface);
+        --pacey-text: var(--pacey-plain-text);
+        --pacey-navy: var(--pacey-plain-text);
+        --pacey-border: var(--pacey-plain-separator);
+        --pacey-muted: var(--pacey-plain-muted);
+        --pacey-light: var(--pacey-plain-surface-2);
+        --pacey-sky: var(--pacey-plain-surface-2);
+        --pacey-btn-primary-text: var(--pacey-accent-text);
+        color: var(--pacey-plain-text);
+    }
+    /* The app's light amber (#d4a017) is too pale to read as text on white,
+       so in light mode the amber is mixed toward the plain ink (via the
+       tempo run token, which has no self-reference). Dark mode keeps the
+       theme's own amber, which already clears contrast on the dark card. */
+    html:not([data-theme="dark"]) #pacey-content {
+        --pacey-accent-amber: color-mix(in srgb, var(--pacey-run-tempo) 45%, var(--pacey-plain-text));
     }
 
-    /* Shared paper treatment — a faint grain so the sheets read as paper
-       rather than flat rectangles */
+    /* Shared card treatment — plain surface, soft radius, shadow tokens. No
+       grain, no tilt; hover only deepens the shadow where the card is
+       interactive. */
     #pacey-content .pacey-readiness-card,
     #pacey-content .pacey-chart-card,
     #pacey-content .pacey-race-recap,
@@ -185,24 +145,21 @@
     #pacey-content .pacey-race-detail,
     #pacey-content .pacey-content-header {
         position: relative;
-        background-color: var(--pinboard-paper);
-        background-image: var(--pinboard-paper-noise);
-        background-size: 140px 140px;
-        background-repeat: repeat;
-        border: none;
-        border-radius: 3px 12px 4px 14px / 14px 4px 12px 3px;
-        box-shadow: var(--pinboard-shadow), 0 1px 0 rgba(255, 255, 255, 0.45) inset;
-        transition: transform 0.18s ease-out, box-shadow 0.18s ease-out;
+        background-color: var(--pacey-plain-surface);
+        background-image: none;
+        border: 1px solid var(--pacey-plain-separator);
+        border-radius: var(--pacey-plain-radius);
+        box-shadow: var(--pinboard-shadow);
+        transition: box-shadow 0.18s ease-out;
     }
-    /* Masthead sheet gets breathing room inside the paper */
+    /* Masthead sheet gets breathing room inside the card */
     #pacey-content .pacey-content-header { padding: 0.8rem 1.2rem; }
 
-    /* Passive sheets sit flatter than the interactive cards — the runner can
-       never pick them up, so they carry the shallow static shadow and it never
-       grows on hover. Only the depth changes: the paper grain, tape, pushpins,
-       tilt and the inset top-edge highlight all stay. The interactive members
-       of the group above (metric tiles, activity rows, pillar cards) keep the
-       deeper resting shadow and the hover lift. */
+    /* Passive cards sit flatter than the interactive ones — the runner can
+       never pick them up, so they carry the shallow static shadow and it
+       never grows on hover. The interactive members of the group above
+       (metric tiles, activity rows, pillar cards) keep the resting shadow
+       and the hover shadow. */
     #pacey-content .pacey-content-header,
     #pacey-content .pacey-no-goal-note,
     #pacey-content .pacey-goal-suggestions,
@@ -212,175 +169,82 @@
     #pacey-content .pacey-overall-insight-skeleton,
     #pacey-content .pacey-race-detail,
     #pacey-content .pacey-readiness-card {
-        box-shadow: var(--pinboard-shadow-static), 0 1px 0 rgba(255, 255, 255, 0.45) inset;
+        box-shadow: var(--pinboard-shadow-static);
     }
 
-    /* --- Pushpins and washi tape (pseudo-elements, no extra markup) --- */
-    /* Pins sit well in from the edge so they don't look like they would
-       tear the corner off */
+    /* Pushpins and washi tape are retired from the cards (plain base). The
+       pseudo-elements stay empty so any page stylesheet that positions them
+       has nothing to paint. */
     #pacey-content .pacey-readiness-card::before,
+    #pacey-content .pacey-readiness-card::after,
     #pacey-content .pacey-race-recap::before,
-    #pacey-content .pacey-pillar-card::before {
-        content: "";
-        position: absolute;
-        top: 0.85rem;
-        left: 50%;
-        width: 0.85rem;
-        height: 0.85rem;
-        margin-left: -0.425rem;
-        border-radius: 50%;
-        background: radial-gradient(circle at 34% 30%, #ff9b8f 0%, var(--pinboard-pin) 58%, #6f1f17 100%);
-        box-shadow: 0 0.18rem 0.25rem rgba(0, 0, 0, 0.4), inset 0 -0.08rem 0.1rem rgba(0, 0, 0, 0.3);
-        z-index: 4;
-    }
-    /* Alternate pin colour so the board looks hand-assembled */
-    #pacey-content .pacey-readiness-row > .pacey-readiness-card:nth-child(2)::before { background: radial-gradient(circle at 34% 30%, #a7c9e6 0%, var(--pinboard-pin-blue) 58%, #17365a 100%); }
-    #pacey-content .pacey-pillar-card:nth-child(3n)::before { background: radial-gradient(circle at 34% 30%, #a7c9e6 0%, var(--pinboard-pin-blue) 58%, #17365a 100%); }
-
-    /* The readiness page's radar card is taped rather than pinned, so it
-       reads like a chart clipped to the board. (The six-area cards below it
-       keep their pins.) */
-    #pacey-page-readiness .pacey-readiness-card::before { content: none; }
-    #pacey-page-readiness .pacey-readiness-card::after {
-        content: "";
-        position: absolute;
-        top: -0.6rem;
-        left: 50%;
-        width: 4.6rem;
-        height: 1.35rem;
-        transform: translateX(-50%) rotate(-2.5deg);
-        background: var(--pinboard-tape);
-        border-left: 1px dashed rgba(255, 255, 255, 0.65);
-        border-right: 1px dashed rgba(255, 255, 255, 0.65);
-        box-shadow: 0 0.1rem 0.2rem rgba(0, 0, 0, 0.12);
-        opacity: 0.9;
-        z-index: 4;
-    }
-
-    /* The race recap sheet is taped for the same reason, plus one of its own:
-       a pushpin is a small round mark, and this sheet already carries a lot of
-       small round marks — the map's start and finish dots, the verdict — so a
-       pin reads as another datum rather than as the thing holding the sheet up.
-       The strip itself is the shared one, positioned below. The no-goal note
-       and the suggestions sheet follow the recap: they are full-width sheets
-       of the same kind, so they are taped rather than pinned too. */
-    #pacey-content .pacey-race-recap::before,
+    #pacey-content .pacey-race-recap::after,
     #pacey-content .pacey-no-goal-note::before,
-    #pacey-content .pacey-goal-suggestions::before { content: none; }
+    #pacey-content .pacey-no-goal-note::after,
+    #pacey-content .pacey-goal-suggestions::before,
+    #pacey-content .pacey-goal-suggestions::after,
+    #pacey-content .pacey-pillar-card::before,
+    #pacey-content .pacey-pillar-card::after,
+    #pacey-content .pacey-overall-insight::before,
+    #pacey-content .pacey-overall-insight::after,
+    #pacey-content .pacey-chart-card::before,
+    #pacey-content .pacey-chart-card::after,
+    #pacey-content .pacey-race-detail::before,
+    #pacey-content .pacey-race-detail::after,
+    #pacey-content .pacey-content-header::before,
+    #pacey-content .pacey-content-header::after,
+    #pacey-page-readiness .pacey-readiness-card::before,
+    #pacey-page-readiness .pacey-readiness-card::after,
+    #pacey-content .pacey-chart-card--equal:nth-child(1)::before,
+    #pacey-content .pacey-chart-card--equal:nth-child(1)::after,
+    #pacey-content .pacey-chart-card--equal:nth-child(2)::before,
+    #pacey-content .pacey-chart-card--equal:nth-child(2)::after,
+    #pacey-content .pacey-chart-card--calendar::before,
+    #pacey-content .pacey-chart-card--calendar::after { content: none; }
 
     /* Six-area cards: the coloured dot beside the title is dropped — the
        score's colour already carries the status */
     #pacey-content .pacey-pillar-dot { display: none; }
 
-    /* --- Washi tape (pseudo-elements, no extra markup). Layouts vary from
-       card to card so the board looks hand-assembled. Where two strips
-       appear they always sit on opposite corners or opposite sides. --- */
-    #pacey-content .pacey-overall-insight::after,
-    #pacey-content .pacey-overall-insight::before,
-    #pacey-content .pacey-chart-card::after,
-    #pacey-content .pacey-chart-card::before,
-    #pacey-content .pacey-race-detail::after,
-    #pacey-content .pacey-race-recap::after,
-    #pacey-content .pacey-no-goal-note::after,
-    #pacey-content .pacey-goal-suggestions::after,
-    #pacey-content .pacey-content-header::before,
-    #pacey-content .pacey-content-header::after {
-        content: "";
-        position: absolute;
-        width: 4rem;
-        height: 1.35rem;
-        background: var(--pinboard-tape);
-        border-left: 1px dashed rgba(255, 255, 255, 0.65);
-        border-right: 1px dashed rgba(255, 255, 255, 0.65);
-        box-shadow: 0 0.1rem 0.2rem rgba(0, 0, 0, 0.12);
-        opacity: 0.9;
-        z-index: 4;
-    }
-    /* Horizontal strips only. Each card gets one or two; when there are two
-       they sit on opposite corners. */
-    #pacey-content .pacey-overall-insight::after,
-    #pacey-content .pacey-chart-card::after,
-    #pacey-content .pacey-content-header::before { top: -0.65rem; left: 1.4rem; transform: rotate(-4deg); }
-    #pacey-content .pacey-overall-insight::before,
-    #pacey-content .pacey-chart-card::before { bottom: -0.6rem; right: 1.6rem; transform: rotate(6deg); }
-
-    /* Race detail note — one strip on the top-left. The radar card directly
-       below it carries a centred strip, so giving this one a corner keeps the
-       two from reading as a repeat of the same gesture. */
-    #pacey-content .pacey-race-detail::after { top: -0.65rem; left: 1.4rem; transform: rotate(-4deg); }
-
-    /* Race recap sheet — one strip across the top centre, where the pushpin
-       used to be. Same gesture as the radar card, so a sheet on this page is
-       held down the same way whether it is showing the analysis or the recap.
-       The no-goal note and the suggestions sheet are held down the same way. */
-    #pacey-content .pacey-race-recap::after,
-    #pacey-content .pacey-no-goal-note::after,
-    #pacey-content .pacey-goal-suggestions::after {
-        top: -0.7rem;
-        left: 50%;
-        transform: translateX(-50%) rotate(-2.5deg);
-    }
-
-    /* Pace card — two horizontals on opposite corners (top-left + bottom-right) */
-    #pacey-content .pacey-chart-card--equal:nth-child(1)::after { top: -0.65rem; left: 1.4rem; transform: rotate(-4deg); }
-    #pacey-content .pacey-chart-card--equal:nth-child(1)::before { bottom: -0.6rem; right: 1.6rem; transform: rotate(6deg); }
-    /* HR card — two horizontals on opposite corners (top-right + bottom-left) */
-    #pacey-content .pacey-chart-card--equal:nth-child(2)::after { top: -0.65rem; left: auto; right: 1.4rem; transform: rotate(5deg); }
-    #pacey-content .pacey-chart-card--equal:nth-child(2)::before { bottom: -0.6rem; right: auto; left: 1.4rem; transform: rotate(-6deg); }
-    /* Mileage card — a single horizontal strip */
-    #pacey-content .pacey-chart-card:not(.pacey-chart-card--equal):not(.pacey-chart-card--calendar)::after { top: -0.65rem; left: 1.4rem; transform: rotate(-4deg); }
-    #pacey-content .pacey-chart-card:not(.pacey-chart-card--equal):not(.pacey-chart-card--calendar)::before { content: none; }
-    /* Calendar card — a single horizontal strip */
-    #pacey-content .pacey-chart-card--calendar::after { top: -0.65rem; left: 1.4rem; transform: rotate(-5deg); }
-    #pacey-content .pacey-chart-card--calendar::before { content: none; }
-
-    /* Masthead — two horizontals on opposite corners */
-    #pacey-content .pacey-content-header::after { top: auto; left: auto; bottom: -0.6rem; right: 1.6rem; transform: rotate(6deg); }
-
-    /* --- Post-it notes: vitals, pillars and the limiter --- */
+    /* --- Vitals, pillars and the limiter: plain cards (they were post-its).
+       --tilt is pinned to 0 because the washing-line transform below and the
+       flight code in pacey.js still read it. --- */
     #pacey-content .pacey-metric-tile {
         position: relative;
-        background-color: var(--pinboard-note-blue);
+        background-color: var(--pacey-plain-surface);
         background-image: none;
-        border: none;
-        border-radius: 1px;
-        box-shadow: 0 1px 1px rgba(0, 0, 0, 0.14), 0 0.5rem 0.75rem rgba(0, 0, 0, 0.22), inset 0 -1.4rem 1.4rem -1.4rem rgba(0, 0, 0, 0.14);
-        --tilt: -0.9deg;
-        transform: rotate(var(--tilt));
-        transition: transform 0.18s ease-out, box-shadow 0.18s ease-out;
+        border: 1px solid var(--pacey-plain-separator);
+        border-radius: var(--pacey-plain-radius);
+        box-shadow: var(--pinboard-shadow);
+        --tilt: 0deg;
+        transition: box-shadow 0.18s ease-out;
     }
-    #pacey-content .pacey-metric-tile:nth-child(2n) { --tilt: 0.8deg; background-color: var(--pinboard-note-blue-2); }
-    #pacey-content .pacey-metric-tile:nth-child(3n) { --tilt: -0.4deg; }
-    #pacey-content .pacey-metric-tile:nth-child(5n) { --tilt: 1.1deg; background-color: var(--pinboard-note-blue); }
     #pacey-content .pacey-metric-tile:hover,
     #pacey-content .pacey-pillar-card:hover,
     #pacey-content .pacey-activity-item:hover {
-        transform: rotate(0deg) translateY(-0.4rem);
-        box-shadow: var(--pinboard-shadow-hover), 0 1px 0 rgba(255, 255, 255, 0.45) inset;
+        box-shadow: var(--pinboard-shadow-hover);
         z-index: 6;
     }
-    /* The limiter / biggest gap is the one yellow note on the board */
+    /* The limiter / biggest gap keeps the faint tint token, as a flat card */
     #pacey-content .pacey-overall-insight-takeaway--gap {
         background-color: var(--pinboard-note-yellow);
         background-image: none;
-        border-radius: 1px;
-        box-shadow: 0 1px 1px rgba(0, 0, 0, 0.14), 0 0.45rem 0.7rem rgba(0, 0, 0, 0.22), inset 0 -1.2rem 1.2rem -1.2rem rgba(0, 0, 0, 0.12);
-        --tilt: 0.7deg;
-        transform: rotate(var(--tilt));
+        border-radius: var(--pacey-plain-radius);
+        box-shadow: none;
         padding: 0.75rem 0.85rem;
     }
     #pacey-content .pacey-overall-insight-takeaway--strength {
-        background-color: var(--pinboard-note-blue);
+        background-color: var(--pacey-plain-surface-2);
         background-image: none;
-        border-radius: 1px;
-        box-shadow: 0 1px 1px rgba(0, 0, 0, 0.12), 0 0.45rem 0.7rem rgba(0, 0, 0, 0.2);
-        --tilt: -0.6deg;
-        transform: rotate(var(--tilt));
+        border-radius: var(--pacey-plain-radius);
+        box-shadow: none;
         padding: 0.75rem 0.85rem;
     }
     /* Ring the biggest-gap title with a hand-drawn circle — the "work on this
        first" mark, like a coach circling the key point. The SVG stretches to
-       the text and keeps a constant stroke width. */
+       the text and keeps a constant stroke width. The stroke is the status
+       red (an SVG data URI cannot read tokens, so the ring is painted as a
+       mask and coloured by the token). */
     #pacey-content .pacey-overall-insight-takeaway--gap .pacey-overall-insight-takeaway-name {
         position: relative;
         display: inline-block;
@@ -395,35 +259,25 @@
         content: "";
         position: absolute;
         inset: -0.4rem -0.6rem;
-        background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 60' preserveAspectRatio='none'%3E%3Cpath d='M52 6 C 76 4, 95 13, 95 29 C 95 45, 76 55, 51 55 C 25 55, 5 45, 5 29 C 5 13, 26 5, 51 6 C 63 6, 74 9, 82 14' fill='none' stroke='%23c0392b' stroke-width='3' stroke-linecap='round' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+        background-color: var(--pacey-accent-red);
+        -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 60' preserveAspectRatio='none'%3E%3Cpath d='M52 6 C 76 4, 95 13, 95 29 C 95 45, 76 55, 51 55 C 25 55, 5 45, 5 29 C 5 13, 26 5, 51 6 C 63 6, 74 9, 82 14' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+        mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 60' preserveAspectRatio='none'%3E%3Cpath d='M52 6 C 76 4, 95 13, 95 29 C 95 45, 76 55, 51 55 C 25 55, 5 45, 5 29 C 5 13, 26 5, 51 6 C 63 6, 74 9, 82 14' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
         pointer-events: none;
     }
-    /* Pillars are post-its too, with pins from the rule above */
+    /* Pillars are plain cards too */
     #pacey-content .pacey-pillar-card {
-        background-color: var(--pinboard-note-blue);
+        background-color: var(--pacey-plain-surface);
         background-image: none;
-        border-radius: 1px;
-        box-shadow: 0 1px 1px rgba(0, 0, 0, 0.14), 0 0.5rem 0.75rem rgba(0, 0, 0, 0.22), inset 0 -1.6rem 1.6rem -1.6rem rgba(0, 0, 0, 0.12);
-        --tilt: -0.6deg;
-        transform: rotate(var(--tilt));
+        border-radius: var(--pacey-plain-radius);
+        box-shadow: var(--pinboard-shadow);
     }
-    #pacey-content .pacey-pillar-card:nth-child(2n) { --tilt: 0.7deg; background-color: var(--pinboard-note-blue-2); }
-    #pacey-content .pacey-pillar-card:nth-child(3n) { --tilt: -0.2deg; }
-
-    /* Slight scatter for the pinned sheets */
-    #pacey-content .pacey-readiness-row > .pacey-readiness-card:nth-child(1) { --tilt: -0.5deg; transform: rotate(var(--tilt)); }
-    #pacey-content .pacey-readiness-row > .pacey-readiness-card:nth-child(2) { --tilt: 0.5deg; transform: rotate(var(--tilt)); }
-    /* The recap replaces that row once the race is done, so it takes the same
-       laid-on-the-board treatment — a sheet pinned slightly off-square. */
-    #pacey-content .pacey-race-recap { --tilt: -0.4deg; transform: rotate(var(--tilt)); }
-    /* Slight counter-tilt on the sheets that share the recap's slot, so the
-       board stays hand-assembled rather than stacked square. */
-    #pacey-content .pacey-no-goal-note { --tilt: -0.35deg; transform: rotate(var(--tilt)); }
-    #pacey-content .pacey-goal-suggestions { --tilt: 0.4deg; transform: rotate(var(--tilt)); }
-    #pacey-content .pacey-charts-row > .pacey-chart-card:nth-child(1) { --tilt: -0.4deg; transform: rotate(var(--tilt)); }
-    #pacey-content .pacey-charts-row > .pacey-chart-card:nth-child(2) { --tilt: 0.5deg; transform: rotate(var(--tilt)); }
-    #pacey-content .pacey-activity-item { --tilt: -0.25deg; transform: rotate(var(--tilt)); }
-    #pacey-content .pacey-activity-item:nth-child(2n) { --tilt: 0.3deg; }
+    #pacey-content .pacey-pillar-card,
+    #pacey-content .pacey-readiness-card,
+    #pacey-content .pacey-race-recap,
+    #pacey-content .pacey-no-goal-note,
+    #pacey-content .pacey-goal-suggestions,
+    #pacey-content .pacey-chart-card,
+    #pacey-content .pacey-activity-item { --tilt: 0deg; transform: none; }
 
     /* --- Handwriting: Caveat for headings, Fuzzy Bubbles for copy --- */
     #pacey-content .pacey-project-title,
@@ -438,15 +292,15 @@
         font-weight: 700;
         letter-spacing: 0;
     }
-    #pacey-content .pacey-project-title { font-size: clamp(2rem, 4vw, 2.8rem); }
+    #pacey-content .pacey-project-title { font-size: var(--pacey-text-display); }
     /* The Pacey mark sits beside the masthead title */
     #pacey-content .pacey-project-heading { display: flex; align-items: center; gap: 0.5rem; }
     #pacey-content .pacey-project-logo { width: 64px; height: 64px; flex: none; display: block; }
     /* Section title: a long hand-sketched underline tucked close to the text */
     #pacey-content .pacey-section-title {
         position: relative;
-        font-size: 1.75rem;
-        color: var(--pinboard-ink);
+        font-size: var(--pacey-text-heading);
+        color: var(--pacey-plain-text);
         padding-bottom: 0.55rem;
     }
     /* The underline lives on the text span, so it follows the text length
@@ -478,11 +332,11 @@
     #pacey-content .pacey-page > section:nth-of-type(5) .pacey-section-title-text::after { transform: scaleX(1.08) rotate(-0.8deg); }
     #pacey-content .pacey-page > section:nth-of-type(6) .pacey-section-title-text::after { transform: scaleX(0.96) rotate(1deg); }
     #pacey-content .pacey-card-title,
-    #pacey-content .pacey-readiness-card-title { font-size: 1.4rem; }
-    #pacey-content .pacey-overall-insight-takeaway-name { font-size: 1.5rem; }
-    #pacey-content .pacey-overall-insight-verdict { font-size: 1.3rem; }
-    #pacey-content .pacey-overall-insight-focus-label { font-size: 1.15rem; }
-    #pacey-content .pacey-pillar-name { font-size: 1.3rem; }
+    #pacey-content .pacey-readiness-card-title { font-size: var(--pacey-text-subheading); }
+    #pacey-content .pacey-overall-insight-takeaway-name { font-size: var(--pacey-text-subheading); }
+    #pacey-content .pacey-overall-insight-verdict { font-size: var(--pacey-text-subheading); }
+    #pacey-content .pacey-overall-insight-focus-label { font-size: var(--pacey-text-subheading); }
+    #pacey-content .pacey-pillar-name { font-size: var(--pacey-text-subheading); }
 
     /* Coach copy, labels and data — Fuzzy Bubbles */
     #pacey-content .pacey-project-intro,
@@ -521,54 +375,45 @@
     #pacey-content .pacey-radar-insight,
     #pacey-content .pacey-section-sub,
     #pacey-content .pacey-pillar-summary,
-    #pacey-content .pacey-pillar-note { font-size: 1.02rem; line-height: 1.5; }
+    #pacey-content .pacey-pillar-note { font-size: var(--pacey-text-body); line-height: 1.5; }
 
     /* Scores and the countdown read as handwritten coaching marks */
     #pacey-content .pacey-pillar-score,
     #pacey-content .pacey-overall-insight-score { font-family: var(--font-fuzzy); font-weight: 400; }
     /* The mark reads bigger than the "/10" beside it so the number is the
        thing you see first */
-    #pacey-content .pacey-pillar-score { font-size: 1.9rem; line-height: 1; }
-    #pacey-content .pacey-overall-insight-score { font-size: 1.7rem; }
+    #pacey-content .pacey-pillar-score { font-size: var(--pacey-text-display); line-height: 1; }
+    #pacey-content .pacey-overall-insight-score { font-size: var(--pacey-text-display); }
     /* The "/10" sits quieter than the mark itself */
     #pacey-content .pacey-pillar-score-max,
     #pacey-content .pacey-overall-insight-score-max {
         font-family: var(--font-fuzzy);
-        font-size: 0.95rem;
+        font-size: var(--pacey-text-label);
         font-weight: 400;
-        color: var(--pinboard-muted);
+        color: var(--pacey-plain-muted);
     }
     /* Countdown */
     #pacey-content .pacey-countdown-value,
     #pacey-content .pacey-countdown-label { font-family: var(--font-fuzzy); font-weight: 400; }
 
-    /* --- Countdown: a blue tag pinned to the Race Goal sheet --- */
+    /* --- Countdown: a plain accent tile (no pin, no tilt) --- */
     #pacey-content .pacey-countdown-highlight {
-        border-radius: 2px 6px 3px 8px / 8px 3px 6px 2px;
-        box-shadow: 0 0.35rem 0.6rem rgba(0, 0, 0, 0.28);
-        transform: rotate(1.2deg);
+        background: var(--pacey-accent);
+        color: var(--pacey-accent-text);
+        border-radius: var(--pacey-plain-radius);
+        box-shadow: var(--pinboard-shadow);
     }
-    #pacey-content .pacey-countdown-highlight::before {
-        content: "";
-        position: absolute;
-        top: 0.35rem;
-        left: 50%;
-        width: 0.7rem;
-        height: 0.7rem;
-        margin-left: -0.35rem;
-        border-radius: 50%;
-        background: radial-gradient(circle at 34% 30%, #ff9b8f 0%, var(--pinboard-pin) 58%, #6f1f17 100%);
-        box-shadow: 0 0.15rem 0.22rem rgba(0, 0, 0, 0.4);
-    }
+    #pacey-content .pacey-countdown-highlight .pacey-countdown-value,
+    #pacey-content .pacey-countdown-highlight .pacey-countdown-label { color: var(--pacey-accent-text); }
 
-    /* --- Buttons and small chrome adopt the paper look --- */
+    /* --- Buttons and small chrome: plain, same radius as the cards --- */
     #pacey-content .pacey-overall-insight-cta,
     #pacey-content .pacey-btn {
-        border-radius: 2px 7px 3px 8px / 8px 3px 7px 2px;
-        box-shadow: 0 0.2rem 0.4rem rgba(0, 0, 0, 0.22);
+        border-radius: var(--pacey-plain-radius);
+        box-shadow: var(--pinboard-shadow-static);
     }
 
-    /* --- Subtle movement on interactive controls --- */
+    /* --- Subtle movement on interactive controls (lift only, no rotation) --- */
     #pacey-content .pacey-overall-insight-cta,
     #pacey-content .pacey-show-more-btn,
     #pacey-content .pacey-pillar-view-details,
@@ -577,43 +422,51 @@
     }
     #pacey-content .pacey-overall-insight-cta:hover { transform: translateY(-0.15rem); }
     #pacey-content .pacey-show-more-btn:hover { transform: translateY(-0.12rem); }
-    /* "View details" slides right when its note is hovered */
+    /* "View details" slides right when its card is hovered */
     #pacey-content .pacey-pillar-card:hover .pacey-pillar-view-details { transform: translateX(0.3rem); }
     html:has(#pacey-dashboard-screen:not([hidden])) .pacey-demo-cta-btn:hover,
     html:has(#pacey-dashboard-screen:not([hidden])) .pacey-demo-banner-cta:hover { transform: translateY(-0.12rem); }
 
     /* --- Demo banner (sticky, outside the page container, so scoped via
-       html:has): a pinned sticky note that stays at the top of the board --- */
+       html:has): a plain notice strip with the faint warm tint --- */
     html:has(#pacey-dashboard-screen:not([hidden])) .pacey-demo-banner {
         background-color: var(--pinboard-note-yellow);
         background-image: none;
-        border: none;
-        border-radius: 2px 8px 3px 9px / 9px 3px 8px 2px;
+        border: 1px solid var(--pacey-plain-separator);
+        border-radius: var(--pacey-plain-radius);
         box-shadow: var(--pinboard-shadow);
-        transform: rotate(-0.3deg);
+        color: var(--pacey-plain-text);
         overflow: visible;
     }
-    html:has(#pacey-dashboard-screen:not([hidden])) .pacey-demo-banner::before {
-        content: "";
-        position: absolute;
-        top: 0.4rem;
-        left: 50%;
-        width: 0.7rem;
-        height: 0.7rem;
-        margin-left: -0.35rem;
-        border-radius: 50%;
-        background: radial-gradient(circle at 34% 30%, #ff9b8f 0%, var(--pinboard-pin) 58%, #6f1f17 100%);
-        box-shadow: 0 0.15rem 0.22rem rgba(0, 0, 0, 0.4);
-        z-index: 5;
-    }
+    html:has(#pacey-dashboard-screen:not([hidden])) .pacey-demo-banner::before { content: none; }
     html:has(#pacey-dashboard-screen:not([hidden])) .pacey-demo-banner-text,
     html:has(#pacey-dashboard-screen:not([hidden])) .pacey-demo-banner-cta,
     html:has(#pacey-dashboard-screen:not([hidden])) .pacey-demo-banner-slim { font-family: var(--font-fuzzy); }
+    html:has(#pacey-dashboard-screen:not([hidden])) .pacey-demo-banner-text { font-size: var(--pacey-text-body); }
+    html:has(#pacey-dashboard-screen:not([hidden])) .pacey-demo-banner-slim { font-size: var(--pacey-text-label); }
+    /* Banner and footer CTAs: primary button size, accent fill */
+    html:has(#pacey-dashboard-screen:not([hidden])) .pacey-demo-banner-cta,
+    html:has(#pacey-dashboard-screen:not([hidden])) .pacey-demo-cta-btn {
+        min-height: var(--pacey-btn-height);
+        font-size: var(--pacey-text-body);
+        font-weight: 600;
+        background: var(--pacey-accent);
+        color: var(--pacey-accent-text);
+        border-radius: var(--pacey-plain-radius);
+    }
+    html:has(#pacey-dashboard-screen:not([hidden])) .pacey-demo-banner-cta:hover,
+    html:has(#pacey-dashboard-screen:not([hidden])) .pacey-demo-cta-btn:hover { background: var(--pacey-accent-hover); }
+    /* The slim (collapsed) banner's link is a secondary control */
+    html:has(#pacey-dashboard-screen:not([hidden])) .pacey-demo-banner-slim-cta {
+        min-height: var(--pacey-btn-height-secondary);
+        min-width: var(--pacey-tap-min);
+        font-size: var(--pacey-text-label);
+    }
 
     /* --- Footer CTA (also outside the page container) --- */
     html:has(#pacey-dashboard-screen:not([hidden])) .pacey-demo-cta-text,
     html:has(#pacey-dashboard-screen:not([hidden])) .pacey-demo-cta-btn { font-family: var(--font-fuzzy); }
-    html:has(#pacey-dashboard-screen:not([hidden])) .pacey-demo-cta-text { font-size: 1.05rem; }
+    html:has(#pacey-dashboard-screen:not([hidden])) .pacey-demo-cta-text { font-size: var(--pacey-text-body); }
 
     /* --- Sidebar (shared shell) adopts the handwriting while Overview is on --- */
     html:has(#pacey-dashboard-screen:not([hidden])) .pacey-nav-label,
@@ -627,38 +480,43 @@
     html:has(#pacey-dashboard-screen:not([hidden])) .pacey-nav-label,
     html:has(#pacey-dashboard-screen:not([hidden])) .pacey-sidebar-theme-label,
     html:has(#pacey-dashboard-screen:not([hidden])) .pacey-sidebar-site-label,
-    html:has(#pacey-dashboard-screen:not([hidden])) .pacey-sidebar-settings-label { 
-        font-size: 0.9rem; 
+    html:has(#pacey-dashboard-screen:not([hidden])) .pacey-sidebar-settings-label {
+        font-size: var(--pacey-text-label);
     }
-    html:has(#pacey-dashboard-screen:not([hidden])) .pacey-sidebar-greeting { font-size: 1rem; }
+    html:has(#pacey-dashboard-screen:not([hidden])) .pacey-sidebar-greeting { font-size: var(--pacey-text-body); }
 
     /* --- Charts: give the row noticeably more air --- */
     #pacey-content .pacey-charts-row { gap: clamp(1.6rem, 3.5vw, 2.8rem); }
 
-    /* --- Motion: no tilt on hover when the user prefers reduced motion --- */
+    /* --- Interactive cards lift on hover ---
+       Pillar cards and activity rows rise as they always did; the plain pass
+       only took away their resting tilt, never the motion. */
+    #pacey-content .pacey-pillar-card,
+    #pacey-content .pacey-activity-item {
+        transition: transform 0.18s ease-out, box-shadow 0.18s ease-out;
+    }
+    #pacey-content .pacey-pillar-card:hover,
+    #pacey-content .pacey-activity-item:hover {
+        transform: translateY(-0.4rem);
+        box-shadow: var(--pinboard-shadow-hover);
+        z-index: 6;
+    }
+
+    /* --- Motion: the lifts above are replaced by a plain shadow change when
+       the user prefers reduced motion --- */
     @media (prefers-reduced-motion: reduce) {
-        #pacey-content .pacey-metric-tile:hover,
         #pacey-content .pacey-pillar-card:hover,
-        #pacey-content .pacey-activity-item:hover { transform: rotate(var(--tilt, 0deg)); }
+        #pacey-content .pacey-activity-item:hover,
         #pacey-content .pacey-overall-insight-cta:hover,
         #pacey-content .pacey-show-more-btn:hover,
         #pacey-content .pacey-pillar-card:hover .pacey-pillar-view-details,
-        html:has(#pacey-dashboard-screen:not([hidden])) .pacey-demo-cta-btn:hover { transform: none; }
+        html:has(#pacey-dashboard-screen:not([hidden])) .pacey-demo-cta-btn:hover,
+        html:has(#pacey-dashboard-screen:not([hidden])) .pacey-demo-banner-cta:hover { transform: none; }
     }
 
     /* --- Mobile: same treatment, scaled down --- */
     @media (max-width: 48rem) {
-        #pacey-content .pacey-readiness-card::before,
-        #pacey-content .pacey-pillar-card::before { width: 0.7rem; height: 0.7rem; top: 0.6rem; margin-left: -0.35rem; }
-        #pacey-content .pacey-overall-insight::after,
-        #pacey-content .pacey-chart-card::after,
-        #pacey-content .pacey-content-header::before,
-        #pacey-content .pacey-overall-insight::before,
-        #pacey-content .pacey-chart-card::before,
-        #pacey-content .pacey-content-header::after { width: 3rem; height: 1.05rem; }
-        #pacey-content .pacey-section-title { font-size: 1.55rem; }
-        #pacey-content .pacey-metric-tile { --tilt: -0.6deg; }
-        #pacey-content .pacey-metric-tile:nth-child(2n) { --tilt: 0.6deg; }
+        #pacey-content .pacey-section-title { font-size: var(--pacey-text-heading); }
     }
 
     /* --- Mobile vitals: a hand-scrollable carousel laid out as TWO rows.
@@ -719,9 +577,10 @@
     }
     /* While the spring runs, every frame sets the pose: no easing on top */
     #pacey-content .pacey-metrics-grid--line.is-swaying .pacey-metric-tile { transition: box-shadow 0.18s ease-out; }
-    /* Hover: a nudge on the line, not a lift — it is pegged, so it swings */
+    /* Hover: a small lift on the line (the notes are plain cards now, so no
+       static tilt — the swing from the spring still rotates them) */
     #pacey-content .pacey-metrics-grid--line .pacey-metric-tile:hover {
-        transform: translateY(var(--hang, 0px)) rotate(calc(var(--tilt) * -2.2 + var(--swing, 0deg)));
+        transform: translateY(calc(var(--hang, 0px) - 0.2rem)) rotate(var(--swing, 0deg));
     }
     .pacey-metric-yarn {
         position: absolute;
@@ -731,7 +590,7 @@
         overflow: visible;
         pointer-events: none;
     }
-    .pacey-metric-yarn-shadow { fill: none; stroke: rgba(0, 0, 0, 0.18); stroke-width: 4; }
+    .pacey-metric-yarn-shadow { fill: none; stroke: color-mix(in srgb, var(--pacey-plain-text) 18%, transparent); stroke-width: 4; }
     .pacey-metric-yarn-strand { fill: none; stroke: var(--pinboard-yarn); stroke-width: 3; stroke-linecap: round; }
     .pacey-metric-yarn-twist { fill: none; stroke: var(--pinboard-yarn-twist); stroke-width: 1.2; stroke-dasharray: 3 4; stroke-linecap: round; }
     .pacey-metric-peg {
@@ -742,7 +601,7 @@
         height: 2.1rem;
         margin-left: -0.4rem;
         z-index: 2;
-        filter: drop-shadow(0 2px 1.5px rgba(0, 0, 0, 0.35));
+        filter: drop-shadow(0 2px 1.5px color-mix(in srgb, var(--pacey-plain-text) 35%, transparent));
         pointer-events: none;
     }
     .pacey-metric-peg-jaw { fill: var(--pinboard-peg-wood); stroke: var(--pinboard-peg-edge); stroke-width: 0.8; }
@@ -766,7 +625,7 @@
         z-index: 300;
         margin: 0;
         pointer-events: none;
-        filter: drop-shadow(0 0.5rem 0.75rem rgba(0, 0, 0, 0.22));
+        filter: drop-shadow(0 0.5rem 0.75rem color-mix(in srgb, var(--pacey-plain-text) 22%, transparent));
         will-change: transform, left, top, width, height;
     }
     #pacey-content .pacey-metric-flyer-page {
@@ -777,15 +636,15 @@
         height: 100%;
         overflow: hidden;
         margin: 0;
-        border-radius: 1px;
+        border-radius: var(--pacey-plain-radius);
     }
     .pacey-metric-flyer-flapwrap {
         position: absolute;
         inset: 0;
-        filter: drop-shadow(-0.2rem 0.25rem 0.35rem rgba(0, 0, 0, 0.28));
+        filter: drop-shadow(-0.2rem 0.25rem 0.35rem color-mix(in srgb, var(--pacey-plain-text) 28%, transparent));
     }
     #pacey-content .pacey-metric-flyer-flap {
-        background-color: var(--pinboard-note-blue);
+        background-color: var(--pacey-plain-surface);
         transform-origin: 0 0;
     }
     /* The back is drawn mirror-imaged, so the fold turns it the right way round */
@@ -799,7 +658,7 @@
         position: absolute;
         box-sizing: border-box;
         margin: 0;
-        border-radius: 1px;
+        border-radius: var(--pacey-plain-radius);
         box-shadow: none;
         transform: none;
         transition: none;
@@ -816,22 +675,22 @@
     }
     .pacey-metric-flyer-roll {
         background: linear-gradient(90deg,
-            rgba(43, 38, 32, 0.32) 0%,
-            rgba(255, 255, 255, 0.5) 9%,
-            rgba(255, 255, 255, 0.18) 28%,
-            rgba(255, 255, 255, 0) 55%,
-            rgba(43, 38, 32, 0.14) 100%);
+            color-mix(in srgb, var(--pacey-plain-text) 32%, transparent) 0%,
+            color-mix(in srgb, var(--pacey-plain-surface) 50%, transparent) 9%,
+            color-mix(in srgb, var(--pacey-plain-surface) 18%, transparent) 28%,
+            transparent 55%,
+            color-mix(in srgb, var(--pacey-plain-text) 14%, transparent) 100%);
     }
     .pacey-metric-flyer-bend {
-        background: linear-gradient(90deg, rgba(43, 38, 32, 0.26) 0%, rgba(43, 38, 32, 0.08) 40%, rgba(43, 38, 32, 0) 100%);
+        background: linear-gradient(90deg, color-mix(in srgb, var(--pacey-plain-text) 26%, transparent) 0%, color-mix(in srgb, var(--pacey-plain-text) 8%, transparent) 40%, transparent 100%);
     }
     #pacey-content .pacey-metric-flyer-cardface {
-        background-color: var(--pinboard-note-blue);
+        background-color: var(--pacey-plain-surface);
         padding: clamp(1.5rem, 3vw, 2rem);
         display: flex;
         flex-direction: column;
         gap: 0.7rem;
-        color: var(--pinboard-ink);
+        color: var(--pacey-plain-text);
     }
     /* still lines on the sheet: a shimmer would only fight the turn */
     #pacey-content .pacey-metric-flyer-cardface .pacey-skeleton-line { width: 100%; flex: none; animation: none; }
@@ -842,7 +701,7 @@
     #pacey-content .pacey-metric-flyer-cardface .pacey-metric-flyer-sk-legend { width: 65%; height: 0.55rem; margin-bottom: 0.4rem; }
     @media (prefers-reduced-motion: reduce) {
         #pacey-content .pacey-metrics-grid--line .pacey-metric-tile:hover {
-            transform: translateY(var(--hang, 0px)) rotate(var(--tilt));
+            transform: translateY(var(--hang, 0px)) rotate(var(--swing, 0deg));
         }
     }
     @media (max-width: 48rem) {
@@ -870,29 +729,28 @@
         #pacey-content .pacey-metrics-grid--line .pacey-metric-tile { padding-top: 1.35rem; }
     }
 
-    /* --- Night board: text that sits on the cork (not on paper) needs to be
-       light, otherwise the dark ink disappears against the dark board.
-       The score info button is excluded — it carries its own paper chip. --- */
-    [data-theme="dark"] #pacey-content .pacey-section-title,
-    [data-theme="dark"] #pacey-content .pacey-section-sub,
-    [data-theme="dark"] #pacey-content .pacey-metrics-date,
-    [data-theme="dark"] #pacey-content .pacey-readiness-updated,
-    [data-theme="dark"] #pacey-content .pacey-vitals-toggle,
-    [data-theme="dark"] #pacey-content .pacey-past-races-btn,
-    [data-theme="dark"] #pacey-content .pacey-card-title--with-action { color: #e8dfca; }
-    /* The Past races link is a plain control, not a heading — its hover lifts it
-       to the brightest ink on the night board rather than darkening it. */
-    [data-theme="dark"] #pacey-content .pacey-past-races-btn:hover { color: #f2e9d7; }
-    /* Footer note sits on cork */
-    html:has(#pacey-dashboard-screen:not([hidden])) .pacey-demo-cta-text { color: #4a4235; }
-    html[data-theme="dark"]:has(#pacey-dashboard-screen:not([hidden])) .pacey-demo-cta-text { color: #c3cfd8; }
-    /* Sticky demo note is a light gold in both themes, so its copy stays dark.
-       The "Connect Garmin" button is deliberately left alone so it keeps its
-       own blue background with white text. */
+    /* --- Night board: the board is plain now, so headings that sit directly
+       on the page follow the plain text tokens in both themes (the old forced
+       cream-on-cork overrides are gone). --- */
+    #pacey-content .pacey-section-title,
+    #pacey-content .pacey-section-sub,
+    #pacey-content .pacey-metrics-date,
+    #pacey-content .pacey-readiness-updated,
+    #pacey-content .pacey-vitals-toggle,
+    #pacey-content .pacey-past-races-btn,
+    #pacey-content .pacey-card-title--with-action { color: var(--pacey-plain-text); }
+    #pacey-content .pacey-section-sub,
+    #pacey-content .pacey-metrics-date,
+    #pacey-content .pacey-readiness-updated { color: var(--pacey-plain-muted); }
+    #pacey-content .pacey-past-races-btn:hover { color: var(--pacey-accent); }
+    /* Footer note sits on the plain page */
+    html:has(#pacey-dashboard-screen:not([hidden])) .pacey-demo-cta-text { color: var(--pacey-plain-muted); }
+    /* The demo notice's tint is faint in both themes; its copy follows the
+       plain text token. The "Connect Garmin" button keeps the accent fill. */
     html:has(#pacey-dashboard-screen:not([hidden])) .pacey-demo-banner-text,
     html:has(#pacey-dashboard-screen:not([hidden])) .pacey-demo-banner-slim,
     html:has(#pacey-dashboard-screen:not([hidden])) .pacey-demo-banner-slim-cta,
-    html:has(#pacey-dashboard-screen:not([hidden])) .pacey-demo-banner-icon { color: var(--pinboard-ink); }
+    html:has(#pacey-dashboard-screen:not([hidden])) .pacey-demo-banner-icon { color: var(--pacey-plain-text); }
 
     /* --- Pacey mark on the auth / onboarding cards. The site header that
        used to carry the brand is gone, so these screens show the logo. --- */
@@ -915,7 +773,8 @@
         color: var(--pacey-muted);
         text-decoration: none;
         font-family: var(--font-fuzzy);
-        font-size: 0.75rem;
+        font-size: var(--pacey-text-label);
+        min-height: var(--pacey-tap-min);
         transition: background 0.18s ease-out, transform 0.18s ease-out;
     }
     /* max-width: none matters — a global img { max-width: 100% } let the mark
@@ -940,10 +799,11 @@
         border-top: 1px solid var(--pacey-border);
     }
     .pacey-settings-site-links { display: flex; flex-wrap: wrap; gap: 0.35rem 0.9rem; }
-    .pacey-settings-site-links a { color: var(--pacey-blue); text-decoration: none; font-size: var(--pacey-text-label); }
+    .pacey-settings-site-links a { color: var(--pacey-blue); text-decoration: none; font-size: var(--pacey-text-label); display: inline-flex; align-items: center; min-height: var(--pacey-tap-min); }
     .pacey-settings-site-links a:hover { text-decoration: underline; }
     .pacey-settings-site-socials { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
     .pacey-settings-site-socials img { width: 22px; height: 22px; display: block; }
+    .pacey-settings-site-socials a { display: inline-flex; align-items: center; justify-content: center; min-width: var(--pacey-tap-min); min-height: var(--pacey-tap-min); }
 
     /* --- Compact "made by Terrance" footer on the board --- */
     .pacey-app-footer {
@@ -951,13 +811,11 @@
         padding: 1rem 0.5rem 0.5rem;
         text-align: center;
         font-family: var(--font-fuzzy);
-        font-size: 0.95rem;
-        color: var(--pinboard-muted);
+        font-size: var(--pacey-text-label);
+        color: var(--pacey-plain-muted);
     }
-    .pacey-app-footer a { color: #2a5169; text-decoration: underline; text-underline-offset: 2px; }
-    .pacey-app-footer-heart { color: #b6503a; }
-    html[data-theme="dark"]:has(#pacey-dashboard-screen:not([hidden])) .pacey-app-footer { color: #b3a98f; }
-    html[data-theme="dark"]:has(#pacey-dashboard-screen:not([hidden])) .pacey-app-footer a { color: #a7c9e6; }
+    .pacey-app-footer a { color: var(--pacey-accent); text-decoration: underline; text-underline-offset: 2px; display: inline-block; min-height: var(--pacey-tap-min); line-height: var(--pacey-tap-min); }
+    .pacey-app-footer-heart { color: var(--pacey-accent-red); }
     
 
 /* =========================================================================
@@ -969,38 +827,28 @@
 .pacey-run-tag {
     font-family: var(--font-fuzzy);
     font-weight: 400;
-    font-size: 0.65rem;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    padding: 0.15rem 0.5rem;
+    font-size: var(--pacey-text-caption);
+    letter-spacing: normal;
+    text-transform: none;
+    padding: 0.2rem 0.6rem;
     border-radius: 0.75rem;
     white-space: nowrap;
     flex-shrink: 0;
 }
 
-/* Tag color variants — each workout type uses a tokenized colour so
-   dark mode overrides are handled by the token, not per-tag rules.
-   The background keeps the bright token tint; the LABEL is mixed toward the
-   board ink so the small uppercase text clears contrast on that light tint. */
-.pacey-run-tag--lsd { background: color-mix(in srgb, var(--pacey-run-lsd) 42%, transparent); color: color-mix(in srgb, var(--pacey-run-lsd) 45%, var(--pinboard-ink)); }
-.pacey-run-tag--easy { background: color-mix(in srgb, var(--pacey-run-easy) 34%, transparent); color: color-mix(in srgb, var(--pacey-run-easy) 45%, var(--pinboard-ink)); }
-.pacey-run-tag--speedwork { background: color-mix(in srgb, var(--pacey-run-speedwork) 42%, transparent); color: color-mix(in srgb, var(--pacey-run-speedwork) 45%, var(--pinboard-ink)); }
-.pacey-run-tag--tempo-long { background: color-mix(in srgb, var(--pacey-run-tempo) 42%, transparent); color: color-mix(in srgb, var(--pacey-run-tempo) 45%, var(--pinboard-ink)); }
-.pacey-run-tag--race-pace-long { background: color-mix(in srgb, var(--pacey-run-race-pace) 42%, transparent); color: color-mix(in srgb, var(--pacey-run-race-pace) 45%, var(--pinboard-ink)); }
-.pacey-run-tag--warmup { background: color-mix(in srgb, var(--pacey-run-warmup) 42%, transparent); color: color-mix(in srgb, var(--pacey-run-warmup) 45%, var(--pinboard-ink)); }
-.pacey-run-tag--cross-train { background: color-mix(in srgb, var(--pacey-run-cross-train) 42%, transparent); color: color-mix(in srgb, var(--pacey-run-cross-train) 45%, var(--pinboard-ink)); }
-.pacey-run-tag--trail { background: color-mix(in srgb, var(--pacey-run-trail) 38%, transparent); color: color-mix(in srgb, var(--pacey-run-trail) 55%, var(--pinboard-ink)); }
-
-/* Dark mode tag backgrounds — stronger tint for visibility on dark surfaces.
-   Text colour is already handled by the dark-mode token overrides. */
-[data-theme="dark"] .pacey-run-tag--lsd { background: color-mix(in srgb, var(--pacey-run-lsd) 52%, transparent); }
-[data-theme="dark"] .pacey-run-tag--easy { background: color-mix(in srgb, var(--pacey-run-easy) 52%, transparent); }
-[data-theme="dark"] .pacey-run-tag--speedwork { background: color-mix(in srgb, var(--pacey-run-speedwork) 52%, transparent); }
-[data-theme="dark"] .pacey-run-tag--tempo-long { background: color-mix(in srgb, var(--pacey-run-tempo) 52%, transparent); }
-[data-theme="dark"] .pacey-run-tag--race-pace-long { background: color-mix(in srgb, var(--pacey-run-race-pace) 52%, transparent); }
-[data-theme="dark"] .pacey-run-tag--warmup { background: color-mix(in srgb, var(--pacey-run-warmup) 52%, transparent); }
-[data-theme="dark"] .pacey-run-tag--cross-train { background: color-mix(in srgb, var(--pacey-run-cross-train) 52%, transparent); }
-[data-theme="dark"] .pacey-run-tag--trail { background: color-mix(in srgb, var(--pacey-run-trail) 50%, transparent); }
+/* Tag colour variants — each workout type reads its --pacey-run-* token (the
+   theme swaps the token's value, so no per-theme rules are needed). The
+   background is a light tint of the run colour over the card surface and the
+   label is the run colour mixed toward the plain ink, which keeps the
+   sentence-case 13px text at 4.5:1 or better in both themes. */
+.pacey-run-tag--lsd { background: color-mix(in srgb, var(--pacey-run-lsd) 16%, var(--pacey-plain-surface)); color: color-mix(in srgb, var(--pacey-run-lsd) 50%, var(--pacey-plain-text)); }
+.pacey-run-tag--easy { background: color-mix(in srgb, var(--pacey-run-easy) 16%, var(--pacey-plain-surface)); color: color-mix(in srgb, var(--pacey-run-easy) 50%, var(--pacey-plain-text)); }
+.pacey-run-tag--speedwork { background: color-mix(in srgb, var(--pacey-run-speedwork) 16%, var(--pacey-plain-surface)); color: color-mix(in srgb, var(--pacey-run-speedwork) 50%, var(--pacey-plain-text)); }
+.pacey-run-tag--tempo-long { background: color-mix(in srgb, var(--pacey-run-tempo) 16%, var(--pacey-plain-surface)); color: color-mix(in srgb, var(--pacey-run-tempo) 50%, var(--pacey-plain-text)); }
+.pacey-run-tag--race-pace-long { background: color-mix(in srgb, var(--pacey-run-race-pace) 16%, var(--pacey-plain-surface)); color: color-mix(in srgb, var(--pacey-run-race-pace) 50%, var(--pacey-plain-text)); }
+.pacey-run-tag--warmup { background: color-mix(in srgb, var(--pacey-run-warmup) 16%, var(--pacey-plain-surface)); color: color-mix(in srgb, var(--pacey-run-warmup) 50%, var(--pacey-plain-text)); }
+.pacey-run-tag--cross-train { background: color-mix(in srgb, var(--pacey-run-cross-train) 16%, var(--pacey-plain-surface)); color: color-mix(in srgb, var(--pacey-run-cross-train) 50%, var(--pacey-plain-text)); }
+.pacey-run-tag--trail { background: color-mix(in srgb, var(--pacey-run-trail) 16%, var(--pacey-plain-surface)); color: color-mix(in srgb, var(--pacey-run-trail) 50%, var(--pacey-plain-text)); }
 
 /* =========================================================================
    Icon primitives — the sprite host and the two glyph kinds.
@@ -1171,7 +1019,7 @@
     border-radius: 40%;
     border: 0.0625rem solid var(--pacey-border);
     background: var(--pacey-surface);
-    box-shadow: 0 0.125rem 0.5rem rgba(29, 53, 87, 0.12);
+    box-shadow: var(--pacey-shadow-md);
     cursor: pointer;
     color: var(--pacey-muted);
     transition: background-color 0.3s ease, color 0.15s ease, transform 0.1s ease;
@@ -1186,7 +1034,7 @@
 [data-theme="dark"] .pacey-theme-toggle {
     background: color-mix(in srgb, var(--pacey-surface) 90%, transparent);
     border-color: color-mix(in srgb, var(--pacey-border) 60%, transparent);
-    box-shadow: 0 0.125rem 0.5rem rgba(0, 0, 0, 0.3);
+    box-shadow: var(--pacey-shadow-md);
     color: var(--pacey-navy);
 }
 
@@ -1235,4 +1083,93 @@
 }
 #pacey-content .pacey-section-title:has(.pacey-metrics-date) .pacey-section-title-text {
     margin-bottom: .55rem;
+}
+
+/* =====================================================================
+   HAND-DRAWN MARKS — the coach's red pencil, and one pushpin
+   ---------------------------------------------------------------------
+   Drawings only ever mark something: they circle it, tick it or pin it.
+   They never sit behind text. The pen is --pinboard-underline, the same as
+   the section titles and the tab ring. pacey.js (watchPencilMarks) holds a
+   mark back with .is-waiting until it is on screen, then lets it draw; with
+   no JS, or under reduced motion, every mark is simply already there.
+   ===================================================================== */
+.pacey-pencil {
+    pointer-events: none;
+    overflow: visible;
+}
+.pacey-pencil path {
+    fill: none;
+    stroke: var(--pinboard-underline);
+    stroke-width: 4;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-dasharray: 100;
+    stroke-dashoffset: 0;
+    transition: stroke-dashoffset 0.45s ease-out;
+}
+/* Opacity too: a round cap would leave a dot at the start of the stroke. */
+.pacey-pencil.is-waiting path {
+    stroke-dashoffset: 100;
+    stroke-opacity: 0;
+    transition: none;
+}
+/* A ring fills the box of the thing it circles. */
+.pacey-pencil--ring {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+}
+@media (prefers-reduced-motion: reduce) {
+    .pacey-pencil path,
+    .pacey-pencil.is-waiting path {
+        stroke-dashoffset: 0;
+        stroke-opacity: 1;
+        transition: none;
+    }
+}
+
+/* The weakest area: its score is circled, with a short note under it. */
+#pacey-content .pacey-pillar-score.pacey-pillar-score--marked {
+    position: relative;
+    padding: 0.35rem 0.8rem;
+}
+.pacey-pencil-note {
+    display: flex;
+    align-items: flex-end;
+    justify-content: flex-end;
+    gap: 0.375rem;
+    margin: 0;
+    font-family: var(--font-caveat);
+    font-weight: 700;
+    font-size: var(--pacey-text-subheading);
+    line-height: 1.1;
+    color: var(--pinboard-underline);
+}
+.pacey-pencil--arrow {
+    flex: none;
+    width: 1.75rem;
+    height: 1.5rem;
+    margin-right: 0.9rem;
+}
+
+/* The race goal is the one thing pinned to the wall. The other cards' pins
+   stay retired (see the empty pseudo-elements above). */
+#pacey-content #pacey-goal-specifics::before {
+    content: "";
+    position: absolute;
+    top: -0.55rem;
+    left: 50%;
+    width: 1.1rem;
+    height: 1.1rem;
+    margin-left: -0.55rem;
+    border-radius: 50%;
+    background: radial-gradient(circle at 34% 30%,
+        color-mix(in srgb, var(--pinboard-pin) 45%, white) 0%,
+        var(--pinboard-pin) 58%,
+        color-mix(in srgb, var(--pinboard-pin) 60%, black) 100%);
+    box-shadow: 0 0.2rem 0.25rem rgba(0, 0, 0, 0.3);
+    pointer-events: none;
+    z-index: 4;
 }

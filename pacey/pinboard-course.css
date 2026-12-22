@@ -4,11 +4,11 @@
    The optional race-course card: the drop target, the hand-drawn route
    trace, the elevation profile and the course statistics.
 
-   The card is a blackboard (chalk on slate in a wooden frame); the route
-   trace and the elevation profile are post-it notes taped to it, which
-   keeps the GPX feature visually distinct from the paper cards around it
-   while still belonging to the board. Tokens are inherited, never
-   redefined here.
+   Dec 2026 legibility refresh: the card is a plain card (plain surface,
+   separator border, plain radius) by default. In the app the whole Race
+   Course section is a chalkboard in a wooden frame (see CHALKBOARD below),
+   made only by re-pointing the plain tokens at chalk and slate. Tokens are inherited, never redefined here (except the
+   --pacey-course-chart-* aliases below, which point at plain tokens).
    ===================================================================== */
 
 
@@ -40,47 +40,47 @@
     padding: clamp(1.6rem, 4vw, 2.6rem) clamp(1rem, 3vw, 2rem);
     text-align: center;
     cursor: pointer;
-    border: 2px dashed rgba(244, 241, 232, 0.4);
-    border-radius: 3px 12px 4px 14px / 14px 4px 12px 3px;
+    min-height: var(--pacey-tap-min);
+    border: 2px dashed var(--pacey-plain-separator);
+    border-radius: var(--pacey-plain-radius);
     background: transparent;
     transition: border-color 0.18s ease-out, background-color 0.18s ease-out;
 }
 
 .pacey-course-drop:hover,
 .pacey-course-drop:focus-visible {
-    border-color: rgba(244, 241, 232, 0.85);
-    background-color: rgba(255, 255, 255, 0.06);
+    border-color: var(--pacey-accent);
+    background-color: var(--pacey-accent-tint);
     outline: none;
 }
 
 /* Dragover is toggled by JS while a file is held over the card */
 .pacey-course-drop.is-dragover {
-    border-color: #ffffff;
-    background-color: rgba(255, 255, 255, 0.12);
+    border-color: var(--pacey-accent);
+    background-color: var(--pacey-accent-tint);
 }
 
 .pacey-course-drop-icon {
     width: 3rem;
     height: 3rem;
-    color: rgba(244, 241, 232, 0.8);
-    opacity: 0.9;
+    color: var(--pacey-plain-muted);
 }
 
 .pacey-course-drop-title {
     margin: 0;
     font-family: var(--font-caveat);
     font-weight: 700;
-    font-size: clamp(1.3rem, 2.4vw, 1.7rem);
-    color: #f4f1e8;
+    font-size: var(--pacey-text-heading);
+    color: var(--pacey-plain-text);
 }
 
 .pacey-course-drop-sub {
     margin: 0;
     max-width: 34rem;
     font-family: var(--font-fuzzy);
-    font-size: 0.92rem;
+    font-size: var(--pacey-text-label);
     line-height: 1.5;
-    color: rgba(244, 241, 232, 0.75);
+    color: var(--pacey-plain-muted);
 }
 
 .pacey-course-drop-link {
@@ -102,15 +102,15 @@
     margin: 0;
     font-family: var(--font-caveat);
     font-weight: 700;
-    font-size: clamp(1.25rem, 2.2vw, 1.6rem);
-    color: #f4f1e8;
+    font-size: var(--pacey-text-heading);
+    color: var(--pacey-plain-text);
 }
 
 .pacey-course-meta {
     margin: 0;
     font-family: var(--font-fuzzy);
-    font-size: 0.85rem;
-    color: rgba(244, 241, 232, 0.7);
+    font-size: var(--pacey-text-label);
+    color: var(--pacey-plain-muted);
 }
 
 /* Route trace and elevation profile sit side by side as two taped notes,
@@ -129,9 +129,9 @@
 }
 
 /* ---- The route panel and the elevation chart ----
-   Neither is a sticky note. The route is drawn like chalk on the board — a
-   white hand-drawn frame around the map — and the elevation chart sits bare on
-   the board. Layout is shared; the look is set per element below. */
+   Both sit directly on the plain course card. The route keeps a light
+   hand-drawn frame around the map; the elevation chart sits bare on the card.
+   Layout is shared; the look is set per element below. */
 .pacey-course-route,
 .pacey-course-elevation {
     position: relative;
@@ -142,12 +142,9 @@
     min-height: 0;
 }
 
-/* --- Route: white hand-drawn chalk panel --- */
+/* --- Route: map with a light hand-drawn frame (no tilt) --- */
 .pacey-course-route {
     padding: 1.05rem 1.05rem 0.6rem;
-    transform: rotate(-0.35deg);
-    /* background-color: rgba(255, 255, 255, 0.05);
-    box-shadow: 0 0.3rem 0.7rem rgba(0, 0, 0, 0.22); */
 }
 
 /* --- Elevation: the bare chart on the board --- */
@@ -180,13 +177,12 @@
     inset: 0;
     overflow: hidden;
     border-radius: 2px;
-    /* Warm the basemap toward the board's paper tones — Positron is already
-       light and minimal, so a light touch is all it needs. */
-    filter: sepia(0.22) saturate(0.92) contrast(0.96);
+    /* Basemap is shown as delivered; the plain base needs no tint. */
+    border-radius: var(--pacey-plain-radius);
 }
 
-/* The hand-drawn frame: a chalk-white outline run through the same sketch
-   filter the route trace uses, stretched to the map box. */
+/* The hand-drawn frame: an outline run through the same sketch filter the
+   route trace uses, stretched to the map box. */
 .pacey-course-frame {
     position: absolute;
     top: -0.7rem;
@@ -199,7 +195,7 @@
 
 .pacey-course-frame rect {
     fill: none;
-    stroke: #f4f1e8;
+    stroke: var(--pacey-plain-separator);
     stroke-width: 2.5;
     stroke-linecap: round;
     stroke-linejoin: round;
@@ -212,10 +208,10 @@
     display: block;
 }
 
-/* The fallback trace is chalk too — it sits on the dark board, not on paper */
+/* The fallback trace uses the accent so it reads on the plain card */
 .pacey-course-route-line {
     fill: none;
-    stroke: #f4f1e8;
+    stroke: var(--pacey-accent);
     stroke-width: 2.4;
     stroke-linecap: round;
     stroke-linejoin: round;
@@ -223,7 +219,7 @@
 }
 
 .pacey-course-route-pin {
-    stroke: #2f3b35;
+    stroke: var(--pacey-plain-surface);
     stroke-width: 1.5;
     stroke-linecap: round;
     stroke-linejoin: round;
@@ -231,11 +227,11 @@
 }
 
 .pacey-course-route-pin--start {
-    fill: #2f8f4e;
+    fill: var(--pacey-accent-green);
 }
 
 .pacey-course-route-pin--end {
-    fill: #b83b2e;
+    fill: var(--pacey-accent-red);
 }
 
 /* Start / end dots on the map. MapLibre positions the element; the sketched
@@ -256,20 +252,20 @@
 }
 
 .pacey-course-marker--start path {
-    fill: #2f8f4e;
-    stroke: #1c5c32;
+    fill: var(--pacey-accent-green);
+    stroke: var(--pacey-plain-surface);
 }
 
 .pacey-course-marker--end path {
-    fill: #b83b2e;
-    stroke: #7d2a2a;
+    fill: var(--pacey-accent-red);
+    stroke: var(--pacey-plain-surface);
 }
 
 /* A loop's start/finish is a single dot split down the middle, so its outline
    is one neutral stroke rather than either dot's colour. The fill comes from a
    per-marker gradient set as an attribute. */
 .pacey-course-marker--split path {
-    stroke: #3a2f28;
+    stroke: var(--pacey-plain-text);
 }
 
 /* The coach's red pen mark, circling the start/finish on the route. Hollow and
@@ -283,7 +279,7 @@
 
 .pacey-course-ring path {
     fill: none;
-    stroke: #c0392b;
+    stroke: var(--pacey-accent-red);
     stroke-width: 2.4;
     stroke-linecap: round;
     stroke-linejoin: round;
@@ -307,10 +303,10 @@
 .pacey-course-caption {
     margin-top: 0.4rem;
     font-family: var(--font-fuzzy);
-    font-size: 0.78rem;
+    font-size: var(--pacey-text-caption);
     letter-spacing: 0.01em;
     text-align: center;
-    color: var(--pinboard-muted, #5f5546);
+    color: var(--pacey-plain-muted);
 }
 
 /* ---- Course statistics ---- */
@@ -326,36 +322,36 @@
     flex-direction: column;
     gap: 0.1rem;
     padding: 0.55rem 0.7rem;
-    border-radius: 2px 8px 3px 9px / 9px 3px 8px 2px;
-    background: rgba(255, 255, 255, 0.07);
-    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: var(--pacey-plain-radius);
+    background: var(--pacey-plain-surface-2);
+    border: 1px solid var(--pacey-plain-separator);
     justify-content: center;
 }
 
 .pacey-course-stat-label {
     font-family: var(--font-fuzzy);
-    font-size: 0.72rem;
+    font-size: var(--pacey-text-caption);
     text-transform: uppercase;
     letter-spacing: 0.04em;
-    color: rgba(244, 241, 232, 0.7);
+    color: var(--pacey-plain-muted);
     text-align: left;
 }
 
 .pacey-course-stat-value {
     font-family: var(--font-caveat);
     font-weight: 700;
-    font-size: 1.35rem;
+    font-size: var(--pacey-text-subheading);
     line-height: 1.1;
-    color: #f4f1e8;
+    color: var(--pacey-plain-text);
     text-align: left;
 }
 
 .pacey-course-stat-unit {
     font-family: var(--font-fuzzy);
-    font-size: 0.78rem;
+    font-size: var(--pacey-text-caption);
     font-weight: 400;
     margin-left: 0.15rem;
-    color: rgba(244, 241, 232, 0.7);
+    color: var(--pacey-plain-muted);
 }
 
 /* ---- The coach's read on the course ---- */
@@ -363,29 +359,29 @@
 .pacey-course-insight {
     margin-top: 1.3rem;
     padding-top: 1rem;
-    border-top: 1px dashed rgba(244, 241, 232, 0.22);
+    border-top: 1px solid var(--pacey-plain-separator);
 }
 
 .pacey-course-insight-label {
     margin: 0 0 0.4rem;
     font-family: var(--font-fuzzy);
-    font-size: 0.72rem;
+    font-size: var(--pacey-text-caption);
     text-transform: uppercase;
     letter-spacing: 0.04em;
-    color: rgba(244, 241, 232, 0.7);
+    color: var(--pacey-plain-muted);
 }
 
 .pacey-course-insight-text {
     margin: 0;
     /* max-width: 62ch; */
     font-family: var(--font-fuzzy);
-    font-size: 0.94rem;
-    line-height: 1.65;
-    color: rgba(244, 241, 232, 0.92);
+    font-size: var(--pacey-text-label);
+    line-height: 1.6;
+    color: var(--pacey-plain-text);
 }
 
 /* Loading skeleton — three bars standing in for the coach's read, shimmering
-   on the board's chalk palette so it reads as text about to arrive. */
+   on the plain palette so it reads as text about to arrive. */
 .pacey-course-insight-skeleton {
     display: flex;
     flex-direction: column;
@@ -396,9 +392,9 @@
     height: 0.72rem;
     border-radius: 3px;
     background-image: linear-gradient(90deg,
-        rgba(244, 241, 232, 0.09) 0%,
-        rgba(244, 241, 232, 0.24) 50%,
-        rgba(244, 241, 232, 0.09) 100%);
+        var(--pacey-plain-surface-2) 0%,
+        var(--pacey-plain-separator) 50%,
+        var(--pacey-plain-surface-2) 100%);
     background-size: 220% 100%;
     animation: pacey-course-skeleton-sweep 1.7s ease-in-out infinite;
 }
@@ -420,42 +416,45 @@
     margin-top: 1.2rem;
 }
 
-/* Chalk-outline buttons so they read as drawn on the board */
+/* Secondary buttons (Replace file / Remove): 44px tall, plain outline. */
 .pacey-course-btn {
-    padding: 0.4rem 0.95rem;
+    min-height: var(--pacey-btn-height-secondary);
+    min-width: var(--pacey-tap-min);
+    padding: 0.5rem 1.1rem;
     font-family: var(--font-fuzzy);
-    font-size: 0.82rem;
-    color: #f4f1e8;
-    background: rgba(255, 255, 255, 0.08);
-    border: 1px solid rgba(244, 241, 232, 0.45);
-    border-radius: 2px 8px 3px 9px / 9px 3px 8px 2px;
+    font-size: var(--pacey-text-body);
+    font-weight: 600;
+    color: var(--pacey-plain-text);
+    background: var(--pacey-plain-surface);
+    border: 1px solid var(--pacey-plain-separator);
+    border-radius: var(--pacey-plain-radius);
     cursor: pointer;
     transition: transform 0.15s ease-out, background-color 0.15s ease-out;
 }
 
 .pacey-course-btn:hover {
     transform: translateY(-1px);
-    background: rgba(255, 255, 255, 0.16);
+    background: var(--pacey-accent-tint);
 }
 
 .pacey-course-btn--quiet {
     background: transparent;
-    border-color: rgba(244, 241, 232, 0.28);
+    color: var(--pacey-plain-muted);
 }
 
 .pacey-course-btn--quiet:hover {
-    background: rgba(255, 255, 255, 0.1);
+    background: var(--pacey-plain-surface-2);
 }
 
 .pacey-course-error {
     margin-top: 0.9rem;
     padding: 0.6rem 0.8rem;
     font-family: var(--font-fuzzy);
-    font-size: 0.88rem;
-    color: #ffc4b8;
-    background: rgba(255, 155, 143, 0.12);
-    border-left: 3px solid #ff9b8f;
-    border-radius: 2px 6px 2px 6px;
+    font-size: var(--pacey-text-label);
+    color: var(--pacey-accent-red);
+    background: color-mix(in srgb, var(--pacey-accent-red) 10%, transparent);
+    border-left: 3px solid var(--pacey-accent-red);
+    border-radius: var(--pacey-plain-radius);
 }
 
 /* ---- Busy state while parsing ---- */
@@ -465,49 +464,68 @@
 
 
 /* ---------------------------------------------------------------------
-   BLACKBOARD TREATMENT — scoped to the board like the other card themes
+   PLAIN COURSE CARD — scoped to the board like the other card themes
    --------------------------------------------------------------------- */
 
-/* A slate board in a wooden frame: dark, matte, and chalk-written. The inset
-   shadows give the frame depth and the faint sheen keeps it from reading as
-   a flat dark rectangle. */
+/* A plain card: plain surface, 1px separator border, plain radius. The chart
+   palette below is read by renderCourseChart (getComputedStyle resolves the
+   var() references, so Chart.js receives real colours in both themes). */
 #pacey-content .pacey-course-card {
     position: relative;
-    padding: clamp(1.4rem, 3vw, 2.1rem);
-    /* Chart colours for the elevation profile. The board is dark, so the
-       chart reads chalk-on-slate rather than the ink-on-paper used elsewhere
-       — these are read by renderCourseChart, which is why they live here
-       rather than being hard-coded in JS. */
-    --pacey-course-chart-text: #f4f1e8;
-    --pacey-course-chart-grid: rgba(244, 241, 232, 0.18);
-    --pacey-course-chart-surface: #2f3b35;
-    --pacey-course-chart-line: #8fc4ea;
-    --pacey-course-chart-fill: rgba(143, 196, 234, 0.18);
-    background-color: #2f3b35;
-    background-image:
-        radial-gradient(120% 90% at 30% 8%, rgba(255, 255, 255, 0.07), transparent 62%),
-        var(--pinboard-paper-noise);
-    background-size: auto, 140px 140px;
-    background-repeat: no-repeat, repeat;
-    border: 1rem solid #6d4b2f;
-    border-radius: 4px;
-    box-shadow:
-        inset 0 0 3.5rem rgba(0, 0, 0, 0.55),
-        inset 0 0 0 1px rgba(255, 255, 255, 0.07),
-        0 0.35rem 0.8rem rgba(0, 0, 0, 0.35);
+    padding: clamp(1rem, 3vw, 1.5rem);
+    --pacey-course-chart-text: var(--pacey-plain-muted);
+    --pacey-course-chart-grid: var(--pacey-plain-separator);
+    --pacey-course-chart-surface: var(--pacey-plain-surface-2);
+    --pacey-course-chart-line: var(--pacey-accent);
+    --pacey-course-chart-fill: color-mix(in srgb, var(--pacey-accent) 16%, transparent);
+    background-color: var(--pacey-plain-surface);
+    border: 1px solid var(--pacey-plain-separator);
+    border-radius: var(--pacey-plain-radius);
+    box-shadow: var(--pinboard-shadow-static);
 }
 
-/* Chalk is never pure white on a board — a hair of glow sells the dust */
-#pacey-content .pacey-course-name,
-#pacey-content .pacey-course-drop-title,
-#pacey-content .pacey-course-stat-value {
-    text-shadow: 0 0 0.35rem rgba(255, 255, 255, 0.25);
-}
-
-/* Both the route panel and the elevation chart sit directly on the dark board,
-   so their captions are chalk rather than ink. */
+/* Both the route panel and the elevation chart sit on the plain surface. */
 #pacey-content .pacey-course-caption {
-    color: rgba(244, 241, 232, 0.75);
+    color: var(--pacey-plain-muted);
+}
+
+
+/* ---------------------------------------------------------------------
+   CHALKBOARD — the app's Race Course section
+   ---------------------------------------------------------------------
+   The whole section card is the board: slate, a wooden frame and chalk
+   writing. Only the palette changes, so every rule above draws in chalk at
+   its normal, readable size. Scoped to the app's own section id — the
+   landing page's course card stays plain. */
+#pacey-content #pacey-course-section {
+    --pacey-plain-surface: var(--pacey-slate);
+    --pacey-plain-surface-2: var(--pacey-slate-2);
+    --pacey-plain-separator: var(--pacey-slate-line);
+    --pacey-plain-text: var(--pacey-chalk);
+    --pacey-plain-muted: var(--pacey-chalk-muted);
+    --pacey-accent: var(--pacey-chalk-blue);
+    --pacey-accent-tint: var(--pacey-slate-2);
+    --pinboard-sketch-underline: var(--pacey-chalk-underline);
+    color: var(--pacey-chalk);
+    border: 0.5rem solid var(--pacey-slate-frame);
+}
+/* The section is the board, so the card inside it drops its own box. */
+#pacey-content #pacey-course-section .pacey-course-card {
+    padding: 0;
+    background: none;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+}
+/* The frame around the map and the empty drop zone are drawn in chalk. */
+#pacey-content #pacey-course-section .pacey-course-frame rect,
+#pacey-content #pacey-course-section .pacey-course-route-pin { stroke: var(--pacey-chalk); }
+#pacey-content #pacey-course-section .pacey-course-drop:not(:hover, :focus-visible, .is-dragover) { border-color: var(--pacey-chalk-muted); }
+/* The header row follows the inside corner of the wooden frame. */
+#pacey-content #pacey-course-section .pacey-collapse-trigger { border-radius: 0.375rem; }
+#pacey-content #pacey-course-section .pacey-course-error {
+    color: var(--pacey-chalk-red);
+    border-left-color: var(--pacey-chalk-red);
 }
 
 
@@ -525,12 +543,12 @@
     z-index: 220;
 }
 
-/* A blackboard card, matching the race-course card it came from. */
+/* A plain card, matching the race-course card it came from. */
 .pacey-course-map-modal-card {
     position: relative;
     /* Map guide colours stay tied to the paper-and-pencil course treatment. */
-    --pacey-course-map-route: #2f6fb0;
-    --pacey-course-map-guide-paper: #f3eee3;
+    --pacey-course-map-route: var(--pacey-accent);
+    --pacey-course-map-guide-paper: var(--pacey-plain-surface);
     display: flex;
     flex-direction: column;
     width: min(100%, 64rem);
@@ -544,12 +562,10 @@
        screen edges. */
     box-sizing: border-box;
     padding: 1rem 1rem 0.85rem;
-    background-color: #2f3b35;
-    border: 0.5rem solid #6d4b2f;
-    border-radius: 4px;
-    box-shadow:
-        inset 0 0 3.5rem rgba(0, 0, 0, 0.55),
-        0 0.35rem 0.8rem rgba(0, 0, 0, 0.35);
+    background-color: var(--pacey-plain-surface);
+    border: 1px solid var(--pacey-plain-separator);
+    border-radius: var(--pacey-plain-radius);
+    box-shadow: var(--pinboard-shadow-hover);
 }
 
 .pacey-course-map-modal-title {
@@ -558,9 +574,8 @@
     padding-right: 2.5rem;
     font-family: var(--font-caveat);
     font-weight: 700;
-    font-size: clamp(1.2rem, 2.4vw, 1.6rem);
-    color: #f4f1e8;
-    text-shadow: 0 0 0.35rem rgba(255, 255, 255, 0.25);
+    font-size: var(--pacey-text-heading);
+    color: var(--pacey-plain-text);
 }
 
 /* Flex basis 0 so the map takes the card's leftover height; without a
@@ -569,7 +584,7 @@
     position: relative;
     flex: 1 1 0;
     min-height: 0;
-    border-radius: 2px;
+    border-radius: var(--pacey-plain-radius);
     overflow: hidden;
 }
 
@@ -587,7 +602,7 @@
 
 .pacey-course-distance-marker-label {
     font-family: var(--font-caveat);
-    font-size: 1.5rem;
+    font-size: var(--pacey-text-subheading);
     font-weight: 700;
     line-height: 0.9;
     text-shadow:
@@ -623,19 +638,21 @@
 .pacey-course-map-modal-hint {
     margin: 0.6rem 0 0;
     font-family: var(--font-fuzzy);
-    font-size: 0.8rem;
+    font-size: var(--pacey-text-caption);
     text-align: center;
-    color: rgba(244, 241, 232, 0.65);
+    color: var(--pacey-plain-muted);
 }
 
-/* The close button is styled for light cards; on the board it needs chalk. */
+/* Close button: plain muted ink, 44px hit area. */
 .pacey-course-map-modal-card .pacey-modal-close {
-    color: rgba(244, 241, 232, 0.75);
+    color: var(--pacey-plain-muted);
+    min-width: var(--pacey-tap-min);
+    min-height: var(--pacey-tap-min);
 }
 
 .pacey-course-map-modal-card .pacey-modal-close:hover {
-    color: #f4f1e8;
-    background: rgba(255, 255, 255, 0.12);
+    color: var(--pacey-plain-text);
+    background: var(--pacey-plain-surface-2);
 }
 
 
@@ -643,80 +660,44 @@
    PINNED MINI MAP (Race Goal card)
    --------------------------------------------------------------------- */
 
-/* A sticky note carrying the route, pinned into the goal card — the coach's
-   copy of the course, sitting beside the goal it belongs to. No caption: the
-   note is the label. */
+/* A small note carrying the route, circled by the coach. This is the size used
+   in the post-race recap; the goal card's full-width version is below. */
 .pacey-goal-map-note {
     /* Map height drives the note's width, which is set in JS — so it lives in
        a custom property the JS can read. Laptop by default, halved on phones,
        matching the breakpoint where the readiness row stacks. */
     --pacey-goal-map-h: 7rem;
-    /* Pinned to the right edge of the goal card, under the countdown. `top` is
-       measured in JS: the countdown's height is viewport-clamped (its padding
-       and font size both scale), so it can't be expressed in CSS without
-       duplicating those clamps. The 6rem here is only the pre-measure fallback. */
-    position: absolute;
-    right: clamp(0.75rem, 1.5vw, 1rem);
-    top: 6rem;
+    position: relative;
     z-index: 3;
     /* Width is set per-route in JS so the note hugs the map. */
     max-width: 70%;
     padding: 0.4rem 0.4rem 0.35rem;
-    background-color: var(--pinboard-note-yellow);
-    background-image: var(--pinboard-paper-noise);
-    background-size: 140px 140px;
-    background-repeat: repeat;
-    /* Tilted, so it reads as a note laid on the card rather than a panel.
-       The shadow stays low and tight — a note pressed onto the card, not
-       floating above it. */
-    transform: rotate(-1.3deg);
-    box-shadow: 0 0.15rem 0.35rem rgba(0, 0, 0, 0.2);
+    background-color: var(--pacey-plain-surface);
+    border: 1px solid var(--pacey-plain-separator);
+    border-radius: var(--pacey-plain-radius);
+    /* Plain card: no tilt, no paper grain (legibility refresh). */
+    box-shadow: var(--pinboard-shadow);
     cursor: pointer;
     transition: transform 0.18s ease-out, box-shadow 0.18s ease-out;
 }
 
 .pacey-goal-map-note:hover {
-    transform: rotate(-1.3deg) translateY(-2px);
-    box-shadow: 0 0.3rem 0.6rem rgba(0, 0, 0, 0.24);
+    transform: translateY(-2px);
+    box-shadow: var(--pinboard-shadow-hover);
 }
 
 .pacey-goal-map-note:focus-visible {
-    outline: 0.125rem solid var(--pinboard-pin-blue);
+    outline: 0.125rem solid var(--pacey-accent);
     outline-offset: 0.15rem;
 }
 
-/* Washi tape at opposite corners, holding the note down. */
-.pacey-goal-map-note::before,
-.pacey-goal-map-note::after {
-    content: "";
-    position: absolute;
-    width: 2rem;
-    height: 0.75rem;
-    background: var(--pinboard-tape);
-    border-left: 1px dashed rgba(255, 255, 255, 0.7);
-    border-right: 1px dashed rgba(255, 255, 255, 0.7);
-    box-shadow: 0 0.1rem 0.2rem rgba(0, 0, 0, 0.18);
-    opacity: 0.95;
-    z-index: 4;
-}
-
-.pacey-goal-map-note::before {
-    top: -0.35rem;
-    left: -0.5rem;
-    transform: rotate(-38deg);
-}
-
-.pacey-goal-map-note::after {
-    bottom: -0.35rem;
-    right: -0.5rem;
-    transform: rotate(-38deg);
-}
+/* The washi tape that used to hold this note down is gone (plain base). */
 
 .pacey-goal-map {
     position: relative;
     height: var(--pacey-goal-map-h);
     overflow: hidden;
-    border-radius: 2px;
+    border-radius: calc(var(--pacey-plain-radius) - 4px);
 }
 
 /* Hand-drawn red circle scribbled around the note — the coach circling
@@ -754,7 +735,7 @@
    caps, the same red. */
 .pacey-goal-map-scribble path {
     fill: none;
-    stroke: #c0392b;
+    stroke: var(--pacey-accent-red);
     stroke-width: 3;
     stroke-linecap: round;
     stroke-linejoin: round;
@@ -791,27 +772,67 @@
     --scribble-b: 0.3rem;
 }
 
+/* ---- In the goal card: a full-width map ----
+   The note above is the small version the post-race recap uses. In the goal
+   card the map spans the card (its grid row sets the height), so it is not
+   circled; a label says where a tap goes. */
+#pacey-goal-map-home .pacey-goal-map-note {
+    --pacey-goal-map-h: 10rem;
+    display: grid;
+    position: relative;
+    inset: auto;
+    z-index: auto;
+    min-width: 0;
+    max-width: none;
+    padding: 0;
+}
+#pacey-goal-map-home .pacey-goal-map {
+    height: auto;
+    min-height: var(--pacey-goal-map-h);
+    border-radius: inherit;
+}
+#pacey-goal-map-home .pacey-goal-map-scribble { display: none; }
+.pacey-goal-map-label { display: none; }
+#pacey-goal-map-home .pacey-goal-map-label {
+    display: block;
+    position: absolute;
+    left: 0.5rem;
+    bottom: 0.5rem;
+    z-index: 2;
+    padding: 0.3rem 0.7rem;
+    border: 1px solid var(--pacey-plain-separator);
+    border-radius: 999px;
+    background: var(--pacey-plain-surface);
+    font-family: var(--font-fuzzy);
+    font-size: var(--pacey-text-label);
+    line-height: 1.3;
+    color: var(--pacey-accent);
+    pointer-events: none;
+}
+/* At recap size the map credit would cover a quarter of the thumbnail. */
+.pacey-goal-map-note--recap .maplibregl-ctrl-bottom-right { display: none; }
+
 /* Clears the sticky demo banner when the mini note scrolls here. */
 #pacey-course-section {
     scroll-margin-top: 4rem;
 }
 
 /* Arrival flash: the mini note's smooth scroll lands and the course card
-   gives one quick pulse — a small scale beat plus a soft ring of chalk
-   blue (the elevation line's colour) that expands and dies. The class is
+   gives one quick pulse — a small scale beat plus a soft ring of accent
+   (the elevation line's colour) that expands and dies. The class is
    added by JS on landing and removed when the animation ends, so a
    re-click replays it. */
 @keyframes pacey-course-arrive {
     0% {
         transform: scale(1);
-        box-shadow: 0 0 0 0 rgba(143, 196, 234, 0.4);
+        box-shadow: 0 0 0 0 color-mix(in srgb, var(--pacey-accent) 40%, transparent);
     }
     35% {
         transform: scale(1.012);
     }
     100% {
         transform: scale(1);
-        box-shadow: 0 0 0 1.4rem rgba(143, 196, 234, 0);
+        box-shadow: 0 0 0 1.4rem color-mix(in srgb, var(--pacey-accent) 0%, transparent);
     }
 }
 
@@ -861,7 +882,6 @@
         height: 60vh;
         height: 60dvh;
         padding: 0.75rem 0.75rem 0.6rem;
-        border-width: 0.3rem;
     }
 }
 
@@ -882,6 +902,6 @@
     .pacey-course-insight-skeleton-line {
         animation: none;
         background-image: none;
-        background-color: rgba(244, 241, 232, 0.16);
+        background-color: var(--pacey-plain-separator);
     }
 }

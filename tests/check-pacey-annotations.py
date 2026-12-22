@@ -108,7 +108,7 @@ if len(caps) == len(WANT_SEQ):
 
 # --- stylesheet wiring -----------------------------------------------------
 def link_pos(href):
-    m = re.search(r'<link[^>]*href="[^"]*' + re.escape(href) + r'"', html)
+    m = re.search(r'<link[^>]*href="[^"]*' + re.escape(href) + r'(?:\?[^"]*)?"', html)
     return m.start() if m else -1
 
 

@@ -284,10 +284,14 @@
 	justify-content: center;
 	gap: var(--pacey-space-sm);
 	font-family: var(--font-fuzzy);
-	font-weight: 400;
+	/* Legibility refresh: every button is at least a 50px (primary) tap target
+       with body-size, semibold labels. Secondary and text buttons step down to
+       44px below. */
+	font-weight: 600;
 	font-size: var(--pacey-text-body);
+	min-height: var(--pacey-btn-height);
 	padding: 0.75em 1.5em;
-	border-radius: var(--pacey-radius-sm);
+	border-radius: var(--pacey-plain-radius, var(--pacey-radius-sm));
 	border: none;
 	cursor: pointer;
 	transition: all var(--pacey-transition);
@@ -302,30 +306,35 @@
 }
 
 .pacey-btn-primary {
-	background: var(--pacey-navy);
-	color: var(--pacey-btn-primary-text);
+	/* The one accent (tokens: plain palette) — falls back to the navy in
+       contexts that do not define it. */
+	background: var(--pacey-accent, var(--pacey-navy));
+	color: var(--pacey-accent-text, var(--pacey-btn-primary-text));
 }
 .pacey-btn-primary:hover {
-	background: var(--pacey-btn-primary-hover);
+	background: var(--pacey-accent-hover, var(--pacey-btn-primary-hover));
 }
 .pacey-btn-primary:active {
 	transform: translateY(0);
 }
 
 .pacey-btn-secondary {
-	background: var(--pacey-light);
-	color: var(--pacey-navy);
-	border: 0.0625rem solid var(--pacey-border);
+	background: var(--pacey-plain-surface, var(--pacey-light));
+	color: var(--pacey-accent, var(--pacey-navy));
+	border: 0.0625rem solid var(--pacey-plain-separator, var(--pacey-border));
+	min-height: var(--pacey-btn-height-secondary);
 }
 .pacey-btn-secondary:hover {
-	background: var(--pacey-sky);
+	background: var(--pacey-accent-tint, var(--pacey-sky));
 }
 
 .pacey-btn-ghost {
 	background: transparent;
 	color: var(--pacey-muted);
 	font-size: var(--pacey-text-label);
-	padding: var(--pacey-space-sm);
+	font-weight: 500;
+	min-height: var(--pacey-btn-height-secondary);
+	padding: var(--pacey-space-sm) var(--pacey-space-md);
 	margin: auto;
 	width: auto;
 	align-items: center;
@@ -453,8 +462,8 @@
 .pacey-btn-spinner {
 	width: 1.125rem;
 	height: 1.125rem;
-	border: 0.125rem solid rgba(255, 255, 255, 0.3);
-	border-top-color: white;
+	border: 0.125rem solid color-mix(in srgb, currentColor 30%, transparent);
+	border-top-color: currentColor;
 	border-radius: 50%;
 	animation: pacey-spin 0.6s linear infinite;
 }
@@ -470,7 +479,7 @@
 	font-family: var(--font-fuzzy);
 	font-size: var(--pacey-text-label);
 	color: var(--pacey-accent-red);
-	background: rgba(196, 75, 75, 0.06);
+	background: color-mix(in srgb, var(--pacey-accent-red) 8%, transparent);
 	padding: 0.65rem 0.85rem;
 	border-radius: var(--pacey-radius-sm);
 	border-left: 0.1875rem solid var(--pacey-accent-red);
@@ -602,34 +611,29 @@ header.pacey-header-offset.pacey-header-collapsed {
 .pacey-tabbar {
 	display: none; /* hidden by default, shown via media query */
 	position: fixed;
-	bottom: 1.5rem;
-	left: 1.5rem;
-	right: 1.5rem;
-	height: 3.5rem;
+	bottom: calc(0.75rem + env(safe-area-inset-bottom, 0));
+	left: 0.75rem;
+	right: 0.75rem;
+	/* Icon + visible label: 5 items fit in 351px at 375px wide. */
+	height: 4rem;
 	/* iOS 27 "liquid glass" look: a highly translucent tint + strong blur +
        brightness lift so content scrolling beneath reads as frosted, lit
        glass. The refractive rim (inset highlights) and the diagonal sheen
        pseudo-element give the curved-glass edge instead of a flat blur. */
-	background: rgba(255, 255, 255, 0.25);
-	backdrop-filter: blur(24px) saturate(180%) brightness(1.1);
-	-webkit-backdrop-filter: blur(24px) saturate(180%) brightness(1.1);
-	border: 0.0625rem solid rgba(255, 255, 255, 0.25);
-	border-radius: 0.5rem;
-	box-shadow:
-		0 0.5rem 2rem rgba(29, 53, 87, 0.18),
-		/* Refractive rim: strong top highlight, softer on the other edges */
-		inset 0 0.0625rem 0.0625rem rgba(255, 255, 255, 0.6),
-		inset 0 -0.0625rem 0.0625rem rgba(255, 255, 255, 0.35),
-		inset 0.0625rem 0 0.0625rem rgba(255, 255, 255, 0.25),
-		inset -0.0625rem 0 0.0625rem rgba(255, 255, 255, 0.25);
+	/* Legibility refresh: a plain, opaque bar (the frosted glass made the
+       icons hard to read over scrolling content). */
+	background: var(--pacey-plain-surface, var(--pacey-surface));
+	border: 0.0625rem solid var(--pacey-plain-separator, var(--pacey-border));
+	border-radius: var(--pacey-plain-radius, 0.5rem);
+	box-shadow: var(--pinboard-shadow-hover, 0 0.25rem 1rem rgba(0, 0, 0, 0.12));
 	align-items: center;
 	justify-content: space-between;
 	/* Isolate so the sheen (z-index: -1 below) stays inside the bar's own
        stacking context instead of slipping behind the page content */
 	isolation: isolate;
 	z-index: 50;
-	padding-left: 0.7rem;
-	padding-right: 0.7rem;
+	padding-left: 0.25rem;
+	padding-right: 0.25rem;
 	padding-bottom: 0;
 	/* Slide animation: the bar translates down below the bottom edge when
        the user scrolls down (toggled via the .pacey-tabbar--hidden class
@@ -653,23 +657,27 @@ header.pacey-header-offset.pacey-header-collapsed {
 	inset: 0;
 	border-radius: inherit;
 	z-index: -1;
-	background: linear-gradient(
-		135deg,
-		rgba(255, 255, 255, 0.5),
-		rgba(255, 255, 255, 0.08) 30%,
-		transparent 60%
-	);
-	mix-blend-mode: screen;
+	/* Sheen retired with the glass look; kept as a hook, painting nothing. */
+	background: none;
 	pointer-events: none;
 }
 
 /* Each tab item is an icon-only button */
 .pacey-tab-item {
 	display: flex;
+	flex-direction: column;
 	align-items: center;
 	justify-content: center;
-	width: 2.75rem;
-	height: 2.75rem;
+	gap: 0.125rem;
+	/* Five equal columns; icon (22px) + label (13px) make a 56px-tall target. */
+	flex: 1 1 0;
+	min-width: 0;
+	height: 3.5rem;
+	padding: 0;
+	background: none;
+	border: none;
+	font: inherit;
+	cursor: pointer;
 	color: var(--pacey-muted);
 	text-decoration: none;
 	border-radius: 1rem;
@@ -691,12 +699,7 @@ header.pacey-header-offset.pacey-header-collapsed {
 	pointer-events: none;
 	z-index: 0;
 	/* Same frosted pill styling as the old static active background */
-	background: rgba(255, 255, 255, 0.35);
-	backdrop-filter: blur(8px);
-	-webkit-backdrop-filter: blur(8px);
-	box-shadow:
-		inset 0 0.0625rem 0.0625rem rgba(255, 255, 255, 0.5),
-		0 0.125rem 0.375rem rgba(29, 53, 87, 0.12);
+	background: var(--pacey-accent-tint, transparent);
 	transition: none;
 }
 .pacey-tab-indicator.pacey-indicator-ready {
@@ -707,8 +710,24 @@ header.pacey-header-offset.pacey-header-collapsed {
 		height 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
+/* Visible label under each icon. Caption size is the floor; the label is a
+   single word, never a sentence. */
+.pacey-tab-label {
+	display: block;
+	max-width: 100%;
+	font-family: var(--font-fuzzy);
+	font-size: var(--pacey-text-caption);
+	font-weight: 500;
+	line-height: 1.15;
+	white-space: nowrap;
+	overflow: visible;
+}
+.pacey-tab-item.active .pacey-tab-label {
+	font-weight: 600;
+}
+
 .pacey-tab-item.active {
-	color: var(--pacey-navy);
+	color: var(--pacey-accent, var(--pacey-navy));
 	/* Background is now handled by the sliding indicator */
 	background: transparent;
 	box-shadow: none;
@@ -728,7 +747,7 @@ header.pacey-header-offset.pacey-header-collapsed {
 }
 
 .pacey-tab-item:hover {
-	color: var(--pacey-navy);
+	color: var(--pacey-accent, var(--pacey-navy));
 }
 .pacey-tab-item:active {
 	transform: scale(0.92);
@@ -737,31 +756,13 @@ header.pacey-header-offset.pacey-header-collapsed {
 /* Dark mode overrides for the mobile tab bar — darker tint, same liquid
    glass treatment (translucent, rim highlights, subtle sheen) */
 [data-theme="dark"] .pacey-tabbar {
-	background: rgba(18, 28, 42, 0.28);
-	border: 0.0625rem solid rgba(255, 255, 255, 0.14);
-	box-shadow:
-		0 0.5rem 2rem rgba(0, 0, 0, 0.45),
-		inset 0 0.0625rem 0.0625rem rgba(255, 255, 255, 0.18),
-		inset 0 -0.0625rem 0.0625rem rgba(255, 255, 255, 0.1),
-		inset 0.0625rem 0 0.0625rem rgba(255, 255, 255, 0.08),
-		inset -0.0625rem 0 0.0625rem rgba(255, 255, 255, 0.08);
+	background: var(--pacey-plain-surface, var(--pacey-surface));
+	border: 0.0625rem solid var(--pacey-plain-separator, var(--pacey-border));
 }
 
 /* Dark mode sheen — quieter reflection so the glass stays legible on dark */
 [data-theme="dark"] .pacey-tabbar::before {
-	background: linear-gradient(
-		135deg,
-		rgba(255, 255, 255, 0.22),
-		rgba(255, 255, 255, 0.05) 30%,
-		transparent 60%
-	);
-}
-
-[data-theme="dark"] .pacey-tab-indicator {
-	background: rgba(255, 255, 255, 0.12);
-	box-shadow:
-		inset 0 0.0625rem 0.0625rem rgba(255, 255, 255, 0.18),
-		0 0.125rem 0.375rem rgba(0, 0, 0, 0.25);
+	background: none;
 }
 
 /* Mobile theme toggle — the shared .pacey-theme-toggle chip (presentation
@@ -770,7 +771,7 @@ header.pacey-header-offset.pacey-header-collapsed {
 .pacey-theme-toggle-mobile {
 	display: none; /* hidden on desktop, shown via media query */
 	position: fixed;
-	top: 6rem; /* sits above the tab bar (bottom 1.5rem + height 3.5rem + 2rem gap) */
+	top: 6rem;
 	right: 1.5rem;
 	z-index: 30;
 	width: 2.5rem;
@@ -892,7 +893,7 @@ header.pacey-header-offset.pacey-header-collapsed {
 .pacey-sidebar-avatar .pacey-avatar-initials {
 	font-family: var(--font-fuzzy);
 	font-weight: 400;
-	font-size: 0.85rem;
+	font-size: var(--pacey-text-caption);
 	color: var(--pacey-blue);
 }
 
@@ -978,6 +979,7 @@ header.pacey-header-offset.pacey-header-collapsed {
 
 .pacey-nav-item {
 	display: flex;
+	min-height: var(--pacey-tap-min);
 	align-items: center;
 	gap: var(--pacey-space-sm);
 	font-family: var(--font-fuzzy);
@@ -1043,6 +1045,7 @@ header.pacey-header-offset.pacey-header-collapsed {
 
 /* Sidebar toggle — at the top of the sidebar */
 .pacey-sidebar-toggle {
+	min-height: var(--pacey-tap-min);
 	display: flex;
 	align-items: center;
 	justify-content: center;
@@ -1090,6 +1093,7 @@ header.pacey-header-offset.pacey-header-collapsed {
 /* Theme toggle (light/dark) — above settings button, same row style as nav items */
 .pacey-sidebar-theme-toggle {
 	display: flex;
+	min-height: var(--pacey-tap-min);
 	align-items: center;
 	gap: var(--pacey-space-sm);
 	font-family: var(--font-fuzzy);
@@ -1170,6 +1174,7 @@ header.pacey-header-offset.pacey-header-collapsed {
 /* Settings button at the bottom of the sidebar */
 .pacey-sidebar-settings {
 	display: flex;
+	min-height: var(--pacey-tap-min);
 	align-items: center;
 	gap: var(--pacey-space-sm);
 	font-family: var(--font-fuzzy);
@@ -1293,11 +1298,12 @@ header.pacey-header-offset.pacey-header-collapsed {
 .pacey-demo-banner-cta {
 	font-weight: 600;
 	font-size: var(--pacey-text-label);
-	color: var(--pacey-btn-primary-text);
-	background: var(--pacey-blue);
+	color: var(--pacey-accent-text, var(--pacey-btn-primary-text));
+	background: var(--pacey-accent, var(--pacey-blue));
 	border: none;
 	border-radius: var(--pacey-radius-sm);
-	padding: 0.35rem 0.85rem;
+	min-height: var(--pacey-btn-height-secondary);
+	padding: 0.5rem 1rem;
 	cursor: pointer;
 	transition:
 		background 0.15s ease,
@@ -1307,7 +1313,7 @@ header.pacey-header-offset.pacey-header-collapsed {
 }
 
 .pacey-demo-banner-cta:hover {
-	background: var(--pacey-btn-primary-hover);
+	background: var(--pacey-accent-hover, var(--pacey-btn-primary-hover));
 }
 .pacey-demo-banner-cta:active {
 	transform: scale(0.96);
@@ -1337,7 +1343,7 @@ header.pacey-header-offset.pacey-header-collapsed {
 	max-width: 100%;
 	/* max-height must be large enough for the full banner content;
        the slim state shrinks it to the pill height. */
-	max-height: 5rem;
+	max-height: 7rem;
 }
 
 .pacey-demo-banner-full {
@@ -1353,8 +1359,7 @@ header.pacey-header-offset.pacey-header-collapsed {
 	position: absolute;
 	inset: 0;
 	display: flex;
-	align-items: end;
-	margin-bottom: 0.5rem;
+	align-items: center;
 	justify-content: center;
 	gap: 0.3rem;
 	font-weight: 600;
@@ -1372,10 +1377,12 @@ header.pacey-header-offset.pacey-header-collapsed {
 	font-family: var(--font-fuzzy);
 	font-weight: 400;
 	font-size: var(--pacey-text-label);
-	color: var(--pacey-blue);
+	color: var(--pacey-accent, var(--pacey-blue));
 	background: none;
 	border: none;
-	padding: 0;
+	/* 44px tall hit area inside the slim pill */
+	min-height: var(--pacey-tap-min);
+	padding: 0 0.5rem;
 	cursor: pointer;
 }
 .pacey-demo-banner-slim-cta:hover {
@@ -1386,11 +1393,11 @@ header.pacey-header-offset.pacey-header-collapsed {
    max-width and max-height (both interpolable), round the border-radius,
    reduce padding for a slimmer pill, and cross-fade the inner content. */
 .pacey-demo-banner--slim {
-	max-width: 11rem;
-	padding-top: 0.7rem;
-	max-height: 2.7rem;
+	max-width: 15rem;
+	padding-top: 0;
+	max-height: var(--pacey-tap-min);
 	border-radius: 999px;
-	padding: 0.25rem 0.9rem;
+	padding: 0 0.9rem;
 	margin-left: auto;
 	margin-right: auto;
 	align-items: end;
@@ -1436,11 +1443,11 @@ header.pacey-header-offset.pacey-header-collapsed {
 	padding: 0.6rem 1.5rem;
 	width: 100%;
 	max-width: 15rem;
-	background: var(--pacey-blue);
+	background: var(--pacey-accent, var(--pacey-blue));
 }
 
 .pacey-demo-cta-btn:hover {
-	background: var(--pacey-btn-primary-hover);
+	background: var(--pacey-accent-hover, var(--pacey-btn-primary-hover));
 }
 
 /* Page-level gap is set to the tight value; sections that mark a topic
@@ -1520,12 +1527,12 @@ header.pacey-header-offset.pacey-header-collapsed {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	width: 1.05rem;
-	height: 1.05rem;
+	width: 1.25rem;
+	height: 1.25rem;
 	border-radius: 50%;
 	border: 1px solid var(--pacey-muted);
 	color: var(--pacey-muted);
-	font-size: 0.7rem;
+	font-size: var(--pacey-text-caption);
 	line-height: 1;
 	cursor: help;
 	margin-left: 0.35rem;
@@ -1555,6 +1562,8 @@ header.pacey-header-offset.pacey-header-collapsed {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
+	/* 22px visible disc; the ::before below stretches the hit area to 44px. */
+	position: relative;
 	width: 1.375rem;
 	height: 1.375rem;
 	padding: 0;
@@ -1569,6 +1578,18 @@ header.pacey-header-offset.pacey-header-collapsed {
 		border-color 0.15s ease,
 		background 0.15s ease;
 	align-self: center;
+}
+
+.pacey-score-info-btn::before,
+.pacey-dimension-info-btn::before {
+	content: "";
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	width: var(--pacey-tap-min);
+	height: var(--pacey-tap-min);
+	transform: translate(-50%, -50%);
+	border-radius: 50%;
 }
 
 .pacey-score-info-btn:hover,
@@ -1649,15 +1670,16 @@ header.pacey-header-offset.pacey-header-collapsed {
 
 /* Shared card styling for both goal specifics and radar — standardized container */
 .pacey-readiness-card {
-	background: var(--pacey-surface);
-	border: 0.0625rem solid var(--pacey-border);
-	border-radius: var(--pacey-radius);
+	background: var(--pacey-plain-surface, var(--pacey-surface));
+	border: 0.0625rem solid var(--pacey-plain-separator, var(--pacey-border));
+	border-radius: var(--pacey-plain-radius, var(--pacey-radius));
 	padding: clamp(1rem, 1.8vw, 1.35rem);
 	display: flex;
 	flex-direction: column;
 	position: relative; /* anchor for countdown highlight */
-    max-height: 60vh;
-
+	/* Larger type needs room: the old 60vh cap clipped the goal card's stats
+       on a phone. The card now grows with its content. */
+	max-height: none;
 }
 
 /* Countdown highlight — positioned top-right corner of the goal specifics card */
@@ -1671,11 +1693,11 @@ header.pacey-header-offset.pacey-header-collapsed {
 	align-items: center;
 	gap: 0.15rem;
 	/* Use the blue accent as background for strong visual prominence */
-	background: var(--pacey-blue);
+	background: var(--pacey-accent, var(--pacey-blue));
 	border: none;
-	border-radius: var(--pacey-radius-sm);
+	border-radius: var(--pacey-plain-radius, var(--pacey-radius-sm));
 	padding: clamp(0.75rem, 2.5vw, 2rem);
-	box-shadow: 0 0.125rem 0.5rem rgba(69, 123, 157, 0.25);
+	box-shadow: var(--pinboard-shadow-static);
 	padding-top: clamp(1.25rem, 3.5vw, 2.75rem);
 }
 
@@ -1684,18 +1706,18 @@ header.pacey-header-offset.pacey-header-collapsed {
 	/* Bigger — display size for strong visual impact. Scales with the
        viewport so it grows on both phone and laptop widths while staying
        within the countdown card. */
-	font-size: clamp(2.15rem, 4.2vw, 2.6rem);
+	font-size: var(--pacey-text-display);
 	/* Use the button primary text token so the countdown text flips to
        dark in dark mode (where --pacey-blue lightens to #6ba3d0 and white
        text would fail contrast at ~2.8:1). Matches the primary button
        text pattern for consistency. */
-	color: var(--pacey-btn-primary-text);
+	color: var(--pacey-accent-text, var(--pacey-btn-primary-text));
 	line-height: 1;
 }
 
 .pacey-countdown-label {
 	font-size: var(--pacey-text-subheading);
-	color: rgba(255, 255, 255, 0.85);
+	color: var(--pacey-accent-text, var(--pacey-btn-primary-text));
 	text-transform: lowercase;
 	font-weight: 500;
 }
@@ -1712,6 +1734,11 @@ header.pacey-header-offset.pacey-header-collapsed {
 	color: inherit;
 	text-decoration: none;
 	transition: color 0.2s ease;
+	/* The title link is a tap target too: 44px tall without changing how
+	   the heading sits in the card. */
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--pacey-tap-min);
 }
 
 .pacey-readiness-card-link:hover {
@@ -1750,7 +1777,7 @@ header.pacey-header-offset.pacey-header-collapsed {
 	border: 0.0625rem solid var(--pacey-border);
 	border-radius: var(--pacey-radius);
 	padding: 0.5rem 0.75rem;
-	box-shadow: 0 0.25rem 0.75rem rgba(0, 0, 0, 0.12);
+	box-shadow: var(--pinboard-shadow-hover, 0 0.25rem 0.75rem rgba(0, 0, 0, 0.12));
 	opacity: 0;
 	transition: opacity 0.15s ease-out;
 	pointer-events: auto;
@@ -1818,13 +1845,13 @@ header.pacey-header-offset.pacey-header-collapsed {
    radar tooltip link click — draws the user's eye to the right card */
 @keyframes pacey-pillar-highlight-pulse {
 	0% {
-		box-shadow: 0 0 0 0 rgba(69, 123, 157, 0.4);
+		box-shadow: 0 0 0 0 color-mix(in srgb, var(--pacey-blue) 40%, transparent);
 	}
 	50% {
-		box-shadow: 0 0 0 0.375rem rgba(69, 123, 157, 0.25);
+		box-shadow: 0 0 0 0.375rem color-mix(in srgb, var(--pacey-blue) 25%, transparent);
 	}
 	100% {
-		box-shadow: 0 0 0 0 rgba(69, 123, 157, 0);
+		box-shadow: 0 0 0 0 color-mix(in srgb, var(--pacey-blue) 0%, transparent);
 	}
 }
 
@@ -1852,9 +1879,9 @@ header.pacey-header-offset.pacey-header-collapsed {
 
 .pacey-chart-card {
 	position: relative;
-	background: var(--pacey-surface);
-	border: 0.0625rem solid var(--pacey-border);
-	border-radius: var(--pacey-radius);
+	background: var(--pacey-plain-surface, var(--pacey-surface));
+	border: 0.0625rem solid var(--pacey-plain-separator, var(--pacey-border));
+	border-radius: var(--pacey-plain-radius, var(--pacey-radius));
 	padding: clamp(1rem, 2vw, 1.5rem);
 	/* Prevent grid overflow — allows content to shrink within its grid cell */
 	min-width: 0;
@@ -1876,6 +1903,7 @@ header.pacey-header-offset.pacey-header-collapsed {
    button pushes to the far right, matching the section-title pattern. */
 .pacey-card-title--with-action {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
 	gap: var(--pacey-space-sm);
 }
@@ -2096,9 +2124,9 @@ header.pacey-header-offset.pacey-header-collapsed {
 .pacey-calendar-header {
 	display: grid;
 	grid-template-columns: repeat(7, 1fr);
-	margin-bottom: 0.4rem;
+	margin-bottom: 0.25rem;
 	/* Match the grid's gap so columns align exactly */
-	gap: clamp(0.4rem, 1.2vw, 0.65rem);
+	gap: clamp(0.1rem, 0.6vw, 0.4rem);
 }
 
 .pacey-calendar-header span {
@@ -2117,21 +2145,37 @@ header.pacey-header-offset.pacey-header-collapsed {
 
 .pacey-calendar-grid {
 	display: grid;
-	grid-template-columns: repeat(7, 1fr);
-	gap: clamp(0.4rem, 1.2vw, 0.65rem);
+	grid-template-columns: repeat(7, minmax(0, 1fr));
+	/* Each day owns a full 44px row so the whole cell is the tap target. */
+	grid-auto-rows: var(--pacey-tap-min);
+	gap: 0 clamp(0.1rem, 0.6vw, 0.4rem);
 	justify-items: center;
+	align-items: center;
 	align-content: space-between;
 	flex: 1;
 }
 
 .pacey-calendar-dot {
-	/* Bigger dots that fill more of each grid cell */
-	width: clamp(0.95rem, 2.2vw, 1.3rem);
-	height: clamp(0.95rem, 2.2vw, 1.3rem);
+	/* Dots stay large enough to read (24-28px); the ::after below stretches
+       the hit area to the whole 44px day cell. */
+	position: relative;
+	width: clamp(1.5rem, 6.4vw, 1.75rem);
+	height: clamp(1.5rem, 6.4vw, 1.75rem);
 	border-radius: 50%;
 	background: var(--pacey-border);
 	transition: transform 0.12s ease;
 	flex-shrink: 0;
+}
+
+.pacey-calendar-dot.has-runs::after {
+	content: "";
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	width: var(--pacey-tap-min);
+	height: var(--pacey-tap-min);
+	transform: translate(-50%, -50%);
+	border-radius: 50%;
 }
 
 .pacey-calendar-dot:hover {
@@ -2240,15 +2284,15 @@ header.pacey-header-offset.pacey-header-collapsed {
 		display: flex;
 		justify-content: center;
 		align-items: center;
-		gap: 0.1rem;
-		margin-top: 0.65rem;
+		gap: 0;
+		margin-top: 0.25rem;
 	}
-	/* The button is a 24px touch target; the dot inside it is 8px, drawn as a
+	/* The button is a 44px touch target; the dot inside it is 8px, drawn as a
        pseudo-element so the tappable area is not the size of the mark. */
 	.pacey-pillar-dot-btn {
 		position: relative;
-		width: 1.5rem;
-		height: 1.5rem;
+		width: var(--pacey-tap-min);
+		height: var(--pacey-tap-min);
 		padding: 0;
 		border: none;
 		background: none;
@@ -2404,7 +2448,8 @@ header.pacey-header-offset.pacey-header-collapsed {
    Sits inside the flex title row so margin-left: auto aligns it to the end. */
 .pacey-show-more-btn {
 	margin-left: auto;
-	padding: 0.3rem 0.75rem;
+	min-height: var(--pacey-btn-height-secondary);
+	padding: 0.5rem 1rem;
 	font-size: var(--pacey-text-label);
 	width: auto;
 	min-width: auto;
@@ -2677,8 +2722,8 @@ header.pacey-header-offset.pacey-header-collapsed {
 	.pacey-content {
 		padding: clamp(1.5rem, 2vw, 1.5rem);
 		/* Extra bottom margin to comfortably clear the floating tab bar
-           (tab bar: bottom 1.5rem + height 3.5rem = 5rem, plus 2rem breathing room) */
-		padding-bottom: calc(7rem + env(safe-area-inset-bottom, 0));
+           (tab bar: bottom 0.75rem + height 4rem = 4.75rem, plus breathing room) */
+		padding-bottom: calc(7.25rem + env(safe-area-inset-bottom, 0));
 	}
 
 	.pacey-nav-item {
@@ -2691,20 +2736,20 @@ header.pacey-header-offset.pacey-header-collapsed {
        they're interactive. On touch devices there's no hover, so a
        persistent visual cue is needed to signal clickability. */
 	.pacey-metric-tile {
-		box-shadow: 0 0.0625rem 0.25rem rgba(29, 53, 87, 0.1);
-		border-color: var(--pacey-blue);
+		box-shadow: var(--pinboard-shadow-static);
+		border-color: var(--pacey-plain-separator, var(--pacey-blue));
 		cursor: pointer;
 		-webkit-tap-highlight-color: transparent;
 	}
 
 	.pacey-metric-tile:active {
 		transform: scale(0.97);
-		box-shadow: 0 0.0625rem 0.125rem rgba(29, 53, 87, 0.08);
+		box-shadow: var(--pinboard-shadow-static);
 	}
 
 	/* Readiness cards: elevation on mobile */
 	.pacey-readiness-card {
-		box-shadow: 0 0.0625rem 0.375rem rgba(29, 53, 87, 0.08);
+		box-shadow: var(--pinboard-shadow-static);
 	}
 
 	/* Activity items: enhanced chevron for expandability */
@@ -2743,7 +2788,7 @@ header.pacey-header-offset.pacey-header-collapsed {
 
 	/* Pillar cards: subtle elevation for scrollable content */
 	.pacey-pillar-card {
-		box-shadow: 0 0.0625rem 0.25rem rgba(29, 53, 87, 0.06);
+		box-shadow: var(--pinboard-shadow-static);
 	}
 
 	/* Tap hint — shown on touch devices with enhanced styling */
@@ -2937,43 +2982,311 @@ header.pacey-header-offset.pacey-header-collapsed {
 }
 
 /* ---- Page transitions ----
-   Switching tabs swaps one sheet on the board for another (see the
-   hashchange handler in pacey.js): the old page fades out with a slight
-   rise and the new one settles in from just below. Only #pacey-content
-   takes part — the tab bar, sidebar and their sliding indicator stay
-   still, because the root snapshot does not animate. */
+   Switching tabs swaps one sheet on the board for another: the old page fades
+   out with a slight rise and the new one settles in from just below. pacey.js
+   animates the sheets directly (animateSheet), so the tab bar, sidebar and
+   demo banner are never part of the swap.
+   The content stays its own stacking context, so nothing inside it can rise
+   above the tab bar. */
 #pacey-content {
-	view-transition-name: pacey-page;
+	isolation: isolate;
 }
-/* A view-transition-name makes #pacey-content its own stacking context, so
-   nothing inside can rise above a modal backdrop. The vitals note that flies
-   from its peg to the metric modal needs exactly that, so the name is lifted
-   for the length of the flight (see flyMetricNote in pacey.js). */
+/* The vitals note that flies from its peg to the metric modal does need to
+   rise above the modal backdrop, so the isolation is lifted for the length
+   of the flight (see flyMetricNote in pacey.js). */
 #pacey-content.is-note-flying {
-	view-transition-name: none;
+	isolation: auto;
 }
-::view-transition-old(root),
-::view-transition-new(root) {
-	animation: none;
+
+/* ========== LEGIBILITY REFRESH — shell and overview (Dec 2026) ==========
+   Collapsible overview sections, the labelled tab bar, tap-target and type
+   follow-ups. Rules here use the plain-palette tokens (pacey-tokens.css) and
+   sit last so they win over the earlier shell rules in this file. */
+
+/* ---- Collapsible overview sections ----
+   Race Course, Training Trends, Body & Recovery and Training Log. The title
+   row is a full-width button (>= 56px tall) that opens a .pacey-disclosure
+   panel; pacey.js (initOverviewCollapsibles) owns the open state. */
+/* Each section is ONE card. The title row is its top edge and the content
+   opens inside the same card, so the card itself grows (the disclosure's
+   0fr to 1fr row) instead of a button sitting apart from what it opens. The
+   whole row is the control; Show / Hide and the chevron just label it. */
+.pacey-section:has(> .pacey-collapse-title) {
+	--pacey-fold-pad: clamp(1rem, 2vw, 1.5rem);
+	gap: 0;
+	background: var(--pacey-plain-surface);
+	border: 0.0625rem solid var(--pacey-plain-separator);
+	border-radius: var(--pacey-plain-radius);
+	box-shadow: var(--pinboard-shadow-static);
 }
-::view-transition-old(pacey-page) {
-	animation: pacey-page-out 140ms ease-in both;
+#pacey-content .pacey-section-title.pacey-collapse-title {
+	margin: 0;
+	padding: 0;
 }
-::view-transition-new(pacey-page) {
-	animation: pacey-page-in 240ms cubic-bezier(0.22, 1, 0.36, 1) 60ms both;
+.pacey-collapse-trigger {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--pacey-space-md);
+	width: 100%;
+	min-height: 4rem;
+	padding: 0.75rem var(--pacey-fold-pad);
+	background: none;
+	border: none;
+	border-radius: calc(var(--pacey-plain-radius) - 0.0625rem);
+	box-shadow: none;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+	transition: background 0.15s ease;
 }
-::view-transition-group(pacey-page) {
-	animation-duration: 0s;
+@media (hover: hover) {
+	.pacey-collapse-trigger:hover {
+		background: var(--pacey-plain-surface-2);
+	}
 }
-@keyframes pacey-page-out {
-	to { opacity: 0; transform: translateY(-0.25rem); }
+.pacey-collapse-trigger:focus-visible {
+	outline: 0.125rem solid var(--pacey-accent);
+	outline-offset: -0.25rem;
 }
-@keyframes pacey-page-in {
-	from { opacity: 0; transform: translateY(0.5rem); }
+/* Show / Hide and its chevron, side by side at the end of the row. The word
+   is generated text and the span is aria-hidden — the button's aria-expanded
+   already announces the state. */
+.pacey-collapse-toggle {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.375rem;
+	flex-shrink: 0;
+	font-family: var(--font-fuzzy);
+	font-size: var(--pacey-text-label);
+	font-weight: 400;
+	line-height: 1;
+	color: var(--pacey-plain-muted);
+}
+.pacey-collapse-toggle::before {
+	content: "Show";
+}
+.pacey-collapse-trigger[aria-expanded="true"] .pacey-collapse-toggle::before {
+	content: "Hide";
+}
+.pacey-collapse-chevron {
+	flex-shrink: 0;
+	width: 1.25rem;
+	height: 1.25rem;
+	transition: transform 0.28s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.pacey-collapse-trigger[aria-expanded="true"] .pacey-collapse-chevron {
+	transform: rotate(180deg);
+}
+.pacey-collapse-body {
+	display: flex;
+	flex-direction: column;
+	gap: var(--pacey-space-lg);
+	padding: var(--pacey-space-sm) var(--pacey-fold-pad) var(--pacey-fold-pad);
+}
+/* Inside the section card the charts are its contents, not cards of their
+   own: no second border, and a hairline between them once they stack. */
+@media (max-width: 89.9375rem) {
+	#pacey-content .pacey-collapse-body .pacey-chart-card {
+		padding: 0;
+		background: none;
+		border: none;
+		border-radius: 0;
+		box-shadow: none;
+	}
+	#pacey-content .pacey-collapse-body .pacey-recent-activities {
+		padding-top: var(--pacey-space-lg);
+		border-top: 0.0625rem solid var(--pacey-plain-separator);
+	}
+}
+@media (max-width: 48rem) {
+	#pacey-content .pacey-collapse-body .pacey-chart-card + .pacey-chart-card {
+		padding-top: var(--pacey-space-lg);
+		border-top: 0.0625rem solid var(--pacey-plain-separator);
+	}
 }
 @media (prefers-reduced-motion: reduce) {
-	::view-transition-old(pacey-page),
-	::view-transition-new(pacey-page) {
-		animation: none;
+	.pacey-collapse-trigger,
+	.pacey-collapse-chevron {
+		transition: none !important;
+	}
+}
+/* Wide screens (>= 90rem): the three chart-board sections become one grid of
+   cards (see .pacey-chart-board above), so they are always open, their
+   headers read as plain headings, and the panel wrappers drop out of the
+   layout so every card is still a grid item. */
+@media (min-width: 90rem) {
+	#pacey-chart-board .pacey-section:has(> .pacey-collapse-title) {
+		gap: var(--pacey-space-md);
+		background: none;
+		border: none;
+		box-shadow: none;
+	}
+	#pacey-content #pacey-chart-board .pacey-collapse-title {
+		padding-bottom: 0.55rem;
+	}
+	#pacey-chart-board .pacey-collapse-body {
+		padding: 0.25rem;
+	}
+	#pacey-chart-board .pacey-collapse-trigger {
+		pointer-events: none;
+		min-height: 0;
+		padding: 0;
+		background: none;
+		border: none;
+		box-shadow: none;
+	}
+	#pacey-chart-board .pacey-collapse-toggle {
+		display: none;
+	}
+	.pacey-chart-board:has(#pacey-body-trends:not([hidden])) .pacey-collapse-panel,
+	.pacey-chart-board:has(#pacey-body-trends:not([hidden])) .pacey-collapse-panel > .pacey-disclosure-inner,
+	.pacey-chart-board:has(#pacey-body-trends:not([hidden])) .pacey-collapse-body {
+		display: contents;
+	}
+}
+
+/* ---- Mobile tab bar: labelled items ----
+   The pencil ring on the active tab is re-sized and moved up here so it
+   circles the icon above its label (the earlier rule centred it in an
+   icon-only 44px button). The
+   selector is deliberately one class heavier than the board's own ring rule. */
+/* Layout: the icon sits at a fixed height from the top of each item and the
+   label hangs under it, so the ring can circle the icon alone. */
+.pacey-tabbar {
+	height: 4.25rem;
+}
+.pacey-tab-item {
+	height: 100%;
+	justify-content: flex-start;
+	padding-top: 0.6rem;
+	gap: 0.35rem;
+}
+/* Labels in the narrow heading face: at 17px Caveat the longest label
+   ("Readiness") is 57px in a 68px slot. Fuzzy Bubbles at 13px filled 65px
+   of it, so the five labels ran into each other. */
+html:has(#pacey-dashboard-screen:not([hidden])) .pacey-tabbar .pacey-tab-item .pacey-tab-label {
+	font-family: var(--font-caveat);
+	font-size: 1.0625rem;
+	font-weight: 600;
+	line-height: 1;
+}
+html:has(#pacey-dashboard-screen:not([hidden])) .pacey-tabbar .pacey-tab-sketch {
+	/* Circles the icon only — wrapping the label too drew the pencil
+	   stroke straight through the label text at phone width. Centred on
+	   the icon: padding-top + half the 22px icon, minus half the ring. */
+	top: calc(0.6rem + 11px - 1.2rem);
+	width: 2.4rem;
+	height: 2.4rem;
+	transform: translateX(-50%);
+}
+/* The pencil ring is red again, as it was on the board: in the navy accent
+   it disappeared into the navy active icon, so the draw-in could not be
+   seen. The underline token is the same pencil red in both themes. */
+html:has(#pacey-dashboard-screen:not([hidden])) .pacey-tabbar .pacey-tab-sketch-path {
+	stroke: var(--pinboard-underline);
+}
+
+/* ---- Demo notice on phones ----
+   With the type scale at 17px the notice text and the Connect button no
+   longer fit side by side at 375px (the text broke into four lines). On
+   narrow screens the button drops under the text at full width. */
+@media (max-width: 30rem) {
+	.pacey-demo-banner-full {
+		flex-wrap: wrap;
+	}
+	.pacey-demo-banner-text {
+		flex: 1 1 calc(100% - 2rem);
+	}
+	.pacey-demo-banner-cta {
+		flex: 1 1 100%;
+	}
+	/* The stacked notice is taller than the 7rem cap the shrink animation
+	   uses, and overflowing it let the text spill over the page. */
+	.pacey-demo-banner:not(.pacey-demo-banner--slim) {
+		max-height: 9.5rem;
+	}
+}
+.pacey-tab-item .pacey-icon {
+	flex-shrink: 0;
+}
+
+/* ---- Type knock-on: sidebar rows keep the label size ----
+   The board sheet set these to 0.9rem; the type scale's label step is 15px. */
+html:has(#pacey-dashboard-screen:not([hidden])) .pacey-sidebar .pacey-nav-label,
+html:has(#pacey-dashboard-screen:not([hidden])) .pacey-sidebar .pacey-sidebar-theme-label,
+html:has(#pacey-dashboard-screen:not([hidden])) .pacey-sidebar .pacey-sidebar-site-label,
+html:has(#pacey-dashboard-screen:not([hidden])) .pacey-sidebar .pacey-sidebar-settings-label {
+	font-size: var(--pacey-text-label);
+}
+/* ---- Sidebar goal line ----
+   At the 15px label size "Half Marathon - 01:50:00" is wider than the 200px
+   sidebar, and the row's nowrap clipped both ends. pacey.js now writes the
+   race type and the target time on two lines (a newline, kept by pre-line). */
+.pacey-sidebar-goal-row {
+	padding-inline: var(--pacey-space-sm);
+}
+.pacey-sidebar-goal {
+	white-space: pre-line;
+	min-width: 0;
+	line-height: 1.35;
+}
+.pacey-sidebar-site-link {
+	min-height: var(--pacey-tap-min);
+	display: flex;
+	align-items: center;
+}
+
+/* Past-races text button and the demo footer CTA reach the tap minimum. */
+.pacey-past-races-btn {
+	min-height: var(--pacey-tap-min);
+	padding: 0.5rem 0.75rem;
+}
+.pacey-vitals-toggle {
+	min-height: var(--pacey-btn-height-secondary);
+	font-size: var(--pacey-text-label);
+}
+.pacey-demo-cta-btn {
+	min-height: var(--pacey-btn-height);
+}
+
+/* ---- Phones: nothing may overflow at 375px with the larger type ---- */
+@media (max-width: 30rem) {
+	.pacey-section-title {
+		flex-wrap: wrap;
+	}
+	.pacey-collapse-title {
+		flex-wrap: nowrap;
+	}
+	.pacey-content-header,
+	.pacey-readiness-row > *,
+	.pacey-chart-card,
+	.pacey-collapse-trigger {
+		min-width: 0;
+	}
+	/* Run rows: name on the first line, the stats below it, instead of one
+       nowrap row that pushed the chevron off screen. */
+	.pacey-activity-header {
+		flex-wrap: wrap;
+		min-height: var(--pacey-tap-min);
+	}
+	.pacey-activity-summary {
+		flex: 1 1 100%;
+	}
+	.pacey-activity-meta {
+		flex: 1 1 auto;
+		gap: var(--pacey-space-md);
+		flex-wrap: wrap;
+	}
+	.pacey-activity-month-header {
+		flex-wrap: wrap;
+		gap: 0.25rem 0.75rem;
+	}
+	.pacey-trend-legend {
+		gap: 0.25rem 0.75rem;
+	}
+	.pacey-fitness-head {
+		gap: 0.25rem 0.5rem;
 	}
 }

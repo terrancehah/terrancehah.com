@@ -51,12 +51,28 @@
 
     /* ---- Type scale (fixed rem, app UI) ---- */
     /* 6-step scale with ~1.25 ratio: caption > label > body > subheading > heading > display */
-    --pacey-text-caption: 0.65rem;     /* hints, units, tiny meta */
-    --pacey-text-label: 0.75rem;       /* labels, nav items, secondary text */
-    --pacey-text-body: 0.875rem;       /* body text, descriptions, default */
-    --pacey-text-subheading: 1rem;     /* card titles, section subs, prominent labels */
-    --pacey-text-heading: 1.25rem;     /* section titles, page headings */
-    --pacey-text-display: 1.75rem;     /* hero numbers, countdown, large metrics */
+    /* Dec 2026 legibility refresh: the scale follows the phone platforms'
+       defaults (iOS body 17pt, Material body 16sp). 13px is the floor for
+       any text at all and is only for units, tags and timestamps — never a
+       sentence. Sentences start at the 15px label step. Form fields use the
+       body step, which also keeps iPhone Safari from zooming on focus
+       (it zooms any field under 16px). Was 0.65 / 0.75 / 0.875 / 1 / 1.25 /
+       1.75rem. */
+    --pacey-text-caption: 0.8125rem;   /* 13px — units, tags, timestamps only */
+    --pacey-text-label: 0.9375rem;     /* 15px — labels, nav items, secondary text */
+    --pacey-text-body: 1.0625rem;      /* 17px — body text, descriptions, default */
+    --pacey-text-subheading: 1.25rem;  /* 20px — card titles, prominent labels */
+    --pacey-text-heading: 1.625rem;    /* 26px — section titles, page headings */
+    --pacey-text-display: 2.25rem;     /* 36px — hero numbers, countdown, large metrics */
+
+    /* ---- Touch target tokens ---- */
+    /* Apple's minimum hit target is 44x44pt, Material's 48x48dp. Every
+       control in the app tabs reaches at least --pacey-tap-min in both
+       directions (visible size may be smaller if padding or a pseudo-element
+       extends the hit area). Primary buttons use the taller step. */
+    --pacey-tap-min: 2.75rem;          /* 44px — any tappable control */
+    --pacey-btn-height: 3.125rem;      /* 50px — primary buttons */
+    --pacey-btn-height-secondary: 2.75rem; /* 44px — secondary + text buttons */
 
     /* ---- Button tokens ---- */
     /* Primary button text + hover use dedicated tokens so they flip
@@ -69,15 +85,21 @@
        to full palette tokenisation — they represent distinct data
        categories (Easy, Tempo, Speedwork, etc.) and need unique hues.
        Defined as tokens so dark mode can lighten them for coherence. */
-    --pacey-run-easy: #43caca;
-    --pacey-run-warmup: #e7d897;
-    --pacey-run-tempo: #8a6313;
-    --pacey-run-lsd: #5a70ca;
-    --pacey-run-race-pace: #2f6fb0;
-    --pacey-run-speedwork: #f14040;
-    --pacey-run-cross-train: #8a8a8a;
+    /* Dec 2026: one intensity ramp instead of eight unrelated hues — cool
+       for easy aerobic work, warming through threshold to the hardest
+       sessions. Warm-up and cross-training are neutral greys. A tag always
+       carries its text label too, so colour is never the only signal.
+       Was easy #43caca, warmup #e7d897, tempo #8a6313, lsd #5a70ca,
+       race pace #2f6fb0, speedwork #f14040, cross #8a8a8a, trail #5f7f3a. */
+    --pacey-run-easy: #2e9a7e;
+    --pacey-run-warmup: #98a1ab;
+    --pacey-run-tempo: #d08a12;
+    --pacey-run-lsd: #3b6fb6;
+    --pacey-run-race-pace: #e0662f;
+    --pacey-run-speedwork: #cc3a2e;
+    --pacey-run-cross-train: #868c94;
     /* Trail runs: moss green, read as terrain rather than a workout type */
-    --pacey-run-trail: #5f7f3a;
+    --pacey-run-trail: #6b8f3a;
 
     /* ---- Skeleton loading tokens (plan page) ---- */
     /* Border-aura glow colour for the coach-plan loading skeleton, so it
@@ -143,13 +165,13 @@
     --pacey-btn-primary-hover: #c8d8e8;
 
     /* Dark mode run-type tags — lightened for visibility on dark surfaces */
-    --pacey-run-easy: #5fb8b8;
-    --pacey-run-warmup: #a0a0a0;
-    --pacey-run-tempo: #d9b24f;
-    --pacey-run-lsd: #8b9bd6;
-    --pacey-run-race-pace: #7fb0dd;
-    --pacey-run-speedwork: #e07070;
-    --pacey-run-cross-train: #b0b0b0;
+    --pacey-run-easy: #4fc2a4;
+    --pacey-run-warmup: #a7b0ba;
+    --pacey-run-tempo: #f0b23c;
+    --pacey-run-lsd: #7ea6e6;
+    --pacey-run-race-pace: #f38a57;
+    --pacey-run-speedwork: #f07a6e;
+    --pacey-run-cross-train: #9aa1a9;
     --pacey-run-trail: #9cbf6e;
 
     /* Dark mode skeleton token — softer blue aura glow */
@@ -253,3 +275,82 @@
            static sheets still read as lying on the cork with the lights off. */
         --pinboard-shadow-static: 0 1px 2px rgba(0, 0, 0, 0.22), 0 0.2rem 0.4rem rgba(0, 0, 0, 0.24);
     }
+
+/* --- App plain base (Dec 2026 legibility refresh) -----------------------
+   The app tabs now sit on a plain, neutral base and the pinboard stays as a
+   light accent (handwriting faces, sketch underlines, a pushpin here and
+   there). Remapping the board's own tokens here turns the cork, paper and
+   post-its plain everywhere they are drawn. Declared on body, so it covers
+   both the app and the landing page. Scripts reading these must read from
+   body or below, not from the root element.
+
+   One accent: --pacey-accent fills primary buttons, the selected tab and
+   links, and nothing else. Status colours stay semantic (green / amber /
+   red) and always sit next to a word. */
+body {
+    --pacey-plain-bg: #f2f3f5;
+    --pacey-plain-surface: #ffffff;
+    --pacey-plain-surface-2: #f6f7f9;
+    --pacey-plain-separator: #e0e4e9;
+    --pacey-plain-text: #18242f;
+    --pacey-plain-muted: #56616d;        /* 6.0:1 on white */
+    --pacey-accent: #1d3557;              /* brand navy */
+    --pacey-accent-text: #ffffff;
+    --pacey-accent-hover: #142a47;
+    --pacey-accent-tint: #e7edf5;         /* selected chips, tab highlight */
+    --pacey-plain-radius: 0.875rem;       /* 14px card corners */
+
+    --pinboard-cork: var(--pacey-plain-bg);
+    --pinboard-cork-edge: var(--pacey-plain-surface);
+    --pinboard-cork-noise: none;
+    --pinboard-cork-fine: none;
+    --pinboard-paper: var(--pacey-plain-surface);
+    --pinboard-paper-2: var(--pacey-plain-surface-2);
+    --pinboard-paper-noise: none;
+    --pinboard-line: var(--pacey-plain-separator);
+    --pinboard-ink: var(--pacey-plain-text);
+    --pinboard-muted: var(--pacey-plain-muted);
+    --pinboard-board-ink: var(--pacey-plain-text);
+    --pinboard-board-muted: var(--pacey-plain-muted);
+    --pacey-board-copy: var(--pacey-plain-text);
+    --pacey-board-muted: var(--pacey-plain-muted);
+    /* Post-its become plain cards; the yellow note keeps a faint warm tint
+       because it now only marks the demo notice. */
+    --pinboard-note-blue: var(--pacey-plain-surface);
+    --pinboard-note-blue-2: var(--pacey-plain-surface-2);
+    --pinboard-note-yellow: #fdf5d8;
+    --pinboard-tape: transparent;
+    --pinboard-shadow: 0 1px 2px rgba(16, 24, 40, 0.06), 0 1px 3px rgba(16, 24, 40, 0.08);
+    --pinboard-shadow-hover: 0 2px 4px rgba(16, 24, 40, 0.08), 0 6px 14px rgba(16, 24, 40, 0.10);
+    --pinboard-shadow-static: 0 1px 2px rgba(16, 24, 40, 0.05);
+
+    /* Chalkboard — the app's Race Course section only. The same in both
+       themes, because a blackboard is dark whatever the room looks like. */
+    --pacey-slate: #2f3b35;
+    --pacey-slate-2: #3a4841;             /* stat boxes, row hover */
+    --pacey-slate-line: #5c6b63;
+    --pacey-slate-frame: #6d4b2f;         /* wooden frame */
+    --pacey-chalk: #f4f1e8;               /* 10:1 on the slate */
+    --pacey-chalk-muted: #d3d2c7;         /* 7:1 on the slate */
+    --pacey-chalk-blue: #a5d0ee;
+    --pacey-chalk-red: #ffb9ab;
+    --pacey-chalk-underline: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='14' viewBox='0 0 240 14'%3E%3Cpath d='M5 8 C 70 5.5, 150 9.5, 235 7' fill='none' stroke='%23f4f1e8' stroke-opacity='0.75' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+[data-theme="dark"] body {
+    --pacey-plain-bg: #0f1317;
+    --pacey-plain-surface: #1a1f25;
+    --pacey-plain-surface-2: #222830;
+    --pacey-plain-separator: #2e353d;
+    --pacey-plain-text: #e7edf3;
+    --pacey-plain-muted: #a7b2bd;         /* 7.4:1 on the dark surface */
+    --pacey-accent: #a8c5e8;
+    --pacey-accent-text: #0f1a26;
+    --pacey-accent-hover: #c8d8e8;
+    --pacey-accent-tint: #1f2e40;
+
+    /* Cards are dark in dark mode now — the paper no longer stays light. */
+    --pinboard-note-yellow: #2c2818;
+    --pinboard-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+    --pinboard-shadow-hover: 0 2px 4px rgba(0, 0, 0, 0.45), 0 6px 14px rgba(0, 0, 0, 0.4);
+    --pinboard-shadow-static: 0 1px 2px rgba(0, 0, 0, 0.35);
+}
