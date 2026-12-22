@@ -293,7 +293,7 @@
     border: 0.0625rem solid var(--pacey-border);
     border-radius: var(--pacey-radius);
     padding: 0.5rem 0.75rem;
-    box-shadow: 0 0.25rem 0.75rem rgba(0, 0, 0, 0.12);
+    box-shadow: var(--pacey-shadow-md);
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -368,7 +368,7 @@
     font-size: var(--pacey-text-label);
     color: var(--pacey-accent-red);
     padding: var(--pacey-space-md);
-    background: rgba(196, 75, 75, 0.05);
+    background: color-mix(in srgb, var(--pacey-accent-red) 8%, transparent);
     border-radius: var(--pacey-radius-sm);
 }
 
@@ -421,7 +421,7 @@
 
 .pacey-pillar-card--summary:hover {
     border-color: var(--pacey-blue);
-    box-shadow: 0 0.125rem 0.5rem rgba(69, 123, 157, 0.12);
+    box-shadow: var(--pacey-shadow-md);
 }
 
 .pacey-pillar-summary {
@@ -433,7 +433,7 @@
 
 .pacey-pillar-view-details {
     font-weight: 600;
-    font-size: 0.875rem;
+    font-size: var(--pacey-text-label);
     color: var(--pacey-blue);
     margin-top: auto;
     padding-top: 0.25rem;
@@ -457,7 +457,7 @@
 
 .pacey-pillar-section-label {
     font-weight: 700;
-    font-size: 0.65rem;
+    font-size: var(--pacey-text-caption);
     letter-spacing: 0.04em;
     text-transform: uppercase;
     padding: 0.1rem 0.4rem;
@@ -467,7 +467,7 @@
 
 /* Strengths label — green tint indicating positive aspects */
 .pacey-pillar-section-label--strengths {
-    background: rgba(63, 123, 79, 0.15);
+    background: color-mix(in srgb, var(--pacey-accent-green) 15%, transparent);
     color: var(--pacey-accent-green);
 }
 
@@ -477,42 +477,38 @@
    darkened to #8a6313 (~5.2:1 on the tinted background) to meet WCAG
    AA 4.5:1 for small text. */
 .pacey-pillar-section-label--gaps {
-    background: rgba(235, 189, 71, 0.75);
-    color: var(--pacey-run-tempo);
+    background: color-mix(in srgb, var(--pacey-accent-amber) 40%, transparent);
+    color: var(--pacey-text);
 }
 
 /* Dark mode overrides for section labels */
 [data-theme="dark"] .pacey-pillar-section-label--strengths {
-    background: rgba(63, 123, 79, 0.25);
-    color: #6dba82;
+    background: color-mix(in srgb, var(--pacey-accent-green) 25%, transparent);
+    color: var(--pacey-accent-green);
 }
 
 [data-theme="dark"] .pacey-pillar-section-label--gaps {
-    background: rgba(212, 160, 23, 0.75);
-    color: var(--pacey-run-tempo);
+    background: color-mix(in srgb, var(--pacey-accent-amber) 30%, transparent);
+    color: var(--pacey-text);
 }
 
 /* ---------------------------------------------------------------------
    1. FULL PILLAR CARDS — Strengths / Gaps blocks
    The readiness variant adds Strengths and Gaps sections inside each
-   pillar card. The card itself is a blue post-it via the shared theme,
-   and crucially the post-it stays LIGHT in both themes (--pinboard-note-
-   blue is a light tint in light AND dark mode). So the label text must
-   stay DARK in both modes too — the app's own dark-mode rule brightens
-   the Strengths label to a light green, which would wash out on the
-   still-light post-it. We override it back to a dark, readable green.
+   pillar card (collapsed behind "View details"). The card is a plain card;
+   in dark mode it is dark, and the labels use plain ink on a status tint.
    --------------------------------------------------------------------- */
 
 /* Section wrapper: a simple stacked block, no background of its own so
-   the text reads directly on the post-it paper. */
+   the text reads directly on the card. */
 #pacey-content .pacey-pillar-section {
     display: flex;
     flex-direction: column;
     gap: 0.25rem;
 }
 
-/* Strengths / Gaps wrappers carry no fill — they are plain notes on the
-   post-it, not their own cards. Declared explicitly to document intent. */
+/* Strengths / Gaps wrappers carry no fill — plain text on the card.
+   Declared explicitly to document intent. */
 #pacey-content .pacey-pillar-section--strengths,
 #pacey-content .pacey-pillar-section--gaps {
     background: none;
@@ -525,35 +521,17 @@
     letter-spacing: 0.03em;
 }
 
-/* Strengths — subtle green tint + dark green text that clears contrast
-   on the light blue post-it. */
+/* Strengths / Gaps badges on the plain card: a status tint behind plain text,
+   so the contrast comes from the plain ink and works in both themes (the dark
+   card no longer needs its own override). */
 #pacey-content .pacey-pillar-section-label--strengths {
-    background: rgba(47, 106, 63, 0.26);
-    color: #114d20;
+    background: color-mix(in srgb, var(--pacey-accent-green) 22%, var(--pacey-plain-surface));
+    color: var(--pacey-plain-text);
 }
 
-/* Gaps — the bright amber from pacey.css, kept on the board. It reads as
-   "actionable, not alarming" without going muddy; the dark amber text is
-   what carries the contrast. */
 #pacey-content .pacey-pillar-section-label--gaps {
-    background: rgba(235, 189, 71, 0.55);
-    color: #5f410b;
-}
-
-/* Night board: the post-it is still light, so keep the SAME dark label
-   colours. This deliberately overrides the app's light-green dark-mode
-   Strengths rule, which assumed a dark card. */
-html[data-theme="dark"]:has(#pacey-dashboard-screen:not([hidden])) #pacey-content .pacey-pillar-section-label--strengths {
-    background: rgba(47, 106, 63, 0.18);
-    color: #275a34;
-}
-/* Night board: the post-it stays light, so the amber stays amber — nudged up
-   in opacity so it still reads as yellow rather than tan — with the same dark
-   text. (The app's dark rule uses a light-gold text, which only works on a
-   dark card.) */
-html[data-theme="dark"]:has(#pacey-dashboard-screen:not([hidden])) #pacey-content .pacey-pillar-section-label--gaps {
-    background: rgba(225, 178, 61, 0.82);
-    color: #5f410b;
+    background: color-mix(in srgb, var(--pacey-accent-amber) 30%, var(--pacey-plain-surface));
+    color: var(--pacey-plain-text);
 }
 
 /* ---------------------------------------------------------------------
@@ -565,16 +543,13 @@ html[data-theme="dark"]:has(#pacey-dashboard-screen:not([hidden])) #pacey-conten
    --------------------------------------------------------------------- */
 #pacey-content .pacey-pillar-card {
     /* The post-it drop shadow, reused by the pulse keyframes below. */
-    --pinboard-postit-shadow:
-        0 1px 1px rgba(0, 0, 0, 0.14),
-        0 0.5rem 0.75rem rgba(0, 0, 0, 0.22),
-        inset 0 -1.6rem 1.6rem -1.6rem rgba(0, 0, 0, 0.12);
+    --pinboard-postit-shadow: var(--pinboard-shadow);
 }
 
 @keyframes pacey-pinboard-pillar-pulse {
-    0%   { box-shadow: var(--pinboard-postit-shadow), 0 0 0 0 rgba(47, 111, 176, 0.45); }
-    50%  { box-shadow: var(--pinboard-postit-shadow), 0 0 0 0.4rem rgba(47, 111, 176, 0.22); }
-    100% { box-shadow: var(--pinboard-postit-shadow), 0 0 0 0 rgba(47, 111, 176, 0); }
+    0%   { box-shadow: var(--pinboard-postit-shadow), 0 0 0 0 color-mix(in srgb, var(--pacey-accent) 45%, transparent); }
+    50%  { box-shadow: var(--pinboard-postit-shadow), 0 0 0 0.4rem color-mix(in srgb, var(--pacey-accent) 22%, transparent); }
+    100% { box-shadow: var(--pinboard-postit-shadow), 0 0 0 0 color-mix(in srgb, var(--pacey-accent) 0%, transparent); }
 }
 
 #pacey-content .pacey-pillar-card.pacey-pillar-highlight {
@@ -583,26 +558,32 @@ html[data-theme="dark"]:has(#pacey-dashboard-screen:not([hidden])) #pacey-conten
 
 /* ---------------------------------------------------------------------
    3. INFO BUTTONS — small icon buttons in the section titles
-   These sit on the cork (not on a paper card). The app CSS gives both a
-   circular chip filled with --pacey-surface, which inside #pacey-content
-   resolves to the (always light) pinboard paper. We keep that paper chip
-   in BOTH themes — a light disc reads clearly against the dark cork at
-   night and against the tan cork by day — and pin the glyph to dark ink
-   so it stays legible on the light disc.
+   Plain surface disc with muted ink in both themes; a ::before extends the
+   tappable area to 44x44 without changing the visual size.
    --------------------------------------------------------------------- */
 #pacey-content .pacey-dimension-info-btn,
 #pacey-content .pacey-score-info-btn {
-    background: var(--pinboard-paper);
-    border-color: var(--pinboard-line);
-    color: var(--pinboard-ink);
-    box-shadow: 0 0.1rem 0.22rem rgba(0, 0, 0, 0.22);
+    position: relative;
+    background: var(--pacey-plain-surface);
+    border-color: var(--pacey-plain-separator);
+    color: var(--pacey-plain-muted);
+    box-shadow: none;
+}
+
+/* The glyph stays a small 22px disc, but the hit area is 44x44: an invisible
+   extension reaches 11px past every edge. */
+#pacey-content .pacey-dimension-info-btn::before,
+#pacey-content .pacey-score-info-btn::before {
+    content: "";
+    position: absolute;
+    inset: -0.6875rem;
 }
 
 #pacey-content .pacey-dimension-info-btn:hover,
 #pacey-content .pacey-score-info-btn:hover {
-    background: var(--pinboard-paper-2);
-    border-color: var(--pinboard-pin-blue);
-    color: var(--pinboard-pin-blue);
+    background: var(--pacey-accent-tint);
+    border-color: var(--pacey-accent);
+    color: var(--pacey-accent);
 }
 
 /* ---------------------------------------------------------------------
@@ -615,11 +596,11 @@ html[data-theme="dark"]:has(#pacey-dashboard-screen:not([hidden])) #pacey-conten
     font-weight: 600;
 }
 
-/* Only the hint that sits directly on the cork (inside a section subtitle)
-   needs brightening. The overview's copy of this hint lives inside a paper
-   card (.pacey-readiness-card-sub) and must stay dark on that light paper. */
-html[data-theme="dark"]:has(#pacey-dashboard-screen:not([hidden])) #pacey-content .pacey-section-sub .pacey-tap-hint {
-    color: #a7c9e6;
+/* Plain base: the hint uses the accent, which is already light in dark mode,
+   so no night-board brightening is needed. */
+#pacey-content .pacey-tap-hint {
+    font-size: var(--pacey-text-label);
+    color: var(--pacey-accent);
 }
 
 /* ---------------------------------------------------------------------
@@ -636,10 +617,10 @@ html[data-theme="dark"]:has(#pacey-dashboard-screen:not([hidden])) #pacey-conten
     letter-spacing: 0.01em;
 }
 
-/* Shimmer sweep must stay dark on the light paper card, even at night. */
+/* Shimmer sweep follows the plain ink, which is light on the dark card. */
 html[data-theme="dark"]:has(#pacey-dashboard-screen:not([hidden])) #pacey-content .pacey-shimmer-text {
-    --pacey-shimmer-base: var(--pinboard-muted);
-    --pacey-shimmer-sweep: var(--pinboard-ink);
+    --pacey-shimmer-base: var(--pacey-plain-muted);
+    --pacey-shimmer-sweep: var(--pacey-plain-text);
 }
 
 /* ---------------------------------------------------------------------
@@ -660,8 +641,8 @@ html[data-theme="dark"]:has(#pacey-dashboard-screen:not([hidden])) #pacey-conten
 }
 
 html[data-theme="dark"]:has(#pacey-dashboard-screen:not([hidden])) #pacey-content .pacey-summary-error {
-    color: #e6a3a3;
-    background: rgba(200, 90, 90, 0.14);
+    color: var(--pacey-accent-red);
+    background: color-mix(in srgb, var(--pacey-accent-red) 14%, transparent);
 }
 
 /* Refresh button inherits the shared .pacey-btn paper treatment; only the
@@ -782,26 +763,19 @@ html[data-theme="dark"]:has(#pacey-dashboard-screen:not([hidden])) #pacey-conten
 #pacey-content .pacey-race-recap-group {
     position: relative;
     padding: 0.8rem 0.9rem 0.9rem;
-    background-color: var(--pinboard-note-yellow);
+    background-color: var(--pacey-plain-surface-2);
     background-image: none;
-    border: none;
-    border-radius: 2px;
-    box-shadow:
-        0 1px 1px rgba(0, 0, 0, 0.14),
-        0 0.5rem 0.75rem rgba(0, 0, 0, 0.22),
-        inset 0 -1.2rem 1.2rem -1.2rem rgba(0, 0, 0, 0.12);
-    /* Laid down by hand rather than squared up: the two notes lean away from
-       each other, so the pair reads as two sheets stuck on rather than one
-       panel split down the middle. */
-    transform: rotate(var(--recap-note-tilt, -0.7deg));
+    border: 1px solid var(--pacey-plain-separator);
+    border-radius: var(--pacey-plain-radius);
+    box-shadow: none;
+    /* Plain panels: no tilt (legibility refresh). */
+    transform: none;
 }
 
-/* The result note leans the other way, and is a different colour: the two are
-   answering different questions, and telling them apart by colour means the
-   pair reads as two sheets before a single figure is read. */
+/* The result panel takes the accent tint so the goal and the result read as
+   two answers before a single figure is read. */
 #pacey-content .pacey-race-recap-figures > .pacey-race-recap-group:nth-child(2) {
-    --recap-note-tilt: 0.8deg;
-    background-color: var(--pinboard-note-blue);
+    background-color: var(--pacey-accent-tint);
 }
 
 #pacey-content .pacey-race-recap-group-label {
@@ -852,18 +826,18 @@ html[data-theme="dark"]:has(#pacey-dashboard-screen:not([hidden])) #pacey-conten
 }
 
 #pacey-content .pacey-race-recap-stat-label {
-    font-size: var(--pacey-text-caption);
+    font-size: var(--pacey-text-label);
     color: var(--pinboard-muted);
 }
 
 #pacey-content .pacey-race-recap-stat-value {
-    font-size: 1.15rem;
+    font-size: var(--pacey-text-subheading);
     color: var(--pinboard-ink);
     font-variant-numeric: tabular-nums;
 }
 
 #pacey-content .pacey-race-recap-prose {
-    font-size: 1.02rem;
+    font-size: var(--pacey-text-body);
     line-height: 1.5;
     color: var(--pinboard-ink);
 }
@@ -926,13 +900,13 @@ html[data-theme="dark"]:has(#pacey-dashboard-screen:not([hidden])) #pacey-conten
 /* ---- The "have you completed it?" prompt ---- */
 #pacey-content .pacey-race-recap-question {
     margin: 0;
-    font-size: 1.15rem;
+    font-size: var(--pacey-text-subheading);
     color: var(--pinboard-ink);
 }
 
 #pacey-content .pacey-race-recap-note {
     margin: 0.25rem 0 0;
-    font-size: 1.02rem;
+    font-size: var(--pacey-text-body);
     color: var(--pinboard-muted);
 }
 
@@ -1037,7 +1011,7 @@ html[data-theme="dark"]:has(#pacey-dashboard-screen:not([hidden])) #pacey-conten
 #pacey-content .pacey-goal-suggestions-title {
     margin: 0;
     font-family: var(--font-caveat);
-    font-size: 1.35rem;
+    font-size: var(--pacey-text-subheading);
     color: var(--pinboard-ink);
 }
 
@@ -1070,7 +1044,7 @@ html[data-theme="dark"]:has(#pacey-dashboard-screen:not([hidden])) #pacey-conten
 
 #pacey-content .pacey-goal-suggestions-intro {
     margin: 0;
-    font-size: 0.95rem;
+    font-size: var(--pacey-text-label);
     color: var(--pinboard-muted);
 }
 
@@ -1244,7 +1218,7 @@ html[data-theme="dark"]:has(#pacey-dashboard-screen:not([hidden])) #pacey-conten
 /* The failed opt-out save surfaces inline beside the button that ran it. */
 #pacey-content .pacey-race-recap-nogoal-error {
     margin: 0;
-    font-size: 0.95rem;
+    font-size: var(--pacey-text-label);
     color: var(--pacey-accent-red);
 }
 
@@ -1553,3 +1527,183 @@ html[data-theme="dark"]:has(#pacey-dashboard-screen:not([hidden])) #pacey-conten
     #pacey-goal-map-home .pacey-goal-map-note { position: relative; inset: auto !important; max-width: none; }
     #pacey-goal-specifics-grid { grid-column: 1 / -1; }
 }
+
+
+/* =====================================================================
+   LEGIBILITY REFRESH (Dec 2026) — pillar cards, Big Picture, tap targets
+   ---------------------------------------------------------------------
+   Scoped to #pacey-content so the landing page's previews (which share the
+   base rules above) are untouched.
+   ===================================================================== */
+
+/* ---- Pillar card: name + score + ONE summary line ----
+   The summary is clamped to 2 lines; the full strengths / gaps text sits
+   behind the "View details" control (a 44px button on the readiness page, the
+   whole card on the overview). */
+#pacey-content .pacey-pillar-card {
+    border: 1px solid var(--pacey-plain-separator);
+    border-radius: var(--pacey-plain-radius);
+    gap: var(--pacey-space-sm);
+}
+#pacey-content .pacey-pillar-name { font-size: var(--pacey-text-subheading); }
+#pacey-content .pacey-pillar-score { font-size: var(--pacey-text-subheading); }
+#pacey-content .pacey-pillar-score-max {
+    font-size: var(--pacey-text-caption);
+    color: var(--pacey-plain-muted);
+}
+#pacey-content .pacey-pillar-summary {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+    font-size: var(--pacey-text-label);
+    line-height: 1.5;
+    color: var(--pacey-plain-text);
+}
+#pacey-content .pacey-pillar-note {
+    font-size: var(--pacey-text-label);
+    color: var(--pacey-plain-text);
+}
+
+/* "View details" — a real 44px control on both pages. On the overview it is a
+   span inside the clickable card, so it only needs the height; on the readiness
+   page it is a button that opens the strengths / gaps. */
+#pacey-content .pacey-pillar-view-details,
+#pacey-content .pacey-pillar-details-toggle {
+    display: inline-flex;
+    align-items: center;
+    align-self: flex-start;
+    gap: 0.35rem;
+    min-height: var(--pacey-tap-min);
+    padding: 0 0.25rem;
+    margin: 0;
+    font-family: var(--font-fuzzy);
+    font-size: var(--pacey-text-label);
+    font-weight: 600;
+    color: var(--pacey-accent);
+    background: none;
+    border: none;
+    box-shadow: none;
+    cursor: pointer;
+}
+#pacey-content .pacey-pillar-details-toggle:hover { text-decoration: underline; }
+#pacey-content .pacey-pillar-details-toggle:focus-visible {
+    outline: 0.125rem solid var(--pacey-accent);
+    outline-offset: 0.1rem;
+    border-radius: var(--pacey-plain-radius);
+}
+#pacey-content .pacey-pillar-details-toggle-chevron {
+    width: 1rem;
+    height: 1rem;
+    transition: transform 0.18s ease-out;
+}
+#pacey-content .pacey-pillar-details-toggle[aria-expanded="true"] .pacey-pillar-details-toggle-chevron {
+    transform: rotate(180deg);
+}
+#pacey-content .pacey-pillar-details {
+    display: flex;
+    flex-direction: column;
+    gap: var(--pacey-space-md);
+    padding-top: var(--pacey-space-sm);
+    border-top: 1px solid var(--pacey-plain-separator);
+}
+#pacey-content .pacey-pillar-details[hidden] { display: none; }
+
+/* Deck dots: the visible dot stays 8px, the button is a 44px target. */
+@media (max-width: 37.5rem) {
+    #pacey-content .pacey-pillar-dot-btn {
+        width: var(--pacey-tap-min);
+        height: var(--pacey-tap-min);
+    }
+    #pacey-content .pacey-pillar-dot-btn.is-active::before { background: var(--pacey-accent); }
+    #pacey-content .pacey-pillar-dots { gap: 0; }
+}
+
+/* ---- Big Picture (overall insight): clamp, then "More" ----
+   The summary joins six area summaries and runs long. Collapsed it shows 4
+   lines; the takeaway notes and focus text are clamped too. "More" (44px)
+   expands everything and only exists when the markup says the text is long.
+   .is-insight-expanded is set on the button's parent, so the review modal's
+   copy of the card behaves the same. */
+#pacey-content .pacey-overall-insight,
+#pacey-content .pacey-overall-insight-skeleton {
+    border: 1px solid var(--pacey-plain-separator);
+    border-radius: var(--pacey-plain-radius);
+}
+#pacey-content .pacey-overall-insight-summary,
+#pacey-content .pacey-overall-insight-takeaway-note,
+#pacey-content .pacey-overall-insight-focus-text {
+    color: var(--pacey-plain-text);
+}
+#pacey-content .pacey-overall-insight-summary {
+    font-size: var(--pacey-text-body);
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 4;
+    line-clamp: 4;
+    overflow: hidden;
+}
+#pacey-content .pacey-overall-insight-takeaway-note {
+    font-size: var(--pacey-text-label);
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+    overflow: hidden;
+}
+#pacey-content .pacey-overall-insight-focus-text {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+    overflow: hidden;
+}
+#pacey-content .pacey-overall-insight-focus-label { font-size: var(--pacey-text-caption); }
+#pacey-content .is-insight-expanded .pacey-overall-insight-summary,
+#pacey-content .is-insight-expanded .pacey-overall-insight-takeaway-note,
+#pacey-content .is-insight-expanded .pacey-overall-insight-focus-text {
+    display: block;
+    -webkit-line-clamp: unset;
+    line-clamp: unset;
+    overflow: visible;
+}
+.pacey-insight-more {
+    align-self: flex-start;
+    min-height: var(--pacey-tap-min);
+    padding: 0 0.25rem;
+    font-family: var(--font-fuzzy);
+    font-size: var(--pacey-text-label);
+    font-weight: 600;
+    color: var(--pacey-accent, var(--pacey-blue));
+    background: none;
+    border: none;
+    cursor: pointer;
+}
+.pacey-insight-more:hover { text-decoration: underline; }
+.pacey-insight-more:focus-visible {
+    outline: 0.125rem solid var(--pacey-accent, var(--pacey-blue));
+    outline-offset: 0.1rem;
+}
+
+/* Primary CTA: 50px, body size, accent fill. */
+#pacey-content .pacey-overall-insight-cta {
+    min-height: var(--pacey-btn-height);
+    padding: 0 1.25rem;
+    font-size: var(--pacey-text-body);
+    font-weight: 600;
+    background: var(--pacey-accent);
+    color: var(--pacey-accent-text);
+    border-radius: var(--pacey-plain-radius);
+}
+#pacey-content .pacey-overall-insight-cta:hover { background: var(--pacey-accent-hover); }
+
+/* Radar-card insight line under the radar on the overview. */
+#pacey-content .pacey-radar-insight { font-size: var(--pacey-text-label); }
+
+/* Dimension explainer / legend copy: label size or larger, plain ink. */
+#pacey-content .pacey-dimension-explainer-name,
+#pacey-content .pacey-dimension-explainer-desc { color: var(--pacey-plain-text); }
+#pacey-content .pacey-dimension-explainer-desc { color: var(--pacey-plain-muted); }
+#pacey-content .pacey-legend-item,
+#pacey-content .pacey-legend-score { font-size: var(--pacey-text-label); }

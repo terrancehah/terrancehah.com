@@ -580,6 +580,16 @@ document.addEventListener('DOMContentLoaded', function () {
         header.scrollIntoView({ block: 'center' });
     }
 
+    // Mark the sidebar item and the bottom tab for a page as active.
+    function markActiveNav(page) {
+        $$('.pacey-nav-item').forEach(item => {
+            item.classList.toggle('active', item.getAttribute('href') === `#${page}`);
+        });
+        $$('.pacey-tab-item').forEach(item => {
+            item.classList.toggle('active', item.getAttribute('href') === `#${page}`);
+        });
+    }
+
     function navigateTo(page) {
         // Readiness measures fitness against a race — with no goal there is
         // nothing to measure, so a direct #readiness hash lands on the
@@ -588,12 +598,7 @@ document.addEventListener('DOMContentLoaded', function () {
         // without a goal — the latest race's recap — so it stays reachable.
         if (page === 'readiness' && isNoGoalMode() && !(pastRaces && pastRaces.length)) page = 'overview';
         // Update active nav (sidebar items + bottom tab bar items)
-        $$('.pacey-nav-item').forEach(item => {
-            item.classList.toggle('active', item.getAttribute('href') === `#${page}`);
-        });
-        $$('.pacey-tab-item').forEach(item => {
-            item.classList.toggle('active', item.getAttribute('href') === `#${page}`);
-        });
+        markActiveNav(page);
         // Show/hide pages
         $$('.pacey-page').forEach(p => p.hidden = true);
         const target = document.getElementById(`pacey-page-${page}`);
@@ -627,6 +632,13 @@ document.addEventListener('DOMContentLoaded', function () {
         if (page !== 'activities' || !location.hash.startsWith('#activities/')) recentRunReturn = null;
         // Position the sliding indicators behind the now-active items
         positionIndicators();
+        // A page switch always shows the tab bar. The scrolling above is ours,
+        // not the runner's: opening a run, or returning to where they were on
+        // the overview, read as one long scroll down and slid the bar away.
+        scrollDir = 'up';
+        scrollAccum = 0;
+        lastScrollY = window.scrollY;
+        applyScrollDirection(false);
     }
 
     // Sliding indicators — frosted/tinted backgrounds that animate their
@@ -673,24 +685,90 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     }
 
-    // Listen for hash changes. Switching tabs swaps one sheet on the board for
-    // another: a same-document view transition cross-fades the content with a
-    // small lift (styles in pacey.css), while the tab bar, sidebar and their
-    // sliding indicator stay put. Browsers without view transitions, and
-    // runners who prefer reduced motion, keep the instant swap.
+    // Switching tabs swaps one sheet on the board for another: the old sheet
+    // fades out with a slight rise and the new one settles in from just below.
+    // Only the sheets themselves are animated — never a view transition, which
+    // snapshots the whole screen: Safari drops the floating tab bar from that
+    // picture, so the bar seemed to vanish on every tab change. Runners who
+    // prefer reduced motion keep the instant swap.
+    const PAGE_OUT_MS = 140;
+    const PAGE_IN_MS = 240;
+    let pageAnimations = [];
+    let pendingTab = null;         // { page, timer } while the old sheet fades out
+
     function visiblePageName() {
         const visible = document.querySelector('.pacey-page:not([hidden])');
         return visible ? visible.id.replace('pacey-page-', '') : null;
     }
+    function canAnimatePages() {
+        return typeof Element.prototype.animate === 'function' && !document.hidden
+            && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    }
+    function clearPageAnimations() {
+        pageAnimations.forEach(animation => animation.cancel());
+        pageAnimations = [];
+    }
+    // The sheet is the page plus the call-to-action and footer below it. The
+    // demo banner is shared by every page, so it stays put.
+    function animateSheet(keyframes, options) {
+        clearPageAnimations();
+        pageAnimations = [...($('#pacey-content')?.children || [])]
+            .filter(el => !el.hidden && el.id !== 'pacey-demo-banner')
+            .map(el => el.animate(keyframes, options));
+    }
+    function cancelPendingTab() {
+        if (!pendingTab) return;
+        clearTimeout(pendingTab.timer);
+        pendingTab = null;
+        clearPageAnimations();
+    }
+
+    // The old sheet fades BEFORE the hash changes, so everything that listens
+    // for the hash (the plan loader, jumps to a pillar or a run) still finds
+    // the new page on screen right away. The tab is marked at once: the pencil
+    // ring answers the tap, not the end of the fade.
+    $$('.pacey-tab-item[href], .pacey-nav-item[href]').forEach(item => {
+        item.addEventListener('click', (e) => {
+            if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+            const page = item.getAttribute('href').replace('#', '');
+            const hadPending = Boolean(pendingTab);
+            if (hadPending && (pendingTab.page === page || page === visiblePageName())) {
+                // Tapped twice, or back to the page that has not left yet —
+                // neither counts as a re-tap of the active tab (a refresh).
+                e.preventDefault();
+                e.stopImmediatePropagation();
+                if (pendingTab.page === page) return;
+                cancelPendingTab();
+                markActiveNav(page);
+                positionIndicators();
+                return;
+            }
+            cancelPendingTab();
+            if (page === visiblePageName() || !canAnimatePages()) return;
+            e.preventDefault();
+            markActiveNav(page);
+            positionIndicators();
+            animateSheet([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(-0.25rem)' }],
+                { duration: PAGE_OUT_MS, easing: 'ease-in', fill: 'forwards' });
+            pendingTab = {
+                page,
+                timer: setTimeout(() => {
+                    pendingTab = null;
+                    window.location.hash = page;
+                }, PAGE_OUT_MS),
+            };
+        });
+    });
+
+    // Listen for hash changes.
     window.addEventListener('hashchange', () => {
-        const page = getPageFromHash();
-        const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        if (!document.startViewTransition || reducedMotion || document.hidden
-                || visiblePageName() === page) {
-            navigateTo(page);
-            return;
-        }
-        document.startViewTransition(() => navigateTo(page));
+        cancelPendingTab();
+        clearPageAnimations();
+        const previousPage = visiblePageName();
+        navigateTo(getPageFromHash());
+        if (previousPage === visiblePageName() || !canAnimatePages()) return;
+        animateSheet([{ opacity: 0, transform: 'translateY(0.5rem)' }, { opacity: 1, transform: 'none' }],
+            { duration: PAGE_IN_MS, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
     });
 
     // Re-tap active tab scrolls to top — when the user taps the tab that
@@ -1916,7 +1994,9 @@ document.addEventListener('DOMContentLoaded', function () {
             }
         }
         if (raceGoal) {
-            sidebarGoalEl.textContent = `${goalTypeLabel(raceGoal)} - ${raceGoal.time_target}`;
+            // Two lines on purpose (race type, then target time): at the 15px label
+            // size the one-line form is wider than the sidebar and broke at the dash.
+            sidebarGoalEl.textContent = `${goalTypeLabel(raceGoal)}\n${raceGoal.time_target}`;
             renderGoalSpecifics(raceGoal);
             renderRaceDetail(raceGoal);
             // Post-race the readiness elements give way to the recap. Applied here
@@ -2471,13 +2551,9 @@ document.addEventListener('DOMContentLoaded', function () {
         if (archiveActions) archiveActions.hidden = true;
 
         if (readinessTitle) readinessTitle.textContent = post ? 'Recap' : 'Race Readiness';
-        if (readinessSub) {
-            readinessSub.hidden = false;
-            if (!readinessSub.dataset.defaultHtml) readinessSub.dataset.defaultHtml = readinessSub.innerHTML;
-            readinessSub.innerHTML = post
-                ? 'How the race went, and what comes next.'
-                : readinessSub.dataset.defaultHtml;
-        }
+        // Legibility refresh: the sub text under the title is gone (too much
+        // copy), so the element stays empty and hidden instead of being refilled.
+        if (readinessSub) readinessSub.hidden = true;
         // The six-dimension explainer has nothing to explain once the six areas
         // are gone; the summary mark takes its place beside the title.
         if (dimensionBtn) dimensionBtn.hidden = post;
@@ -2510,6 +2586,8 @@ document.addEventListener('DOMContentLoaded', function () {
         // so they share the nav's weight rule and swap cleanly.
         const navLabel = $('#pacey-nav-readiness-label');
         if (navLabel) navLabel.textContent = recap ? 'Recap' : 'Readiness';
+        const tabLabel = $('#pacey-tab-readiness-label');
+        if (tabLabel) tabLabel.textContent = recap ? 'Recap' : 'Readiness';
         ['#pacey-nav-readiness-icon', '#pacey-tab-readiness-icon'].forEach((sel) => {
             const use = document.querySelector(`${sel} use`);
             if (use) use.setAttribute('href', recap ? '#pacey-icon-recap' : '#pacey-icon-readiness');
@@ -4960,6 +5038,9 @@ document.addEventListener('DOMContentLoaded', function () {
         const el = courseEls();
         const section = $('#pacey-course-section');
         if (!section || !el.card) return;
+        // The overview's Race Course section is collapsible — open it first so
+        // the card is there to scroll to.
+        openOverviewSection('pacey-course-section');
         section.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
         let landed = false;
@@ -6051,7 +6132,8 @@ document.addEventListener('DOMContentLoaded', function () {
             </div>`;
         };
 
-        $('#pacey-metrics-hint').hidden = tiles.length === 0;
+        // The "Tap a metric" hint was cut in the legibility refresh; it stays hidden.
+        $('#pacey-metrics-hint').hidden = true;
         metricsGrid.innerHTML =
             primaryTiles.map(renderTile).join('') +
             `<div class="pacey-metrics-extra" id="pacey-metrics-extra"><div class="pacey-metrics-extra-inner">` +
@@ -6492,9 +6574,9 @@ document.addEventListener('DOMContentLoaded', function () {
         const top = rect.top + rect.height / 2 - h / 2;
         Object.assign(flyer.style, { left: `${left}px`, top: `${top}px`, width: `${w}px`, height: `${h}px` });
         content.appendChild(flyer);
-        // #pacey-content carries a view-transition-name for the tab
-        // transitions, which makes it its own stacking context, so a child
-        // could never rise above the modal backdrop. Lift that for the flight.
+        // #pacey-content is its own stacking context (isolation in pacey.css),
+        // so a child could never rise above the modal backdrop. Lift that for
+        // the flight.
         content.classList.add('is-note-flying');
 
         const drop = METRIC_DROP_PX;
@@ -8002,6 +8084,104 @@ document.addEventListener('DOMContentLoaded', function () {
     if (vitalsDrawerMq && typeof vitalsDrawerMq.addEventListener === 'function') {
         vitalsDrawerMq.addEventListener('change', syncVitalsDisclosure);
     }
+
+    // =========================================================================
+    // Collapsible overview sections (legibility refresh) — Race Course,
+    // Training Trends, Body & Recovery and Training Log are each a full-width
+    // header button that opens a shared .pacey-disclosure panel, so the
+    // overview is a short list of rows on a phone instead of nine screens.
+    // Collapsed by default below 64rem (1024px), open from there up. At 90rem
+    // and above the three chart-board sections are laid out as one grid (see
+    // .pacey-chart-board in pacey.css), so they are forced open and their
+    // headers stop being controls. The sections' own [hidden] logic (no course,
+    // no body trends yet) is untouched — it hides the whole <section>.
+    // =========================================================================
+    function resizeOverviewPanelContents(panel) {
+        if (!panel) return;
+        // A canvas that sat in a closed panel (or was hidden when it was
+        // built) must re-measure now that the panel has its real height.
+        panel.querySelectorAll('canvas').forEach(c => {
+            const chart = typeof Chart !== 'undefined' && Chart.getChart ? Chart.getChart(c) : null;
+            if (chart) chart.resize();
+        });
+        // MapLibre: resizeCourseMap() guards on a real size and re-applies the
+        // original framing the first time the map has a box.
+        if (panel.querySelector('#pacey-course-map')) resizeCourseMap();
+    }
+
+    function setOverviewSectionOpen(trigger, open) {
+        const panel = document.getElementById(trigger.getAttribute('aria-controls'));
+        if (!panel) return;
+        const was = panel.classList.contains('is-open');
+        trigger.setAttribute('aria-expanded', open ? 'true' : 'false');
+        setDisclosureExpanded(panel, open, trigger);
+        if (open && !was) {
+            // Resize once the row transition has finished; the timeout covers
+            // reduced motion (no transition event) and interrupted transitions.
+            let done = false;
+            const finish = () => {
+                if (done) return;
+                done = true;
+                panel.removeEventListener('transitionend', onEnd);
+                resizeOverviewPanelContents(panel);
+            };
+            const onEnd = (e) => { if (e.target === panel) finish(); };
+            panel.addEventListener('transitionend', onEnd);
+            setTimeout(finish, 360);
+        }
+    }
+
+    // Open one overview section by its <section> id (used when something
+    // elsewhere scrolls to it, e.g. the goal card's course preview).
+    function openOverviewSection(sectionId) {
+        const section = document.getElementById(sectionId);
+        const trigger = section && section.querySelector('.pacey-collapse-trigger');
+        if (trigger && trigger.getAttribute('aria-expanded') !== 'true') {
+            setOverviewSectionOpen(trigger, true);
+        }
+    }
+
+    function initOverviewCollapsibles() {
+        const triggers = Array.from(document.querySelectorAll('.pacey-collapse-trigger'));
+        if (!triggers.length) return;
+        const hasMq = typeof window.matchMedia === 'function';
+        const wideMq = hasMq ? window.matchMedia('(min-width: 64rem)') : null;
+        const boardMq = hasMq ? window.matchMedia('(min-width: 90rem)') : null;
+        const inBoard = (t) => !!t.closest('#pacey-chart-board');
+        const boardLocked = () => !!(boardMq && boardMq.matches);
+
+        triggers.forEach(trigger => {
+            setOverviewSectionOpen(trigger, !!(wideMq && wideMq.matches));
+            trigger.addEventListener('click', () => {
+                if (inBoard(trigger) && boardLocked()) return;
+                setOverviewSectionOpen(trigger, trigger.getAttribute('aria-expanded') !== 'true');
+            });
+        });
+
+        const syncBoardLock = () => {
+            triggers.forEach(trigger => {
+                if (!inBoard(trigger)) return;
+                if (boardLocked()) {
+                    trigger.setAttribute('aria-disabled', 'true');
+                    setOverviewSectionOpen(trigger, true);
+                } else {
+                    trigger.removeAttribute('aria-disabled');
+                }
+            });
+        };
+        syncBoardLock();
+        if (boardMq && typeof boardMq.addEventListener === 'function') {
+            boardMq.addEventListener('change', syncBoardLock);
+        }
+        // Growing past 1024px opens whatever is still closed; shrinking never
+        // closes anything the runner opened.
+        if (wideMq && typeof wideMq.addEventListener === 'function') {
+            wideMq.addEventListener('change', (e) => {
+                if (e.matches) triggers.forEach(t => setOverviewSectionOpen(t, true));
+            });
+        }
+    }
+    initOverviewCollapsibles();
 
     // =========================================================================
     // Pace Distribution vs Goal Pace — histogram of recent run paces
@@ -9874,6 +10054,15 @@ document.addEventListener('DOMContentLoaded', function () {
             : data.score >= 5 ? 'var(--pacey-accent-amber)'
             : 'var(--pacey-accent-red)';
 
+        // The summary, the two takeaway notes and the focus line are clamped in
+        // CSS (4 / 3 / 3 lines). The "More" button is only emitted when some of
+        // that text can overflow — a rough character count at phone width, since
+        // the card may be hidden (no layout) when it is rendered.
+        const isLong = String(data.summary || '').length > 150
+            || String(strength.note || '').length > 110
+            || String(gap.note || '').length > 110
+            || String(data.focus || '').length > 110;
+
         return `
             <div class="pacey-overall-insight-header">
                 <div class="pacey-overall-insight-verdict">${escapeHtml(data.verdict)}</div>
@@ -9896,6 +10085,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 <span class="pacey-overall-insight-focus-label">What to focus on next</span>
                 <p class="pacey-overall-insight-focus-text">${escapeHtml(data.focus)}</p>
             </div>
+            ${isLong ? `<button type="button" class="pacey-insight-more" aria-expanded="false" data-insight-more>More</button>` : ''}
             ${includeCta ? `
             <!-- CTA — takes the runner to the full race-readiness chart page -->
             <a class="pacey-overall-insight-cta" href="#readiness">
@@ -9910,6 +10100,8 @@ document.addEventListener('DOMContentLoaded', function () {
         renderOverviewRadarInsight(data);
         if (!data) return;
         showOverallInsightSkeleton(false);
+        // A fresh render starts collapsed (the "More" button is re-emitted).
+        overallInsightEl.classList.remove('is-insight-expanded');
         overallInsightEl.innerHTML = overallInsightHtml(data);
     }
 
@@ -9936,17 +10128,49 @@ document.addEventListener('DOMContentLoaded', function () {
                     <span class="pacey-pillar-name">${escapeHtml(d.name)}</span>
                     <span class="pacey-pillar-score" style="color:${pillarScoreColor(d.score)}">${d.score}<span class="pacey-pillar-score-max">/10</span></span>
                 </div>
-                <div class="pacey-pillar-section pacey-pillar-section--strengths">
-                    <span class="pacey-pillar-section-label pacey-pillar-section-label--strengths">Strengths</span>
-                    <p class="pacey-pillar-note">${escapeHtml(d.strengths || '')}</p>
-                </div>
-                <div class="pacey-pillar-section pacey-pillar-section--gaps">
-                    <span class="pacey-pillar-section-label pacey-pillar-section-label--gaps">Gaps</span>
-                    <p class="pacey-pillar-note">${escapeHtml(d.gaps || '')}</p>
+                <p class="pacey-pillar-summary">${escapeHtml(d.summary || d.strengths || '')}</p>
+                <button type="button" class="pacey-pillar-details-toggle" aria-expanded="false" data-pillar-details-toggle>
+                    <span class="pacey-pillar-details-toggle-label">View details</span>
+                    <svg class="pacey-pillar-details-toggle-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+                </button>
+                <div class="pacey-pillar-details" hidden>
+                    <div class="pacey-pillar-section pacey-pillar-section--strengths">
+                        <span class="pacey-pillar-section-label pacey-pillar-section-label--strengths">Strengths</span>
+                        <p class="pacey-pillar-note">${escapeHtml(d.strengths || '')}</p>
+                    </div>
+                    <div class="pacey-pillar-section pacey-pillar-section--gaps">
+                        <span class="pacey-pillar-section-label pacey-pillar-section-label--gaps">Gaps</span>
+                        <p class="pacey-pillar-note">${escapeHtml(d.gaps || '')}</p>
+                    </div>
                 </div>
             </div>
         `).join('');
     }
+
+    // One delegated handler for the two readiness disclosures — the pillar
+    // cards' "View details" and the Big Picture's "More". Delegated on the
+    // document because the same markup is rendered on the readiness page, the
+    // overview and the readiness-review modal, and re-rendered on every refresh.
+    document.addEventListener('click', (e) => {
+        const toggle = e.target.closest('[data-pillar-details-toggle]');
+        if (toggle) {
+            const details = toggle.nextElementSibling;
+            const open = toggle.getAttribute('aria-expanded') !== 'true';
+            toggle.setAttribute('aria-expanded', String(open));
+            if (details) details.hidden = !open;
+            const label = toggle.querySelector('.pacey-pillar-details-toggle-label');
+            if (label) label.textContent = open ? 'Hide details' : 'View details';
+            return;
+        }
+        const more = e.target.closest('[data-insight-more]');
+        if (more) {
+            const root = more.parentElement;
+            const open = !root.classList.contains('is-insight-expanded');
+            root.classList.toggle('is-insight-expanded', open);
+            more.setAttribute('aria-expanded', String(open));
+            more.textContent = open ? 'Less' : 'More';
+        }
+    });
 
     // Phone layout for the six pillars: a horizontal snap deck rather than six
     // stacked cards, so the section stays one card tall however long the text
@@ -10380,7 +10604,9 @@ document.addEventListener('DOMContentLoaded', function () {
             lastPaceDistActivities = null;
             lastHrPaceActivities = null;
             // Update the sidebar goal display
-            sidebarGoalEl.textContent = `${goalTypeLabel(raceGoal)} — ${raceGoal.time_target}`;
+            // Two lines on purpose (race type, then target time): at the 15px label
+            // size the one-line form is wider than the sidebar and broke at the dash.
+            sidebarGoalEl.textContent = `${goalTypeLabel(raceGoal)}\n${raceGoal.time_target}`;
             // Update the goal specifics panel
             renderGoalSpecifics(raceGoal);
             // ...and the race detail note on the readiness page, which restates
@@ -11243,6 +11469,14 @@ document.addEventListener('DOMContentLoaded', function () {
     let planPastDays = 14;
     // Whether the folded pre-block history weeks are open on the plan page.
     let planHistoryOpen = false;
+    // Week blocks the runner has expanded (by Monday date key). Only the
+    // current week opens by default; every other week is a collapsed header
+    // row, and this set remembers the ones opened so a re-render (edit, drag,
+    // sync) never folds them back.
+    const planWeekOpen = new Set();
+    // Week blocks the runner has deliberately folded, so a re-render never
+    // re-opens the current week against their choice.
+    const planWeekClosed = new Set();
     // Whether older weeks exist beyond the loaded window (Show more's gate).
     let planHasOlderHistory = false;
     const planShowMoreBtn = $('#pacey-plan-show-more');
@@ -12497,13 +12731,47 @@ document.addEventListener('DOMContentLoaded', function () {
             // no button at all (a disabled one would just confuse the runner).
             const showButton = inSyncWindow && sendable.length > 0;
             const weekPending = week.some(day => day.pending);
+            // Collapsed by default except the current week; the runner's own
+            // toggles (planWeekOpen / planWeekClosed) win over the default.
+            const weekKey = week[0].date;
+            // Weeks still being built stay open: the loading veil is placed
+            // from the first pending row's position, which a collapsed week
+            // has none of.
+            const weekOpen = planWeekOpen.has(weekKey) || weekPending
+                || (inSyncWindow && !planWeekClosed.has(weekKey));
+            // Short summary for the header: runs done or planned and their km.
+            let weekRuns = 0;
+            let weekKm = 0;
+            week.forEach(day => {
+                if (day.history.length) {
+                    day.history.forEach(r => { weekRuns += 1; weekKm += Number(r.distance) || 0; });
+                } else if (day.plan && !day.plan.is_rest && day.plan.workout) {
+                    weekRuns += 1;
+                    weekKm += Number(day.plan.workout.distance_km) || 0;
+                }
+            });
+            const weekSummary = weekPending && !weekRuns
+                ? 'Planning…'
+                : (weekRuns
+                    ? `${weekRuns} ${weekRuns === 1 ? 'run' : 'runs'}${weekKm > 0 ? ` · ${Math.round(weekKm)} km` : ''}`
+                    : 'Rest week');
+            const weekBodyId = `pacey-cal-week-body-${weekKey}`;
             return `
-                <div class="pacey-cal-week-block${weekPending ? ' pacey-cal-week-block--pending' : ''}">
-                    <div class="pacey-cal-week-head">
-                        <span class="pacey-cal-week-title">${weekLabel}</span>
-                        ${phaseLabel ? `<span class="pacey-cal-week-phase">${phaseLabel}</span>` : ''}
-                        <span class="pacey-cal-week-range">${rangeLabel}</span>
-                    </div>
+                <div class="pacey-cal-week-block${weekPending ? ' pacey-cal-week-block--pending' : ''}" data-week-start="${weekKey}">
+                    <button type="button" class="pacey-cal-week-head pacey-cal-week-toggle"
+                            aria-expanded="${weekOpen ? 'true' : 'false'}" aria-controls="${weekBodyId}">
+                        <span class="pacey-cal-week-head-main">
+                            <span class="pacey-cal-week-title">${weekLabel}</span>
+                            ${phaseLabel ? `<span class="pacey-cal-week-phase">${phaseLabel}</span>` : ''}
+                        </span>
+                        <span class="pacey-cal-week-head-sub">
+                            <span class="pacey-cal-week-range">${rangeLabel}</span>
+                            <span class="pacey-cal-week-summary">${weekSummary}</span>
+                        </span>
+                        <svg class="pacey-cal-week-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+                    </button>
+                    <div class="pacey-cal-week-body pacey-disclosure${weekOpen ? ' is-open' : ''}" id="${weekBodyId}"${weekOpen ? '' : ' inert aria-hidden="true"'}>
+                      <div class="pacey-disclosure-inner">
                     ${week.map(day => renderDayRow(day)).join('')}
                     ${showButton ? `
                     <div class="pacey-cal-week-send">
@@ -12513,6 +12781,8 @@ document.addEventListener('DOMContentLoaded', function () {
                         </button>
                         <span class="pacey-coach-schedule-status" hidden></span>
                     </div>` : ''}
+                      </div>
+                    </div>
                 </div>
             `;
         };
@@ -13071,6 +13341,18 @@ document.addEventListener('DOMContentLoaded', function () {
         const row = coachCalendarEl.querySelector(`.pacey-cal-row[data-date="${CSS.escape(dateKey)}"]`);
         if (!row) return;
         const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        // The row may sit in a collapsed week — open it first and let the
+        // disclosure finish before scrolling, or the scroll lands short.
+        const weekBlock = row.closest('.pacey-cal-week-block');
+        const weekBody = weekBlock && weekBlock.querySelector('.pacey-cal-week-body');
+        if (weekBody && !weekBody.classList.contains('is-open')) {
+            const weekToggle = weekBlock.querySelector('.pacey-cal-week-toggle');
+            if (weekToggle) weekToggle.setAttribute('aria-expanded', 'true');
+            setDisclosureExpanded(weekBody, true, weekToggle);
+            const key = weekBlock.getAttribute('data-week-start');
+            if (key) { planWeekOpen.add(key); planWeekClosed.delete(key); }
+            if (!reduce) { setTimeout(() => scrollToPlanDay(dateKey), 320); return; }
+        }
         row.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' });
         row.classList.remove('pacey-cal-row--flash');
         // Restart the animation if the same row is tapped twice.
@@ -13085,6 +13367,21 @@ document.addEventListener('DOMContentLoaded', function () {
 
     if (coachCalendarEl) {
         coachCalendarEl.addEventListener('click', (e) => {
+            // Week header: expand/collapse that week through the shared
+            // disclosure shell (no re-render, so the transition plays).
+            const weekToggle = e.target.closest('.pacey-cal-week-toggle');
+            if (weekToggle) {
+                const block = weekToggle.closest('.pacey-cal-week-block');
+                const key = block && block.getAttribute('data-week-start');
+                const open = weekToggle.getAttribute('aria-expanded') !== 'true';
+                weekToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+                setDisclosureExpanded(block && block.querySelector('.pacey-cal-week-body'), open, weekToggle);
+                if (key) {
+                    if (open) { planWeekOpen.add(key); planWeekClosed.delete(key); }
+                    else { planWeekOpen.delete(key); planWeekClosed.add(key); }
+                }
+                return;
+            }
             const toggle = e.target.closest('.pacey-cal-history-toggle');
             if (!toggle) return;
             planHistoryOpen = toggle.getAttribute('aria-expanded') !== 'true';
@@ -13154,6 +13451,8 @@ document.addEventListener('DOMContentLoaded', function () {
             const open = planFitnessToggle.getAttribute('aria-expanded') === 'true';
             planFitnessToggle.setAttribute('aria-expanded', open ? 'false' : 'true');
             setDisclosureExpanded(planFitnessBody, !open, planFitnessToggle);
+            // The paragraph may have been measured while folded.
+            requestAnimationFrame(syncTrajectoryWhyClamp);
         });
     }
     if (planFitnessEl) {
@@ -13162,6 +13461,44 @@ document.addEventListener('DOMContentLoaded', function () {
             if (btn) navigateToActivity(btn.getAttribute('data-activity-id'));
         });
     }
+
+    // Clamp the trajectory "why" paragraph to three lines and add a "More"
+    // text button (44px hit area) only when the text really overflows. The
+    // button is created here, next to the paragraph, so the markup in
+    // app.html stays untouched. Measured while clamped; the verdict is kept
+    // in data-overflows so the button survives being expanded.
+    function syncTrajectoryWhyClamp() {
+        const el = planTrajectoryWhyEl;
+        if (!el) return;
+        let btn = el.parentElement && el.parentElement.querySelector('.pacey-plan-trajectory-why-more');
+        if (!btn) {
+            btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'pacey-plan-trajectory-why-more';
+            btn.hidden = true;
+            btn.setAttribute('aria-controls', el.id);
+            btn.addEventListener('click', () => {
+                const expanded = el.dataset.expanded === 'true';
+                el.dataset.expanded = expanded ? 'false' : 'true';
+                el.classList.toggle('is-clamped', expanded);
+                btn.textContent = expanded ? 'More' : 'Less';
+                btn.setAttribute('aria-expanded', expanded ? 'false' : 'true');
+            });
+            el.insertAdjacentElement('afterend', btn);
+        }
+        if (el.hidden) { btn.hidden = true; return; }
+        // Not laid out (an ancestor is display:none) — keep the last verdict.
+        if (!el.clientWidth) return;
+        if (el.dataset.expanded !== 'true') {
+            el.classList.add('is-clamped');
+            el.dataset.overflows = el.scrollHeight > el.clientHeight + 1 ? 'true' : 'false';
+        }
+        btn.hidden = el.dataset.overflows !== 'true';
+        const expanded = el.dataset.expanded === 'true';
+        btn.textContent = expanded ? 'Less' : 'More';
+        btn.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+    }
+    window.addEventListener('resize', syncTrajectoryWhyClamp);
 
     // Trajectory status row inside the race card — always visible when
     // fitness data exists: a colored dot + label + one supporting line,
@@ -13191,6 +13528,10 @@ document.addEventListener('DOMContentLoaded', function () {
         if (planTrajectoryWhyEl) {
             planTrajectoryWhyEl.textContent = t.note || '';
             planTrajectoryWhyEl.hidden = !t.note;
+            // New text starts clamped; the More button only appears if it
+            // actually overflows three lines.
+            planTrajectoryWhyEl.dataset.expanded = 'false';
+            requestAnimationFrame(syncTrajectoryWhyClamp);
         }
         if (!t.rebuild) { planTrajectoryEl.hidden = true; return; }
         // The rebuild affordance tracks PLAN staleness (fitness has moved since
@@ -13275,7 +13616,11 @@ document.addEventListener('DOMContentLoaded', function () {
         // A day still waiting for its workout gets a blank slip the size of a
         // real one, so the week keeps its shape under the loading veil.
         if (day.pending) cards.push('<div class="pacey-cal-card pacey-cal-card--pending" aria-hidden="true"><span class="pacey-skeleton-line"></span><span class="pacey-skeleton-line pacey-skeleton-line--short"></span></div>');
+        // A rest day with nothing logged collapses to one muted "Rest" line.
+        const isRestDay = !!day.plan && (day.plan.is_rest || !day.plan.workout)
+            && !day.history.length && !day.pending;
         const stateClasses = [
+            isRestDay ? 'pacey-cal-row--rest' : '',
             day.pending ? 'pacey-cal-row--pending' : '',
             day.arrived ? 'pacey-cal-row--arrived' : '',
         ].filter(Boolean).join(' ');

@@ -1,23 +1,19 @@
 /* =====================================================================
    PACEY LANDING — /pacey
    ---------------------------------------------------------------------
-   The calm editorial board the app lives behind. This page is its own
-   surface: cork body, the two handwriting faces, navy/sky accents — all
-   drawn from pacey-tokens.css. The previews are not sketches of the app:
-   they render the app's own classes (pacey-readiness-card, pacey-metric-
-   tile, pacey-cal-card, pacey-race-recap) inside #pacey-content, where
-   pinboard-theme, pinboard-readiness and pinboard-plan do the same
-   styling as in the app.
-
-   Palette split: text on cork uses the flipping --pacey-* tokens so dark
-   mode stays legible; text on paper uses --pinboard-ink/--pinboard-muted,
-   because paper keeps its own palette in both themes.
+   The page in front of the app, in the app's plain design: grey page,
+   white cards with a hairline border, dark ink, one navy accent, with
+   dark-theme equivalents. The handwriting faces and red sketched
+   underlines stay. Colours come from pacey-tokens.css. The previews
+   render the app's own classes (pacey-readiness-card, pacey-metric-tile,
+   pacey-cal-card, pacey-race-recap) inside #pacey-content, where the
+   pinboard-* sheets style them as in the app.
    ===================================================================== */
 
-/* --- The cork table the page sits on --------------------------------- */
+/* --- The page base --------------------------------------------------- */
 /* Border-box scoped to the landing's own subtree — the page inherits no
    site-wide reset, so sizing is set explicitly here including pseudos
-   (the pinboard sheets' tape and pins). */
+   (the pinboard sheets' own pseudo-elements). */
 .landing-body,
 .landing-body *,
 .landing-body *::before,
@@ -28,20 +24,16 @@
 .landing-body {
 	margin: 0;
 	min-height: 100vh;
-	background-color: var(--pinboard-cork);
-	/* Board-copy, not root --pacey-text — the board bridge below points it
-       at the same material inks the app's cork and paper use. */
-	color: var(--pacey-board-copy);
+	background-color: var(--pacey-plain-bg);
+	color: var(--pacey-plain-text);
 	font-family: var(--font-fuzzy);
-	font-size: 1.05rem;
+	font-size: var(--pacey-text-body);
 	line-height: 1.6;
 	-webkit-font-smoothing: antialiased;
 }
 
-/* The cork grain sits on its own fixed layer at reduced opacity — same
-   tiles as the app's cork, just quieter, so muted board copy keeps its
-   edge instead of fighting the speckle. The colour stays on the body and
-   propagates to the canvas; the texture floats over it, behind content. */
+/* Former cork grain layer. The noise tokens are now `none`, so it paints
+   nothing; kept so a texture token could bring it back. */
 .landing-body::before {
 	content: "";
 	position: fixed;
@@ -55,21 +47,23 @@
 	opacity: 0.45;
 }
 
-/* Cork-side copy uses the board's own ink in both themes: the dark warm
-   brown of the paper sheets in daylight, the warm cream of the app's
-   night board after dark. Scoped to .landing-body so the root --pacey-*
-   palette — which the paper previews draw with — is never touched. */
+/* The same plain remap #pacey-content applies, for the header, closing
+   block and footer that sit outside it. --pacey-blue is left alone: the
+   radar reads it as a data colour. */
 .landing-body {
-	--pacey-board-copy: var(--pinboard-board-ink);
-	--pacey-board-muted: var(--pinboard-board-muted);
+	--pacey-board-copy: var(--pacey-plain-text);
+	--pacey-board-muted: var(--pacey-plain-muted);
+	--pacey-surface: var(--pacey-plain-surface);
+	--pacey-text: var(--pacey-plain-text);
+	--pacey-navy: var(--pacey-plain-text);
+	--pacey-muted: var(--pacey-plain-muted);
+	--pacey-border: var(--pacey-plain-separator);
 }
 
-/* Headings outside #pacey-content read root --pacey-navy, which flips to
-   a pale blue on the night board. Dark-only so the light page keeps its
-   navy; inside the board the remap already handles this. */
-[data-theme="dark"] .landing-body .landing-brand-name,
-[data-theme="dark"] .landing-body .landing-final .landing-section-title {
-	color: var(--pacey-board-copy);
+/* The app's fixed metric zone shades are too dim on a dark card. */
+[data-theme="dark"] .landing-body {
+	--pacey-metric-zone-green: var(--pacey-accent-green);
+	--pacey-metric-zone-blue: var(--pacey-run-lsd);
 }
 
 /* Shared measure for the board column and the closing block — editorial
@@ -104,7 +98,6 @@
 	align-items: center;
 	gap: var(--pacey-space-sm);
 	min-height: 44px; /* fixed touch target, see pacey/.impeccable.md */
-	/* Cork-side link — board ink, the same material brown the app uses. */
 	color: var(--pacey-board-copy);
 	text-decoration: none;
 }
@@ -149,12 +142,12 @@
    first feature section, so the intro stands alone, centred. */
 .landing-hero {
 	padding-block: clamp(var(--pacey-space-xl), 6vw, 4rem);
-	/* The one entrance the page allows itself — a slow rise as the board
+	/* The one entrance the page allows itself — a slow rise as the page
        settles. Killed entirely under prefers-reduced-motion below. */
 	animation: landing-hero-settle 0.9s cubic-bezier(0.4, 0, 0.2, 1) both;
-	/* Separates the hero from the first feature section, same dash the
+	/* Separates the hero from the first feature section, same hairline the
        sections use between themselves. */
-	border-bottom: 1px dashed var(--pacey-border);
+	border-bottom: 1px solid var(--pacey-plain-separator);
 }
 
 .landing-hero-copy {
@@ -192,7 +185,11 @@
 }
 
 .landing-hero-lede {
-	font-size: clamp(1.05rem, 2.2vw, 1.25rem);
+	font-size: clamp(
+		var(--pacey-text-body),
+		2.2vw,
+		var(--pacey-text-subheading)
+	);
 	color: var(--pacey-text);
 	margin: 0 0 var(--pacey-space-md);
 	max-width: 40rem;
@@ -214,21 +211,21 @@
 
 .landing-hero-note {
 	color: var(--pacey-muted);
-	font-size: 0.85rem;
+	font-size: var(--pacey-text-label);
 	margin: 0;
 	max-width: 34rem;
 }
 
-/* --- Buttons — paper-board anchors, not the app's pill system ---------- */
+/* --- Buttons — the app's plain primary and secondary -------------------- */
 .landing-btn {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	min-height: 44px;
+	min-height: var(--pacey-btn-height);
 	padding: var(--pacey-space-sm) var(--pacey-space-xl);
-	border-radius: var(--pacey-radius-sm);
+	border-radius: var(--pacey-plain-radius);
 	font-family: var(--font-fuzzy);
-	font-size: 1.05rem;
+	font-size: var(--pacey-text-body);
 	text-decoration: none;
 	transition:
 		background-color var(--pacey-transition),
@@ -237,25 +234,29 @@
 }
 
 .landing-btn--primary {
-	background: var(--pacey-navy);
-	color: var(--pacey-btn-primary-text);
-	border: 2px solid var(--pacey-navy);
+	background: var(--pacey-accent);
+	color: var(--pacey-accent-text);
+	border: 1px solid var(--pacey-accent);
 }
 
 .landing-btn--primary:hover {
-	background: var(--pacey-btn-primary-hover);
-	border-color: var(--pacey-btn-primary-hover);
+	background: var(--pacey-accent-hover);
+	border-color: var(--pacey-accent-hover);
 }
 
 .landing-btn--secondary {
-	background: transparent;
-	color: var(--pacey-text);
-	border: 2px solid var(--pacey-blue);
+	background: var(--pacey-plain-surface);
+	color: var(--pacey-plain-text);
+	border: 1px solid var(--pacey-plain-separator);
 }
 
 .landing-btn--secondary:hover {
-	border-color: var(--pacey-navy);
-	color: var(--pacey-navy);
+	background: var(--pacey-accent-tint);
+}
+
+/* Keep the button corners when the shared focus ring rounds its target. */
+.landing-body .landing-btn:focus-visible {
+	border-radius: var(--pacey-plain-radius);
 }
 
 /* --- The board wrapper --------------------------------------------------
@@ -275,14 +276,11 @@
 }
 
 .landing-section + .landing-section {
-	border-top: 1px dashed var(--pacey-border);
+	border-top: 1px solid var(--pacey-plain-separator);
 }
 
-/* #pacey-content remaps --pacey-text/--pacey-navy/--pacey-muted to paper
-   ink — correct for text ON the sheets, wrong for copy that sits on the
-   cork (hero text, the week heading and the day/rest labels). The
-   --pacey-board-* tokens pass through the remap untouched, so cork-side
-   copy keeps the flipping colours in both themes. */
+/* #pacey-content sets headings and body copy in full ink; this keeps the
+   supporting copy muted. */
 .landing-board .landing-hero-title,
 .landing-board .landing-hero-lede,
 .landing-board .landing-section-title,
@@ -297,47 +295,9 @@
 	color: var(--pacey-board-muted);
 }
 
-/* The rest-day label sits on cork (the rest card itself is transparent),
-   but pinboard-plan.css pins it to paper ink at id specificity — on the
-   night board that vanishes. Match the board-muted cork copy instead. */
+/* The rest-day label is muted, matching the other supporting copy. */
 #pacey-content.landing-board .pacey-cal-rest-label {
 	color: var(--pacey-board-muted);
-}
-
-/* The day-row separators remap to paper line — too dark to read as a
-   divider on the night board. Mix the board-muted token instead. */
-.landing-board .pacey-cal-row {
-	border-bottom-color: color-mix(
-		in srgb,
-		var(--pacey-board-muted) 30%,
-		transparent
-	);
-}
-
-/* The hero CTAs live inside the remapped board, where --pacey-navy
-   resolves to paper ink — near-black on dark cork. Pin them to the
-   cork-side tokens: the board's own copy colour carries the button, and
-   the cork itself is the ink on it. The closing CTA sits outside the
-   wrapper and keeps the root palette. */
-#pacey-content.landing-board .landing-btn--primary {
-	background: var(--pacey-board-copy);
-	border-color: var(--pacey-board-copy);
-	color: var(--pinboard-cork);
-}
-#pacey-content.landing-board .landing-btn--primary:hover {
-	background: var(--pacey-board-muted);
-	border-color: var(--pacey-board-muted);
-}
-#pacey-content.landing-board .landing-btn--secondary {
-	color: var(--pacey-board-copy);
-	border-color: var(--pacey-board-muted);
-}
-#pacey-content.landing-board .landing-btn--secondary:hover {
-	border-color: var(--pacey-board-copy);
-	color: var(--pacey-board-copy);
-}
-#pacey-content.landing-board :focus-visible {
-	outline-color: var(--pacey-board-copy);
 }
 
 /* Six hand-sketched strokes for the landing headings, so no two arrive from
@@ -474,14 +434,14 @@
 	scroll-margin-top: 2rem;
 }
 
-/* The chapter inherits the same dashed chapter-divider rhythm the
-   flat sections used. */
+/* The chapter inherits the same hairline divider rhythm the flat
+   sections use. */
 .landing-section + .landing-evidence {
-	border-top: 1px dashed var(--pacey-border);
+	border-top: 1px solid var(--pacey-plain-separator);
 }
 
 .landing-evidence + .landing-section {
-	border-top: 1px dashed var(--pacey-border);
+	border-top: 1px solid var(--pacey-plain-separator);
 }
 
 .landing-evidence-rail .landing-section-title {
@@ -490,7 +450,7 @@
 
 .landing-evidence-rail .landing-section-text {
 	margin-bottom: 0;
-	font-size: 0.95rem;
+	font-size: var(--pacey-text-body);
 }
 
 /* The rail's contents sit above the stream until there is room to put
@@ -517,7 +477,7 @@
 	padding: var(--pacey-space-xs) var(--pacey-space-sm);
 	color: var(--pacey-board-muted);
 	text-decoration: none;
-	font-size: 0.95rem;
+	font-size: var(--pacey-text-label);
 	position: relative;
 	isolation: isolate;
 }
@@ -559,14 +519,15 @@
 	stroke-dashoffset: 100;
 }
 
-.landing-evidence-link:hover {
-	color: var(--pacey-board-copy);
+.landing-evidence-link:hover,
+.landing-evidence-link:focus-visible {
+	color: var(--pacey-accent);
 }
 
 /* The section crossing the upper-third band is "current" — a rough
-   yellow highlighter pass behind the row. The clip-path's uneven
-   two-pass edges and the slight lean read as a dragged marker, not a
-   UI chip; paper noise keeps the flat fill in the board's material. */
+   highlighter pass in the accent tint behind the row. The clip-path's
+   uneven two-pass edges and the slight lean read as a dragged marker,
+   not a UI chip. */
 .landing-evidence-link[aria-current="location"] {
 	color: var(--pinboard-ink);
 	font-weight: 700;
@@ -577,8 +538,7 @@
 	position: absolute;
 	inset: 4px 0;
 	z-index: -1;
-	background-color: var(--pinboard-note-yellow);
-	background-image: var(--pinboard-paper-noise);
+	background-color: var(--pacey-accent-tint);
 	clip-path: polygon(
 		0% 14%,
 		7% 4%,
@@ -637,7 +597,7 @@
 /* --- Scroll reveal -------------------------------------------------------
    JS stamps .landing-reveal on the big preview blocks it can watch, then
    .landing-reveal-ready the moment one enters the viewport. The translate
-   property (not transform) keeps each card's paper rotation intact, and
+   property (not transform) leaves each card's own transform intact, and
    without JS nothing is ever hidden — the classes are the whole trick. */
 .landing-reveal {
 	opacity: 0;
@@ -740,11 +700,10 @@
 
 	/* A hairline column rule the full height of the chapter — it separates
        the sticky guide from the stream it narrates, so it takes the quiet
-       board-muted mix rather than an accent stripe. Only exists while the
+       separator rather than an accent stripe. Only exists while the
        rail actually sits beside the stream. */
 	.landing-evidence-stream {
-		border-inline-start: 1px solid
-			color-mix(in srgb, var(--pacey-board-muted) 40%, transparent);
+		border-inline-start: 1px solid var(--pacey-plain-separator);
 		padding-inline-start: var(--pacey-space-2xl);
 	}
 
@@ -801,14 +760,14 @@
 }
 
 /* The card heading is a <p> in app markup; give it a clean margin and
-   keep it clear of the centred pushpin. */
+   sit it close to the card's top edge. */
 .landing-radar-card .pacey-readiness-card-title {
 	margin: 0.15rem 0 0;
 }
 
 .landing-radar-goal {
 	margin: 0 0 var(--pacey-space-sm);
-	font-size: 0.9rem;
+	font-size: var(--pacey-text-label);
 	color: var(--pinboard-muted);
 }
 
@@ -832,7 +791,7 @@
 	flex-direction: column;
 	justify-content: center;
 	gap: var(--pacey-space-xs);
-	font-size: 0.95rem;
+	font-size: var(--pacey-text-label);
 	color: var(--pinboard-ink);
 }
 
@@ -845,15 +804,18 @@
 /* --- Training Trends ------------------------------------------------------
    The app's chart-card pair fed by the frozen sample fixture. The landing
    does not load pacey.css (which supplies the app's row grid, card padding
-   and chart-wrap sizing), so the layout is declared here — the paper skin,
-   tape, tilts, handwriting and row gap still come from pinboard-theme.css. */
+   and chart-wrap sizing), so the layout is declared here — the card skin,
+   handwriting and row gap still come from pinboard-theme.css. */
 .landing-trends-charts {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
 }
 
-/* Card padding the app's pacey.css rule would have supplied. */
+/* Card padding and column layout the app's pacey.css would have supplied. */
 #pacey-content.landing-board .landing-trends-charts .pacey-chart-card {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
 	padding: clamp(1rem, 2vw, 1.5rem);
 }
 
@@ -885,7 +847,7 @@
 	flex-direction: column;
 	justify-content: center;
 	gap: var(--pacey-space-xs);
-	font-size: 0.95rem;
+	font-size: var(--pacey-text-label);
 	color: var(--pinboard-ink);
 }
 
@@ -929,24 +891,28 @@
 }
 
 /* --- Course preview ------------------------------------------------------
-   The chalkboard card is self-contained — dark slate and chalk in both
-   themes, so it needs nothing from the cork palette. Only the pieces the
-   landing adds live here: the pending note the static page shows before
+   The card and its chart palette come from pinboard-course.css and follow
+   the theme. Only the pieces the landing adds live here: the pending note the static page shows before
    the snapshot draws, and the SVG the fetch builds. */
 .landing-course-pending {
 	margin: 0;
 	align-self: center;
-	font-size: 0.8rem;
+	font-size: var(--pacey-text-label);
 	color: var(--pacey-course-chart-text);
-	opacity: 0.65;
 }
 
 #pacey-content.landing-board .landing-course-official-link {
 	display: inline-block;
+	min-height: var(--pacey-tap-min);
+	padding-block: var(--pacey-space-sm);
 	margin-top: var(--pacey-space-sm);
-	color: var(--pacey-course-chart-text);
+	color: var(--pacey-accent);
 	font-weight: 600;
 	text-underline-offset: 0.18em;
+}
+
+#pacey-content.landing-board .landing-course-official-link:hover {
+	color: var(--pacey-accent-hover);
 }
 
 .landing-course-chart {
@@ -986,19 +952,22 @@
 .landing-course-chart-tick {
 	fill: var(--pacey-course-chart-text);
 	font-family: var(--font-fuzzy);
-	font-size: 11px;
+	font-size: var(--pacey-text-caption);
 }
 
 /* --- The week agenda ------------------------------------------------------
    The app's own week markup (.pacey-cal-week-block with .pacey-cal-row
-   day rows — date column left, workout cards right). The row and card
-   geometry comes from pinboard-plan.css like everywhere else; only the
-   week header's own chrome lives in pinboard-overlays.css, which this
-   page does not load, so that row's layout is supplied here. */
-.landing-board .pacey-cal-week-head {
+   day rows — date column left, workout cards right). Row, card and week
+   header come from pinboard-plan.css. There the header is a two-line
+   button with a chevron; here it is a title only, so it is centred as a
+   plain card with no press cues. */
+#pacey-content.landing-board .pacey-cal-week-head {
 	display: flex;
-	align-items: baseline;
-	padding: 0.15rem 0.1rem 0.5rem;
+	align-items: center;
+	margin: 0 0 var(--pacey-space-md);
+	padding: var(--pacey-space-md) var(--pacey-space-lg);
+	background: var(--pacey-plain-surface);
+	cursor: default;
 }
 
 .landing-board .pacey-cal-week-block {
@@ -1007,60 +976,57 @@
 }
 
 /* Rest days read as the breathing space between sessions — the row
-   rhythm opens up a touch and the dashed day borders stay visible, so
-   the week scans as work and recovery, not a sparse list. */
+   rhythm opens up a touch, so the week scans as work and recovery, not
+   a sparse list. */
 #pacey-content.landing-board .pacey-cal-row {
 	padding: var(--pacey-space-md) 0;
 }
 
 /* --- Passive previews ---------------------------------------------------
-   Everything on this board is for looking, not touching — in the app
-   these sheets lift on hover and some cards grab, but none of that is
-   true here. They rest AND hover on the static shadows, never lift,
-   never change the cursor. Scoped to the landing board only; the app's
-   own rules are untouched. */
+   Everything on this page's previews is for looking, not touching — in the
+   app these cards lift on hover and some grab, but none of that is true
+   here. They rest AND hover on the static shadow, never lift, never change
+   the cursor. Scoped to the landing only; the app's own rules are
+   untouched. */
 #pacey-content.landing-board .pacey-cal-card,
 #pacey-content.landing-board .pacey-metric-tile,
 #pacey-content.landing-board .pacey-course-map {
 	cursor: default;
 }
 
-#pacey-content.landing-board .pacey-cal-card {
-	box-shadow:
-		var(--pinboard-shadow-static),
-		0 1px 0 rgba(255, 255, 255, 0.45) inset;
+#pacey-content.landing-board .pacey-cal-card,
+#pacey-content.landing-board .pacey-metric-tile {
+	box-shadow: var(--pinboard-shadow-static);
 }
 
 #pacey-content.landing-board .pacey-cal-card:hover {
 	transform: none;
-	box-shadow:
-		var(--pinboard-shadow-static),
-		0 1px 0 rgba(255, 255, 255, 0.45) inset;
+	box-shadow: var(--pinboard-shadow-static);
 	z-index: auto;
 }
 
-/* Vitals tiles keep their own post-it resting shadow and tilt on hover —
-   the lift and the click cues are the only things suppressed. */
+#pacey-content.landing-board .pacey-cal-card--suggested:hover {
+	border-color: var(--pacey-plain-separator);
+}
+
+/* Vitals tiles stay still on hover — the lift and the click cues are
+   suppressed. */
 #pacey-content.landing-board .pacey-metric-tile:hover {
 	transform: rotate(var(--tilt, 0deg));
-	box-shadow:
-		0 1px 1px rgba(0, 0, 0, 0.14),
-		0 0.5rem 0.75rem rgba(0, 0, 0, 0.22),
-		inset 0 -1.4rem 1.4rem -1.4rem rgba(0, 0, 0, 0.14);
+	box-shadow: var(--pinboard-shadow-static);
 	z-index: auto;
 }
 
 /* The card body leaves room for a drag handle that the landing never
-   renders — pull the padding back so the slip's text sits symmetric. */
+   renders — pull the padding back so the card's text sits symmetric. */
 #pacey-content.landing-board .pacey-cal-card-body {
 	padding-right: 0;
 }
 
 /* --- Final call + honest notes ----------------------------------------- */
 /* --- Questions ---------------------------------------------------------
-   A definition list on the cork, enhanced into animated answer drawers.
-   Without JavaScript every answer stays visible. Board tokens keep the
-   copy readable on both the paper-lit and the night cork. */
+   A definition list, enhanced into animated answer drawers. Without
+   JavaScript every answer stays visible. */
 .landing-questions {
 	margin: 0;
 	max-width: 68rem;
@@ -1069,7 +1035,7 @@
 }
 
 .landing-question {
-	border-bottom: 2px solid var(--pacey-border);
+	border-bottom: 1px solid var(--pacey-plain-separator);
 	padding: var(--pacey-space-sm) 0;
 }
 
@@ -1103,17 +1069,10 @@
 	cursor: pointer;
 }
 
-.landing-question-toggle:hover {
-	color: var(--pacey-blue);
-}
-
-/* The FAQ lives inside #pacey-content, where --pacey-blue remaps to the
-   paper accent — dark ink on the night cork. Hover and focus there lift
-   to the warm board ink; the label span and chevron inherit both. Light
-   mode keeps the blue hover above. */
-[data-theme="dark"] .landing-body .landing-question-toggle:hover,
-[data-theme="dark"] .landing-body .landing-question-toggle:focus-visible {
-	color: var(--pacey-board-copy);
+/* The label span and chevron inherit the accent. */
+.landing-question-toggle:hover,
+.landing-question-toggle:focus-visible {
+	color: var(--pacey-accent);
 }
 
 /* Hand-drawn chevron — points down at rest (tap to reveal), rotates to
@@ -1179,14 +1138,12 @@
 
 .landing-note {
 	margin: 0;
-	font-size: 0.85rem;
-	/* Cork-side copy — board-muted passes through the board remap
-       untouched and is the lighter muted the night cork needs. */
+	font-size: var(--pacey-text-label);
 	color: var(--pacey-board-muted);
 }
 
 /* Real links inside the closing notes and the FAQ answers read as links:
-   board-copy ink with a drawn underline on either cork. The padded box is
+   full ink with an underline, accent on hover and focus. The padded box is
    the 44px target — on an inline anchor, vertical padding paints and
    clicks without pushing the sentence's lines apart. Focus stays the
    shared :focus-visible outline. */
@@ -1199,11 +1156,17 @@
 	padding-block: 0.9rem;
 }
 
+.landing-note a:hover,
+.landing-note a:focus-visible,
+.landing-question-answer-copy a:hover,
+.landing-question-answer-copy a:focus-visible {
+	color: var(--pacey-accent);
+}
+
 /* --- Footer --------------------------------------------------------------
    Two calm jobs, kept apart: the navigation belongs on the left, the
    credit on the right — the old wrap could blur them into one ambiguous
-   group. The divider uses the board-muted mix rather than the root
-   border, which was tuned for paper and washes out on the night cork. */
+   group. */
 .landing-footer {
 	display: flex;
 	align-items: center;
@@ -1213,9 +1176,8 @@
 	max-width: 80rem;
 	margin-inline: auto;
 	padding: var(--pacey-space-lg) var(--pacey-content-padding);
-	border-top: 1px solid
-		color-mix(in srgb, var(--pacey-board-muted) 40%, transparent);
-	font-size: 0.9rem;
+	border-top: 1px solid var(--pacey-plain-separator);
+	font-size: var(--pacey-text-label);
 }
 
 .landing-footer-links {
@@ -1236,23 +1198,15 @@
 /* A hairline rule between the two destinations — drawn with a border so
    there is no separator character for a screen reader to announce. */
 .landing-footer-link + .landing-footer-link {
-	border-left: 1px solid
-		color-mix(in srgb, var(--pacey-board-muted) 35%, transparent);
+	border-left: 1px solid var(--pacey-plain-separator);
 	padding-left: var(--pacey-space-md);
 }
 
-.landing-footer-link:hover {
-	color: var(--pacey-blue);
+.landing-footer-link:hover,
+.landing-footer-link:focus-visible {
+	color: var(--pacey-accent);
 	text-decoration: underline;
 	text-underline-offset: 0.2em;
-}
-
-/* The footer sits outside the board remap, so the hover reads the app's
-   cool blue — off-palette on the night cork. Dark-only warm lift, same
-   as the FAQ toggles; light keeps the blue. */
-[data-theme="dark"] .landing-body .landing-footer-link:hover,
-[data-theme="dark"] .landing-body .landing-footer-link:focus-visible {
-	color: var(--pacey-board-copy);
 }
 
 .landing-footer-credit {
@@ -1261,9 +1215,9 @@
 }
 
 /* --- Accessibility ----------------------------------------------------- */
-/* Focus is always visible and always the app's blue — never removed. */
+/* Focus is always visible and always the accent — never removed. */
 .landing-body :focus-visible {
-	outline: 0.125rem solid var(--pacey-blue);
+	outline: 0.125rem solid var(--pacey-accent);
 	outline-offset: 0.1875rem;
 	border-radius: var(--pacey-radius-sm);
 }
@@ -1336,6 +1290,22 @@
 	}
 }
 
+/* pinboard-readiness.css clamps the insight copy on phones for the app's
+   "read more" button, which this page does not have — show it in full. Its
+   display rule also outranks .landing-desktop-only, so re-hide that. */
+@media (max-width: 37.5rem) {
+	#pacey-content.landing-board .pacey-overall-insight-summary,
+	#pacey-content.landing-board .pacey-overall-insight-takeaway-note {
+		-webkit-line-clamp: unset;
+		line-clamp: unset;
+		overflow: visible;
+	}
+	#pacey-content.landing-board
+		.pacey-overall-insight-summary.landing-desktop-only {
+		display: none;
+	}
+}
+
 /* Mobile-only content — hidden on desktop, restored inside the ≤46rem
    block (where .landing-desktop-only does the reverse). */
 .landing-mobile-only {
@@ -1384,7 +1354,7 @@
 		margin-inline: auto;
 	}
 
-	/* Exhibit captions sit on the cork beneath the paper — Caveat, board
+	/* Exhibit captions sit on the page beneath each card — Caveat, full
        ink, ~80% wide like a marginal note — so each note reads as the
        exhibit's label, not a card footer. neat-annotations supplies the
        arrows, but with deliberate per-caption variation instead of six
@@ -1578,13 +1548,5 @@
 
 	.landing-footer-links {
 		gap: var(--pacey-space-lg);
-	}
-}
-
-/* 320px floor — body copy shrinks a touch; the nav's sizing now lives in
-   the 46rem block so there is no abrupt style change mid-phone range. */
-@media (max-width: 26rem) {
-	.landing-body {
-		font-size: 0.98rem;
 	}
 }

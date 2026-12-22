@@ -46,23 +46,23 @@
 				}
 			})();
 		</script>
-		<link href="/pacey/pacey-tokens.css" type="text/css" rel="stylesheet" />
+		<link href="/pacey/pacey-tokens.css?v=20261222" type="text/css" rel="stylesheet" />
 		<!-- The board materials + the real readiness/plan presentation — the
          sample previews below use the same classes the app renders. -->
 		<link
-			href="/pacey/pinboard-theme.css"
+			href="/pacey/pinboard-theme.css?v=20261222"
 			type="text/css"
 			rel="stylesheet" />
 		<link
-			href="/pacey/pinboard-readiness.css"
+			href="/pacey/pinboard-readiness.css?v=20261222"
 			type="text/css"
 			rel="stylesheet" />
 		<link
-			href="/pacey/pinboard-plan.css"
+			href="/pacey/pinboard-plan.css?v=20261222"
 			type="text/css"
 			rel="stylesheet" />
 		<link
-			href="/pacey/pinboard-course.css"
+			href="/pacey/pinboard-course.css?v=20261222"
 			type="text/css"
 			rel="stylesheet" />
 		<!-- Hand-drawn annotation arrows for the mobile exhibit captions;
@@ -72,7 +72,7 @@
 			type="text/css"
 			rel="stylesheet" />
 		<link
-			href="/pacey/pacey-landing.css"
+			href="/pacey/pacey-landing.css?v=20261222"
 			type="text/css"
 			rel="stylesheet" />
 		<link
@@ -537,7 +537,7 @@
 							</div>
 						</div>
 						<!-- Phone captions label each exhibit in Caveat on the
-                         cork; the ann classes draw a small arrow in the gap
+                         page; the ann classes draw a small arrow in the gap
                          above the note, pointing back up at the paper. -->
 						<figcaption
 							class="landing-feature-caption landing-caption--readiness ann ann-nw ann-no-mark landing-mobile-only">
@@ -1615,5 +1615,52 @@
 		<script src="/pacey/pacey-sample.js" defer></script>
 		<script src="/pacey/pacey-radar.js" defer></script>
 		<script src="/pacey/pacey-landing.js" defer></script>
+		<!-- Canvas charts keep the colours they were drawn with, so re-read the
+         tokens from each canvas when the theme flips. Charts not mounted yet
+         pick up the new theme when they are created. -->
+		<script>
+			(function () {
+				if (!window.MutationObserver) return;
+				var recolour = function () {
+					if (!window.Chart) return;
+					["landing-mileage-chart", "landing-pace-chart"].forEach(
+						function (id) {
+							var canvas = document.getElementById(id);
+							var chart = canvas && Chart.getChart(canvas);
+							if (!chart) return;
+							var style = getComputedStyle(canvas);
+							var muted = style.getPropertyValue("--pacey-muted").trim();
+							var scales = chart.options.scales;
+							scales.x.ticks.color = muted;
+							scales.x.title.color = muted;
+							scales.y.ticks.color = muted;
+							scales.y.title.color = muted;
+							scales.y.grid.color = style
+								.getPropertyValue("--pacey-border")
+								.trim();
+							chart.update("none");
+						},
+					);
+					var canvas = document.getElementById("landing-radar");
+					var radar = canvas && Chart.getChart(canvas);
+					if (!radar || !window.PaceyRadar) return;
+					radar.options.scales.r.pointLabels.color = getComputedStyle(canvas)
+						.getPropertyValue("--pacey-navy")
+						.trim();
+					// The loading stand-in uses one flat grey; only the settled
+					// per-area dot colours change with the theme.
+					var dataset = radar.data.datasets[0];
+					if (Array.isArray(dataset.pointBackgroundColor)) {
+						dataset.pointBackgroundColor =
+							PaceyRadar.dimensionColors(canvas);
+					}
+					radar.update("none");
+				};
+				new MutationObserver(recolour).observe(document.documentElement, {
+					attributes: true,
+					attributeFilter: ["data-theme"],
+				});
+			})();
+		</script>
 	</body>
 </html>

@@ -33,7 +33,8 @@
 
 .pacey-plan-header-row .pacey-refresh-btn {
     width: auto;
-    padding: 0.4rem 0.9rem;
+    min-height: var(--pacey-btn-height-secondary);
+    padding: 0.4rem 1rem;
     font-size: var(--pacey-text-label);
 }
 
@@ -194,7 +195,7 @@
 
 .pacey-plan-race-name {
     font-weight: 700;
-    font-size: 1.125rem;
+    font-size: var(--pacey-text-subheading);
     line-height: 1.3;
     color: var(--pacey-text);
 }
@@ -239,7 +240,7 @@
 .pacey-plan-history-note-title {
     font-family: var(--font-caveat);
     font-weight: 700;
-    font-size: 1.125rem;
+    font-size: var(--pacey-text-subheading);
     line-height: 1.3;
     color: var(--pacey-text);
 }
@@ -268,7 +269,7 @@
     align-items: center;
     gap: var(--pacey-space-sm);
     width: 100%;
-    min-height: 2.5rem;                 /* comfortable touch target */
+    min-height: var(--pacey-tap-min);   /* 44px touch target */
     padding: 0.5rem 0.75rem;
     border: none;
     background: var(--pacey-light);
@@ -353,7 +354,7 @@
 
 .pacey-plan-fitness-note {
     margin: 0.15rem 0 0;
-    font-size: var(--pacey-text-caption);
+    font-size: var(--pacey-text-label);
     color: var(--pacey-muted);
 }
 
@@ -371,7 +372,7 @@
     align-items: center;
     gap: 0.5rem;
     width: 100%;
-    min-height: 2rem;                   /* WCAG 2.2 AA target size */
+    min-height: var(--pacey-tap-min);   /* 44px touch target */
     padding: 0.45rem 0.5rem;
     border: none;
     border-radius: var(--pacey-radius-sm);
@@ -410,6 +411,7 @@
 
 .pacey-plan-fitness-run-meta {
     color: var(--pacey-muted);
+    font-size: var(--pacey-text-label);
     flex: none;
 }
 
@@ -454,7 +456,7 @@
     }
     .pacey-plan-fitness-run-meta {
         flex: 1 1 100%;
-        font-size: var(--pacey-text-caption);
+        font-size: var(--pacey-text-label);
     }
     .pacey-plan-fitness-run-arrow {
         align-self: center;
@@ -602,9 +604,11 @@
     cursor: pointer;
     font-family: var(--font-fuzzy);
     font-weight: 400;
-    font-size: var(--pacey-text-caption);
+    font-size: var(--pacey-text-label);
     color: var(--pacey-blue);
-    padding: 0.2rem 0.4rem;
+    min-height: var(--pacey-btn-height-secondary);
+    min-width: var(--pacey-tap-min);
+    padding: 0.2rem 0.75rem;
     border-radius: var(--pacey-radius-sm);
     transition: background var(--pacey-transition);
 }
@@ -624,7 +628,7 @@
     gap: var(--pacey-space-sm);
     align-items: center;
     font-family: var(--font-fuzzy);
-    font-size: var(--pacey-text-caption);
+    font-size: var(--pacey-text-label);
     color: var(--pacey-muted);
     padding: 0.2rem 0;
     border-bottom: 0.0625rem dashed var(--pacey-border);
@@ -692,7 +696,7 @@
 }
 
 .pacey-plan-rest-label { color: var(--pacey-muted); background: var(--pacey-light); }
-.pacey-plan-scheduled-badge { color: #fff; background: var(--pacey-accent-green); }
+.pacey-plan-scheduled-badge { color: var(--pacey-accent-text); background: var(--pacey-accent-green); }
 
 .pacey-plan-day-body {
     display: flex;
@@ -714,7 +718,7 @@
 
 .pacey-plan-control-label {
     font-weight: 600;
-    font-size: var(--pacey-text-caption);
+    font-size: var(--pacey-text-label);
     color: var(--pacey-muted);
     text-transform: uppercase;
     letter-spacing: 0.03em;
@@ -741,7 +745,7 @@
 .pacey-plan-control input:focus,
 .pacey-plan-control select:focus {
     border-color: var(--pacey-blue);
-    box-shadow: 0 0 0 0.1875rem rgba(69, 123, 157, 0.15);
+    box-shadow: 0 0 0 0.1875rem color-mix(in srgb, var(--pacey-accent) 20%, transparent);
 }
 
 .pacey-plan-day-desc {
@@ -763,7 +767,8 @@
     font-weight: 400;
     font-size: var(--pacey-text-label);
     color: var(--pacey-blue);
-    padding: 0.35rem 0.75rem;
+    min-height: var(--pacey-btn-height-secondary);
+    padding: 0.4rem 1rem;
     transition: background var(--pacey-transition), border-color var(--pacey-transition);
 }
 
@@ -780,6 +785,7 @@
     margin-top: 0.5rem;
     width: auto;
     align-self: flex-start;
+    min-height: var(--pacey-btn-height);
     padding: 0.7rem 1.5rem;
 }
 
@@ -793,7 +799,7 @@
 
 .pacey-coach-schedule-status {
     color: var(--pacey-accent-green);
-    background: rgba(63, 123, 79, 0.08);
+    background: color-mix(in srgb, var(--pacey-accent-green) 10%, var(--pacey-plain-surface));
     border-left: 0.1875rem solid var(--pacey-accent-green);
 }
 
@@ -801,13 +807,13 @@
    spinner), so it reads in the error tone rather than the old success green. */
 .pacey-coach-schedule-status--error {
     color: var(--pacey-accent-red);
-    background: rgba(196, 75, 75, 0.06);
+    background: color-mix(in srgb, var(--pacey-accent-red) 10%, var(--pacey-plain-surface));
     border-left-color: var(--pacey-accent-red);
 }
 
 .pacey-coach-error {
     color: var(--pacey-accent-red);
-    background: rgba(196, 75, 75, 0.06);
+    background: color-mix(in srgb, var(--pacey-accent-red) 10%, var(--pacey-plain-surface));
     border-left: 0.1875rem solid var(--pacey-accent-red);
 }
 
@@ -835,7 +841,7 @@
 
 .pacey-plan-pref-label {
     font-weight: 600;
-    font-size: var(--pacey-text-caption);
+    font-size: var(--pacey-text-label);
     color: var(--pacey-muted);
     text-transform: uppercase;
     letter-spacing: 0.03em;
@@ -845,8 +851,10 @@
 
 .pacey-generate-btn {
     width: auto;
+    min-height: var(--pacey-btn-height);
     padding: 0.6rem 1.5rem;
     font-size: var(--pacey-text-body);
+    font-weight: 600;
 }
 
 .pacey-coach-calendar {
@@ -877,7 +885,7 @@
 }
 
 .pacey-cal-row:last-child { border-bottom: none; }
-.pacey-cal-row--today { background: var(--pacey-light); border-radius: var(--pacey-radius-sm); }
+.pacey-cal-row--today { background: var(--pacey-accent-tint); border-radius: var(--pacey-radius-sm); }
 
 .pacey-cal-date {
     flex-shrink: 0;
@@ -890,7 +898,7 @@
 
 .pacey-cal-date-dow {
     font-weight: 700;
-    font-size: var(--pacey-text-caption);
+    font-size: var(--pacey-text-label);
     color: var(--pacey-muted);
     text-transform: uppercase;
     letter-spacing: 0.03em;
@@ -976,8 +984,8 @@
     display: flex;
     flex-direction: column;
     min-width: 0;
-    padding-right: 1.25rem;
-    gap: var(--pacey-space-sm);
+    padding-right: 2.25rem;             /* room for the 44px drag handle */
+    gap: var(--pacey-space-xs);
 }
 
 /* First row: title on the left, then the type tag and — when the session has
@@ -990,7 +998,7 @@
 
 .pacey-cal-card-title {
     font-weight: 700;
-    font-size: var(--pacey-text-label);
+    font-size: var(--pacey-text-body);
     color: var(--pacey-navy);
     /* Let a long title shrink instead of pushing the tag/badge off the line */
     min-width: 0;
@@ -1009,7 +1017,7 @@
 }
 
 .pacey-cal-card-meta {
-    font-size: var(--pacey-text-caption);
+    font-size: var(--pacey-text-label);
     color: var(--pacey-muted);
     white-space: nowrap;
 }
@@ -1018,9 +1026,13 @@
 .pacey-drag-handle {
     position: absolute;
     top: 50%;
-    right: 0.4rem;
+    right: 0;
     transform: translateY(-50%);
     display: inline-flex;
+    /* 44x44 hit area around the 12x16 grip icon */
+    width: var(--pacey-tap-min);
+    height: var(--pacey-tap-min);
+    box-sizing: border-box;
     align-items: center;
     justify-content: center;
     color: var(--pacey-muted);
@@ -1033,10 +1045,7 @@
     user-select: none;
     -webkit-user-select: none;
     -webkit-touch-callout: none;
-    /* A comfortable touch target on phones without moving the icon: the
-       padding grows the hit area and the negative margin cancels it out. */
-    padding: 0.6rem;
-    margin: -0.6rem;
+    /* The fixed 44x44 box above is the touch target; the icon is centred. */
 }
 /* No hover on touch, so keep the handle visible there */
 @media (pointer: coarse) {
@@ -1057,8 +1066,8 @@
     font-family: var(--font-fuzzy);
     font-weight: 400;
     font-size: var(--pacey-text-caption);
-    color: #fff;
-    background: var(--pacey-blue);
+    color: var(--pacey-accent-text);
+    background: var(--pacey-accent);
     padding: 0.12rem 0.5rem;
     border-radius: 62.5rem;
     text-transform: uppercase;
@@ -1066,21 +1075,21 @@
 }
 
 .pacey-cal-card-meta--suggested {
-    font-size: var(--pacey-text-caption);
+    font-size: var(--pacey-text-label);
     color: var(--pacey-navy);
     white-space: nowrap;
 }
 
 .pacey-cal-rest-label {
     font-weight: 600;
-    font-size: var(--pacey-text-caption);
+    font-size: var(--pacey-text-label);
     text-transform: uppercase;
     letter-spacing: 0.03em;
     color: var(--pacey-muted);
 }
 
 .pacey-cal-card-desc {
-    font-size: var(--pacey-text-caption);
+    font-size: var(--pacey-text-label);
     line-height: 1.45;
     color: var(--pacey-muted);
     margin: 0;
@@ -1109,8 +1118,10 @@
     cursor: pointer;
     font-family: var(--font-fuzzy);
     font-weight: 400;
-    font-size: var(--pacey-text-caption);
-    padding: 0.3rem 0.65rem;
+    font-size: var(--pacey-text-label);
+    min-height: var(--pacey-btn-height-secondary);
+    min-width: var(--pacey-tap-min);
+    padding: 0.4rem 1rem;
     transition: background var(--pacey-transition), border-color var(--pacey-transition), color var(--pacey-transition);
     white-space: nowrap;
 }
@@ -1125,51 +1136,44 @@
 .pacey-cal-rest-toggle:hover { color: var(--pacey-accent-red); border-color: var(--pacey-accent-red); }
 
 /* Mobile: keep the date-left agenda but tighten spacing */
+/* Mobile: the date column keeps its width; the stacked day / number / month
+   is already narrow enough that no size drop is needed (the Dec 2026
+   legibility refresh keeps the day number at heading size on phones too). */
 @media (max-width: 48rem) {
-    .pacey-cal-date { width: 3rem; }
-    .pacey-cal-date-num { font-size: var(--pacey-text-subheading); }
+    .pacey-cal-date { width: 3.5rem; }
 }
+
+/* =====================================================================
+   PLAIN BASE (Dec 2026 legibility refresh)
+   ---------------------------------------------------------------------
+   The Plan page sits on the plain neutral base: cards are flat surfaces
+   with a hairline border, one corner radius, no tilt, tape, grain or
+   hand-cut edges. What stays from the pinboard is the handwriting faces
+   and the sketched route. Every colour below is a token, so dark mode
+   (dark cards) follows without per-element overrides.
+   ===================================================================== */
+
 /* ---------------------------------------------------------------------
-   1. RACE STATUS CARD — the masthead sheet
-   The page header block (race info, fitness drawer, coach line, drift
-   advice). Given the shared paper treatment (paper + grain + irregular
-   radius + drop shadow) and pinned to the board with a red pushpin.
+   1. RACE STATUS CARD
+   The page header block (race info, coach line, drift advice) is a plain
+   surface card. It used to be a pinned paper sheet with an irregular
+   radius; the pushpin is gone.
    --------------------------------------------------------------------- */
 #pacey-content .pacey-plan-race-card {
     position: relative;
-    background-color: var(--pinboard-paper);
-    background-image: var(--pinboard-paper-noise);
-    background-size: 140px 140px;
-    background-repeat: repeat;
-    border: none;
-    border-radius: 3px 12px 4px 14px / 14px 4px 12px 3px;
-    /* Passive masthead sheet — same shallow static depth as the overview's
-       passive paper containers; the workout slips inside keep their own
-       interactive elevation. */
-    box-shadow: var(--pinboard-shadow-static), 0 1px 0 rgba(255, 255, 255, 0.45) inset;
+    background: var(--pacey-plain-surface);
+    border: 1px solid var(--pacey-plain-separator);
+    border-radius: var(--pacey-plain-radius);
+    box-shadow: var(--pinboard-shadow-static);
 }
+#pacey-content .pacey-plan-race-card::before { content: none; }
 
-/* Pushpin — centred at the top edge so it reads as holding the sheet,
-   sitting above the (left-aligned) race name rather than on it. */
-#pacey-content .pacey-plan-race-card::before {
-    content: "";
-    position: absolute;
-    top: 0.55rem;
-    left: 50%;
-    width: 0.85rem;
-    height: 0.85rem;
-    margin-left: -0.425rem;
-    border-radius: 50%;
-    background: radial-gradient(circle at 34% 30%, #ff9b8f 0%, var(--pinboard-pin) 58%, #6f1f17 100%);
-    box-shadow: 0 0.18rem 0.25rem rgba(0, 0, 0, 0.4), inset 0 -0.08rem 0.1rem rgba(0, 0, 0, 0.3);
-    z-index: 4;
-}
-
-/* Race name reads as the sheet's handwritten heading; meta as copy. */
+/* Race name reads as the card's handwritten heading; meta as copy. */
 #pacey-content .pacey-plan-race-name {
     font-family: var(--font-caveat);
     font-weight: 700;
-    font-size: 1.45rem;
+    font-size: var(--pacey-text-heading);
+    line-height: 1.2;
     letter-spacing: 0;
 }
 #pacey-content .pacey-plan-race-meta {
@@ -1182,59 +1186,58 @@
 }
 
 /* ---------------------------------------------------------------------
-   2. TRAINING-PACES DRAWER — a nested index card
-   Sits inside the race sheet, so it reads as a lighter card clipped to
-   the page rather than a second sheet. Toggle label is a heading
-   (Caveat); the pace summary/range are numbers and stay in the app sans.
+   2. TRAINING-PACES DRAWER
+   A second plain card (surface-2) under the race card — no tilt, no
+   post-it shadow. Toggle label is a heading (Caveat); the pace summary
+   and range are numbers and stay in the app sans.
    --------------------------------------------------------------------- */
-/* A sticky note rather than a dashed index card: flat blue post-it with
-   the usual soft note shadow and a slight tilt. */
 #pacey-content .pacey-plan-fitness {
-    background-color: var(--pinboard-note-blue);
-    background-image: none;
-    border: none;
-    border-radius: 2px;
-    box-shadow: 0 1px 1px rgba(0, 0, 0, 0.14), 0 0.5rem 0.75rem rgba(0, 0, 0, 0.22), inset 0 -1.6rem 1.6rem -1.6rem rgba(0, 0, 0, 0.12);
-    transform: rotate(-0.25deg);
+    background: var(--pacey-plain-surface-2);
+    border: 1px solid var(--pacey-plain-separator);
+    border-radius: var(--pacey-plain-radius);
+    box-shadow: none;
+    transform: none;
 }
 
-/* The toggle header blends into the note so the whole drawer reads as one
-   post-it, with just a hairline under the header. */
+/* The toggle header blends into the card with a hairline under it. */
 #pacey-content .pacey-plan-fitness-toggle {
     font-family: var(--font-fuzzy);
+    min-height: var(--pacey-tap-min);
     background: transparent;
-    border-radius: 2px 2px 0 0;
-    border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+    border-radius: 0;
+    border-bottom: 1px solid var(--pacey-plain-separator);
 }
-#pacey-content .pacey-plan-fitness-toggle:hover { background: rgba(255, 255, 255, 0.35); }
+#pacey-content .pacey-plan-fitness-toggle:hover { background: var(--pacey-accent-tint); }
 
 #pacey-content .pacey-plan-fitness-toggle-label {
     font-family: var(--font-caveat);
     font-weight: 700;
-    font-size: 1.15rem;
+    font-size: var(--pacey-text-subheading);
     letter-spacing: 0;
 }
 #pacey-content .pacey-plan-fitness-group-label {
     font-family: var(--font-caveat);
     font-weight: 700;
-    font-size: 1.05rem;
+    font-size: var(--pacey-text-subheading);
     letter-spacing: 0;
     text-transform: none;
 }
 #pacey-content .pacey-plan-fitness-note {
     font-family: var(--font-fuzzy);
     font-weight: 400;
+    font-size: var(--pacey-text-label);
 }
 #pacey-content .pacey-plan-fitness-run-name {
     font-family: var(--font-caveat);
     font-weight: 700;
-    font-size: 1.05rem;
+    font-size: var(--pacey-text-subheading);
     letter-spacing: 0;
 }
 #pacey-content .pacey-plan-fitness-run-date,
 #pacey-content .pacey-plan-fitness-run-meta {
     font-family: var(--font-fuzzy);
     font-weight: 400;
+    font-size: var(--pacey-text-label);
 }
 
 /* Two-line run row: the run name sits on the first line, with the date and
@@ -1250,6 +1253,7 @@
     align-items: center;
     column-gap: 0.5rem;
     row-gap: 0.1rem;
+    min-height: var(--pacey-tap-min);
 }
 #pacey-content .pacey-plan-fitness-run-name { grid-area: name; }
 #pacey-content .pacey-plan-fitness-run-date { grid-area: date; }
@@ -1263,20 +1267,18 @@
 }
 
 /* ---------------------------------------------------------------------
-   3. TRAJECTORY STATUS ROW — dot + label + note inside the race sheet
-   Already on paper, so the app's accent colours read fine; only the
-   fonts change. The rebuild button inherits the shared .pacey-btn paper
-   treatment and just picks up the handwriting face.
+   3. TRAJECTORY STATUS ROW — label + note inside the race card
+   Status colour is kept (semantic) but uses the darkened status inks so
+   it clears contrast on the card in both themes. The rebuild button
+   inherits the shared .pacey-btn treatment and just picks up the
+   handwriting-free body face.
    --------------------------------------------------------------------- */
 #pacey-content .pacey-plan-trajectory-label {
     font-family: var(--font-caveat);
     font-weight: 700;
-    font-size: 1.1rem;
+    font-size: var(--pacey-text-subheading);
     letter-spacing: 0;
     text-transform: none;
-    /* Status colour is kept but darkened so it clears 4.5:1 on the cream
-       paper (the app's accent greens/ambers are tuned for white, not cream).
-       The coloured dot still carries the status at a glance. */
     color: var(--pinboard-ink);
 }
 #pacey-content .pacey-plan-trajectory--on_track .pacey-plan-trajectory-label { color: var(--pinboard-status-on-track); }
@@ -1286,191 +1288,235 @@
 #pacey-content .pacey-plan-trajectory-note {
     font-family: var(--font-fuzzy);
     font-weight: 400;
+    font-size: var(--pacey-text-label);
 }
 #pacey-content .pacey-plan-trajectory-rebuild {
     font-family: var(--font-fuzzy);
-    border-radius: 2px 7px 3px 8px / 8px 3px 7px 2px;
-    box-shadow: 0 0.2rem 0.4rem rgba(0, 0, 0, 0.22);
+    min-height: var(--pacey-btn-height-secondary);
+    font-size: var(--pacey-text-body);
+    border-radius: var(--pacey-radius-sm);
+    box-shadow: none;
 }
 
 /* ---------------------------------------------------------------------
-   4. CALENDAR SCAFFOLDING — week blocks, week heads, day rows, dates
-   These sit directly on the cork, so no paper/tilt here (the vertical
-   agenda rhythm is preserved). Only the type and the text colour on the
-   night board are touched. .pacey-cal-row / .pacey-cal-date stay as layout.
+   4. CALENDAR SCAFFOLDING — week blocks, collapsible week headers, dates
+   Each week is a header row (a <button>) over a shared .pacey-disclosure
+   body. Only the current week opens by default; the others show just
+   "Week N", the phase chip, the date range and a "5 runs · 42 km" summary
+   with a chevron — a full-width row at least 56px tall.
    --------------------------------------------------------------------- */
 #pacey-content .pacey-cal-week-block {
-    border-bottom-color: color-mix(in srgb, var(--pinboard-line) 80%, transparent);
+    border-bottom: none;
+    padding-bottom: 0;
+    margin-bottom: 0.5rem;
 }
 #pacey-content .pacey-cal-week-head {
-    padding-top: 0.9rem;
+    /* Reset the old flex heading (pinboard-overlays.css) — this is a button now. */
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+        "main chevron"
+        "sub chevron";
+    align-items: center;
+    column-gap: 0.75rem;
+    row-gap: 0.1rem;
+    width: 100%;
+    min-height: 3.5rem;                 /* >= 56px header row */
+    margin: 0.5rem 0 0.25rem;
+    padding: 0.6rem 0.9rem;
+    border: 1px solid var(--pacey-plain-separator);
+    border-radius: var(--pacey-plain-radius);
+    background: var(--pacey-plain-surface);
+    box-shadow: var(--pinboard-shadow-static);
+    color: var(--pacey-plain-text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: background var(--pacey-transition);
 }
+#pacey-content .pacey-cal-week-head:hover { background: var(--pacey-accent-tint); }
+#pacey-content .pacey-cal-week-head:focus-visible {
+    outline: 0.125rem solid var(--pacey-accent);
+    outline-offset: 0.125rem;
+}
+#pacey-content .pacey-cal-week-head-main {
+    grid-area: main;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.6rem;
+    min-width: 0;
+}
+#pacey-content .pacey-cal-week-head-sub {
+    grid-area: sub;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 0.5rem;
+    min-width: 0;
+}
+#pacey-content .pacey-cal-week-chevron {
+    grid-area: chevron;
+    width: 1.25rem;
+    height: 1.25rem;
+    color: var(--pacey-plain-muted);
+    transition: transform 0.28s cubic-bezier(0.4, 0, 0.2, 1);
+}
+#pacey-content .pacey-cal-week-head[aria-expanded="true"] .pacey-cal-week-chevron { transform: rotate(180deg); }
 #pacey-content .pacey-cal-week-title {
     font-family: var(--font-caveat);
     font-weight: 700;
-    font-size: 1.35rem;
+    font-size: var(--pacey-text-heading);
+    line-height: 1.15;
     letter-spacing: 0;
+    color: var(--pacey-plain-text);
 }
 /* Phase tag styled as a pill, matching the run-type tags on the cards. */
 #pacey-content .pacey-cal-week-phase {
     font-family: var(--font-fuzzy);
     font-weight: 600;
-    font-size: 0.65rem;
+    font-size: var(--pacey-text-caption);
     letter-spacing: 0.04em;
     text-transform: uppercase;
-    color: #2a5169;
-    background: rgba(42, 81, 105, 0.14);
+    color: var(--pacey-accent);
+    background: var(--pacey-accent-tint);
     border-radius: 999px;
     padding: 0.15rem 0.6rem;
     box-shadow: none;
 }
-/* Week date range picks up the handwriting face too. */
 #pacey-content .pacey-cal-week-range {
+    margin-left: 0;
     font-family: var(--font-fuzzy);
     font-weight: 600;
+    font-size: var(--pacey-text-label);
+    color: var(--pacey-plain-muted);
+}
+#pacey-content .pacey-cal-week-summary {
+    font-family: var(--font-fuzzy);
+    font-size: var(--pacey-text-label);
+    color: var(--pacey-plain-muted);
+}
+#pacey-content .pacey-cal-week-summary::before {
+    content: "·";
+    margin-right: 0.5rem;
 }
 #pacey-content .pacey-cal-date-dow,
 #pacey-content .pacey-cal-date-month {
     font-family: var(--font-fuzzy);
     font-weight: 600;
+    color: var(--pacey-plain-muted);
 }
+#pacey-content .pacey-cal-date-dow { font-size: var(--pacey-text-label); }
+#pacey-content .pacey-cal-date-num { color: var(--pacey-plain-text); }
+
+/* Day rows: no dashed rules, the cards separate the days. A date column of
+   dow / number / month stacked, so nothing wraps at 375px. */
+#pacey-content .pacey-cal-row {
+    border-bottom: none;
+    padding: 0.35rem 0.5rem;
+    border-radius: var(--pacey-plain-radius);
+}
+#pacey-content .pacey-cal-row--today { background: var(--pacey-accent-tint); }
+#pacey-content .pacey-cal-date-value {
+    flex-direction: column;
+    gap: 0;
+}
+#pacey-content .pacey-cal-date-month { padding-top: 0; }
+
+/* Rest day: one compact muted line. The date column stays (day + number
+   inline, month dropped) and the card is just the word "Rest". */
+#pacey-content .pacey-cal-row--rest {
+    align-items: center;
+    padding-top: 0.2rem;
+    padding-bottom: 0.2rem;
+}
+#pacey-content .pacey-cal-row--rest .pacey-cal-date,
+#pacey-content .pacey-cal-row--rest .pacey-cal-date-value {
+    flex-direction: row;
+    align-items: baseline;
+    justify-content: flex-start;
+    gap: 0.3rem;
+}
+#pacey-content .pacey-cal-row--rest .pacey-cal-date-num {
+    font-family: var(--font-fuzzy);
+    font-weight: 600;
+    font-size: var(--pacey-text-label);
+    color: var(--pacey-plain-muted);
+}
+#pacey-content .pacey-cal-row--rest .pacey-cal-date-month { display: none; }
+#pacey-content .pacey-cal-row--rest .pacey-cal-card { padding-top: 0.2rem; padding-bottom: 0.2rem; }
 
 /* ---------------------------------------------------------------------
-   5. CALENDAR CARDS — activity & workout sheets
-   The base card, the "past" and "rest" variants, the editing form and
-   the "suggested" workout all get the paper treatment. Crucially this
-   replaces the var(--pacey-bg) fills the app uses for past/rest, which are
-   dark at night and would otherwise leave dark ink on a dark card.
+   5. CALENDAR CARDS — activity & workout cards
+   Planned workouts: plain surface + hairline border. Past runs: surface-2.
+   The crumpled-paper texture, hand-cut radius, tilt and pushpin that used
+   to dress these cards are gone.
    --------------------------------------------------------------------- */
 #pacey-content .pacey-cal-card {
     position: relative;
-    background-color: var(--pinboard-paper);
-    background-image: var(--pinboard-paper-noise);
-    background-size: 140px 140px;
-    background-repeat: repeat;
-    border: none;
-    border-radius: 2px 6px 3px 8px / 8px 3px 6px 2px;
-    box-shadow: 0 1px 1px rgba(0, 0, 0, 0.12), 0 0.4rem 0.6rem rgba(0, 0, 0, 0.16);
+    min-height: var(--pacey-tap-min);
+    padding: 0.6rem 0.75rem;
+    background: var(--pacey-plain-surface);
+    border: 1px solid var(--pacey-plain-separator);
+    border-radius: var(--pacey-plain-radius);
+    box-shadow: var(--pinboard-shadow-static);
 }
 
-/* Past runs read as old history: greyer, flatter stock and muted ink so
-   they recede against the live/suggested sessions.
-
-   The stock is crumpled rather than flat. The texture is a seamless tile, so
-   it repeats across any card width without a visible join — which matters
-   here, because these cards are wide short strips (roughly 12:1 on desktop,
-   5:1 on mobile) and that is precisely the shape a single non-tiling crumple
-   photo would smear into horizontal streaks.
-
-   The tile is high contrast on its own, so a wash of the card's own grey sits
-   over it as the top background layer. That wash is the strength dial: raise
-   the alpha to push the crumple back, lower it to bring the folds up. Using a
-   layer rather than background-blend-mode keeps the card's grey exactly where
-   it was, instead of letting the texture's light average shift the whole card.
-
-   The alpha is set by the ink rather than by taste. The card's text is
-   #6e6657, which sits around 103 in luminance, and the texture's folds run
-   down to near 0 — so at a light wash the creases come out at roughly the same
-   tone as the words and the text stops reading. At 0.8 the darkest a fold can
-   render is about 181, which clears the text by nearly eighty levels and still
-   leaves a good fifty levels of range for the crumple to show in. That is
-   comfortable headroom, so if you darken the ink further the crumple can come
-   back up a little in exchange.
-
-   background-size sets the fold scale, and it is a relationship rather than a
-   number: the tile is 180px, so the folds land around 30px, which is about a
-   fold and a half of relief across a 50px-tall card. A smaller tile reads as
-   finer, more tissue-like creasing; a larger one as fewer, deeper folds. */
+/* Past runs: a flatter surface-2 card whose ink steps back, so they recede
+   against the planned sessions. (The old crumpled-paper tile and its per-row
+   offset rules were removed in the plain-base refresh.) */
 #pacey-content .pacey-cal-card--past {
-    background-color: #e6e2d7;
-    background-image:
-        linear-gradient(rgba(230, 226, 215, 0.8), rgba(230, 226, 215, 0.8)),
-        url("/pacey/assets/textures/paper-crumple.jpg");
-    background-size: auto, 180px 180px;
-    background-repeat: no-repeat, repeat;
-    box-shadow: 0 1px 1px rgba(0, 0, 0, 0.08), 0 0.25rem 0.4rem rgba(0, 0, 0, 0.1);
+    background: var(--pacey-plain-surface-2);
+    box-shadow: none;
 }
-
-/* Wrinkle variation. A background always starts at its own element's origin,
-   so without this every card would show the identical patch of the tile and
-   the board would read as one pattern stamped out rather than a pile of
-   separate scraps. Offsetting where each row's tile begins hands each card a
-   different patch. Any offset is safe because the tile is seamless, so the
-   phase can start anywhere without a join appearing.
-
-   The offsets are deliberately irregular. Evenly stepping them would just walk
-   the same fold diagonally down the board, which reads as a pattern rather
-   than as chance. Six variants against a seven-day week means the cycle drifts
-   by a day each week, so no two weeks line up.
-
-   Position is set per layer: the wash stays pinned at 0 0 (shifting it would
-   slide it off the corner and leave that strip of texture undimmed), and only
-   the texture moves. */
-#pacey-content .pacey-cal-row:nth-child(6n+2) .pacey-cal-card--past { background-position: 0 0, 37px 112px; }
-#pacey-content .pacey-cal-row:nth-child(6n+3) .pacey-cal-card--past { background-position: 0 0, 118px 41px; }
-#pacey-content .pacey-cal-row:nth-child(6n+4) .pacey-cal-card--past { background-position: 0 0, 64px 156px; }
-#pacey-content .pacey-cal-row:nth-child(6n+5) .pacey-cal-card--past { background-position: 0 0, 151px 88px; }
-#pacey-content .pacey-cal-row:nth-child(6n+6) .pacey-cal-card--past { background-position: 0 0, 92px 19px; }
-#pacey-content .pacey-cal-row:nth-child(6n+7) .pacey-cal-card--past { background-position: 0 0, 12px 73px; }
 #pacey-content .pacey-cal-card--past .pacey-cal-card-title,
 #pacey-content .pacey-cal-card--past .pacey-cal-card-meta,
 #pacey-content .pacey-cal-card--past .pacey-cal-card-desc,
-#pacey-content .pacey-cal-card--past .pacey-cal-card-pace { color: #6e6657; }
+#pacey-content .pacey-cal-card--past .pacey-cal-card-pace { color: var(--pacey-plain-muted); }
 #pacey-content .pacey-cal-card--past .pacey-run-tag { filter: saturate(0.8); opacity: 0.9; }
 
-/* Rest days are not cards: just the word sitting on the cork, so the board
-   stays uncluttered. */
+/* Rest days are not cards: just the word, muted. */
 #pacey-content .pacey-cal-card--rest {
-    background-color: transparent;
-    background-image: none;
+    background: transparent;
     border: none;
     box-shadow: none;
+    min-height: 0;
 }
 
-/* Suggested (actionable) workouts are the "to-do" slips. They carry a
-   stronger blue tint than the past runs so the eye lands on what still
-   needs doing, and keep a blue pushpin. */
+/* Planned (actionable) workouts: plain surface, hairline border, and the
+   same small lift on hover they always had. */
 #pacey-content .pacey-cal-card--suggested {
-    background-color: var(--pinboard-note-blue);
-    background-image: none;
-    border: 1px solid #9dc0dd;
-    transition: transform 0.18s ease-out, box-shadow 0.18s ease-out;
+    background: var(--pacey-plain-surface);
+    border: 1px solid var(--pacey-plain-separator);
+    transition: transform 0.18s ease-out, box-shadow 0.18s ease-out, border-color 0.18s ease-out;
 }
-#pacey-content .pacey-cal-card--suggested::before {
-    content: "";
-    position: absolute;
-    top: 0.6rem;
-    left: 50%;
-    width: 0.6rem;
-    height: 0.6rem;
-    margin-left: -0.3rem;
-    border-radius: 50%;
-    background: radial-gradient(circle at 34% 30%, #a7c9e6 0%, var(--pinboard-pin-blue) 58%, #17365a 100%);
-    box-shadow: 0 0.15rem 0.22rem rgba(0, 0, 0, 0.4);
-    z-index: 4;
-}
+#pacey-content .pacey-cal-card--suggested::before { content: none; }
 #pacey-content .pacey-cal-card--suggested:hover {
     transform: translateY(-0.15rem);
+    border-color: var(--pacey-accent);
     box-shadow: var(--pinboard-shadow-hover);
 }
 
-/* Synced workouts keep the app's green edge, re-declared here so it wins
-   over the suggested rule above (equal specificity, later in the file). */
+/* Synced workouts keep the green edge (status), re-declared here so it wins
+   over the planned rule above (equal specificity, later in the file). */
 #pacey-content .pacey-cal-card--scheduled {
     border-color: var(--pacey-accent-green);
 }
 
-/* Editing variant — the same sheet with a blue "in progress" edge. */
+/* Editing variant — the same card with an accent "in progress" edge. */
 #pacey-content .pacey-cal-card--editing {
-    background-color: var(--pinboard-paper);
-    border: 1px solid var(--pacey-blue);
+    background: var(--pacey-plain-surface);
+    border: 1px solid var(--pacey-accent);
 }
 
-/* Card copy: titles are headings (Caveat), meta/desc are copy (Fuzzy). */
+/* Card copy: titles are headings (Caveat), meta/desc are copy (Fuzzy).
+   Caveat has a small x-height, so its title sits at the subheading size
+   (20px) to read like 17px body copy. Distance · pace is label size. */
 #pacey-content .pacey-cal-card-title {
     font-family: var(--font-caveat);
     font-weight: 700;
-    font-size: 1.15rem;
+    font-size: var(--pacey-text-subheading);
+    line-height: 1.2;
     letter-spacing: 0;
 }
 #pacey-content .pacey-cal-card-meta,
@@ -1479,17 +1525,19 @@
 #pacey-content .pacey-cal-card-pace {
     font-family: var(--font-fuzzy);
     font-weight: 400;
+    font-size: var(--pacey-text-label);
 }
+#pacey-content .pacey-cal-card-desc { line-height: 1.45; }
 #pacey-content .pacey-cal-rest-label {
-    font-family: var(--font-caveat);
-    font-weight: 600;
-    font-size: 1rem;
-    letter-spacing: 0.02em;
+    font-family: var(--font-fuzzy);
+    font-weight: 400;
+    font-size: var(--pacey-text-label);
+    letter-spacing: 0;
     text-transform: none;
-    color: var(--pinboard-muted);
+    color: var(--pacey-plain-muted);
 }
 #pacey-content .pacey-drag-handle {
-    color: var(--pinboard-muted);
+    color: var(--pacey-plain-muted);
 }
 
 /* Editing card's tag/badge row — laid out so the type tag and the
@@ -1499,131 +1547,152 @@
     align-items: center;
     gap: var(--pacey-space-sm);
 }
-/* Synced badge: white on the remapped green, so it reads on paper in
-   both themes. */
+/* Synced badge: green text on a green tint, readable in both themes. */
 #pacey-content .pacey-plan-scheduled-badge {
-    color: #ffffff;
-    background: var(--pacey-accent-green);
-    border-radius: 2px 6px 3px 7px / 7px 3px 6px 2px;
+    color: var(--pacey-accent-green);
+    background: color-mix(in srgb, var(--pacey-accent-green) 14%, var(--pacey-plain-surface));
+    border: 1px solid var(--pacey-accent-green);
+    border-radius: 999px;
+    font-size: var(--pacey-text-caption);
 }
 
-/* Editing-form fields: the app fills inputs with var(--pacey-bg) (dark at
-   night) under ink text — swap to the paper tints so they stay legible. */
+/* Editing-form fields: plain inputs with a 44px minimum height. */
 #pacey-content .pacey-plan-control-label {
     font-family: var(--font-fuzzy);
     font-weight: 600;
+    font-size: var(--pacey-text-label);
 }
 #pacey-content .pacey-plan-control input,
 #pacey-content .pacey-plan-control select {
     font-family: var(--font-fuzzy);
-    background: var(--pinboard-paper-2);
-    color: var(--pinboard-ink);
-    border-color: var(--pinboard-line);
-    border-radius: 2px 6px 3px 7px / 7px 3px 6px 2px;
+    font-size: var(--pacey-text-body);
+    min-height: var(--pacey-tap-min);
+    background: var(--pacey-plain-surface-2);
+    color: var(--pacey-plain-text);
+    border-color: var(--pacey-plain-separator);
+    border-radius: var(--pacey-radius-sm);
 }
 
 /* ---------------------------------------------------------------------
    6. BUTTONS — edit, weekly send, save, rest toggle
-   Small paper chips that match the board. The weekly send button is the
-   app's primary (navy) action; inside #pacey-content its text is white via
-   the theme, so it stays readable — but the app's light hover fill would
-   wash out that white text at night, so dark mode gets its own hover.
+   Secondary and text buttons are 44px tall; the weekly Garmin sync is a
+   full-width primary (50px, accent fill) at the end of the current week.
    --------------------------------------------------------------------- */
 #pacey-content .pacey-plan-edit-btn,
 #pacey-content .pacey-cal-save-btn,
 #pacey-content .pacey-cal-rest-toggle,
-#pacey-content .pacey-cal-week-send-btn {
+#pacey-content .pacey-cal-edit-btn,
+#pacey-content .pacey-plan-add-workout,
+#pacey-content .pacey-plan-rest-toggle {
     font-family: var(--font-fuzzy);
-    border-radius: 2px 7px 3px 8px / 8px 3px 7px 2px;
-    box-shadow: 0 0.15rem 0.3rem rgba(0, 0, 0, 0.18);
+    font-size: var(--pacey-text-label);
+    min-height: var(--pacey-btn-height-secondary);
+    min-width: var(--pacey-tap-min);
+    padding: 0.4rem 1rem;
+    border-radius: var(--pacey-radius-sm);
+    box-shadow: none;
 }
 
-/* The edit button sits on the cork in the section title row, so give it a
-   paper chip (the app's blue-on-transparent vanishes on the night board). */
+/* Edit chip in the section title row: a plain surface chip. */
 #pacey-content .pacey-plan-edit-btn {
-    background: var(--pinboard-paper-2);
-    color: var(--pinboard-ink);
-    border-color: var(--pinboard-line);
+    background: var(--pacey-plain-surface);
+    color: var(--pacey-plain-text);
+    border-color: var(--pacey-plain-separator);
 }
 #pacey-content .pacey-plan-edit-btn:hover {
-    background: var(--pinboard-note-blue);
-    border-color: var(--pinboard-pin-blue);
-    color: var(--pinboard-ink);
+    background: var(--pacey-accent-tint);
+    border-color: var(--pacey-accent);
+    color: var(--pacey-plain-text);
 }
 
-html[data-theme="dark"]:has(#pacey-dashboard-screen:not([hidden])) #pacey-content .pacey-cal-week-send-btn:hover {
-    /* Keep the primary button dark at night so its white label holds. */
-    background: #3a332a;
+#pacey-content .pacey-cal-week-send {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.5rem;
+    padding: 0.5rem 0 0.75rem;
+}
+#pacey-content .pacey-cal-week-send-btn {
+    width: 100%;
+    min-height: var(--pacey-btn-height);
+    padding: 0.6rem 1.25rem;
+    font-family: var(--font-fuzzy);
+    font-size: var(--pacey-text-body);
+    font-weight: 600;
+    background: var(--pacey-accent);
+    color: var(--pacey-accent-text);
+    border: none;
+    border-radius: var(--pacey-radius-sm);
+    box-shadow: none;
+}
+#pacey-content .pacey-cal-week-send-btn:hover { background: var(--pacey-accent-hover); }
+#pacey-content .pacey-cal-week-send .pacey-coach-schedule-status {
+    font-size: var(--pacey-text-label);
+    padding: 0.5rem 0.75rem;
+}
+
+/* Generate / schedule / refresh / rebuild actions: primary sizing. */
+#pacey-content .pacey-generate-btn,
+#pacey-content .pacey-schedule-btn {
+    min-height: var(--pacey-btn-height);
+    font-size: var(--pacey-text-body);
+    font-weight: 600;
+}
+#pacey-content .pacey-plan-header-row .pacey-refresh-btn,
+#pacey-content .pacey-plan-show-more {
+    min-height: var(--pacey-btn-height-secondary);
+    font-size: var(--pacey-text-label);
 }
 
 /* ---------------------------------------------------------------------
    7. LOADING, BUILD STATUS AND ALERTS
-   The loading/skeleton states stay transitional (no paper treatment) —
-   only their text is pinned to a readable colour on the light loading
-   box. The build-status line and the error/status rows sit on the cork,
-   so they get night-board colours; the error stays a legible alert, not
-   a pinned note.
+   The loading/skeleton states stay transitional. The error and status
+   rows are tinted token alerts so they read in both themes.
    --------------------------------------------------------------------- */
 #pacey-content .pacey-coach-loading {
     font-family: var(--font-fuzzy);
-    color: var(--pinboard-ink);
+    color: var(--pacey-plain-text);
 }
 #pacey-content .pacey-coach-build-status {
     font-family: var(--font-fuzzy);
     font-weight: 400;
+    color: var(--pacey-plain-muted);
 }
 
-/* Error: a soft red alert card that clears contrast on the cork in both
-   themes (the app's translucent red tint would disappear at night). */
+/* Error: a soft red alert (status colour) that clears contrast in both themes. */
 #pacey-content .pacey-coach-error {
     font-family: var(--font-fuzzy);
-    color: #7d2222;
-    background: #f2d9d6;
-    border-left: 0.1875rem solid #a83b3b;
+    color: var(--pacey-plain-text);
+    background: color-mix(in srgb, var(--pacey-accent-red) 14%, var(--pacey-plain-surface));
+    border-left: 0.1875rem solid var(--pacey-accent-red);
 }
 /* Schedule status: a soft green alert, same reasoning. */
 #pacey-content .pacey-coach-schedule-status {
     font-family: var(--font-fuzzy);
-    color: #245a34;
-    background: #dceadb;
-    border-left: 0.1875rem solid #2f6a3f;
+    color: var(--pacey-plain-text);
+    background: color-mix(in srgb, var(--pacey-accent-green) 14%, var(--pacey-plain-surface));
+    border-left: 0.1875rem solid var(--pacey-accent-green);
 }
 /* Schedule status error — the same soft red alert as .pacey-coach-error */
 #pacey-content .pacey-coach-schedule-status--error {
-    color: #7d2222;
-    background: #f2d9d6;
-    border-left-color: #a83b3b;
+    color: var(--pacey-plain-text);
+    background: color-mix(in srgb, var(--pacey-accent-red) 14%, var(--pacey-plain-surface));
+    border-left-color: var(--pacey-accent-red);
 }
 
 /* ---------------------------------------------------------------------
-   8. NIGHT BOARD — text that sits on the cork (not on paper)
-   Calendar scaffolding and the build-status line live directly on the
-   dark cork at night, but the theme maps --pacey-navy/--pacey-muted to dark
-   ink. Brighten just those elements. The "today" row carries its own
-   light paper tint, so its date ink stays dark — hence the :not().
+   8. DARK MODE — nothing special any more
+   Cards are dark surfaces in dark mode and the calendar sits on the plain
+   background, so every colour above already follows the --pacey-plain-*
+   tokens. (The old night-board overrides that brightened text on the cork
+   and the phase pill were removed with the cork.)
    --------------------------------------------------------------------- */
-html[data-theme="dark"]:has(#pacey-dashboard-screen:not([hidden])) #pacey-content .pacey-cal-week-title,
-html[data-theme="dark"]:has(#pacey-dashboard-screen:not([hidden])) #pacey-content .pacey-cal-week-range,
-html[data-theme="dark"]:has(#pacey-dashboard-screen:not([hidden])) #pacey-content .pacey-cal-rest-label,
-html[data-theme="dark"]:has(#pacey-dashboard-screen:not([hidden])) #pacey-content .pacey-coach-build-status {
-    color: #e8dfca;
-}
-/* Phase pill on the dark board: light text on a translucent light tint. */
-html[data-theme="dark"]:has(#pacey-dashboard-screen:not([hidden])) #pacey-content .pacey-cal-week-phase {
-    color: #cfe0ea;
-    background: rgba(207, 224, 234, 0.16);
-}
-html[data-theme="dark"]:has(#pacey-dashboard-screen:not([hidden])) #pacey-content .pacey-cal-row:not(.pacey-cal-row--today) .pacey-cal-date-dow,
-html[data-theme="dark"]:has(#pacey-dashboard-screen:not([hidden])) #pacey-content .pacey-cal-row:not(.pacey-cal-row--today) .pacey-cal-date-num,
-html[data-theme="dark"]:has(#pacey-dashboard-screen:not([hidden])) #pacey-content .pacey-cal-row:not(.pacey-cal-row--today) .pacey-cal-date-month {
-    color: #e8dfca;
-}
 
 /* ---------------------------------------------------------------------
-   9. REDUCED MOTION — no hover lift on the suggested workout slips.
+   9. REDUCED MOTION — no transition on the week chevron.
    --------------------------------------------------------------------- */
 @media (prefers-reduced-motion: reduce) {
-    #pacey-content .pacey-cal-card--suggested:hover { transform: none; }
+    #pacey-content .pacey-cal-week-chevron { transition: none; }
 }
 
 /* ---------------------------------------------------------------------
@@ -1669,12 +1738,12 @@ html[data-theme="dark"]:has(#pacey-dashboard-screen:not([hidden])) #pacey-conten
 .pacey-route-label {
     font-family: var(--font-caveat);
     font-weight: 700;
-    font-size: 17px;
+    font-size: 19px;
     fill: var(--pinboard-ink);
 }
 .pacey-route-date {
     font-family: var(--font-caveat);
-    font-size: 14px;
+    font-size: 16px;
     fill: var(--pinboard-muted);
 }
 .pacey-route-pole {
@@ -1682,18 +1751,18 @@ html[data-theme="dark"]:has(#pacey-dashboard-screen:not([hidden])) #pacey-conten
     stroke-width: 1.6;
     stroke-linecap: round;
 }
-.pacey-route-flag { fill: var(--pinboard-pin); }
+.pacey-route-flag { fill: var(--pacey-accent); }
 .pacey-route-here-ring {
     fill: none;
-    stroke: var(--pinboard-pin);
+    stroke: var(--pacey-accent);
     stroke-width: 2.2;
 }
 .pacey-route-here-dot { fill: var(--pinboard-ink); }
 .pacey-route-here-label {
     font-family: var(--font-caveat);
     font-weight: 700;
-    font-size: 18px;
-    fill: var(--pinboard-pin);
+    font-size: 20px;
+    fill: var(--pacey-accent);
 }
 /* The trail draws itself in once, the way a pen would cross the card. */
 @media (prefers-reduced-motion: no-preference) {
@@ -1736,7 +1805,7 @@ html[data-theme="dark"]:has(#pacey-dashboard-screen:not([hidden])) #pacey-conten
     flex-direction: column;
     align-items: stretch;
     gap: 0.4rem;
-    min-height: 2.9rem;
+    min-height: var(--pacey-tap-min);
     justify-content: center;
     background: color-mix(in srgb, var(--pinboard-paper) 70%, transparent);
     border: 0.0625rem dashed var(--pinboard-line);
@@ -1767,30 +1836,16 @@ html[data-theme="dark"]:has(#pacey-dashboard-screen:not([hidden])) #pacey-conten
     align-items: center;
     gap: 0.15rem;
     padding: 0.75rem 1.2rem 0.6rem;
-    background-color: var(--pinboard-paper);
-    background-image: var(--pinboard-paper-noise);
-    background-size: 140px 140px;
-    border-radius: 3px 10px 4px 12px / 12px 4px 10px 3px;
+    background: var(--pacey-plain-surface);
+    border: 1px solid var(--pacey-plain-separator);
+    border-radius: var(--pacey-plain-radius);
     box-shadow: var(--pinboard-shadow);
-    transform: rotate(-1.5deg);
     text-align: center;
-}
-.pacey-cal-pending-note::before {
-    content: "";
-    position: absolute;
-    top: -0.4rem;
-    left: 50%;
-    width: 0.85rem;
-    height: 0.85rem;
-    margin-left: -0.425rem;
-    border-radius: 50%;
-    background: radial-gradient(circle at 34% 30%, #ff9b8f 0%, var(--pinboard-pin) 58%, #6f1f17 100%);
-    box-shadow: 0 0.18rem 0.25rem rgba(0, 0, 0, 0.4), inset 0 -0.08rem 0.1rem rgba(0, 0, 0, 0.3);
 }
 .pacey-cal-pending-title {
     font-family: var(--font-caveat);
     font-weight: 700;
-    font-size: 1.45rem;
+    font-size: var(--pacey-text-heading);
     line-height: 1.1;
     color: var(--pinboard-ink);
 }
@@ -1808,7 +1863,7 @@ html[data-theme="dark"]:has(#pacey-dashboard-screen:not([hidden])) #pacey-conten
     min-height: 1em;
 }
 .pacey-cal-pending-note--failed .pacey-cal-pending-title::after { content: none; }
-.pacey-cal-pending-note--failed .pacey-cal-pending-title { color: var(--pinboard-pin); }
+.pacey-cal-pending-note--failed .pacey-cal-pending-title { color: var(--pacey-accent-red); }
 @media (prefers-reduced-motion: no-preference) {
     .pacey-cal-pending-title::after {
         animation: pacey-pending-dots 1.6s steps(4, end) infinite;
@@ -1851,15 +1906,13 @@ html[data-theme="dark"]:has(#pacey-dashboard-screen:not([hidden])) #pacey-conten
     margin-top: 0.2rem;
     padding: 0 0.45rem;
     border: 0.125rem solid currentColor;
-    border-radius: 6px 3px 7px 4px;
+    border-radius: 999px;
     font-family: var(--font-caveat);
     font-weight: 700;
-    font-size: 1.1rem;
+    font-size: var(--pacey-text-subheading);
     line-height: 1.5;
     white-space: nowrap;
     color: var(--pinboard-status-on-track);
-    transform: rotate(-4deg);
-    opacity: 0.9;
 }
 .pacey-plan-race-stamp[hidden] { display: none; }
 .pacey-plan-race-stamp--behind { color: var(--pinboard-status-behind); }
@@ -1870,7 +1923,7 @@ html[data-theme="dark"]:has(#pacey-dashboard-screen:not([hidden])) #pacey-conten
 .pacey-plan-race-countdown {
     font-family: var(--font-caveat);
     font-weight: 700;
-    font-size: 1.6rem;
+    font-size: var(--pacey-text-display);
     line-height: 1;
     color: var(--pinboard-ink);
 }
@@ -1886,7 +1939,7 @@ html[data-theme="dark"]:has(#pacey-dashboard-screen:not([hidden])) #pacey-conten
 .pacey-plan-next-title {
     font-family: var(--font-caveat);
     font-weight: 700;
-    font-size: 1.35rem;
+    font-size: var(--pacey-text-heading);
     color: var(--pinboard-ink);
 }
 .pacey-plan-next-sub {
@@ -1905,10 +1958,11 @@ html[data-theme="dark"]:has(#pacey-dashboard-screen:not([hidden])) #pacey-conten
 }
 .pacey-plan-next-item {
     display: grid;
-    grid-template-columns: 3.25rem minmax(0, 1fr);
+    grid-template-columns: 4rem minmax(0, 1fr);
     align-items: center;
     gap: 0.5rem;
     width: 100%;
+    min-height: var(--pacey-tap-min);
     padding: 0;
     border: none;
     background: none;
@@ -1918,7 +1972,7 @@ html[data-theme="dark"]:has(#pacey-dashboard-screen:not([hidden])) #pacey-conten
     cursor: pointer;
 }
 .pacey-plan-next-item:focus-visible {
-    outline: 0.125rem solid var(--pinboard-pin-blue);
+    outline: 0.125rem solid var(--pacey-accent);
     outline-offset: 0.2rem;
     border-radius: 4px;
 }
@@ -1931,8 +1985,7 @@ html[data-theme="dark"]:has(#pacey-dashboard-screen:not([hidden])) #pacey-conten
 }
 .pacey-plan-next-dow {
     font-size: var(--pacey-text-label);
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
+    letter-spacing: 0;
 }
 .pacey-plan-next-date { font-size: var(--pacey-text-label); }
 .pacey-plan-next-card { display: block; }
@@ -1971,7 +2024,7 @@ html[data-theme="dark"]:has(#pacey-dashboard-screen:not([hidden])) #pacey-conten
     stroke-linecap: round;
 }
 .pacey-ruler-ref {
-    stroke: var(--pinboard-pin);
+    stroke: var(--pacey-accent);
     stroke-width: 2.2;
     stroke-linecap: round;
 }
@@ -1985,29 +2038,29 @@ html[data-theme="dark"]:has(#pacey-dashboard-screen:not([hidden])) #pacey-conten
 .pacey-ruler-axis { stroke-width: 2; }
 .pacey-ruler-tick { stroke-width: 1.1; }
 .pacey-ruler-goal line { stroke-width: 1.6; }
-.pacey-ruler-goal path { fill: var(--pinboard-pin); }
+.pacey-ruler-goal path { fill: var(--pacey-accent); }
 .pacey-ruler-row-label {
     font-family: var(--font-caveat);
     font-weight: 700;
-    font-size: 17px;
+    font-size: 19px;
     fill: var(--pinboard-ink);
 }
 .pacey-ruler-ref-label {
     font-family: var(--font-caveat);
     font-weight: 700;
-    font-size: 15px;
-    fill: var(--pinboard-pin);
+    font-size: 17px;
+    fill: var(--pacey-accent);
 }
 .pacey-ruler-gap {
     font-family: var(--font-caveat);
     font-weight: 700;
-    font-size: 15px;
+    font-size: 17px;
     fill: var(--pinboard-status-on-track);
 }
 .pacey-ruler-gap--behind { fill: var(--pinboard-status-behind); }
 .pacey-ruler-axis-label {
     font-family: var(--font-caveat);
-    font-size: 13px;
+    font-size: 15px;
     fill: var(--pinboard-muted);
 }
 
@@ -2029,6 +2082,36 @@ html[data-theme="dark"]:has(#pacey-dashboard-screen:not([hidden])) #pacey-conten
     color: var(--pinboard-ink);
 }
 .pacey-plan-trajectory-why[hidden] { display: none; }
+/* Clamped to three lines; syncTrajectoryWhyClamp() adds the More button
+   only when the text really overflows. */
+.pacey-plan-trajectory-why.is-clamped {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+    overflow: hidden;
+}
+.pacey-plan-trajectory-why-more {
+    align-self: flex-start;
+    min-height: var(--pacey-tap-min);
+    min-width: var(--pacey-tap-min);
+    margin: -0.5rem 0 0.25rem;
+    padding: 0 0.5rem;
+    border: none;
+    background: none;
+    font-family: var(--font-fuzzy);
+    font-size: var(--pacey-text-label);
+    font-weight: 600;
+    color: var(--pacey-accent);
+    cursor: pointer;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+}
+.pacey-plan-trajectory-why-more[hidden] { display: none; }
+.pacey-plan-trajectory-why-more:focus-visible {
+    outline: 0.125rem solid var(--pacey-accent);
+    outline-offset: 0;
+}
 
 /* Folded history — one dashed row on the cork. */
 .pacey-cal-history-toggle {
@@ -2037,20 +2120,24 @@ html[data-theme="dark"]:has(#pacey-dashboard-screen:not([hidden])) #pacey-conten
     align-items: center;
     gap: 0.75rem;
     width: 100%;
-    min-height: 2.75rem;
+    min-height: var(--pacey-btn-height-secondary);
     margin: 0.25rem 0 0.75rem;
     padding: 0.4rem 0.85rem;
-    border: 0.09rem dashed color-mix(in srgb, var(--pinboard-board-muted) 55%, transparent);
-    border-radius: 6px 3px 7px 4px;
-    background: none;
+    border: 1px solid var(--pacey-plain-separator);
+    border-radius: var(--pacey-plain-radius);
+    background: var(--pacey-plain-surface-2);
     font-family: var(--font-caveat);
     font-weight: 700;
-    font-size: 1.15rem;
-    color: var(--pinboard-board-muted);
+    font-size: var(--pacey-text-subheading);
+    color: var(--pacey-plain-muted);
+    /* At 20px the summary can run to two lines on a phone; left-aligned so
+       the second line starts under the first, not centred under "Show". */
+    text-align: left;
+    line-height: 1.2;
     cursor: pointer;
 }
 .pacey-cal-history-toggle:focus-visible {
-    outline: 0.125rem solid var(--pinboard-pin-blue);
+    outline: 0.125rem solid var(--pacey-accent);
     outline-offset: 0.15rem;
 }
 .pacey-cal-history-action {
@@ -2102,17 +2189,16 @@ html[data-theme="dark"]:has(#pacey-dashboard-screen:not([hidden])) #pacey-conten
     flex-direction: column;
     gap: 0.1rem;
     padding: var(--pacey-space-md) var(--pacey-space-lg);
-    background-color: var(--pinboard-paper);
-    background-image: var(--pinboard-paper-noise);
-    background-size: 140px 140px;
-    border-radius: 3px 12px 4px 14px / 14px 4px 12px 3px;
-    box-shadow: var(--pinboard-shadow-static), 0 1px 0 rgba(255, 255, 255, 0.45) inset;
+    background: var(--pacey-plain-surface);
+    border: 1px solid var(--pacey-plain-separator);
+    border-radius: var(--pacey-plain-radius);
+    box-shadow: var(--pinboard-shadow-static);
 }
 .pacey-plan-block[hidden] { display: none; }
 .pacey-plan-block-title {
     font-family: var(--font-caveat);
     font-weight: 700;
-    font-size: 1.35rem;
+    font-size: var(--pacey-text-heading);
     color: var(--pinboard-ink);
 }
 .pacey-plan-block-sub {
@@ -2135,7 +2221,7 @@ html[data-theme="dark"]:has(#pacey-dashboard-screen:not([hidden])) #pacey-conten
     .pacey-plan-race-stamp {
         margin-top: 0;
         padding: 0.05rem 0.65rem;
-        font-size: 1.45rem;
+        font-size: var(--pacey-text-heading);
         border-width: 0.15rem;
     }
     /* The stamp now sits mid-card beside the name, where the centred pin

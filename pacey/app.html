@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <link href="/styles/output.css" rel="stylesheet">
     <link href="/styles/style.css" type="text/css" rel="stylesheet">
-    <link href="/pacey/pacey.css" type="text/css" rel="stylesheet">
+    <link href="/pacey/pacey.css?v=20261222" type="text/css" rel="stylesheet">
     <link rel="icon" href="/pacey/assets/icons/pacey-icon-32-white.png" type="image/png">
     <link rel="apple-touch-icon" href="/pacey/assets/icons/pacey-icon-180-white.png">
     <!-- The shell is an interactive entry point, not product content —
@@ -128,16 +128,16 @@
          font links above. No markup or assets are required — the cork and
          paper grain are inline SVG noise data URIs.
          ===================================================================== -->
-    <link href="/pacey/pacey-tokens.css" rel="stylesheet">
-    <link href="/pacey/pinboard-theme.css" rel="stylesheet">
+    <link href="/pacey/pacey-tokens.css?v=20261222" rel="stylesheet">
+    <link href="/pacey/pinboard-theme.css?v=20261222" rel="stylesheet">
     <!-- Per-page pinboard extensions. Kept in separate files so each page's
          styling stays self-contained and easy to revert independently. They
          load after the shared theme above, so they win on equal specificity. -->
-    <link href="/pacey/pinboard-activities.css" rel="stylesheet">
-    <link href="/pacey/pinboard-readiness.css?v=20261209" rel="stylesheet">
-    <link href="/pacey/pinboard-plan.css" rel="stylesheet">
-    <link href="/pacey/pinboard-overlays.css" rel="stylesheet">
-    <link href="/pacey/pinboard-course.css" rel="stylesheet">
+    <link href="/pacey/pinboard-activities.css?v=20261222" rel="stylesheet">
+    <link href="/pacey/pinboard-readiness.css?v=20261222" rel="stylesheet">
+    <link href="/pacey/pinboard-plan.css?v=20261222" rel="stylesheet">
+    <link href="/pacey/pinboard-overlays.css?v=20261222" rel="stylesheet">
+    <link href="/pacey/pinboard-course.css?v=20261222" rel="stylesheet">
     <!-- MapLibre GL — the race-course map. Raster/vector basemap tiles come
          from OpenFreeMap (free, no key); MapLibre renders and styles them. -->
     <link href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
@@ -610,6 +610,7 @@
                         </svg>
                         <!-- Home icon — Duma's marker-drawn house -->
                         <svg class="pacey-icon" width="22" height="22"><use href="#pacey-icon-home"/></svg>
+                        <span class="pacey-tab-label">Overview</span>
                     </a>
                     <a class="pacey-tab-item" href="#activities">
                         <!-- Hand-drawn selection ring — sketched in when this tab is active -->
@@ -618,6 +619,7 @@
                         </svg>
                         <!-- Records icon — Duma's marker-drawn notes sheet -->
                         <svg class="pacey-icon" width="22" height="22"><use href="#pacey-icon-records"/></svg>
+                        <span class="pacey-tab-label">Activities</span>
                     </a>
                     <a class="pacey-tab-item" href="#readiness">
                         <!-- Hand-drawn selection ring — sketched in when this tab is active -->
@@ -630,6 +632,7 @@
                              Swapped for the summary mark once the race is done,
                              matching the sidebar. -->
                         <svg class="pacey-icon pacey-icon--stroke" id="pacey-tab-readiness-icon" width="22" height="22"><use href="#pacey-icon-readiness"/></svg>
+                        <span class="pacey-tab-label" id="pacey-tab-readiness-label">Readiness</span>
                     </a>
                     <a class="pacey-tab-item" href="#plan">
                         <!-- Hand-drawn selection ring — sketched in when this tab is active -->
@@ -638,10 +641,12 @@
                         </svg>
                         <!-- Calendar icon — Duma's marker-drawn calendar -->
                         <svg class="pacey-icon" width="22" height="22"><use href="#pacey-icon-calendar"/></svg>
+                        <span class="pacey-tab-label">Plan</span>
                     </a>
                     <button class="pacey-tab-item" id="pacey-tab-settings" title="Settings">
                         <!-- Settings icon — Duma's marker-drawn cog -->
                         <svg class="pacey-icon" width="22" height="22"><use href="#pacey-icon-settings"/></svg>
+                        <span class="pacey-tab-label">Settings</span>
                     </button>
                 </nav>
 
@@ -662,7 +667,7 @@
                     <div class="pacey-demo-banner" id="pacey-demo-banner" hidden>
                         <div class="pacey-demo-banner-full">
                             <svg class="pacey-demo-banner-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
-                            <span class="pacey-demo-banner-text">Sample runner data. Connect Garmin for personalized insights.</span>
+                            <span class="pacey-demo-banner-text">Sample data. Connect Garmin for your own.</span>
                             <button class="pacey-demo-banner-cta" id="pacey-demo-banner-cta">Connect Garmin</button>
                         </div>
                         <div class="pacey-demo-banner-slim">
@@ -679,8 +684,6 @@
                                 <img class="pacey-project-logo" src="/pacey/assets/icons/pacey-icon-192.png" alt="" width="46" height="46">
                                 <h1 class="pacey-project-title">Pacey</h1>
                             </div>
-                            <p class="pacey-demo-phone-intro">How your training lines up with race day.</p>
-                            <p class="pacey-project-intro">Your race-readiness companion — can you hit your time, what's the limiter, and what to do until race day.</p>
                         </div>
 
                         <!-- ===== 1. Race Goal & Readiness =====
@@ -703,7 +706,6 @@
                                 <!-- Race Goal — left column on laptop, top on mobile -->
                                 <div class="pacey-readiness-card" id="pacey-goal-specifics">
                                     <h3 class="pacey-card-title">Race Goal</h3>
-                                    <p class="pacey-readiness-card-sub w-0-7">Your race goal and training paces.</p>
                                     <!-- Countdown highlight — top-right corner of the container -->
                                     <div class="pacey-countdown-highlight" id="pacey-countdown-highlight">
                                         <span class="pacey-countdown-value" id="pacey-countdown-value">--</span>
@@ -749,7 +751,6 @@
                                     <h3 class="pacey-card-title">
                                         <a class="pacey-readiness-card-link" href="#readiness">Race Readiness</a>
                                     </h3>
-                                    <p class="pacey-readiness-card-sub">How ready you are across six areas of fitness. <span class="pacey-tap-hint">Select a label for details.</span></p>
                                     <div class="pacey-radar-wrap" id="pacey-goal-radar-wrap">
                                         <canvas class="pacey-radar-chart"></canvas>
                                         <div class="pacey-radar-skeleton" hidden>
@@ -860,7 +861,9 @@
                              loaded view (hand-drawn route trace + elevation profile
                              + statistics), and an error line for files we can't read. -->
                         <section class="pacey-section pacey-section--spaced" id="pacey-course-section">
-                            <h2 class="pacey-section-title"><span class="pacey-section-title-text">Race Course</span></h2>
+                            <h2 class="pacey-section-title pacey-collapse-title"><button class="pacey-collapse-trigger" type="button" aria-expanded="false" aria-controls="pacey-collapse-course"><span class="pacey-section-title-text">Race Course</span><svg class="pacey-collapse-chevron" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg></button></h2>
+                            <div class="pacey-disclosure pacey-collapse-panel" id="pacey-collapse-course" inert aria-hidden="true">
+                                <div class="pacey-disclosure-inner"><div class="pacey-collapse-body">
                             <div class="pacey-course-card" id="pacey-course-card">
 
                                 <!-- Empty state: the drop target -->
@@ -986,6 +989,8 @@
                                 <!-- Error line -->
                                 <div class="pacey-course-error" id="pacey-course-error" hidden role="alert"></div>
                             </div>
+                                </div></div>
+                            </div>
                         </section>
 
                         <!-- ===== 3. Today's Metrics =====
@@ -997,7 +1002,9 @@
                             <h2 class="pacey-section-title"><span class="pacey-section-title-text">Today's Metrics</span>
                                 <span class="pacey-metrics-date" id="pacey-metrics-date" hidden></span>
                             </h2>
-                            <p class="pacey-section-sub" id="pacey-metrics-hint" hidden>Tap a metric to see what it means.</p>
+                            <!-- Reading hint removed in the legibility refresh (too much text);
+                                 the element stays, empty and hidden, because pacey.js still looks it up. -->
+                            <p class="pacey-section-sub" id="pacey-metrics-hint" hidden></p>
                             <div class="pacey-metrics-grid" id="pacey-metrics-grid"></div>
                             <!-- Chevron disclosure toggle — mobile only. Reveals the
                                  remaining vitals hidden by default on small screens.
@@ -1031,18 +1038,20 @@
                              Each chart card has its own h3 title inside.
                              Spaced — marks a topic shift from today's status to trends. -->
                         <section class="pacey-section pacey-section--spaced" id="pacey-training-trends">
-                            <h2 class="pacey-section-title"><span class="pacey-section-title-text">Training Trends</span></h2>
+                            <h2 class="pacey-section-title pacey-collapse-title"><button class="pacey-collapse-trigger" type="button" aria-expanded="false" aria-controls="pacey-collapse-trends"><span class="pacey-section-title-text">Training Trends</span><svg class="pacey-collapse-chevron" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg></button></h2>
+                            <div class="pacey-disclosure pacey-collapse-panel" id="pacey-collapse-trends" inert aria-hidden="true">
+                                <div class="pacey-disclosure-inner"><div class="pacey-collapse-body">
                             <div class="pacey-charts-row">
                                 <div class="pacey-chart-card pacey-chart-card--equal pacey-chart-card--pace">
                                     <h3 class="pacey-card-title">Pace Breakdown</h3>
-                                    <p class="pacey-card-sub">How your runs split across pace ranges. Green is goal pace — cluster there and your training is on target.</p>
-                                    <canvas class="pacey-chart-canvas" id="pacey-pace-distribution-chart"></canvas>
+                                    <canvas class="pacey-chart-canvas" id="pacey-pace-distribution-chart" title="Green is goal pace. Cluster there and your training is on target."></canvas>
                                 </div>
                                 <div class="pacey-chart-card pacey-chart-card--equal pacey-chart-card--hr-pace">
                                     <h3 class="pacey-card-title">Heart Rate vs Pace</h3>
-                                    <p class="pacey-card-sub">Each dot is a run. Darker is older. Drifting down and right over time means your fitness is improving.</p>
-                                    <canvas class="pacey-chart-canvas" id="pacey-hr-pace-scatter"></canvas>
+                                    <canvas class="pacey-chart-canvas" id="pacey-hr-pace-scatter" title="Each dot is a run, darker is older. Drifting down and right means fitness is improving."></canvas>
                                 </div>
+                            </div>
+                                </div></div>
                             </div>
                         </section>
 
@@ -1057,21 +1066,23 @@
                              cached metrics never show two empty cards.
                              Tight — continues the Training Trends topic. -->
                         <section class="pacey-section pacey-section--tight" id="pacey-body-trends" hidden>
-                            <h2 class="pacey-section-title"><span class="pacey-section-title-text"><span class="pacey-title-default">Body &amp; Recovery</span><span class="pacey-title-wide">Body &amp; Fitness</span></span></h2>
+                            <h2 class="pacey-section-title pacey-collapse-title"><button class="pacey-collapse-trigger" type="button" aria-expanded="false" aria-controls="pacey-collapse-bodytrends"><span class="pacey-section-title-text"><span class="pacey-title-default">Body &amp; Recovery</span><span class="pacey-title-wide">Body &amp; Fitness</span></span><svg class="pacey-collapse-chevron" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg></button></h2>
+                            <div class="pacey-disclosure pacey-collapse-panel" id="pacey-collapse-bodytrends" inert aria-hidden="true">
+                                <div class="pacey-disclosure-inner"><div class="pacey-collapse-body">
                             <div class="pacey-charts-row">
                                 <div class="pacey-chart-card pacey-chart-card--equal" id="pacey-recovery-card">
                                     <h3 class="pacey-card-title">Recovery</h3>
-                                    <p class="pacey-card-sub">HRV, resting HR and sleep against your own 60-day normal. Above the line is better than usual.</p>
                                     <ul class="pacey-trend-legend" id="pacey-recovery-legend"></ul>
                                     <div class="pacey-chart-wrap pacey-trend-wrap"><canvas id="pacey-recovery-chart"></canvas></div>
                                     <p class="pacey-trend-note" id="pacey-recovery-note"></p>
                                 </div>
                                 <div class="pacey-chart-card pacey-chart-card--equal" id="pacey-fitness-card">
                                     <h3 class="pacey-card-title">Fitness</h3>
-                                    <p class="pacey-card-sub">VO2 max and endurance score over 60 days. These move slowly, so a steady climb is the goal.</p>
                                     <div class="pacey-fitness-rows" id="pacey-fitness-rows"></div>
                                     <p class="pacey-trend-note" id="pacey-fitness-note"></p>
                                 </div>
+                            </div>
+                                </div></div>
                             </div>
                         </section>
 
@@ -1082,17 +1093,17 @@
                              Tight — closely related to Training Trends (both "what
                              have I been doing"). -->
                         <section class="pacey-section pacey-section--tight" id="pacey-training-log">
-                            <h2 class="pacey-section-title"><span class="pacey-section-title-text">Training Log</span></h2>
+                            <h2 class="pacey-section-title pacey-collapse-title"><button class="pacey-collapse-trigger" type="button" aria-expanded="false" aria-controls="pacey-collapse-log"><span class="pacey-section-title-text">Training Log</span><svg class="pacey-collapse-chevron" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg></button></h2>
+                            <div class="pacey-disclosure pacey-collapse-panel" id="pacey-collapse-log" inert aria-hidden="true">
+                                <div class="pacey-disclosure-inner"><div class="pacey-collapse-body">
                             <div class="pacey-charts-row">
                                 <div class="pacey-chart-card">
                                     <h3 class="pacey-card-title">Weekly Mileage</h3>
-                                    <p class="pacey-card-sub">Kilometres run each week. A gradual build with an easier week every so often is what you want.</p>
                                     <div class="pacey-chart-wrap"><canvas id="pacey-mileage-chart"></canvas></div>
                                     <p class="pacey-trend-note" id="pacey-mileage-note"></p>
                                 </div>
                                 <div class="pacey-chart-card pacey-chart-card--calendar">
                                     <h3 class="pacey-card-title" id="pacey-calendar-title">Calendar</h3>
-                                    <p class="pacey-card-sub">Days you ran this month, coloured by run type. Tap a dot to see the run.</p>
                                     <div class="pacey-calendar" id="pacey-calendar"></div>
                                     <p class="pacey-trend-note" id="pacey-calendar-note"></p>
                                 </div>
@@ -1102,6 +1113,8 @@
                                     <button class="pacey-btn pacey-btn-secondary pacey-show-more-btn" id="pacey-show-more-activities">View all activities</button>
                                 </h3>
                                 <div class="pacey-activities-list" id="pacey-activities-list"></div>
+                            </div>
+                                </div></div>
                             </div>
                         </section>
                         </div>
@@ -1117,7 +1130,6 @@
                                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
                                 </button>
                             </h2>
-                            <p class="pacey-section-sub">How you stack up across six areas of fitness, with specific things to improve.</p>
                             <div class="pacey-pillars-grid pacey-pillars-content" hidden></div>
                             <div class="pacey-summary-error" hidden></div>
                         </section>
@@ -1169,7 +1181,9 @@
                                      when history exists, in both readiness and recap mode. -->
                                 <button class="pacey-past-races-btn" data-past-races-open type="button" hidden>Past races</button>
                             </h2>
-                            <p class="pacey-section-sub" id="pacey-readiness-sub">How ready you are across six areas of fitness, based on your recent runs. Each score shows how close you are to where you need to be on race day. <span class="pacey-tap-hint">Select a label for details.</span></p>
+                            <!-- Sub text removed in the legibility refresh; kept empty and hidden
+                                 because renderReadinessRecap() in pacey.js still looks it up. -->
+                            <p class="pacey-section-sub" id="pacey-readiness-sub" hidden></p>
                             <!-- Post-race the whole analysis is replaced by the race recap:
                                  the six areas score fitness against a race that has already
                                  happened. Filled by applyRaceRecapMode(); everything inside
@@ -1227,7 +1241,6 @@
                                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
                                 </button>
                             </h2>
-                            <p class="pacey-section-sub">How you stack up across six areas of fitness, with specific things to improve.</p>
                             <div class="pacey-pillars-grid pacey-pillars-content" hidden></div>
                             <div class="pacey-summary-error" hidden></div>
                             <button class="pacey-btn pacey-btn-secondary pacey-refresh-btn" id="pacey-refresh-analysis" hidden>Refresh insights</button>
@@ -2081,6 +2094,6 @@
          landing's sample previews, so the two surfaces can't drift -->
     <script defer src="/pacey/pacey-sample.js"></script>
     <script defer src="/pacey/pacey-radar.js"></script>
-    <script defer src="/pacey/pacey.js"></script>
+    <script defer src="/pacey/pacey.js?v=20261222"></script>
 </body>
 </html>

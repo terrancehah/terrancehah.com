@@ -8,7 +8,10 @@
    those use.
 
    Because these sit outside #pacey-content they don't inherit the board's
-   token remap, so each surface re-points the --pacey-* tokens it needs.
+   token remap, so each sheet re-points the --pacey-* tokens it needs at the
+   plain app palette (--pacey-plain-*, --pacey-accent). Since the Dec 2026
+   legibility refresh the sheets are plain surfaces that follow the theme —
+   dark in dark mode — with only the handwriting faces kept from the board.
    ===================================================================== */
 
 /* ---------------------------------------------------------------------
@@ -100,13 +103,16 @@
 
 .pacey-modal-close {
     position: absolute;
-    top: 0.75rem;
-    right: 0.75rem;
+    top: 0.25rem;
+    right: 0.25rem;
+    /* 44x44 hit area (--pacey-tap-min) around a small muted icon */
+    width: var(--pacey-tap-min);
+    height: var(--pacey-tap-min);
     background: none;
     border: none;
     color: var(--pacey-muted);
     cursor: pointer;
-    padding: 0.35rem;
+    padding: 0;
     border-radius: var(--pacey-radius-sm);
     transition: color var(--pacey-transition), background var(--pacey-transition);
     display: flex;
@@ -115,6 +121,11 @@
 }
 
 .pacey-modal-close:hover { color: var(--pacey-navy); background: var(--pacey-light); }
+.pacey-modal-close:focus-visible,
+.pacey-settings-popup-close:focus-visible {
+    outline: 0.125rem solid var(--pacey-accent);
+    outline-offset: 0.125rem;
+}
 
 /* ========== METRIC DETAIL POPUP ========== */
 /* Popup card for metric explanations with gauge bar and color-coded zones */
@@ -122,7 +133,7 @@
     background: var(--pacey-surface);
     border: 0.0625rem solid var(--pacey-border);
     border-radius: var(--pacey-radius);
-    box-shadow: var(--pacey-shadow-md);
+    box-shadow: var(--pinboard-shadow-hover);
     padding: clamp(1.5rem, 3vw, 2rem);
     width: min(100%, 28rem);
     position: relative;
@@ -135,6 +146,8 @@
     align-items: center;
     gap: var(--pacey-space-sm);
     margin-bottom: 0.75rem;
+    /* clear the 44px close button pinned to the top-right corner */
+    padding-right: var(--pacey-tap-min);
 }
 
 .pacey-metric-popup-icon {
@@ -179,7 +192,7 @@
 }
 
 .pacey-metric-popup-zone {
-    font-size: var(--pacey-text-caption);
+    font-size: var(--pacey-text-label);
     font-weight: 600;
     color: var(--pacey-btn-primary-text);
     padding: 0.2rem 0.5rem;
@@ -241,7 +254,7 @@
 .pacey-gauge-legend {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.5rem 0.75rem;
+    gap: 0.5rem 1rem;
 }
 
 .pacey-gauge-legend-item {
@@ -266,7 +279,7 @@
 }
 
 .pacey-gauge-legend-text {
-    font-size: var(--pacey-text-caption);
+    font-size: var(--pacey-text-label);
     color: var(--pacey-text);
 }
 
@@ -303,10 +316,10 @@
 
 .pacey-score-tier-range {
     font-weight: 700;
-    font-size: var(--pacey-text-label);
+    font-size: var(--pacey-text-body);
     color: var(--pacey-blue);
     flex-shrink: 0;
-    min-width: 2.75rem;
+    min-width: 3.5rem;
 }
 
 /* ========== AUTH / ONBOARDING CARDS ========== */
@@ -428,8 +441,8 @@
     background: var(--pacey-surface);
     border: 0.0625rem solid var(--pacey-border);
     border-radius: var(--pacey-radius);
-    box-shadow: 0 0.5rem 2rem rgba(29, 53, 87, 0.15), 0 0.125rem 0.5rem rgba(29, 53, 87, 0.08);
-    width: 20rem;
+    box-shadow: var(--pinboard-shadow-hover);
+    width: 22rem;
     max-width: calc(100vw - 2rem);
     overflow: hidden;
 }
@@ -438,13 +451,13 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 0.85rem 1rem;
+    padding: 0.5rem 0.5rem 0.5rem 1rem;
     border-bottom: 0.0625rem solid var(--pacey-border);
 }
 
 .pacey-settings-popup-title {
     font-weight: 700;
-    font-size: var(--pacey-text-body);
+    font-size: var(--pacey-text-subheading);
     color: var(--pacey-navy);
     margin: 0;
 }
@@ -454,8 +467,11 @@
     border: none;
     color: var(--pacey-muted);
     cursor: pointer;
-    padding: var(--pacey-space-xs);
-    border-radius: 0.25rem;
+    /* 44x44 hit area around the small muted icon */
+    width: var(--pacey-tap-min);
+    height: var(--pacey-tap-min);
+    padding: 0;
+    border-radius: var(--pacey-radius-sm);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -472,7 +488,7 @@
     background: var(--pacey-surface);
     border: 0.0625rem solid var(--pacey-border);
     border-radius: var(--pacey-radius);
-    box-shadow: 0 0.5rem 2rem rgba(29, 53, 87, 0.15), 0 0.125rem 0.5rem rgba(29, 53, 87, 0.08);
+    box-shadow: var(--pinboard-shadow-hover);
     width: min(100%, 32rem);
     /* The card is a flex item of .pacey-modal-overlay, and a flex item's
        automatic min-width is its min-content size — which for the date
@@ -490,13 +506,13 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 0.85rem 1rem;
+    padding: 0.85rem 3.25rem 0.85rem 1rem;
     border-bottom: 0.0625rem solid var(--pacey-border);
 }
 
 .pacey-edit-goal-title {
     font-weight: 700;
-    font-size: var(--pacey-text-body);
+    font-size: var(--pacey-text-heading);
     color: var(--pacey-navy);
     margin: 0;
 }
@@ -517,7 +533,7 @@
     background: var(--pacey-surface);
     border: 0.0625rem solid var(--pacey-border);
     border-radius: var(--pacey-radius);
-    box-shadow: 0 0.5rem 2rem rgba(29, 53, 87, 0.15), 0 0.125rem 0.5rem rgba(29, 53, 87, 0.08);
+    box-shadow: var(--pinboard-shadow-hover);
     width: min(100%, 28rem);
     max-height: calc(100vh - 4rem);
     overflow-y: auto;
@@ -528,13 +544,13 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 0.85rem 1rem;
+    padding: 0.85rem 3.25rem 0.85rem 1rem;
     border-bottom: 0.0625rem solid var(--pacey-border);
 }
 
 .pacey-goal-reminder-title {
     font-weight: 700;
-    font-size: var(--pacey-text-body);
+    font-size: var(--pacey-text-heading);
     color: var(--pacey-navy);
     margin: 0;
 }
@@ -561,14 +577,14 @@
     padding: var(--pacey-space-md);
     display: flex;
     flex-direction: column;
-    gap: 0.3rem;
+    gap: 0.5rem;
 }
 
 .pacey-goal-reminder-summary-row {
     display: flex;
     justify-content: space-between;
     gap: var(--pacey-space-sm);
-    font-size: var(--pacey-text-label);
+    font-size: var(--pacey-text-body);
 }
 
 .pacey-goal-reminder-summary-label {
@@ -615,7 +631,7 @@
     display: flex;
     flex-direction: column;
     padding: 0.75rem 1rem;
-    gap: 0.6rem;
+    gap: 0.75rem;
 }
 
 /* Profile section inside the settings popup — shown only on mobile where
@@ -656,7 +672,7 @@
 }
 
 .pacey-settings-profile-goal {
-    font-size: var(--pacey-text-label);
+    font-size: var(--pacey-text-body);
     color: var(--pacey-blue);
     font-weight: 500;
 }
@@ -676,7 +692,7 @@
 }
 
 .pacey-settings-field-value {
-    font-size: var(--pacey-text-label);
+    font-size: var(--pacey-text-body);
     color: var(--pacey-navy);
     font-weight: 600;
     text-align: right;
@@ -687,10 +703,12 @@
 
 .pacey-settings-select {
     font-family: 'Raleway', sans-serif;
-    font-size: var(--pacey-text-label);
-    padding: 0.25rem 0.5rem;
+    /* >= 16px so iPhone Safari does not zoom on focus */
+    font-size: var(--pacey-text-body);
+    min-height: var(--pacey-tap-min);
+    padding: 0.25rem 0.75rem;
     border: 0.0625rem solid var(--pacey-border);
-    border-radius: 0.25rem;
+    border-radius: var(--pacey-radius-sm);
     background: var(--pacey-light);
     color: var(--pacey-muted);
     cursor: not-allowed;
@@ -698,7 +716,7 @@
 
 .pacey-settings-field-hint {
     display: block;
-    font-size: var(--pacey-text-caption);
+    font-size: var(--pacey-text-label);
     color: var(--pacey-muted);
     margin-top: 0.15rem;
     width: 100%;
@@ -709,17 +727,18 @@
     border-top: 0.0625rem solid var(--pacey-border);
 }
 
-/* Danger button — uses accent-red tokens so it adapts to dark mode.
+/* Danger button — secondary-sized (44px) hit area. Uses accent-red tokens so it adapts to dark mode.
    Light mode: soft red tint background with red text.
    Dark mode: darker red tint with the lighter red text token. */
 .pacey-btn-danger {
     width: 100%;
+    min-height: var(--pacey-btn-height-secondary);
     padding: 0.5rem 1rem;
     border: none;
     border-radius: var(--pacey-radius-sm);
     font-family: var(--font-fuzzy);
-    font-weight: 400;
-    font-size: var(--pacey-text-label);
+    font-weight: 600;
+    font-size: var(--pacey-text-body);
     cursor: pointer;
     background: color-mix(in srgb, var(--pacey-accent-red) 10%, transparent);
     color: var(--pacey-accent-red);
@@ -742,16 +761,16 @@
     position: fixed;
     right: 1.5rem;
     bottom: 1.5rem;
-    width: 3rem;
-    height: 3rem;
-    border-radius: 40%;
-    /* Colour lives with the pinboard treatment further down this file — the
-       note's background and ink are declared once there, not here. */
+    width: 3.5rem;
+    height: 3.5rem;
+    border-radius: 50%;
+    /* Colour lives with the plain FAB treatment further down this file — the
+       fill and icon colour are declared once there, not here. */
     cursor: pointer;
     display: flex;
     align-items: center;
     justify-content: center;
-    box-shadow: 0 0.25rem 0.75rem rgba(29, 53, 87, 0.15);
+    box-shadow: var(--pinboard-shadow-hover);
     transition: background 0.15s ease, color 0.15s ease, transform 0.1s ease, box-shadow 0.15s ease, opacity 0.2s ease;
     /* Below the loading overlay (100) and modals (200) so the FAB never
        floats above blocking UI; above the tab bar (50) and content */
@@ -759,8 +778,7 @@
 }
 
 .pacey-chat-fab:hover {
-    color: var(--pacey-navy);
-    box-shadow: 0 0.375rem 1rem rgba(29, 53, 87, 0.2);
+    box-shadow: var(--pinboard-shadow-hover);
 }
 
 .pacey-chat-fab:active { transform: scale(0.94); }
@@ -802,31 +820,27 @@
 .pacey-chat-popup-card {
     background: var(--pacey-surface);
     border: 0.0625rem solid var(--pacey-border);
-    /* border-radius: var(--pacey-radius); */
-    border-radius: 1.7rem;
-    box-shadow: 0 0.5rem 2rem rgba(29, 53, 87, 0.15), 0 0.125rem 0.5rem rgba(29, 53, 87, 0.08);
+    border-radius: var(--pacey-plain-radius);
+    box-shadow: var(--pinboard-shadow-hover);
     width: min(100vw - 3rem, 24rem);
     max-height: calc(100vh - 8rem);
     overflow-y: auto;
     position: relative;
 }
 
-/* Dark mode popup card */
-[data-theme="dark"] .pacey-chat-popup-card {
-    box-shadow: 0 0.5rem 2rem rgba(0, 0, 0, 0.4), 0 0.125rem 0.5rem rgba(0, 0, 0, 0.2);
-}
+/* Dark mode popup card — the shadow token already steps up in dark mode */
 
 .pacey-chat-popup-header {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 0.85rem 1rem;
+    padding: 0.5rem 0.5rem 0.5rem 1rem;
     border-bottom: 0.0625rem solid var(--pacey-border);
 }
 
 .pacey-chat-popup-title {
     font-weight: 700;
-    font-size: var(--pacey-text-body);
+    font-size: var(--pacey-text-subheading);
     color: var(--pacey-navy);
     margin: 0;
 }
@@ -858,7 +872,7 @@
 }
 
 .pacey-chat-coming-soon-text {
-    font-size: var(--pacey-text-label);
+    font-size: var(--pacey-text-body);
     line-height: 1.55;
     color: var(--pacey-muted);
     margin: 0;
@@ -892,15 +906,16 @@
     border-radius: var(--pacey-radius-sm);
     cursor: pointer;
     font-weight: 600;
-    font-size: var(--pacey-text-label);
+    font-size: var(--pacey-text-body);
     color: var(--pacey-blue);
-    padding: 0.3rem 0.7rem;
+    min-height: var(--pacey-btn-height-secondary);
+    padding: 0.3rem 1rem;
     transition: background var(--pacey-transition), border-color var(--pacey-transition);
 }
 
 .pacey-plan-edit-btn:hover { background: var(--pacey-light); border-color: var(--pacey-blue); }
 
-.pacey-plan-prefs-card { width: min(100%, 24rem); }
+.pacey-plan-prefs-card { width: min(100%, 26rem); }
 
 .pacey-plan-prefs-form {
     display: flex;
@@ -910,26 +925,37 @@
 
 .pacey-distance-slider {
     width: 100%;
-    accent-color: var(--pacey-blue);
+    /* 44px tall track area so the thumb is an easy target */
+    min-height: var(--pacey-tap-min);
+    accent-color: var(--pacey-accent);
 }
 
 .pacey-distance-slider-labels {
     display: flex;
     justify-content: space-between;
     font-family: var(--font-fuzzy);
-    font-size: var(--pacey-text-caption);
+    font-size: var(--pacey-text-label);
     color: var(--pacey-muted);
 }
 
+/* Actions: full width and stacked at the bottom of the sheet on phones
+   (primary on top, thumb-reachable), side by side on wider screens. */
 .pacey-plan-prefs-actions {
     display: flex;
-    gap: var(--pacey-space-md);
-    justify-content: flex-end;
+    flex-direction: column-reverse;
+    gap: var(--pacey-space-sm);
 }
 
 .pacey-plan-prefs-actions .pacey-btn {
-    width: auto;
+    width: 100%;
+    min-height: var(--pacey-btn-height);
     padding: 0.6rem 1.25rem;
+}
+.pacey-plan-prefs-actions .pacey-btn-secondary { min-height: var(--pacey-btn-height-secondary); }
+
+@media (min-width: 30rem) {
+    .pacey-plan-prefs-actions { flex-direction: row; justify-content: flex-end; }
+    .pacey-plan-prefs-actions .pacey-btn { width: auto; }
 }
 
 /* Activity/workout cards: two lines — title/name on top, tag + meta below */
@@ -969,7 +995,7 @@
 
 .pacey-cal-week-title {
     font-weight: 700;
-    font-size: var(--pacey-text-body);
+    font-size: var(--pacey-text-subheading);
     color: var(--pacey-navy);
 }
 
@@ -977,9 +1003,9 @@
     font-size: var(--pacey-text-label);
     font-weight: 600;
     color: var(--pacey-blue);
-    background: color-mix(in srgb, var(--pacey-blue) 12%, transparent);
+    background: var(--pacey-accent-tint);
     border-radius: 999px;
-    padding: 0.1rem 0.55rem;
+    padding: 0.15rem 0.7rem;
 }
 
 .pacey-cal-week-range {
@@ -1006,14 +1032,15 @@
     /* .pacey-btn defaults to width:100% — override so the button hugs its
        short label instead of stretching across the whole week block. */
     width: auto;
-    padding: 0.4rem 0.8rem;
-    font-size: var(--pacey-text-label);
+    min-height: var(--pacey-btn-height-secondary);
+    padding: 0.4rem 1.1rem;
+    font-size: var(--pacey-text-body);
     border-radius: var(--pacey-radius-sm);
 }
 
 .pacey-cal-week-send .pacey-coach-schedule-status {
     padding: 0.3rem 0.6rem;
-    font-size: var(--pacey-text-caption);
+    font-size: var(--pacey-text-label);
 }
 
 /* Date value — day number and month share one line */
@@ -1030,7 +1057,7 @@
 .pacey-sheet-overlay {
     position: fixed;
     inset: 0;
-    background: rgba(29, 53, 87, 0);
+    background: rgba(29, 53, 87, 0); /* scrim (rgba allowed) */
     backdrop-filter: blur(0);
     -webkit-backdrop-filter: blur(0);
     display: flex;
@@ -1051,9 +1078,10 @@
 
 .pacey-workout-sheet {
     background: var(--pacey-surface);
-    border-top-left-radius: 1.25rem;
-    border-top-right-radius: 1.25rem;
-    box-shadow: 0 -0.5rem 2rem rgba(29, 53, 87, 0.18);
+    /* Bottom sheet: top corners only */
+    border-top-left-radius: var(--pacey-plain-radius);
+    border-top-right-radius: var(--pacey-plain-radius);
+    box-shadow: var(--pinboard-shadow-hover);
     width: min(100%, 40rem);
     max-height: 85dvh;
     overflow-y: auto;
@@ -1078,7 +1106,7 @@
 
     .pacey-workout-sheet {
         border-radius: var(--pacey-radius);
-        box-shadow: 0 0.5rem 2.5rem rgba(29, 53, 87, 0.25);
+        box-shadow: var(--pinboard-shadow-hover);
         width: min(90%, 32rem);
         max-height: 80dvh;
         transform: scale(0.9);
@@ -1095,7 +1123,7 @@
 .pacey-workout-sheet-body {
     display: flex;
     flex-direction: column;
-    gap: 0.85rem;
+    gap: 1rem;
 }
 
 .pacey-sheet-header {
@@ -1103,7 +1131,8 @@
     align-items: center;
     gap: 0.6rem;
     flex-wrap: wrap;
-    padding-right: 2.5rem;
+    /* clear the 44px close button */
+    padding-right: 3.25rem;
 }
 
 .pacey-sheet-title {
@@ -1136,9 +1165,9 @@
     flex-wrap: wrap;
     gap: 0.5rem 1.25rem;
     font-family: var(--font-fuzzy);
-    font-size: var(--pacey-text-label);
+    font-size: var(--pacey-text-body);
     color: var(--pacey-muted);
-    padding-bottom: 0.4rem;
+    padding-bottom: 0.5rem;
     border-bottom: 0.0625rem solid var(--pacey-border);
 }
 
@@ -1168,7 +1197,7 @@
     color: var(--pacey-text);
     background: var(--pacey-light);
     border-radius: var(--pacey-radius-sm);
-    padding: 0.7rem 0.9rem;
+    padding: 0.85rem 1rem;
     margin: 0;
 }
 
@@ -1192,9 +1221,9 @@
     align-items: center;
     gap: 0.6rem;
     font-family: var(--font-fuzzy);
-    font-size: var(--pacey-text-label);
+    font-size: var(--pacey-text-body);
     color: var(--pacey-text);
-    padding: 0.45rem 0;
+    padding: 0.65rem 0;
     border-bottom: 0.0625rem dashed var(--pacey-border);
 }
 
@@ -1202,14 +1231,14 @@
 
 .pacey-sheet-step-num {
     flex-shrink: 0;
-    width: 1.4rem;
-    height: 1.4rem;
+    width: 1.75rem;
+    height: 1.75rem;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     font-family: var(--font-fuzzy);
     font-weight: 400;
-    font-size: var(--pacey-text-caption);
+    font-size: var(--pacey-text-label);
     color: var(--pacey-blue);
     background: var(--pacey-light);
     border-radius: 50%;
@@ -1420,58 +1449,98 @@
     animation: pacey-spin 0.7s linear infinite;
 }
 
-/* --- Shared paper sheet + pushpin ------------------------------------ */
+/* --- Shared plain sheet ----------------------------------------------
+   Settings popup, chat popup and every modal/sheet below share one plain
+   treatment: theme surface, 14px radius (--pacey-plain-radius), shadow
+   token. No pushpin, grain, tilt or hand-cut corners any more. The
+   palette is declared once for all of them (login/auth cards are left on
+   their own rules for now). */
+:is(.pacey-settings-popup-card,
+    .pacey-chat-popup-card,
+    .pacey-metric-popup-card,
+    .pacey-edit-goal-card,
+    .pacey-goal-reminder-card,
+    .pacey-workout-sheet,
+    .pacey-readiness-review-card,
+    .pacey-past-races-card,
+    .pacey-goal-change-card,
+    .pacey-link-race-card,
+    .pacey-a2hs-card,
+    .pacey-radar-tooltip,
+    .pacey-chart-tooltip) {
+    /* Plain palette: every --pacey-* token the sheet's descendants read is
+       pointed at the app's plain tokens, which already flip in dark mode —
+       the sheets follow the theme (dark card in dark mode), nothing is
+       forced light. Status and run colours are NOT pinned: they inherit the
+       theme-aware root tokens (and the --pacey-run-* ramp) unchanged. */
+    --pacey-surface: var(--pacey-plain-surface);
+    --pacey-bg: var(--pacey-plain-surface-2);
+    --pacey-text: var(--pacey-plain-text);
+    --pacey-navy: var(--pacey-plain-text);
+    --pacey-border: var(--pacey-plain-separator);
+    --pacey-muted: var(--pacey-plain-muted);
+    --pacey-light: var(--pacey-plain-surface-2);
+    --pacey-sky: var(--pacey-accent-tint);
+    --pacey-blue: var(--pacey-accent);
+    --pacey-btn-primary-text: var(--pacey-accent-text);
+    --pacey-btn-primary-hover: var(--pacey-accent-hover);
+    color: var(--pacey-plain-text);
+}
+
 .pacey-settings-popup-card,
 .pacey-chat-popup-card {
     position: relative;
-    background-color: var(--pinboard-paper);
-    background-image: var(--pinboard-paper-noise);
-    background-size: 140px 140px;
-    background-repeat: repeat;
-    border: none;
-    border-radius: 3px 12px 4px 14px / 14px 4px 12px 3px;
-    box-shadow: var(--pinboard-shadow), 0 1px 0 rgba(255, 255, 255, 0.45) inset;
-    /* Pin the paper-context palette so descendants stay dark-on-light */
-    --pacey-surface: var(--pinboard-paper);
-    --pacey-text: var(--pinboard-ink);
-    --pacey-navy: var(--pinboard-ink);
-    --pacey-border: var(--pinboard-line);
-    --pacey-muted: var(--pinboard-muted);
-    --pacey-light: var(--pinboard-paper-2);
-    --pacey-sky: var(--pinboard-note-blue);
-    --pacey-blue: #2a5169;
-    --pacey-accent-green: #2f6a3f;
-    --pacey-accent-amber: #7a5810;
-    --pacey-accent-red: #a83b3b;
-    /* Run-type tags use the app's light-mode colours, matching the board */
-    --pacey-run-easy: #43caca;
-    --pacey-run-lsd: #5a70ca;
-    --pacey-run-race-pace: #2f6fb0;
-    --pacey-run-tempo: #8a6313;
-    --pacey-run-speedwork: #f14040;
-    --pacey-run-warmup: #e7d897;
-    --pacey-run-cross-train: #8a8a8a;
-    --pacey-run-trail: #5f7f3a;
-    /* A primary button inside the panel sits on the (dark) remapped navy, so
-       its label must stay white in both themes */
-    --pacey-btn-primary-text: #ffffff;
-    color: var(--pinboard-ink);
+    background-color: var(--pacey-plain-surface);
+    border: 0.0625rem solid var(--pacey-plain-separator);
+    border-radius: var(--pacey-plain-radius);
+    box-shadow: var(--pinboard-shadow-hover);
 }
 
-/* Pushpin holding each sheet to the board */
-.pacey-settings-popup-card::before,
-.pacey-chat-popup-card::before {
-    content: "";
-    position: absolute;
-    top: 0.7rem;
-    left: 50%;
-    width: 0.8rem;
-    height: 0.8rem;
-    margin-left: -0.4rem;
-    border-radius: 50%;
-    background: radial-gradient(circle at 34% 30%, #ff9b8f 0%, var(--pinboard-pin) 58%, #6f1f17 100%);
-    box-shadow: 0 0.18rem 0.25rem rgba(0, 0, 0, 0.4), inset 0 -0.08rem 0.1rem rgba(0, 0, 0, 0.3);
-    z-index: 4;
+/* Primary buttons inside the sheets sit outside #pacey-content, so the
+   board's button rules do not reach them — apply the accent fill here. */
+:is(.pacey-settings-popup-card,
+    .pacey-chat-popup-card,
+    .pacey-metric-popup-card,
+    .pacey-edit-goal-card,
+    .pacey-goal-reminder-card,
+    .pacey-workout-sheet,
+    .pacey-readiness-review-card,
+    .pacey-past-races-card,
+    .pacey-goal-change-card,
+    .pacey-link-race-card,
+    .pacey-a2hs-card) .pacey-btn {
+    min-height: var(--pacey-btn-height-secondary);
+    font-size: var(--pacey-text-body);
+    font-weight: 600;
+    border-radius: var(--pacey-radius-sm);
+}
+:is(.pacey-settings-popup-card,
+    .pacey-chat-popup-card,
+    .pacey-metric-popup-card,
+    .pacey-edit-goal-card,
+    .pacey-goal-reminder-card,
+    .pacey-workout-sheet,
+    .pacey-readiness-review-card,
+    .pacey-past-races-card,
+    .pacey-goal-change-card,
+    .pacey-link-race-card,
+    .pacey-a2hs-card) .pacey-btn-primary {
+    min-height: var(--pacey-btn-height);
+    background: var(--pacey-accent);
+    color: var(--pacey-accent-text);
+}
+:is(.pacey-settings-popup-card,
+    .pacey-chat-popup-card,
+    .pacey-metric-popup-card,
+    .pacey-edit-goal-card,
+    .pacey-goal-reminder-card,
+    .pacey-workout-sheet,
+    .pacey-readiness-review-card,
+    .pacey-past-races-card,
+    .pacey-goal-change-card,
+    .pacey-link-race-card,
+    .pacey-a2hs-card) .pacey-btn-primary:hover {
+    background: var(--pacey-accent-hover);
 }
 
 /* --- Headings, rules and close buttons -------------------------------- */
@@ -1479,23 +1548,19 @@
 .pacey-chat-popup-title {
     font-family: var(--font-caveat);
     font-weight: 700;
-    font-size: 1.45rem;
+    font-size: var(--pacey-text-heading);
     letter-spacing: 0;
     color: var(--pinboard-ink);
 }
-/* Extra top padding leaves room for the pin above the heading */
 .pacey-settings-popup-header,
-.pacey-chat-popup-header {
-    padding-top: 1.15rem;
-    border-bottom-color: var(--pinboard-line);
-}
+.pacey-chat-popup-header { border-bottom-color: var(--pinboard-line); }
 .pacey-settings-popup-footer { border-top-color: var(--pinboard-line); }
 .pacey-settings-profile { border-bottom-color: var(--pinboard-line); }
 
 .pacey-settings-popup-close,
 .pacey-chat-popup-card .pacey-modal-close {
     color: var(--pinboard-muted);
-    border-radius: 0.5rem;
+    border-radius: var(--pacey-radius-sm);
 }
 .pacey-settings-popup-close:hover,
 .pacey-chat-popup-card .pacey-modal-close:hover {
@@ -1511,112 +1576,85 @@
     background: var(--pinboard-paper-2);
     color: var(--pinboard-ink);
     border-color: var(--pinboard-line);
-    border-radius: 2px 7px 3px 8px / 8px 3px 7px 2px;
 }
 .pacey-settings-profile-name {
     font-family: var(--font-caveat);
     font-weight: 700;
-    font-size: 1.35rem;
+    font-size: var(--pacey-text-heading);
     color: var(--pinboard-ink);
 }
-.pacey-settings-profile-goal { font-family: var(--font-fuzzy); color: #2a5169; }
+.pacey-settings-profile-goal { font-family: var(--font-fuzzy); color: var(--pacey-accent); }
 
 /* Site section (the app's link back to terrancehah.com) */
 .pacey-settings-site { border-top-color: var(--pinboard-line); }
-.pacey-settings-site-links a { font-family: var(--font-fuzzy); color: #2a5169; }
+.pacey-settings-site-links a {
+    font-family: var(--font-fuzzy);
+    font-size: var(--pacey-text-body);
+    color: var(--pacey-accent);
+    /* 44px-tall tap row */
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--pacey-tap-min);
+}
 .pacey-settings-site-socials img { border-radius: 5px; }
 
-/* Destructive action stays clearly destructive, but sits on the paper */
-.pacey-btn-danger { color: #a83b3b; background: rgba(168, 59, 59, 0.12); }
-.pacey-btn-danger:hover { background: rgba(168, 59, 59, 0.2); }
-
-/* --- Chat FAB — a small note pinned to the board.
-   Cream in light mode, dark-brown cork at night: the note follows the board
-   rather than being permanently dark. -------------------------------- */
-.pacey-chat-fab {
-    background-color: var(--pinboard-paper);
-    color: #2b2620;
-    border: 1px solid rgba(0, 0, 0, 0.2);
-    border-radius: 3% 6% 2% 4% / 36% 32% 38% 30%;
-    /* Nudge the icon down so the pin above it doesn't crowd the glyph */
-    padding-top: 0.3rem;
-    box-shadow: 0 1px 1px rgba(0, 0, 0, 0.16), 0 0.5rem 0.8rem rgba(0, 0, 0, 0.24);
-    transform: rotate(-4deg);
-    transition: transform 0.18s ease-out, box-shadow 0.18s ease-out, color 0.18s ease-out, opacity 0.2s ease;
+/* Destructive action stays clearly destructive, on the plain surface */
+.pacey-btn-danger {
+    color: var(--pacey-accent-red);
+    background: color-mix(in srgb, var(--pacey-accent-red) 12%, transparent);
 }
-/* The pushpin holding the note to the board */
-.pacey-chat-fab::before {
-    content: "";
-    position: absolute;
-    top: 0.2rem;
-    left: 50%;
-    width: 0.5rem;
-    height: 0.5rem;
-    margin-left: -0.25rem;
-    border-radius: 50%;
-    background: radial-gradient(circle at 34% 30%, #ff9b8f 0%, var(--pinboard-pin) 58%, #6f1f17 100%);
-    box-shadow: 0 0.12rem 0.18rem rgba(0, 0, 0, 0.4);
-    z-index: 2;
+.pacey-btn-danger:hover { background: color-mix(in srgb, var(--pacey-accent-red) 20%, transparent); }
+.pacey-btn-danger:focus-visible { outline: 0.125rem solid var(--pacey-accent-red); outline-offset: 0.125rem; }
+
+/* --- Chat FAB — plain round action button, one accent fill.
+   Same accent as primary buttons, so it follows the theme on its own. --- */
+.pacey-chat-fab {
+    background-color: var(--pacey-accent);
+    color: var(--pacey-accent-text);
+    border: none;
+    box-shadow: var(--pinboard-shadow-hover);
 }
 .pacey-chat-fab:hover {
-    color: #1a1613;
-    box-shadow: var(--pinboard-shadow-hover);
-    transform: rotate(-1deg) translateY(-0.15rem);
+    background-color: var(--pacey-accent-hover);
+    color: var(--pacey-accent-text);
+    /* The lift and press survive the plain pass — only the tilt went. */
+    transform: translateY(-0.15rem);
 }
-.pacey-chat-fab:active { transform: rotate(-4deg) scale(0.94); }
-/* Night board: the note turns dark-brown cork and the ink flips to cream. */
-[data-theme="dark"] .pacey-chat-fab {
-    background-color: #4a3728;
-    color: #f1ede4;
-    border-color: rgba(255, 255, 255, 0.14);
-    box-shadow: 0 1px 1px rgba(0, 0, 0, 0.3), 0 0.5rem 0.85rem rgba(0, 0, 0, 0.45);
+.pacey-chat-fab:active { transform: scale(0.94); }
+.pacey-chat-fab:focus-visible {
+    outline: 0.1875rem solid var(--pacey-accent);
+    outline-offset: 0.1875rem;
 }
-[data-theme="dark"] .pacey-chat-fab:hover { color: #ffffff; }
 
 /* --- Chat popup copy ------------------------------------------------- */
 .pacey-chat-coming-soon { color: var(--pinboard-muted); }
 .pacey-chat-coming-soon-title {
     font-family: var(--font-caveat);
     font-weight: 700;
-    font-size: 1.6rem;
+    font-size: var(--pacey-text-heading);
     color: var(--pinboard-ink);
 }
 .pacey-chat-coming-soon-text {
     font-family: var(--font-fuzzy);
-    font-size: 1rem;
+    font-size: var(--pacey-text-body);
     color: var(--pinboard-muted);
 }
 
-/* --- Reduced motion: no tilt/lift, keep the resting angle ------------- */
-@media (prefers-reduced-motion: reduce) {
-    .pacey-chat-fab:hover,
-    .pacey-chat-fab:active { transform: rotate(-4deg); }
-}
-
 /* =====================================================================
-   METRIC DETAIL MODAL — a light-blue post-it, matching the vitals card
+   METRIC DETAIL MODAL — a plain card (the post-it look is gone)
    Scoped to #pacey-metric-popup so the scoring/dimension modals (which
    reuse .pacey-metric-popup-card) keep their own look.
    ===================================================================== */
 #pacey-metric-popup .pacey-metric-popup-card {
     position: relative;
-    background-color: var(--pinboard-note-blue);
+    /* Plain sheet — the palette comes from the shared :is() block above. */
+    background-color: var(--pacey-plain-surface);
     background-image: none;
-    border: none;
-    border-radius: 2px;
-    box-shadow: 0 1px 1px rgba(0, 0, 0, 0.14), 0 0.5rem 0.75rem rgba(0, 0, 0, 0.22), inset 0 -1.6rem 1.6rem -1.6rem rgba(0, 0, 0, 0.12);
-    /* Paper-context palette: the note stays light in both themes */
-    --pacey-surface: var(--pinboard-paper);
-    --pacey-text: var(--pinboard-ink);
-    --pacey-navy: var(--pinboard-ink);
-    --pacey-border: var(--pinboard-line);
-    --pacey-muted: var(--pinboard-muted);
-    --pacey-light: var(--pinboard-paper-2);
-    --pacey-blue: #2a5169;
-    --pacey-btn-primary-text: #ffffff;
-    color: var(--pinboard-ink);
+    border: 0.0625rem solid var(--pacey-plain-separator);
+    border-radius: var(--pacey-plain-radius);
+    box-shadow: var(--pinboard-shadow-hover);
 }
-/* No pushpin: the note arrives here unpegged from the vitals washing line,
+/* The card arrives here unpegged from the vitals washing line,
    held up to the eye rather than pinned to the board. */
 #pacey-metric-popup .pacey-metric-popup-card::before {
     content: none;
@@ -1645,11 +1683,11 @@
 #pacey-metric-popup .pacey-metric-popup-title {
     font-family: var(--font-caveat);
     font-weight: 700;
-    font-size: 1.5rem;
+    font-size: var(--pacey-text-heading);
     letter-spacing: 0;
     color: var(--pinboard-ink);
 }
-#pacey-metric-popup .pacey-metric-popup-icon { color: #2a5169; }
+#pacey-metric-popup .pacey-metric-popup-icon { color: var(--pacey-accent); }
 /* The number follows the vitals card, which the pinboard theme puts in Fuzzy */
 #pacey-metric-popup .pacey-metric-popup-value {
     font-family: var(--font-fuzzy);
@@ -1659,11 +1697,11 @@
 #pacey-metric-popup .pacey-metric-popup-zone {
     font-family: var(--font-fuzzy);
     border-radius: 999px;
-    color: #ffffff;
+    color: var(--pacey-btn-primary-text);
 }
 #pacey-metric-popup .pacey-metric-popup-explanation {
     font-family: var(--font-fuzzy);
-    font-size: 1rem;
+    font-size: var(--pacey-text-body);
     color: var(--pinboard-muted);
 }
 
@@ -1671,7 +1709,7 @@
 #pacey-metric-popup .pacey-gauge-bar {
     height: 0.5rem;
     border-radius: 999px;
-    background: rgba(0, 0, 0, 0.08);
+    background: var(--pacey-plain-separator);
     overflow: hidden;
 }
 #pacey-metric-popup .pacey-gauge-segment { opacity: 0.9; }
@@ -1680,7 +1718,7 @@
     bottom: -0.2rem;
     width: 0.15rem;
     background: var(--pinboard-ink);
-    box-shadow: 0 0 0 0.1rem var(--pinboard-note-blue);
+    box-shadow: 0 0 0 0.1rem var(--pacey-plain-surface);
 }
 #pacey-metric-popup .pacey-gauge-scale-min,
 #pacey-metric-popup .pacey-gauge-scale-max { font-family: var(--font-fuzzy); color: var(--pinboard-muted); }
@@ -1688,48 +1726,23 @@
 #pacey-metric-popup .pacey-gauge-legend-item--active { color: var(--pinboard-ink); }
 #pacey-metric-popup .pacey-gauge-legend-text { font-family: var(--font-fuzzy); color: inherit; }
 #pacey-metric-popup .pacey-gauge-legend-dot { border-radius: 3px; }
-#pacey-metric-popup .pacey-modal-close { color: var(--pinboard-muted); border-radius: 0.5rem; }
-#pacey-metric-popup .pacey-modal-close:hover { color: var(--pinboard-ink); background: rgba(255, 255, 255, 0.45); }
+#pacey-metric-popup .pacey-modal-close { color: var(--pinboard-muted); border-radius: var(--pacey-radius-sm); }
+#pacey-metric-popup .pacey-modal-close:hover { color: var(--pinboard-ink); background: var(--pacey-plain-surface-2); }
 
 /* =====================================================================
    INFO MODALS — "How scores work" + the six-areas explainer
    These are explanatory sheets rather than metric cards, so they get the
-   cream paper treatment with a blue pushpin (the metric modal above keeps
-   its blue post-it). Scoped per-modal so nothing else shifts.
+   plain sheet treatment. Scoped per-modal so nothing else shifts.
    ===================================================================== */
 #pacey-score-modal .pacey-metric-popup-card,
 #pacey-dimension-modal .pacey-metric-popup-card {
     position: relative;
-    background-color: var(--pinboard-paper);
-    background-image: var(--pinboard-paper-noise);
-    background-size: 140px 140px;
-    background-repeat: repeat;
-    border: none;
-    border-radius: 3px 12px 4px 14px / 14px 4px 12px 3px;
-    box-shadow: var(--pinboard-shadow), 0 1px 0 rgba(255, 255, 255, 0.45) inset;
-    --pacey-surface: var(--pinboard-paper);
-    --pacey-text: var(--pinboard-ink);
-    --pacey-navy: var(--pinboard-ink);
-    --pacey-border: var(--pinboard-line);
-    --pacey-muted: var(--pinboard-muted);
-    --pacey-light: var(--pinboard-paper-2);
-    --pacey-blue: #2a5169;
-    --pacey-btn-primary-text: #ffffff;
-    color: var(--pinboard-ink);
-}
-#pacey-score-modal .pacey-metric-popup-card::before,
-#pacey-dimension-modal .pacey-metric-popup-card::before {
-    content: "";
-    position: absolute;
-    top: 0.6rem;
-    left: 50%;
-    width: 0.8rem;
-    height: 0.8rem;
-    margin-left: -0.4rem;
-    border-radius: 50%;
-    background: radial-gradient(circle at 34% 30%, #a7c9e6 0%, var(--pinboard-pin-blue) 58%, #17365a 100%);
-    box-shadow: 0 0.18rem 0.25rem rgba(0, 0, 0, 0.4), inset 0 -0.08rem 0.1rem rgba(0, 0, 0, 0.3);
-    z-index: 4;
+    background-color: var(--pacey-plain-surface);
+    background-image: none;
+    border: 0.0625rem solid var(--pacey-plain-separator);
+    border-radius: var(--pacey-plain-radius);
+    box-shadow: var(--pinboard-shadow-hover);
+    /* palette: shared :is() block above */
 }
 #pacey-score-modal .pacey-metric-popup-header,
 #pacey-dimension-modal .pacey-metric-popup-header { margin-top: 0.35rem; }
@@ -1737,20 +1750,20 @@
 #pacey-dimension-modal .pacey-metric-popup-title {
     font-family: var(--font-caveat);
     font-weight: 700;
-    font-size: 1.5rem;
+    font-size: var(--pacey-text-heading);
     letter-spacing: 0;
     color: var(--pinboard-ink);
 }
 #pacey-score-modal .pacey-metric-popup-icon,
-#pacey-dimension-modal .pacey-metric-popup-icon { color: #2a5169; }
+#pacey-dimension-modal .pacey-metric-popup-icon { color: var(--pacey-accent); }
 #pacey-score-modal .pacey-metric-popup-explanation,
 #pacey-dimension-modal .pacey-metric-popup-explanation {
     font-family: var(--font-fuzzy);
-    font-size: 1rem;
+    font-size: var(--pacey-text-body);
     color: var(--pinboard-muted);
 }
 #pacey-score-modal .pacey-modal-close,
-#pacey-dimension-modal .pacey-modal-close { color: var(--pinboard-muted); border-radius: 0.5rem; }
+#pacey-dimension-modal .pacey-modal-close { color: var(--pinboard-muted); border-radius: var(--pacey-radius-sm); }
 #pacey-score-modal .pacey-modal-close:hover,
 #pacey-dimension-modal .pacey-modal-close:hover { color: var(--pinboard-ink); background: var(--pinboard-paper-2); }
 
@@ -1759,34 +1772,62 @@
 #pacey-score-modal .pacey-score-tier-range {
     font-family: var(--font-caveat);
     font-weight: 700;
-    font-size: 1.15rem;
+    font-size: var(--pacey-text-subheading);
     color: var(--pinboard-ink);
 }
-#pacey-score-modal .pacey-score-tier-desc { font-family: var(--font-fuzzy); color: var(--pinboard-muted); }
+#pacey-score-modal .pacey-score-tier-desc {
+    font-family: var(--font-fuzzy);
+    font-size: var(--pacey-text-body);
+    color: var(--pinboard-muted);
+}
 
 /* Six-areas explainer rows */
 #pacey-dimension-modal .pacey-dimension-explainer-name {
     font-family: var(--font-caveat);
     font-weight: 700;
-    font-size: 1.2rem;
+    font-size: var(--pacey-text-subheading);
     color: var(--pinboard-ink);
 }
-#pacey-dimension-modal .pacey-dimension-explainer-desc { font-family: var(--font-fuzzy); color: var(--pinboard-muted); }
+#pacey-dimension-modal .pacey-dimension-explainer-desc {
+    font-family: var(--font-fuzzy);
+    font-size: var(--pacey-text-body);
+    color: var(--pinboard-muted);
+}
 /* Drop the coloured dot beside each area name — the label carries it */
 #pacey-dimension-modal .pacey-dimension-explainer-dot { display: none; }
 
 /* =====================================================================
-   REMAINING MODALS + SHEETS — same pinned-paper language so the whole app
-   is consistent. Form modals also get a paper input fill via --pacey-bg.
+   REMAINING MODALS + SHEETS — one plain-sheet language so the whole app
+   is consistent. Form modals also get a plain input fill via --pacey-bg
+   (set in the shared :is() palette block above).
    ===================================================================== */
 #pacey-plan-prefs-modal .pacey-metric-popup-card,
 #pacey-edit-goal-popup .pacey-edit-goal-card,
 #pacey-goal-reminder-popup .pacey-goal-reminder-card,
 #pacey-workout-sheet .pacey-workout-sheet,
-#pacey-login-modal .pacey-auth-card,
 #pacey-readiness-review-modal .pacey-readiness-review-card,
 #pacey-past-races-modal .pacey-past-races-card,
 #pacey-goal-change-confirm .pacey-goal-change-card {
+    position: relative;
+    background-color: var(--pacey-plain-surface);
+    background-image: none;
+    border: 0.0625rem solid var(--pacey-plain-separator);
+    border-radius: var(--pacey-plain-radius);
+    box-shadow: var(--pinboard-shadow-hover);
+}
+/* Bottom sheet on phones: top corners only, clear the home indicator */
+#pacey-workout-sheet .pacey-workout-sheet {
+    border-radius: var(--pacey-plain-radius) var(--pacey-plain-radius) 0 0;
+    padding-bottom: calc(var(--pacey-space-xl) + env(safe-area-inset-bottom, 0px));
+}
+@media (min-width: 64rem) {
+    #pacey-workout-sheet .pacey-workout-sheet { border-radius: var(--pacey-plain-radius); padding-bottom: var(--pacey-space-xl); }
+}
+
+/* The login card keeps its previous paper treatment for now (login/auth is
+   out of scope for the legibility refresh). The tokens it reads are already
+   remapped to the plain palette, so it renders plain apart from the pin. */
+#pacey-login-modal .pacey-auth-card {
     position: relative;
     background-color: var(--pinboard-paper);
     background-image: var(--pinboard-paper-noise);
@@ -1795,7 +1836,6 @@
     border: none;
     border-radius: 3px 12px 4px 14px / 14px 4px 12px 3px;
     box-shadow: var(--pinboard-shadow), 0 1px 0 rgba(255, 255, 255, 0.45) inset;
-    /* Paper-context palette (the sheet stays light in both themes) */
     --pacey-surface: var(--pinboard-paper);
     --pacey-bg: var(--pinboard-paper-2);
     --pacey-text: var(--pinboard-ink);
@@ -1805,30 +1845,10 @@
     --pacey-light: var(--pinboard-paper-2);
     --pacey-sky: var(--pinboard-note-blue);
     --pacey-blue: #2a5169;
-    --pacey-accent-green: #2f6a3f;
-    --pacey-accent-amber: #7a5810;
-    --pacey-accent-red: #a83b3b;
-    /* Run-type tags use the app's light-mode colours, matching the board */
-    --pacey-run-easy: #43caca;
-    --pacey-run-lsd: #5a70ca;
-    --pacey-run-race-pace: #2f6fb0;
-    --pacey-run-tempo: #8a6313;
-    --pacey-run-speedwork: #f14040;
-    --pacey-run-warmup: #e7d897;
-    --pacey-run-cross-train: #8a8a8a;
-    --pacey-run-trail: #5f7f3a;
     --pacey-btn-primary-text: #ffffff;
     color: var(--pinboard-ink);
 }
-/* Pushpin on each sheet */
-#pacey-plan-prefs-modal .pacey-metric-popup-card::before,
-#pacey-edit-goal-popup .pacey-edit-goal-card::before,
-#pacey-goal-reminder-popup .pacey-goal-reminder-card::before,
-#pacey-workout-sheet .pacey-workout-sheet::before,
-#pacey-login-modal .pacey-auth-card::before,
-#pacey-readiness-review-modal .pacey-readiness-review-card::before,
-#pacey-past-races-modal .pacey-past-races-card::before,
-#pacey-goal-change-confirm .pacey-goal-change-card::before {
+#pacey-login-modal .pacey-auth-card::before {
     content: "";
     position: absolute;
     top: 0.6rem;
@@ -1855,7 +1875,10 @@
     color: var(--pinboard-ink);
 }
 #pacey-plan-prefs-modal .pacey-metric-popup-header { margin-top: 0.35rem; }
-#pacey-plan-prefs-modal .pacey-metric-popup-icon { color: #2a5169; }
+#pacey-plan-prefs-modal .pacey-metric-popup-icon { color: var(--pacey-accent); }
+#pacey-plan-prefs-modal .pacey-metric-popup-title { font-size: var(--pacey-text-heading); }
+#pacey-plan-prefs-modal .pacey-plan-pref-label { font-size: var(--pacey-text-label); }
+#pacey-edit-goal-popup .pacey-label { font-size: var(--pacey-text-label); }
 /* Labels and copy in Fuzzy */
 #pacey-plan-prefs-modal .pacey-plan-pref-label,
 #pacey-edit-goal-popup .pacey-label,
@@ -1869,7 +1892,11 @@
     letter-spacing: 0;
     color: var(--pinboard-ink);
 }
-#pacey-workout-sheet .pacey-sheet-section-title { font-family: var(--font-fuzzy); color: var(--pinboard-muted); }
+#pacey-workout-sheet .pacey-sheet-section-title {
+    font-family: var(--font-fuzzy);
+    font-size: var(--pacey-text-label);
+    color: var(--pinboard-muted);
+}
 /* Close buttons */
 #pacey-plan-prefs-modal .pacey-modal-close,
 #pacey-edit-goal-popup .pacey-modal-close,
@@ -1877,7 +1904,7 @@
 #pacey-workout-sheet .pacey-modal-close,
 #pacey-readiness-review-modal .pacey-modal-close,
 #pacey-past-races-modal .pacey-modal-close,
-#pacey-goal-change-confirm .pacey-modal-close { color: var(--pinboard-muted); border-radius: 0.5rem; }
+#pacey-goal-change-confirm .pacey-modal-close { color: var(--pinboard-muted); border-radius: var(--pacey-radius-sm); }
 #pacey-plan-prefs-modal .pacey-modal-close:hover,
 #pacey-edit-goal-popup .pacey-modal-close:hover,
 #pacey-goal-reminder-popup .pacey-modal-close:hover,
@@ -1890,7 +1917,7 @@
    READINESS REVIEW MODAL — the six-area analysis as it stood before the
    race, kept reachable after the recap takes its place on the pages. The
    radar, the Big Picture verdict and the six dimension cards are laid on
-   the same paper sheet language as the other modals; the body scrolls and
+   the same plain sheet language as the other modals; the body scrolls and
    the sheet is capped so nothing pushes past the viewport.
    ===================================================================== */
 /* Opened from a past race, the review must sit above the past-races list — both
@@ -1907,16 +1934,16 @@
 
 .pacey-readiness-review-header {
     margin-top: 0.35rem;
-    /* Clear the close button pinned to the top-right of the sheet. */
-    padding-right: 2rem;
+    /* Clear the 44px close button pinned to the top-right of the sheet. */
+    padding-right: 3.25rem;
 }
 
-.pacey-readiness-review-title { margin: 0; font-size: 1.5rem; }
+.pacey-readiness-review-title { margin: 0; font-size: var(--pacey-text-heading); }
 
 .pacey-readiness-review-sub {
     margin: 0.25rem 0 0;
     font-family: var(--font-fuzzy);
-    font-size: 1rem;
+    font-size: var(--pacey-text-body);
     color: var(--pinboard-muted);
 }
 
@@ -1930,7 +1957,7 @@
 /* The close button is pinned inside the scrolling sheet: sticky keeps it
    at the top-right for the whole scroll while the header scrolls away,
    and the negative bottom margin takes back the space it would otherwise
-   push the header down by. The paper chip keeps it readable over the
+   push the header down by. The surface chip keeps it readable over the
    text sliding beneath. */
 #pacey-readiness-review-modal .pacey-modal-close {
     position: sticky;
@@ -1938,8 +1965,8 @@
     z-index: 5;
     width: fit-content;
     margin-left: auto;
-    margin-bottom: -2.2rem;
-    background: var(--pinboard-paper-2);
+    margin-bottom: calc(-1 * var(--pacey-tap-min));
+    background: var(--pacey-plain-surface-2);
 }
 
 /* The radar sits on the sheet rather than a card of its own, centred and
@@ -1952,7 +1979,7 @@
 .pacey-readiness-review-empty {
     margin: 0;
     font-family: var(--font-fuzzy);
-    font-size: 1rem;
+    font-size: var(--pacey-text-body);
     color: var(--pinboard-muted);
     text-align: center;
 }
@@ -1968,10 +1995,10 @@
     font-weight: 700;
     letter-spacing: 0;
 }
-#pacey-readiness-review-modal .pacey-overall-insight-verdict { font-size: 1.3rem; }
-#pacey-readiness-review-modal .pacey-overall-insight-takeaway-name { font-size: 1.5rem; }
-#pacey-readiness-review-modal .pacey-overall-insight-focus-label { font-size: 1.15rem; }
-#pacey-readiness-review-modal .pacey-pillar-name { font-size: 1.3rem; }
+#pacey-readiness-review-modal .pacey-overall-insight-verdict { font-size: var(--pacey-text-subheading); }
+#pacey-readiness-review-modal .pacey-overall-insight-takeaway-name { font-size: var(--pacey-text-subheading); }
+#pacey-readiness-review-modal .pacey-overall-insight-focus-label { font-size: var(--pacey-text-subheading); }
+#pacey-readiness-review-modal .pacey-pillar-name { font-size: var(--pacey-text-subheading); }
 
 /* The coloured dot beside the pillar name is dropped here too — the same
    rule the board applies under #pacey-content, which this modal sits
@@ -1985,31 +2012,26 @@
 #pacey-readiness-review-modal .pacey-pillar-summary,
 #pacey-readiness-review-modal .pacey-pillar-note {
     font-family: var(--font-fuzzy);
-    font-size: 1.02rem;
+    font-size: var(--pacey-text-body);
     line-height: 1.5;
 }
-#pacey-readiness-review-modal .pacey-pillar-section-label { font-family: var(--font-fuzzy); font-weight: 700; }
+#pacey-readiness-review-modal .pacey-pillar-section-label {
+    font-family: var(--font-fuzzy);
+    font-weight: 700;
+    font-size: var(--pacey-text-label);
+}
 
-/* Strengths / Gaps labels keep the board's dark-on-light colours: the sheet
-   stays light in both themes, so the app's dark-mode Strengths rule (light
-   green, written for a dark card) would otherwise land on the light paper and
-   wash out. Values mirror the board, so the label reads the same in the modal
-   and on the readiness page. */
+/* Strengths / Gaps labels: tinted status chips with theme text. The sheet
+   now follows the theme, so one rule pair works in light and dark — the
+   tint is a mix of the (theme-aware) status token, and the label text is the
+   normal text colour so contrast never depends on the status hue. */
 #pacey-readiness-review-modal .pacey-pillar-section-label--strengths {
-    background: rgba(47, 106, 63, 0.26);
-    color: #114d20;
+    background: color-mix(in srgb, var(--pacey-accent-green) 24%, transparent);
+    color: var(--pacey-text);
 }
 #pacey-readiness-review-modal .pacey-pillar-section-label--gaps {
-    background: rgba(235, 189, 71, 0.55);
-    color: #5f410b;
-}
-html[data-theme="dark"] #pacey-readiness-review-modal .pacey-pillar-section-label--strengths {
-    background: rgba(47, 106, 63, 0.18);
-    color: #275a34;
-}
-html[data-theme="dark"] #pacey-readiness-review-modal .pacey-pillar-section-label--gaps {
-    background: rgba(225, 178, 61, 0.82);
-    color: #5f410b;
+    background: color-mix(in srgb, var(--pacey-accent-amber) 30%, transparent);
+    color: var(--pacey-text);
 }
 
 /* Scores read as handwritten coaching marks, the "/10" quieter beside them */
@@ -2020,11 +2042,11 @@ html[data-theme="dark"] #pacey-readiness-review-modal .pacey-pillar-section-labe
     font-family: var(--font-fuzzy);
     font-weight: 400;
 }
-#pacey-readiness-review-modal .pacey-pillar-score { font-size: 1.9rem; line-height: 1; }
-#pacey-readiness-review-modal .pacey-overall-insight-score { font-size: 1.7rem; }
+#pacey-readiness-review-modal .pacey-pillar-score { font-size: var(--pacey-text-display); line-height: 1; }
+#pacey-readiness-review-modal .pacey-overall-insight-score { font-size: var(--pacey-text-display); }
 #pacey-readiness-review-modal .pacey-pillar-score-max,
 #pacey-readiness-review-modal .pacey-overall-insight-score-max {
-    font-size: 0.95rem;
+    font-size: var(--pacey-text-label);
     color: var(--pinboard-muted);
 }
 
@@ -2040,9 +2062,11 @@ html[data-theme="dark"] #pacey-readiness-review-modal .pacey-pillar-section-labe
     margin-left: auto;
     background: none;
     border: none;
-    padding: 0.25rem 0.5rem;
+    /* text button: 44px hit area */
+    min-height: var(--pacey-btn-height-secondary);
+    padding: 0.25rem 0.75rem;
     font-family: var(--font-fuzzy);
-    font-size: var(--pacey-text-label);
+    font-size: var(--pacey-text-body);
     font-weight: 400;
     color: var(--pacey-muted);
     text-decoration: underline;
@@ -2055,7 +2079,7 @@ html[data-theme="dark"] #pacey-readiness-review-modal .pacey-pillar-section-labe
 
 .pacey-past-races-btn:hover { color: var(--pacey-navy); }
 .pacey-past-races-btn:focus-visible {
-    outline: 0.125rem solid var(--pacey-blue);
+    outline: 0.125rem solid var(--pacey-accent);
     outline-offset: 0.125rem;
     border-radius: 0.25rem;
 }
@@ -2067,13 +2091,13 @@ html[data-theme="dark"] #pacey-readiness-review-modal .pacey-pillar-section-labe
     padding: var(--pacey-space-md);
 }
 
-.pacey-past-races-header { margin-top: 0.35rem; padding-right: 2rem; }
-.pacey-past-races-title { margin: 0; font-size: 1.5rem; }
+.pacey-past-races-header { margin-top: 0.35rem; padding-right: 3.25rem; }
+.pacey-past-races-title { margin: 0; font-size: var(--pacey-text-heading); }
 
 .pacey-past-races-sub {
     margin: 0.25rem 0 0;
     font-family: var(--font-fuzzy);
-    font-size: 1rem;
+    font-size: var(--pacey-text-body);
     color: var(--pinboard-muted);
 }
 
@@ -2084,46 +2108,23 @@ html[data-theme="dark"] #pacey-readiness-review-modal .pacey-pillar-section-labe
     margin-top: var(--pacey-space-md);
 }
 
-/* Each race is a post-it on the sheet — the same materials as the board's
-   pillar cards, so the list belongs to the app rather than reading as a plain
-   dialog list. Alternating notes and a slight tilt keep them from looking
-   stamped. */
+/* Each race is a plain row-card on the sheet (the old tilted post-its and
+   pushpins are gone): a tinted surface, the app's card radius and a hairline. */
 .pacey-past-race {
     position: relative;
-    background-color: var(--pinboard-note-blue);
-    background-image: none;
-    border-radius: 1px;
-    box-shadow: 0 1px 1px rgba(0, 0, 0, 0.14), 0 0.5rem 0.75rem rgba(0, 0, 0, 0.22), inset 0 -1.6rem 1.6rem -1.6rem rgba(0, 0, 0, 0.12);
-    padding: 1.05rem 0.95rem 0.95rem;
-    --tilt: -0.5deg;
-    transform: rotate(var(--tilt));
-}
-.pacey-past-race:nth-child(2n) { --tilt: 0.6deg; background-color: var(--pinboard-note-blue-2); }
-.pacey-past-race:nth-child(3n) { --tilt: -0.2deg; }
-
-/* Pushpin, matching the board's post-its. Never swallows a click meant for the
-   head button underneath it. */
-.pacey-past-race::before {
-    content: "";
-    position: absolute;
-    top: 0.5rem;
-    left: 50%;
-    width: 0.7rem;
-    height: 0.7rem;
-    margin-left: -0.35rem;
-    border-radius: 50%;
-    background: radial-gradient(circle at 34% 30%, #ff9b8f 0%, var(--pinboard-pin) 58%, #6f1f17 100%);
-    box-shadow: 0 0.18rem 0.25rem rgba(0, 0, 0, 0.4), inset 0 -0.08rem 0.1rem rgba(0, 0, 0, 0.3);
-    pointer-events: none;
-    z-index: 2;
+    background-color: var(--pacey-plain-surface-2);
+    border: 0.0625rem solid var(--pacey-plain-separator);
+    border-radius: var(--pacey-plain-radius);
+    padding: 0.35rem 1rem 1rem;
 }
 
 /* The whole head is the toggle, so the row is one big hit target. */
 .pacey-past-race-head {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     gap: var(--pacey-space-sm);
     width: 100%;
+    min-height: var(--pacey-tap-min);
     padding: 0;
     background: none;
     border: none;
@@ -2134,7 +2135,7 @@ html[data-theme="dark"] #pacey-readiness-review-modal .pacey-pillar-section-labe
 .pacey-past-race-name {
     font-family: var(--font-caveat);
     font-weight: 700;
-    font-size: 1.35rem;
+    font-size: var(--pacey-text-subheading);
     color: var(--pinboard-ink);
 }
 
@@ -2142,14 +2143,14 @@ html[data-theme="dark"] #pacey-readiness-review-modal .pacey-pillar-section-labe
     /* Pushes the meta and the chevron to the right, leaving the name left. */
     margin-left: auto;
     font-family: var(--font-fuzzy);
-    font-size: 0.95rem;
+    font-size: var(--pacey-text-label);
     color: var(--pinboard-muted);
     white-space: nowrap;
 }
 
 .pacey-past-race-chevron {
-    width: 1.1rem;
-    height: 1.1rem;
+    width: 1.25rem;
+    height: 1.25rem;
     flex: none;
     align-self: center;
     color: var(--pinboard-muted);
@@ -2183,7 +2184,7 @@ html[data-theme="dark"] #pacey-readiness-review-modal .pacey-pillar-section-labe
 .pacey-past-race-recap {
     margin: 0;
     font-family: var(--font-fuzzy);
-    font-size: 1.02rem;
+    font-size: var(--pacey-text-body);
     line-height: 1.5;
     color: var(--pinboard-ink);
 }
@@ -2197,26 +2198,23 @@ html[data-theme="dark"] #pacey-readiness-review-modal .pacey-pillar-section-labe
 }
 .pacey-past-race-review { align-self: flex-start; }
 
-/* The review button follows the app's button treatment — the same hand-cut
-   corners and soft shadow every board button carries (see #pacey-content
-   .pacey-btn in pinboard-theme.css) — and takes the note's own blue rather than
-   the paper fill, which reads as a brown chip on a blue note. Hover darkens the
-   button's own colour, like the primary, instead of switching hue. */
+/* The review button is a regular accent-filled button (44px hit area),
+   the same treatment as every primary action in the sheets. */
 #pacey-past-races-modal .pacey-past-race-review {
-    background: var(--pacey-blue);
-    color: var(--pacey-btn-primary-text);
+    background: var(--pacey-accent);
+    color: var(--pacey-accent-text);
     border: none;
-    border-radius: 2px 7px 3px 8px / 8px 3px 7px 2px;
-    box-shadow: 0 0.2rem 0.4rem rgba(0, 0, 0, 0.22);
-    transition: transform 0.18s ease-out, background 0.18s ease-out, box-shadow 0.18s ease-out;
+    min-height: var(--pacey-btn-height-secondary);
+    border-radius: var(--pacey-radius-sm);
+    transition: background 0.18s ease-out;
 }
 #pacey-past-races-modal .pacey-past-race-review:hover {
-    background: color-mix(in srgb, var(--pacey-blue) 85%, var(--pacey-navy));
+    background: var(--pacey-accent-hover);
 }
 
 /* Secondary buttons darken their own fill on hover instead of washing to the
-   note blue. Both the board (#pacey-content) and the paper-context modals remap
-   --pacey-sky to the note colour, which turned the app's "slightly stronger
+   tint. Both the board (#pacey-content) and the sheet modals remap
+   --pacey-sky to a tint colour, which turned the app's "slightly stronger
    tint" into a hue switch — the chip appeared to change material. Token-based,
    so it holds in both themes. */
 #pacey-content .pacey-btn-secondary:hover,
@@ -2239,22 +2237,22 @@ html[data-theme="dark"] #pacey-readiness-review-modal .pacey-pillar-section-labe
 .pacey-past-races-empty {
     margin: 0;
     font-family: var(--font-fuzzy);
-    font-size: 1rem;
+    font-size: var(--pacey-text-body);
     color: var(--pinboard-muted);
     text-align: center;
 }
 
 /* =====================================================================
    GOAL CHANGE CONFIRMATION — shown only when a goal change would discard a
-   plan still in progress. Paper sheet, like the other modals.
+   plan still in progress. Plain sheet, like the other modals.
    ===================================================================== */
 .pacey-goal-change-card {
     width: min(100%, 30rem);
     padding: var(--pacey-space-md);
 }
 
-.pacey-goal-change-header { margin-top: 0.35rem; padding-right: 2rem; }
-.pacey-goal-change-title { margin: 0; font-size: 1.5rem; }
+.pacey-goal-change-header { margin-top: 0.35rem; padding-right: 3.25rem; }
+.pacey-goal-change-title { margin: 0; font-size: var(--pacey-text-heading); }
 
 .pacey-goal-change-body {
     display: flex;
@@ -2267,7 +2265,7 @@ html[data-theme="dark"] #pacey-readiness-review-modal .pacey-pillar-section-labe
 .pacey-goal-change-note {
     margin: 0;
     font-family: var(--font-fuzzy);
-    font-size: 1.02rem;
+    font-size: var(--pacey-text-body);
     line-height: 1.5;
     color: var(--pinboard-ink);
 }
@@ -2276,10 +2274,13 @@ html[data-theme="dark"] #pacey-readiness-review-modal .pacey-pillar-section-labe
 
 .pacey-goal-change-actions {
     display: flex;
-    flex-direction: column;
+    /* Full-width actions stacked at the bottom of the sheet, primary on top
+       (DOM order is secondary then primary). */
+    flex-direction: column-reverse;
     gap: var(--pacey-space-sm);
     margin-top: var(--pacey-space-md);
 }
+.pacey-goal-change-actions .pacey-btn { width: 100%; }
 @media (min-width: 30rem) {
     .pacey-goal-change-actions { flex-direction: row; }
     .pacey-goal-change-actions .pacey-btn { flex: 1; }
@@ -2346,7 +2347,7 @@ html[data-theme="dark"] #pacey-readiness-review-modal .pacey-pillar-section-labe
 
 /* Larger titles on the welcome-back and edit-goal cards */
 #pacey-goal-reminder-popup .pacey-goal-reminder-title,
-#pacey-edit-goal-popup .pacey-edit-goal-title { font-size: 1.5rem; }
+#pacey-edit-goal-popup .pacey-edit-goal-title { font-size: var(--pacey-text-heading); }
 #pacey-goal-reminder-popup .pacey-goal-reminder-intro,
 #pacey-goal-reminder-popup .pacey-goal-reminder-summary-row,
 #pacey-goal-reminder-popup .pacey-goal-reminder-question { font-family: var(--font-fuzzy); }
@@ -2355,9 +2356,14 @@ html[data-theme="dark"] #pacey-readiness-review-modal .pacey-pillar-section-labe
    form fits even a small phone viewport (down to ~667px) without one. */
 #pacey-edit-goal-popup .pacey-edit-goal-card { max-height: none; overflow-y: visible; }
 #pacey-edit-goal-popup .pacey-edit-goal-form { padding: 0.7rem; gap: 0.45rem; }
-/* Extra top padding keeps the pushpin clear of the title */
-#pacey-edit-goal-popup .pacey-edit-goal-header { padding: 1.05rem 0.8rem 0.55rem; }
-#pacey-edit-goal-popup .pacey-input { padding: 0.5em 0.7em; }
+#pacey-edit-goal-popup .pacey-edit-goal-header { padding: 0.75rem 3.25rem 0.55rem 1rem; }
+/* Fields: >= 16px (no iOS focus zoom) and a 44px-tall control */
+#pacey-edit-goal-popup .pacey-input,
+#pacey-edit-goal-popup .pacey-select {
+    font-size: var(--pacey-text-body);
+    min-height: var(--pacey-tap-min);
+    padding: 0.5em 0.7em;
+}
 /* Let the field's flex layout size the date control's outer box. Suppress
    native field chrome while retaining the browser's date picker. */
 #pacey-edit-race-date {
@@ -2377,16 +2383,16 @@ html[data-theme="dark"] #pacey-readiness-review-modal .pacey-pillar-section-labe
     line-height: 1.4;
     color: var(--pacey-muted);
 }
-#pacey-edit-goal-popup .pacey-btn { padding: 0.55rem 1rem; }
+#pacey-edit-goal-popup .pacey-btn { padding: 0.55rem 1rem; min-height: var(--pacey-btn-height); }
 
 /* Live sentence under the race-result inputs */
 .pacey-race-result-summary {
     margin: 0;
     padding: 0.7rem 0.85rem;
-    background: var(--pinboard-note-blue);
-    border-radius: 2px 8px 3px 9px / 9px 3px 8px 2px;
+    background: var(--pacey-accent-tint);
+    border-radius: var(--pacey-radius-sm);
     font-family: var(--font-fuzzy);
-    font-size: 0.95rem;
+    font-size: var(--pacey-text-label);
     line-height: 1.5;
     color: var(--pinboard-ink);
 }
@@ -2432,7 +2438,7 @@ html[data-theme="dark"] #pacey-readiness-review-modal .pacey-pillar-section-labe
 #pacey-settings-popup #pacey-settings-logout-btn { font-family: var(--font-fuzzy); }
 
 /* =====================================================================
-   LOADING OVERLAY — a pinned paper sheet with a handwritten note
+   LOADING OVERLAY — a plain card with a handwritten note
    Shown after login and on refresh, so it should read like the rest of
    the board rather than a generic blurred spinner.
    ===================================================================== */
@@ -2443,32 +2449,16 @@ html[data-theme="dark"] #pacey-readiness-review-modal .pacey-pillar-section-labe
 }
 .pacey-overlay-content {
     position: relative;
-    background-color: var(--pinboard-paper);
-    background-image: var(--pinboard-paper-noise);
-    background-size: 140px 140px;
-    background-repeat: repeat;
-    border-radius: 3px 12px 4px 14px / 14px 4px 12px 3px;
-    box-shadow: var(--pinboard-shadow), 0 1px 0 rgba(255, 255, 255, 0.45) inset;
+    background-color: var(--pacey-plain-surface);
+    border: 0.0625rem solid var(--pacey-plain-separator);
+    border-radius: var(--pacey-plain-radius);
+    box-shadow: var(--pinboard-shadow-hover);
     padding: 1.5rem 1.15rem 1.25rem;
     gap: 0.4rem;
 }
-/* Pushpin holding the sheet */
-.pacey-overlay-content::before {
-    content: "";
-    position: absolute;
-    top: 0.55rem;
-    left: 50%;
-    width: 0.8rem;
-    height: 0.8rem;
-    margin-left: -0.4rem;
-    border-radius: 50%;
-    background: radial-gradient(circle at 34% 30%, #ff9b8f 0%, var(--pinboard-pin) 58%, #6f1f17 100%);
-    box-shadow: 0 0.18rem 0.25rem rgba(0, 0, 0, 0.4);
-    z-index: 2;
-}
 /* Hand-drawn loading phrase. The SVG is injected INLINE (not as an <img>) so
-   WebKit runs its stroke animation; the note is paper in both themes, and the
-   SVG carries its own fixed dark-ink stroke. */
+   WebKit runs its stroke animation; the SVG carries its own fixed dark-ink
+   stroke, so it is the one asset to check on the dark card in the browser. */
 .pacey-overlay-stroke {
     display: block;
     --pacey-stroke-scale: min(0.076vw, 0.022rem);
@@ -2488,7 +2478,7 @@ html[data-theme="dark"] #pacey-readiness-review-modal .pacey-pillar-section-labe
     display: block;
     font-family: var(--font-caveat);
     font-weight: 700;
-    font-size: 1.5rem;
+    font-size: var(--pacey-text-heading);
     line-height: 1.3;
     color: var(--pinboard-ink);
 }
@@ -2502,38 +2492,31 @@ html[data-theme="dark"] #pacey-readiness-review-modal .pacey-pillar-section-labe
 }
 
 /* =====================================================================
-   CHART / CALENDAR TOOLTIPS — small paper notes
+   CHART / CALENDAR TOOLTIPS — small plain cards
    The radar tooltip (overview + readiness) and the calendar day tooltip are
    DOM elements appended to <body>, so they sit outside #pacey-content and
-   were still using the old white/navy surface. Give them the paper treatment
-   and re-map the tokens so their text stays dark on the light note.
+   were still using the old white/navy surface. Give them the plain sheet
+   treatment (palette comes from the shared :is() block earlier in this file).
    ===================================================================== */
+/* Compact on purpose: tooltips are not tappable controls, but their copy
+   still obeys the type scale (set by their own stylesheets). */
 .pacey-radar-tooltip,
 .pacey-chart-tooltip {
-    background-color: var(--pinboard-paper);
-    background-image: var(--pinboard-paper-noise);
-    background-size: 140px 140px;
-    background-repeat: repeat;
-    border: none;
-    border-radius: 2px 8px 3px 9px / 9px 3px 8px 2px;
-    box-shadow: var(--pinboard-shadow);
-    --pacey-surface: var(--pinboard-paper);
-    --pacey-text: var(--pinboard-ink);
-    --pacey-navy: var(--pinboard-ink);
-    --pacey-muted: var(--pinboard-muted);
-    --pacey-border: var(--pinboard-line);
-    --pacey-blue: #2a5169;
+    background-color: var(--pacey-plain-surface);
+    border: 0.0625rem solid var(--pacey-plain-separator);
+    border-radius: var(--pacey-radius-sm);
+    box-shadow: var(--pinboard-shadow-hover);
     color: var(--pinboard-ink);
 }
 /* Radar tooltip — dimension name as a handwritten link, score beneath */
 .pacey-radar-tooltip-link {
     font-family: var(--font-caveat);
     font-weight: 700;
-    font-size: 1.2rem;
-    color: #2a5169;
+    font-size: var(--pacey-text-subheading);
+    color: var(--pacey-accent);
 }
-.pacey-radar-tooltip-link::after { color: #2a5169; opacity: 0.75; }
-.pacey-radar-tooltip-link:hover { color: #1d3c50; }
+.pacey-radar-tooltip-link::after { color: var(--pacey-accent); opacity: 0.75; }
+.pacey-radar-tooltip-link:hover { color: var(--pacey-accent-hover); }
 .pacey-radar-tooltip-score { font-family: var(--font-fuzzy); color: var(--pinboard-ink); }
 /* Calendar day tooltip */
 .pacey-calendar-tooltip-date {
@@ -2596,61 +2579,20 @@ html[data-theme="dark"] #pacey-readiness-review-modal .pacey-pillar-section-labe
    manual "Add to Home Screen" gesture. There is no programmatic install
    API (iOS never had one; Android only with a web app manifest), so this
    educates rather than installs. Surfaces the platform-specific steps —
-   the iOS Share sheet vs the Android browser menu. Uses the same surface
-   card treatment as the race-goal reminder.
+   the iOS Share sheet vs the Android browser menu. Uses the same plain
+   sheet treatment as the race-goal reminder.
    ===================================================================== */
 .pacey-a2hs-card {
     position: relative;
-    background-color: var(--pinboard-paper);
-    background-image: var(--pinboard-paper-noise);
-    background-size: 140px 140px;
-    background-repeat: repeat;
-    border: none;
-    border-radius: 3px 12px 4px 14px / 14px 4px 12px 3px;
-    box-shadow: var(--pinboard-shadow), 0 1px 0 rgba(255, 255, 255, 0.45) inset;
-    /* Pin the paper-context palette so descendants stay dark-on-light in
-       both themes, exactly like the Settings / Chat sheets. */
-    --pacey-surface: var(--pinboard-paper);
-    --pacey-text: var(--pinboard-ink);
-    --pacey-navy: var(--pinboard-ink);
-    --pacey-border: var(--pinboard-line);
-    --pacey-muted: var(--pinboard-muted);
-    --pacey-light: var(--pinboard-paper-2);
-    --pacey-sky: var(--pinboard-note-blue);
-    --pacey-blue: #2a5169;
-    --pacey-accent-green: #2f6a3f;
-    --pacey-accent-amber: #7a5810;
-    --pacey-accent-red: #a83b3b;
-    /* Run-type tags use the app's light-mode colours, matching the board */
-    --pacey-run-easy: #43caca;
-    --pacey-run-lsd: #5a70ca;
-    --pacey-run-race-pace: #2f6fb0;
-    --pacey-run-tempo: #8a6313;
-    --pacey-run-speedwork: #f14040;
-    --pacey-run-warmup: #e7d897;
-    --pacey-run-cross-train: #8a8a8a;
-    --pacey-run-trail: #5f7f3a;
-    --pacey-btn-primary-text: #ffffff;
-    color: var(--pinboard-ink);
+    background-color: var(--pacey-plain-surface);
+    border: 0.0625rem solid var(--pacey-plain-separator);
+    border-radius: var(--pacey-plain-radius);
+    box-shadow: var(--pinboard-shadow-hover);
+    /* palette: shared :is() block earlier in this file */
     width: min(100%, 26rem);
     max-height: calc(100vh - 4rem);
     overflow-y: auto;
     padding: 1.4rem 0 1.5rem;
-}
-
-/* Pushpin holding the sheet to the board */
-.pacey-a2hs-card::before {
-    content: "";
-    position: absolute;
-    top: 0.7rem;
-    left: 50%;
-    width: 0.8rem;
-    height: 0.8rem;
-    margin-left: -0.4rem;
-    border-radius: 50%;
-    background: radial-gradient(circle at 34% 30%, #ff9b8f 0%, var(--pinboard-pin) 58%, #6f1f17 100%);
-    box-shadow: 0 0.18rem 0.25rem rgba(0, 0, 0, 0.4), inset 0 -0.08rem 0.1rem rgba(0, 0, 0, 0.3);
-    z-index: 4;
 }
 
 .pacey-a2hs-header {
@@ -2664,14 +2606,14 @@ html[data-theme="dark"] #pacey-readiness-review-modal .pacey-pillar-section-labe
 
 .pacey-a2hs-icon {
     border-radius: 22%;
-    box-shadow: 0 0.25rem 0.75rem rgba(0, 0, 0, 0.25);
+    box-shadow: var(--pinboard-shadow-hover);
     margin-top: 0.35rem;
 }
 
 .pacey-a2hs-title {
     font-family: var(--font-caveat);
     font-weight: 700;
-    font-size: 1.6rem;
+    font-size: var(--pacey-text-heading);
     color: var(--pinboard-ink);
     margin: 0;
 }
@@ -2679,7 +2621,7 @@ html[data-theme="dark"] #pacey-readiness-review-modal .pacey-pillar-section-labe
 .pacey-a2hs-subtitle {
     font-family: var(--font-fuzzy);
     font-weight: 400;
-    font-size: var(--pacey-text-label);
+    font-size: var(--pacey-text-body);
     line-height: 1.45;
     color: var(--pinboard-muted);
     margin: 0;
@@ -2697,11 +2639,11 @@ html[data-theme="dark"] #pacey-readiness-review-modal .pacey-pillar-section-labe
     gap: 0.35rem;
     font-family: var(--font-caveat);
     font-weight: 700;
-    font-size: 1.05rem;
-    color: #2a5169;
+    font-size: var(--pacey-text-subheading);
+    color: var(--pacey-accent);
     margin-bottom: 0.45rem;
 }
-.pacey-a2hs-platform-label svg { color: #2a5169; }
+.pacey-a2hs-platform-label svg { color: var(--pacey-accent); }
 
 .pacey-a2hs-steps {
     list-style: none;
@@ -2722,12 +2664,12 @@ html[data-theme="dark"] #pacey-readiness-review-modal .pacey-pillar-section-labe
    browser menu, add, confirm) so the gesture is unmistakable. */
 .pacey-a2hs-step-icon {
     flex-shrink: 0;
-    width: 2.1rem;
-    height: 2.1rem;
-    border-radius: 0.55rem;
-    background: var(--pinboard-paper-2);
-    border: 0.0625rem solid var(--pinboard-line);
-    color: #2a5169;
+    width: var(--pacey-tap-min);
+    height: var(--pacey-tap-min);
+    border-radius: var(--pacey-radius-sm);
+    background: var(--pacey-plain-surface-2);
+    border: 0.0625rem solid var(--pacey-plain-separator);
+    color: var(--pacey-accent);
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -2736,7 +2678,7 @@ html[data-theme="dark"] #pacey-readiness-review-modal .pacey-pillar-section-labe
 .pacey-a2hs-step-text {
     font-family: var(--font-fuzzy);
     font-weight: 400;
-    font-size: var(--pacey-text-label);
+    font-size: var(--pacey-text-body);
     line-height: 1.4;
     color: var(--pinboard-ink);
 }
@@ -2748,10 +2690,10 @@ html[data-theme="dark"] #pacey-readiness-review-modal .pacey-pillar-section-labe
     margin: 0.9rem 1.5rem 0;
     padding: 0.7rem 0.85rem;
     background: var(--pinboard-note-yellow);
-    border-radius: 2px 8px 3px 9px / 9px 3px 8px 2px;
+    border-radius: var(--pacey-radius-sm);
     font-family: var(--font-fuzzy);
     font-weight: 400;
-    font-size: var(--pacey-text-caption);
+    font-size: var(--pacey-text-label);
     line-height: 1.45;
     color: var(--pinboard-ink);
 }
@@ -2765,26 +2707,27 @@ html[data-theme="dark"] #pacey-readiness-review-modal .pacey-pillar-section-labe
 
 /* "Add to Home Screen" row inside the Account popup — the permanent entry
    point for the install instructions, so a dismissed modal never loses the
-   guidance. Reads as a tappable field row on the paper sheet. */
+   guidance. Reads as a tappable field row on the plain sheet (44px tall). */
 .pacey-settings-install {
     display: flex;
     align-items: center;
     gap: 0.7rem;
     width: 100%;
     margin-top: 0.25rem;
+    min-height: var(--pacey-tap-min);
     padding: 0.7rem 0.75rem;
-    background: var(--pinboard-paper-2);
-    border: 0.0625rem solid var(--pinboard-line);
-    border-radius: 2px 8px 3px 9px / 9px 3px 8px 2px;
+    background: var(--pacey-plain-surface-2);
+    border: 0.0625rem solid var(--pacey-plain-separator);
+    border-radius: var(--pacey-radius-sm);
     cursor: pointer;
     text-align: left;
     transition: background var(--pacey-transition);
 }
-.pacey-settings-install:hover { background: var(--pinboard-note-blue); }
-.pacey-settings-install-icon { color: #2a5169; flex-shrink: 0; }
+.pacey-settings-install:hover { background: var(--pacey-accent-tint); }
+.pacey-settings-install-icon { color: var(--pacey-accent); flex-shrink: 0; }
 .pacey-settings-install-text { display: flex; flex-direction: column; flex: 1; min-width: 0; }
-.pacey-settings-install-title { font-family: var(--font-fuzzy); font-weight: 700; font-size: var(--pacey-text-label); color: var(--pinboard-ink); }
-.pacey-settings-install-sub { font-family: var(--font-fuzzy); font-weight: 400; font-size: var(--pacey-text-caption); color: var(--pinboard-muted); }
+.pacey-settings-install-title { font-family: var(--font-fuzzy); font-weight: 700; font-size: var(--pacey-text-body); color: var(--pinboard-ink); }
+.pacey-settings-install-sub { font-family: var(--font-fuzzy); font-weight: 400; font-size: var(--pacey-text-label); color: var(--pinboard-muted); }
 .pacey-settings-install-chevron { color: var(--pinboard-muted); flex-shrink: 0; }
 
 /* =====================================================================
@@ -2792,8 +2735,8 @@ html[data-theme="dark"] #pacey-readiness-review-modal .pacey-pillar-section-labe
    Desktop: an anchored popover that opens above the sidebar's gear, at the
    sidebar's right edge, with a fade + scale from the bottom-left corner.
    Mobile: a bottom sheet that slides up from the bottom edge with a scrim,
-   matching the workout detail sheet. Both share the paper-sheet card. These
-   rules live last so they win over the shared paper treatment above.
+   matching the workout detail sheet. Both share the plain sheet card. These
+   rules live last so they win over the shared sheet treatment above.
    ===================================================================== */
 
 /* ---- Desktop: anchored popover ---- */
@@ -2832,7 +2775,7 @@ html[data-theme="dark"] #pacey-readiness-review-modal .pacey-pillar-section-labe
         display: flex;
         align-items: flex-end;
         justify-content: center;
-        background: rgba(29, 53, 87, 0);
+        background: rgba(29, 53, 87, 0); /* scrim (rgba allowed) */
         backdrop-filter: blur(0);
         -webkit-backdrop-filter: blur(0);
         transition: background 0.3s ease, backdrop-filter 0.3s ease, -webkit-backdrop-filter 0.3s ease;
@@ -2848,7 +2791,8 @@ html[data-theme="dark"] #pacey-readiness-review-modal .pacey-pillar-section-labe
         max-height: 85dvh;
         overflow-y: auto;
         /* Bottom sheet shape: rounded top edge only */
-        border-radius: 1.25rem 1.25rem 0 0;
+        border-radius: var(--pacey-plain-radius) var(--pacey-plain-radius) 0 0;
+        padding-bottom: env(safe-area-inset-bottom, 0px);
         opacity: 1;
         transform: translateY(100%);
         transition: transform 0.3s cubic-bezier(0.32, 0.72, 0, 1);
@@ -2856,8 +2800,6 @@ html[data-theme="dark"] #pacey-readiness-review-modal .pacey-pillar-section-labe
     .pacey-settings-popup--open .pacey-settings-popup-card {
         transform: translateY(0);
     }
-    /* The pushpin belongs to the desktop popover — a sheet isn't pinned */
-    .pacey-settings-popup-card::before { content: none; }
 }
 
 /* Respect reduced-motion: cross-fade instead of slide/scale */
@@ -2879,7 +2821,7 @@ html[data-theme="dark"] #pacey-readiness-review-modal .pacey-pillar-section-labe
     background: var(--pacey-surface);
     border: 0.0625rem solid var(--pacey-border);
     border-radius: var(--pacey-radius);
-    box-shadow: 0 0.5rem 2rem rgba(29, 53, 87, 0.15), 0 0.125rem 0.5rem rgba(29, 53, 87, 0.08);
+    box-shadow: var(--pinboard-shadow-hover);
     width: min(100%, 32rem);
     max-height: calc(100vh - 4rem);
     overflow-y: auto;
@@ -2891,7 +2833,7 @@ html[data-theme="dark"] #pacey-readiness-review-modal .pacey-pillar-section-labe
     align-items: center;
     justify-content: space-between;
     gap: var(--pacey-space-sm);
-    padding: var(--pacey-space-md) var(--pacey-space-md) 0;
+    padding: var(--pacey-space-md) 3.25rem 0 var(--pacey-space-md);
 }
 
 .pacey-link-race-title {
@@ -2930,6 +2872,7 @@ html[data-theme="dark"] #pacey-readiness-review-modal .pacey-pillar-section-labe
     align-items: baseline;
     gap: var(--pacey-space-sm);
     width: 100%;
+    min-height: var(--pacey-tap-min);
     padding: 0.5rem 0.75rem;
     background: var(--pacey-bg);
     border: 0.0625rem solid var(--pacey-border);
@@ -2959,6 +2902,7 @@ html[data-theme="dark"] #pacey-readiness-review-modal .pacey-pillar-section-labe
 
 .pacey-link-race-item-name {
     font-weight: 600;
+    font-size: var(--pacey-text-body);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -2972,7 +2916,9 @@ html[data-theme="dark"] #pacey-readiness-review-modal .pacey-pillar-section-labe
 }
 
 .pacey-link-race-upload {
-    display: block;
+    display: flex;
+    align-items: center;
+    min-height: var(--pacey-tap-min);
     cursor: pointer;
 }
 
@@ -2990,7 +2936,8 @@ html[data-theme="dark"] #pacey-readiness-review-modal .pacey-pillar-section-labe
 
 .pacey-link-race-actions {
     display: flex;
-    flex-wrap: wrap;
+    flex-direction: column;
     gap: var(--pacey-space-sm);
     padding: 0 var(--pacey-space-md) var(--pacey-space-md);
 }
+.pacey-link-race-actions .pacey-btn { width: 100%; }

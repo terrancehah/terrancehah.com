@@ -1,8 +1,10 @@
 /* =====================================================================
    PACEY — ACTIVITIES PAGE
    ---------------------------------------------------------------------
-   The Activities page's pinboard treatment, scoped to #pacey-content: the
-   month grouping, the activity rows, the expanded detail and the chevron.
+   The Activities page, scoped to #pacey-content: the month grouping, the
+   activity rows, the expanded detail and the chevron. Dec 2026 legibility
+   refresh: rows are plain cards (no tilt, grain or hand-cut corners), the
+   header is a 64px+ tap target, stats read at body size with caption labels.
    The shared paper card, name/date/stats and section titles come from
    pinboard-theme.css. Tokens (--pinboard-*, --font-*) are inherited here,
    never redefined.
@@ -18,7 +20,7 @@
     gap: 0.75rem;
     margin: 1.6rem 0 0.5rem;
     padding: 0 0.25rem 0.3rem;
-    border-bottom: 1px dashed color-mix(in srgb, var(--pinboard-ink) 22%, transparent);
+    border-bottom: 1px solid var(--pacey-plain-separator);
 }
 /* The first month needs no extra headroom above it */
 #pacey-content .pacey-activity-month-header:first-child { margin-top: 0; }
@@ -26,64 +28,140 @@
 #pacey-content .pacey-activity-month-name {
     font-family: var(--font-caveat);
     font-weight: 700;
-    font-size: 1.5rem;
-    line-height: 1;
+    font-size: var(--pacey-text-heading);
+    line-height: 1.1;
     letter-spacing: 0;
     text-transform: none;
-    color: var(--pinboard-ink);
+    color: var(--pacey-plain-text);
 }
 
 #pacey-content .pacey-activity-month-total {
     font-family: var(--font-fuzzy);
     font-weight: 400;
-    font-size: 0.95rem;
-    color: var(--pinboard-muted);
+    font-size: var(--pacey-text-label);
+    color: var(--pacey-plain-muted);
 }
 
-/* --- Expanded detail rows: live on the paper card, which stays light in
-   both themes, so no dark override is needed for these. Labels are
-   handwriting (Fuzzy Bubbles); values keep the same face for consistency
-   but use full ink for readability. --- */
+/* --- Activity row: a plain card. The board-wide paper treatment lives in
+   pinboard-theme.css; these rules (same specificity, later in the cascade)
+   flatten it for this page: no tilt, no grain, plain radius, 1px separator. --- */
+#pacey-content .pacey-activity-item,
+#pacey-content .pacey-activity-item:nth-child(2n) {
+    --tilt: 0deg;
+    transform: none;
+    background-color: var(--pacey-plain-surface);
+    background-image: none;
+    border: 1px solid var(--pacey-plain-separator);
+    border-radius: var(--pacey-plain-radius);
+    box-shadow: none;
+}
+/* Hover keeps the lift the rows always had (only the resting tilt went). */
+#pacey-content .pacey-activity-item:hover {
+    transform: translateY(-0.4rem);
+    box-shadow: var(--pinboard-shadow-hover);
+}
+@media (prefers-reduced-motion: reduce) {
+    #pacey-content .pacey-activity-item:hover { transform: none; }
+}
+
+/* The whole header is the tap target: >= 64px tall, name/date/tag line on top,
+   key stats beneath (distance, pace, HR). Ascent stays in the expanded detail. */
+#pacey-content .pacey-activity-header {
+    min-height: 4rem;
+    padding: 0.75rem 2.75rem 0.75rem 1rem;
+    align-items: center;
+}
+#pacey-content .pacey-activity-meta { gap: clamp(1rem, 4vw, 2rem); }
+#pacey-content .pacey-activity-meta .pacey-activity-stat:nth-child(n+4) { display: none; }
+#pacey-content .pacey-activity-stat { align-items: flex-start; text-align: left; }
+#pacey-content .pacey-activity-name {
+    font-size: var(--pacey-text-body);
+    font-weight: 600;
+    color: var(--pacey-plain-text);
+}
+#pacey-content .pacey-activity-date {
+    font-size: var(--pacey-text-caption);
+    color: var(--pacey-plain-muted);
+}
+/* On phones the run name gets its own line: at the 17px body size, sharing
+   the line with the date and tag cut names down to a word ("Weeken…"). The
+   date and tag wrap underneath, lined up with the name. */
+@media (max-width: 30rem) {
+    #pacey-content .pacey-activity-summary {
+        flex-wrap: wrap;
+        row-gap: 0.15rem;
+    }
+    #pacey-content .pacey-activity-name {
+        flex: 1 1 calc(100% - 2.75rem);
+        min-width: 0;
+    }
+    #pacey-content .pacey-activity-date {
+        margin-left: calc(clamp(1.75rem, 3vw, 2rem) + var(--pacey-space-md));
+    }
+}
+#pacey-content .pacey-activity-stat-value {
+    font-size: var(--pacey-text-body);
+    font-weight: 600;
+    color: var(--pacey-plain-text);
+}
+#pacey-content .pacey-activity-stat-label {
+    font-size: var(--pacey-text-caption);
+    color: var(--pacey-plain-muted);
+}
+/* Run tag: a tag, so caption size is the floor (was 10px). */
+#pacey-content .pacey-activity-item .pacey-run-tag {
+    font-size: var(--pacey-text-caption);
+    padding: 0.15rem 0.5rem;
+}
+/* Chevron: the row is the target, but give it room at the right edge. */
+#pacey-content .pacey-activity-chevron {
+    width: 1.5rem;
+    height: 1.5rem;
+    right: 0.75rem;
+}
+
+/* --- Expanded detail rows: plain card, plain tokens in both themes. Labels
+   are caption (they are unit-style tags); values are body size. --- */
 #pacey-content .pacey-activity-detail-label {
     font-family: var(--font-fuzzy);
     font-weight: 400;
-    font-size: 0.72rem;
+    font-size: var(--pacey-text-caption);
     letter-spacing: 0;
     text-transform: none;
-    color: var(--pinboard-muted);
+    color: var(--pacey-plain-muted);
 }
 
 #pacey-content .pacey-activity-detail-value {
     font-family: var(--font-fuzzy);
     font-weight: 400;
-    font-size: 0.95rem;
-    color: var(--pinboard-ink);
+    font-size: var(--pacey-text-body);
+    color: var(--pacey-plain-text);
 }
 
-/* --- Chevron: a small icon on the paper card. Muted ink clears contrast
-   on the cream paper in both light and dark (the paper stays light). --- */
+/* --- Chevron: muted plain ink, clears contrast on the card in both themes. --- */
 #pacey-content .pacey-activity-chevron {
-    color: var(--pinboard-muted);
+    color: var(--pacey-plain-muted);
     transition: transform 0.18s ease-out, color 0.18s ease-out;
 }
-#pacey-content .pacey-activity-header:hover .pacey-activity-chevron { color: var(--pinboard-ink); }
+#pacey-content .pacey-activity-header:hover .pacey-activity-chevron { color: var(--pacey-plain-text); }
 
-/* --- Coach's read on one run: asked for from the expanded detail, so it sits
-   on the same paper card. The button is centred and a normal secondary button —
-   it picks up the board's hand-cut corners and shadow through #pacey-content
-   .pacey-btn — and the read itself is one paragraph of prose. --- */
+/* --- Coach's read on one run: asked for from the expanded detail. The button
+   is a full-width 44px secondary button; the read itself is one paragraph. --- */
 #pacey-content .pacey-activity-insight {
     margin-top: 0.9rem;
-    /* Centres the button, which is inline-flex. The read below re-aligns left
-       so its lines stay flush with the detail above it. */
-    text-align: center;
+    text-align: left;
 }
 
 #pacey-content .pacey-activity-insight-btn {
-    /* .pacey-btn defaults to width:100% — the action hugs its label instead. */
-    width: auto;
+    /* Full width, 44px: a normal secondary button inside the detail. */
+    width: 100%;
+    min-height: var(--pacey-btn-height-secondary);
     padding: 0.5rem 1rem;
-    font-size: var(--pacey-text-label);
+    font-size: var(--pacey-text-body);
+    font-weight: 600;
+    border-radius: var(--pacey-plain-radius);
+    box-shadow: none;
+    transform: none;
 }
 
 #pacey-content .pacey-activity-insight-loading { padding: 0.2rem 0; }
@@ -92,23 +170,18 @@
     margin: 0;
     text-align: left;
     font-family: var(--font-fuzzy);
-    font-size: 0.95rem;
+    font-size: var(--pacey-text-label);
     line-height: 1.5;
-    color: var(--pinboard-ink);
+    color: var(--pacey-plain-text);
 }
 
 #pacey-content .pacey-activity-insight-error {
     margin: 0;
     text-align: left;
     font-family: var(--font-fuzzy);
-    font-size: 0.95rem;
-    color: var(--pinboard-muted);
+    font-size: var(--pacey-text-label);
+    color: var(--pacey-plain-muted);
 }
 
-/* --- Night board: the month label sits directly on the dark cork, so it
-   needs light ink (same approach the shared theme uses for cork text). --- */
-html[data-theme="dark"]:has(#pacey-dashboard-screen:not([hidden])) #pacey-content .pacey-activity-month-name { color: #e8dfca; }
-html[data-theme="dark"]:has(#pacey-dashboard-screen:not([hidden])) #pacey-content .pacey-activity-month-total { color: #b3a98f; }
-html[data-theme="dark"]:has(#pacey-dashboard-screen:not([hidden])) #pacey-content .pacey-activity-month-header {
-    border-bottom-color: color-mix(in srgb, #e8dfca 22%, transparent);
-}
+/* Dark mode needs no overrides here: every colour above is a plain token,
+   which the tokens file already swaps for the dark palette. */
