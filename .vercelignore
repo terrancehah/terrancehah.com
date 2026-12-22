@@ -93,3 +93,16 @@ uv.lock
 
 # OneCraft online server (deployed to Cloudflare, not Vercel)
 onecraft-online/
+
+# Internal notes and agent instructions — kept in git, never served. Exact
+# paths from the root, so nothing the site needs is caught by a wildcard.
+/AGENTS.md
+/README.md
+/.impeccable.md
+/.claude/
+/docs/
+/pacey/PRODUCT.md
+/pacey/.impeccable.md
+/pacey/pacey-writing-style.md
+/projects/biwa-ride/AGENTS.md
+/playground/PHILOSOPHY-SPHERE-STATUS.md

@@ -1807,7 +1807,8 @@
 #pacey-workout-sheet .pacey-workout-sheet,
 #pacey-readiness-review-modal .pacey-readiness-review-card,
 #pacey-past-races-modal .pacey-past-races-card,
-#pacey-goal-change-confirm .pacey-goal-change-card {
+#pacey-goal-change-confirm .pacey-goal-change-card,
+#pacey-delete-data-confirm .pacey-goal-change-card {
     position: relative;
     background-color: var(--pacey-plain-surface);
     background-image: none;
@@ -1868,7 +1869,8 @@
 #pacey-login-modal .pacey-auth-title,
 #pacey-readiness-review-modal .pacey-readiness-review-title,
 #pacey-past-races-modal .pacey-past-races-title,
-#pacey-goal-change-confirm .pacey-goal-change-title {
+#pacey-goal-change-confirm .pacey-goal-change-title,
+#pacey-delete-data-confirm .pacey-goal-change-title {
     font-family: var(--font-caveat);
     font-weight: 700;
     letter-spacing: 0;
@@ -1904,14 +1906,16 @@
 #pacey-workout-sheet .pacey-modal-close,
 #pacey-readiness-review-modal .pacey-modal-close,
 #pacey-past-races-modal .pacey-modal-close,
-#pacey-goal-change-confirm .pacey-modal-close { color: var(--pinboard-muted); border-radius: var(--pacey-radius-sm); }
+#pacey-goal-change-confirm .pacey-modal-close,
+#pacey-delete-data-confirm .pacey-modal-close { color: var(--pinboard-muted); border-radius: var(--pacey-radius-sm); }
 #pacey-plan-prefs-modal .pacey-modal-close:hover,
 #pacey-edit-goal-popup .pacey-modal-close:hover,
 #pacey-goal-reminder-popup .pacey-modal-close:hover,
 #pacey-workout-sheet .pacey-modal-close:hover,
 #pacey-readiness-review-modal .pacey-modal-close:hover,
 #pacey-past-races-modal .pacey-modal-close:hover,
-#pacey-goal-change-confirm .pacey-modal-close:hover { color: var(--pinboard-ink); background: var(--pinboard-paper-2); }
+#pacey-goal-change-confirm .pacey-modal-close:hover,
+#pacey-delete-data-confirm .pacey-modal-close:hover { color: var(--pinboard-ink); background: var(--pinboard-paper-2); }
 
 /* =====================================================================
    READINESS REVIEW MODAL — the six-area analysis as it stood before the
@@ -2223,7 +2227,9 @@
 #pacey-goal-reminder-popup .pacey-btn-secondary:hover,
 #pacey-workout-sheet .pacey-btn-secondary:hover,
 #pacey-login-modal .pacey-btn-secondary:hover,
-#pacey-goal-change-confirm .pacey-btn-secondary:hover {
+#pacey-goal-change-confirm .pacey-btn-secondary:hover,
+#pacey-delete-data-confirm .pacey-btn-secondary:hover,
+#pacey-settings-popup .pacey-btn-secondary:hover {
     background: color-mix(in srgb, var(--pacey-light) 88%, var(--pacey-navy));
 }
 
@@ -2281,6 +2287,12 @@
     margin-top: var(--pacey-space-md);
 }
 .pacey-goal-change-actions .pacey-btn { width: 100%; }
+.pacey-delete-data-error {
+    margin: 0;
+    font-family: var(--font-fuzzy);
+    font-size: var(--pacey-text-label);
+    color: var(--pacey-accent-red);
+}
 @media (min-width: 30rem) {
     .pacey-goal-change-actions { flex-direction: row; }
     .pacey-goal-change-actions .pacey-btn { flex: 1; }
@@ -2436,6 +2448,7 @@
 }
 
 #pacey-settings-popup #pacey-settings-logout-btn { font-family: var(--font-fuzzy); }
+#pacey-settings-popup #pacey-settings-delete-btn { margin-top: var(--pacey-space-sm); }
 
 /* =====================================================================
    LOADING OVERLAY — a plain card with a handwritten note

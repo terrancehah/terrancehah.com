@@ -150,7 +150,7 @@
          patches the UMD build above, not a second copy. -->
 		<script
 			defer
-			src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+			src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.js" integrity="sha384-FcQlsUOd0TJjROrBxhJdUhXTUgNJQxTMcxZe6nHbaEfFL1zjQ+bq/uRoBQxb0KMo" crossorigin="anonymous"></script>
 		<script type="importmap">
 			{
 				"imports": {
@@ -158,6 +158,15 @@
 					"chart.js/helpers": "/pacey/chartjs-roughness-shim.js",
 					"roughjs": "https://cdn.jsdelivr.net/npm/roughjs@4.6.6/+esm",
 					"d3-path": "https://cdn.jsdelivr.net/npm/d3-path@3.1.0/+esm"
+				},
+				"integrity": {
+					"https://cdn.jsdelivr.net/npm/chartjs-plugin-roughness@1.0.6/index.js": "sha384-UPMPd94rod4x+dnCq/LfH+03dcdWCriDrShyEZrNNwyR/TXCdJ1afUiAUjxKsTfw",
+					"https://cdn.jsdelivr.net/npm/chartjs-plugin-roughness@1.0.6/bar.element.patch.js": "sha384-MgQIf/52d2rYjkfbTNg+PSHOTu6Agb+4v77s72hMrhwzpj3SgDtqd9W0AACn/2W9",
+					"https://cdn.jsdelivr.net/npm/chartjs-plugin-roughness@1.0.6/context2d.patch.js": "sha384-WAApKl+gDGmUg+UuAO7pO68bhcvahnZp9DD2IEUZ+I7BjuJnfjrOVFfxmhmxtEKx",
+					"https://cdn.jsdelivr.net/npm/chartjs-plugin-roughness@1.0.6/filler.patch.js": "sha384-7A3A+dhlrUpaa0nK6gPSvT9SfIdfzkElphmYrbFFpEPIg5TRutKoZRj32uUDJ2ft",
+					"https://cdn.jsdelivr.net/npm/chartjs-plugin-roughness@1.0.6/path-operation-names.js": "sha384-XAd9Tp75FQStniEmNx29CXAQDpAG6PInEYvZ9pO3AYmsJ7Eq7+E5MDj8EBEiStq4",
+					"https://cdn.jsdelivr.net/npm/chartjs-plugin-roughness@1.0.6/path2d.patch.js": "sha384-rwvogaFGUY1JP+UPM6TbI1OTFkI1n0jNqE3qe418yZzoG+EAW+k7V69FmQ4sPkGI",
+					"https://cdn.jsdelivr.net/npm/chartjs-plugin-roughness@1.0.6/tooltip.patch.js": "sha384-uJLbNmReTBweD5h+qrkVSTlug3LgrF8lLDFBCEm4AUiiqYV67zClUmzItV0F9yyK"
 				}
 			}
 		</script>

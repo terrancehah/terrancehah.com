@@ -14,6 +14,7 @@ from typing import Optional, List, Any
 from pydantic import BaseModel
 import os
 import json
+import traceback
 # Add the api/ directory to Python's search path so lib._shared can be found
 # when running as a Vercel serverless function (cwd is project root, not api/)
 import sys
@@ -35,7 +36,7 @@ from lib._shared import (
     _save_persistent_course, _get_persistent_course, _course_prompt_block,
     _training_gain_per_km, _save_course_insight, _get_course_insight,
     _mileage_prompt_lines,
-    _call_ai, _phase_boundaries, _phase_for_days_left,
+    _call_ai, _clip_text, RateLimitExceeded, _phase_boundaries, _phase_for_days_left,
     _goal_target_seconds, _format_finish_time, _format_pace_per_km,
     _median, _fitness_medians, _fitness_samples, _long_run_samples, _cap_recent,
     _pace_str_sec, _pace_range_sec,
@@ -820,7 +821,7 @@ PHASE_LABELS = {
 }
 
 
-async def _plan_overview_insight(ctx: dict):
+async def _plan_overview_insight(ctx: dict, account: str):
     """One short coach line for the plan page race card (kind == "plan").
 
     Uses the same context the plan page already has — race goal, current
@@ -859,8 +860,10 @@ Return ONLY valid JSON:
 {{"insight": "..."}}"""
 
     try:
-        result = await _call_ai(prompt, api_key)
+        result = await _call_ai(prompt, api_key, account)
         insight = (result.get("insight") or "").strip()
+    except RateLimitExceeded:
+        raise
     except Exception:
         insight = ""
     if not insight:
@@ -961,6 +964,28 @@ async def coach_plan_get(token: str = "", action: str = ""):
     return JSONResponse(content={"course": _get_persistent_course(email)})
 
 
+def _clip_request(body: CoachPlanRequest):
+    """Cap the client's free text before it is stored or put in a prompt."""
+    body.intensity = body.intensity[:60]
+    body.distance_adj = body.distance_adj[:60]
+    body.workout = _clip_text(body.workout)
+    body.zones = _clip_text(body.zones, 60)
+    body.race_result = _clip_text(body.race_result, 60)
+    if body.context:
+        goal = body.context.get("race_goal")
+        body.context = _clip_text(body.context, 1000)
+        if goal:
+            body.context["race_goal"] = _clip_text(goal, 60)
+    if body.course:
+        # Only the parts that reach a prompt — the drawn route is one long
+        # string that must stay whole.
+        body.course = dict(body.course, **{k: _clip_text(body.course[k])
+                                           for k in ("meta", "aiSummary") if k in body.course})
+    for day in body.days:
+        day.workout = _clip_text(day.workout)
+        day.fingerprint = _clip_text(day.fingerprint, 20_000)
+
+
 @app.post("/")
 async def coach_plan(body: CoachPlanRequest):
     """Plan-cluster endpoint — dispatches on `action` (see CoachPlanRequest).
@@ -969,6 +994,7 @@ async def coach_plan(body: CoachPlanRequest):
     plan cluster stays within the Vercel Hobby function limit. The heavy plan
     generation lives in _generate_plan below.
     """
+    _clip_request(body)
     action = (body.action or "plan").strip().lower()
     if action == "compile":
         return await _compile_workout_action(body)
@@ -1090,8 +1116,10 @@ async def _course_insight_action(body: CoachPlanRequest):
     prompt = _build_course_insight_prompt(course, race_goal, training)
 
     try:
-        result = await _call_ai(prompt, api_key)
+        result = await _call_ai(prompt, api_key, email or body.token)
         insight = (result.get("insight") or "").strip()
+    except RateLimitExceeded:
+        raise
     except Exception:
         insight = ""
     if not insight:
@@ -1411,8 +1439,10 @@ async def _race_recap_action(body: CoachPlanRequest):
     prompt = _build_race_recap_prompt(race_goal, result, course, training_block)
 
     try:
-        parsed = await _call_ai(prompt, api_key)
+        parsed = await _call_ai(prompt, api_key, email or body.token)
         recap = (parsed.get("recap") or "").strip()
+    except RateLimitExceeded:
+        raise
     except Exception as e:
         # Logged, unlike the AI-radar handler: a bare 500 with no trace made that
         # failure undiagnosable from the server side.
@@ -1500,8 +1530,9 @@ async def _compile_workout_action(body: CoachPlanRequest):
         zones = {"Race": w.get("target_pace_min_per_km")}
     try:
         compiled = _compile_workout(w, zones, workout_type=w.get("type"))
-    except Exception as e:
-        return JSONResponse(status_code=500, content={"error": f"Could not compile workout: {str(e)}"})
+    except Exception:
+        traceback.print_exc()
+        return JSONResponse(status_code=500, content={"error": "Could not compile workout."})
     # The insight is regenerated on demand after an edit — never carry the old
     # one, which described the pre-edit session.
     compiled["insight"] = None
@@ -1580,8 +1611,9 @@ async def _schedule_plan_action(body: CoachPlanRequest):
                     "workout_id": workout_id,
                     "synced_at": _dt.now().isoformat(),
                 }
-        except Exception as e:
-            errors.append({"date": day.date, "error": str(e)})
+        except Exception:
+            traceback.print_exc()
+            errors.append({"date": day.date, "error": "This workout could not be sent."})
 
     _save_persistent_plan_syncs(email, receipts)
     return JSONResponse(content={"scheduled": scheduled, "errors": errors, "sync_history": receipts})
@@ -1610,7 +1642,7 @@ async def _workout_insight_action(body: CoachPlanRequest):
             _get_persistent_course(plan_email),
             _training_gain_per_km((_get_fitness_snapshot(plan_email) or {}).get("ui_activities")),
         )
-        return await _plan_overview_insight(plan_ctx)
+        return await _plan_overview_insight(plan_ctx, plan_email or body.token)
     race_goal = sess.get("race_goal")
     email = sess.get("email", "")
     workout = body.workout or {}
@@ -1766,8 +1798,10 @@ Return ONLY valid JSON:
 {{"insight": "..."}}"""
 
     try:
-        result = await _call_ai(prompt, api_key)
+        result = await _call_ai(prompt, api_key, email or body.token)
         insight = (result.get("insight") or "").strip()
+    except RateLimitExceeded:
+        raise
     except Exception:
         insight = ""
     if not insight:
@@ -1974,8 +2008,9 @@ async def _generate_plan(body: CoachPlanRequest):
         client = _get_garmin_client(token)
         try:
             history = _fetch_recent_activities_with_laps(client, days=14, goal_pace_ms=goal_pace_ms)
-        except Exception as e:
-            return JSONResponse(status_code=502, content={"error": f"Failed to fetch activities: {str(e)}"})
+        except Exception:
+            traceback.print_exc()
+            return JSONResponse(status_code=502, content={"error": "Failed to fetch activities."})
         physio = _fetch_physio_trends(client, days=60)
 
     # The calendar gets its own, wider history — see _ui_history_from_cache for
@@ -2437,15 +2472,18 @@ async def _generate_plan(body: CoachPlanRequest):
             plan_chunk = None
             for attempt in range(2):
                 try:
-                    plan_chunk = await _call_ai(prompt, api_key)
+                    plan_chunk = await _call_ai(prompt, api_key, email or token)
+                except RateLimitExceeded:
+                    raise  # weeks already built stay stored
                 except json.JSONDecodeError:
                     if attempt == 0:
                         continue
                     return JSONResponse(status_code=500, content={"error": "AI returned unparseable response."})
-                except Exception as e:
+                except Exception:
+                    traceback.print_exc()
                     if attempt == 0:
                         continue
-                    return JSONResponse(status_code=500, content={"error": f"Coach plan failed: {str(e)}"})
+                    return JSONResponse(status_code=500, content={"error": "Coach plan failed. Please try again."})
                 # A reply with no days would otherwise be padded into a whole
                 # week of rest days below, cached, and shown as a real week.
                 # Treat it like an unparseable reply: retry once, then fail
@@ -2666,13 +2704,16 @@ Return ONLY valid JSON:
 {{"week_start": "{plan_start.isoformat()}", "days": [{{"date": "YYYY-MM-DD", "day_of_week": "Mon", "is_rest": false, "workout": {{...}}}}, ...]}}"""
 
     try:
-        plan = await _call_ai(prompt, api_key)
+        plan = await _call_ai(prompt, api_key, email or token)
         if not isinstance(plan, dict):
             plan = {}
     except json.JSONDecodeError:
         return JSONResponse(status_code=500, content={"error": "AI returned unparseable response."})
-    except Exception as e:
-        return JSONResponse(status_code=500, content={"error": f"Coach plan failed: {str(e)}"})
+    except RateLimitExceeded:
+        raise
+    except Exception:
+        traceback.print_exc()
+        return JSONResponse(status_code=500, content={"error": "Coach plan failed. Please try again."})
 
     # Defensive: fill any missing/incorrect dates from the known plan window
     # so the frontend can always schedule each day reliably. The plan covers

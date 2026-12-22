@@ -75,7 +75,8 @@ async def onboarding_suggestions(token: str = "", explain: bool = False):
         if api_key:
             try:
                 parsed = await _call_ai(
-                    goal_explanation_prompt(options, reference, training), api_key)
+                    goal_explanation_prompt(options, reference, training), api_key,
+                    email or token)
                 explanations = parsed.get("explanations") or {}
                 attached = 0
                 for option in options:
@@ -126,6 +127,13 @@ async def onboarding(
     # Validate the session exists (raises 401 if not)
     sess = _get_session(token)
     email = sess.get("email", "")
+    # Cap the free text before it is stored or reaches a prompt.
+    race_name = race_name[:120]
+    (mode, purpose, distance, time_target, race_date, experience, weekly_mileage,
+     mileage_unit, fitness_race_distance, fitness_race_time, gender, age) = (
+        value[:60] for value in (
+            mode, purpose, distance, time_target, race_date, experience, weekly_mileage,
+            mileage_unit, fitness_race_distance, fitness_race_time, gender, age))
     if mode == "no_goal":
         if email:
             # A finished race is filed to history first — the tombstone

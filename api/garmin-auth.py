@@ -1,5 +1,6 @@
 """POST /api/garmin-auth — Authenticate with Garmin Connect and create a session."""
 
+from fastapi import Request
 from fastapi.responses import JSONResponse
 from datetime import datetime
 import uuid
@@ -17,7 +18,7 @@ from garminconnect import (
 import sys, os
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
-from lib._shared import GarminAuthRequest, _save_session, _update_session, _get_persistent_race_goal, _is_no_goal_marker, _get_latest_race_reference, _get_persistent_ai_cache, _get_persistent_coach_cache, create_app
+from lib._shared import GarminAuthRequest, _save_session, _update_session, _get_persistent_race_goal, _is_no_goal_marker, _get_latest_race_reference, _get_persistent_ai_cache, _get_persistent_coach_cache, create_app, _client_ip, _enforce_limit, _hashed
 
 # create_app() wraps the app with prefix-stripping + CORS middleware for
 # Vercel file-based mode (strips /api/garmin-auth so routes at "/" match)
@@ -123,6 +124,14 @@ def _auth_error_response(err: Exception):
 _MFA_PENDING: dict = {}
 _MFA_TTL_SECONDS = 300
 _MFA_MAX_PENDING = 50
+# Wrong codes before the pending login is dropped.
+_MFA_MAX_WRONG = 5
+
+_TOO_MANY_SIGN_INS = "Too many sign-in attempts. Please wait a while and try again."
+
+
+def _limit_ip(ip: str):
+    _enforce_limit(f"auth-ip:{_hashed(ip)}", 20, 900, _TOO_MANY_SIGN_INS)
 
 
 def _stash_mfa_client(client, email: str) -> str:
@@ -162,7 +171,7 @@ def _mfa_expired_response():
 
 
 @app.post("/")
-async def garmin_auth(body: GarminAuthRequest):
+async def garmin_auth(body: GarminAuthRequest, request: Request = None):
     """Authenticate with Garmin Connect and create a session.
 
     Two calls for an account with two-factor enabled: the password step answers
@@ -176,12 +185,20 @@ async def garmin_auth(body: GarminAuthRequest):
     """
     # Second step — a code for a login already in progress.
     if body.mfa_token:
+        _limit_ip(_client_ip(request))
         return await _resume_mfa_login(body)
 
     if not body.email or not body.password:
         return JSONResponse(status_code=400, content={
             "error": "Email and password are required."
         })
+
+    # Checked before Garmin is contacted. The narrowest goes first and a
+    # refusal stops there, so one address cannot use up another's allowance.
+    ip = _client_ip(request)
+    _enforce_limit(f"auth-pair:{_hashed(ip + '|' + body.email.strip().lower())}", 8, 900, _TOO_MANY_SIGN_INS)
+    _limit_ip(ip)
+    _enforce_limit(f"auth-email:{_hashed(body.email)}", 40, 3600, _TOO_MANY_SIGN_INS)
 
     try:
         # return_on_mfa is a CONSTRUCTOR argument on Garmin, not a login() one:
@@ -226,6 +243,9 @@ async def _resume_mfa_login(body: GarminAuthRequest):
         # garminconnect >= 0.3.13 keeps the pending session alive after a bad
         # code, so a corrected retry works on the same instance. Put it back and
         # let the runner fix the code rather than restarting the whole login.
+        entry["wrong"] = entry.get("wrong", 0) + 1
+        if entry["wrong"] >= _MFA_MAX_WRONG:
+            return _mfa_expired_response()
         _MFA_PENDING[body.mfa_token] = entry
         if "mfa" in str(e).lower() or "verification" in str(e).lower():
             return JSONResponse(status_code=409, content={

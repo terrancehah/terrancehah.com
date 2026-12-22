@@ -7,6 +7,7 @@ share one serverless function; mode=mileage serves the weekly buckets.
 The per-run insight lives here too, beside the list it is asked from.
 """
 
+import traceback
 from fastapi.responses import JSONResponse
 from datetime import datetime, date, timedelta
 from typing import Optional
@@ -23,7 +24,7 @@ from lib._shared import (
     _call_ai, _fetch_lap_summaries, _format_finish_time, _format_pace_per_km,
     _get_activity_insight, _save_activity_insight,
     _get_race_history, _race_distance_km, _goal_target_seconds, _parse_float,
-    _activity_insight_context_key,
+    _activity_insight_context_key, _clip_text, RateLimitExceeded,
 )
 
 # create_app() wraps the app with prefix-stripping + CORS middleware for
@@ -40,6 +41,13 @@ async def activities(token: str = "", limit: int = 10, offset: int = 0, mode: st
     directly to the start parameter. We fetch more than requested to
     account for non-running activities that get filtered out.
     """
+    # Checked before any saved data is served: another warm instance may still
+    # remember a logged-out token's email.
+    sess = _get_session(token)
+    limit = max(1, min(50, limit))
+    offset = max(0, offset)
+    weeks = max(1, min(52, weeks))
+
     # Weekly-mileage mode (merged from weekly-mileage.py) — grouped buckets
     # served from the Redis bundle when available, else a Garmin fetch.
     if mode == "mileage":
@@ -58,8 +66,9 @@ async def activities(token: str = "", limit: int = 10, offset: int = 0, mode: st
             # dropping treadmill runs from this chart; filtering on typeKey
             # below keeps this in step with the activities list.
             mileage_activities = client.get_activities_by_date(start_str, end_str)
-        except Exception as e:
-            return JSONResponse(status_code=502, content={"error": f"Failed to fetch activities: {str(e)}"})
+        except Exception:
+            traceback.print_exc()
+            return JSONResponse(status_code=502, content={"error": "Failed to fetch activities."})
 
         week_buckets = {}
         for i in range(weeks):
@@ -113,11 +122,8 @@ async def activities(token: str = "", limit: int = 10, offset: int = 0, mode: st
     # tombstone shifts that baseline, so raw summaries are re-tagged on the
     # spot and a tag-only legacy bundle falls through to a normal fetch;
     # either way page one can never disagree with the pages after it.
-    sess = _get_session(token)
     pace_reference = _get_latest_race_reference(sess)
     classification_pace_ms = _classification_pace_ms(sess)
-    if limit <= 0:
-        return JSONResponse(content={"activities": [], "pace_reference": pace_reference, "next_offset": None})
     if offset == 0:
         cached = _get_cached_garmin_data(token)
         if cached and "ui_source_offsets" in cached:
@@ -143,8 +149,9 @@ async def activities(token: str = "", limit: int = 10, offset: int = 0, mode: st
     fetch_limit = max(limit * 3, 30) if offset == 0 else limit * 3
     try:
         activities = client.get_activities(offset, fetch_limit)
-    except Exception as e:
-        return JSONResponse(status_code=502, content={"error": f"Failed to fetch activities: {str(e)}"})
+    except Exception:
+        traceback.print_exc()
+        return JSONResponse(status_code=502, content={"error": "Failed to fetch activities."})
 
     # Filter to allowed activity types (running + cross-training) and convert
     # to slim format. _slim_activity handles both running (pace-based tag) and
@@ -270,7 +277,7 @@ async def activity_insight(body: ActivityInsightRequest):
     sess = _get_session(body.token)
     email = sess.get("email", "") if isinstance(sess, dict) else ""
     race_goal = sess.get("race_goal") if isinstance(sess, dict) else None
-    activity = body.activity or {}
+    activity = _clip_text(body.activity or {}, 60)
     activity_id = activity.get("id")
     if not activity_id:
         return JSONResponse(status_code=400, content={"error": "Activity required."})
@@ -469,8 +476,10 @@ async def activity_insight(body: ActivityInsightRequest):
     ]
 
     try:
-        parsed = await _call_ai("\n".join(lines), api_key)
+        parsed = await _call_ai("\n".join(lines), api_key, email or body.token)
         insight = (parsed.get("insight") or "").strip()
+    except RateLimitExceeded:
+        raise
     except Exception as e:
         print(f"activity-insight failed: {e}")
         insight = ""

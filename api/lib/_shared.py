@@ -21,10 +21,12 @@ import os
 import hashlib
 import json
 import re
+import time
 import uuid
 import traceback
 from datetime import datetime, date, timedelta, timezone
 from typing import Dict, Optional
+from urllib.parse import parse_qsl, urlencode
 from pydantic import BaseModel
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -72,6 +74,85 @@ class _StripPrefixMiddleware:
         await self.app(scope, receive, send)
 
 
+# The largest legitimate Pacey body is the distilled race-course record (200
+# route points, a 180-bucket profile, the climbs): some tens of KB. 1 MiB leaves
+# well over ten times that. The posture analyser takes photos and enforces its
+# own 4 MiB, so it is let through to do that itself.
+MAX_BODY_BYTES = 1024 * 1024
+_BODY_LIMITS = {"analyse": 5 * 1024 * 1024}
+
+
+class _RequestGuardMiddleware:
+    """Keeps session tokens out of URLs and oversized bodies out of memory.
+
+    An `Authorization: Bearer <token>` header is copied into the query string as
+    `token` (replacing any there), so the GET/DELETE handlers need no change.
+    The scope is copied first, so the outer request line never carries it.
+
+    The body is counted as it streams in (Content-Length alone can lie or be
+    absent), then replayed to the app.
+    """
+
+    def __init__(self, app, max_body):
+        self.app = app
+        self.max_body = max_body
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        headers = dict(scope.get("headers") or [])
+        scheme, _, token = headers.get(b"authorization", b"").decode("latin-1").partition(" ")
+        if scheme.lower() == "bearer" and token.strip():
+            pairs = [(k, v) for k, v in parse_qsl(scope.get("query_string", b"").decode("latin-1"),
+                                                  keep_blank_values=True) if k != "token"]
+            pairs.append(("token", token.strip()))
+            scope = dict(scope, query_string=urlencode(pairs).encode("latin-1"))
+
+        too_large = JSONResponse(status_code=413, content={"error": "That is too much data to send at once."})
+        try:
+            declared = int(headers.get(b"content-length", b"0"))
+        except ValueError:
+            declared = 0
+        if declared > self.max_body:
+            await too_large(scope, receive, send)
+            return
+        body = bytearray()
+        while True:
+            message = await receive()
+            if message["type"] != "http.request":
+                return  # the client went away
+            body += message.get("body", b"")
+            if len(body) > self.max_body:
+                await too_large(scope, receive, send)
+                return
+            if not message.get("more_body"):
+                break
+        replayed = False
+
+        async def replay():
+            nonlocal replayed
+            if replayed:
+                return await receive()
+            replayed = True
+            return {"type": "http.request", "body": bytes(body), "more_body": False}
+
+        await self.app(scope, replay, send)
+
+
+class RateLimitExceeded(Exception):
+    """A runner is over one of the limits below. Answered as a 429 by create_app.
+
+    Deliberately not an HTTPException: handlers with a broad `except Exception`
+    around an AI call must re-raise this one.
+    """
+
+    def __init__(self, message: str, retry_after: int):
+        super().__init__(message)
+        self.message = message
+        self.retry_after = retry_after
+
+
 def create_app(function_name: str) -> FastAPI:
     """Create a FastAPI app configured for Vercel file-based serverless mode.
 
@@ -91,6 +172,11 @@ def create_app(function_name: str) -> FastAPI:
     # before FastAPI's router sees the path).
     app.add_middleware(_StripPrefixMiddleware, function_name=function_name)
 
+    # Header token and body size cap — inside CORS so a 413 still carries its
+    # headers.
+    app.add_middleware(_RequestGuardMiddleware,
+                       max_body=_BODY_LIMITS.get(function_name, MAX_BODY_BYTES))
+
     # Add CORS second (becomes outer middleware — handles preflight OPTIONS
     # and injects CORS headers on all responses).
     app.add_middleware(
@@ -98,7 +184,6 @@ def create_app(function_name: str) -> FastAPI:
         allow_origins=[
             "http://localhost:3000",
             "http://127.0.0.1:3000",
-            "https://*.vercel.app",
             "https://terrancehah.com",
         ],
         allow_credentials=True,
@@ -110,12 +195,20 @@ def create_app(function_name: str) -> FastAPI:
     # non-JSON "Internal Server Error", which the client cannot parse (Safari
     # reports that as "The string did not match the expected pattern") and
     # which hides the cause. Log the traceback and answer with JSON instead.
+    @app.exception_handler(RateLimitExceeded)
+    async def _rate_limited(request, exc):
+        return JSONResponse(
+            status_code=429,
+            headers={"Retry-After": str(exc.retry_after)},
+            content={"error": exc.message, "rate_limited": True},
+        )
+
     @app.exception_handler(Exception)
     async def _unhandled_exception(request, exc):
         print("".join(traceback.format_exception(type(exc), exc, exc.__traceback__)))
         return JSONResponse(
             status_code=500,
-            content={"error": f"{type(exc).__name__}: {exc}"},
+            content={"error": "Something went wrong on our side. Please try again."},
         )
 
     return app
@@ -183,6 +276,111 @@ _local_sessions: Dict[str, dict] = {}
 # Redis key prefix and session TTL (sliding expiration)
 SESSION_PREFIX = "race:session:"
 SESSION_TTL = 3600 * 24 * 7  # 7 days — refreshed on each successful access
+
+
+# --- Rate limits (fixed window, Redis or in-memory) ---
+
+RATE_LIMIT_PREFIX = "race:limit:"
+# key -> (count, expires_at), only used without Redis.
+_local_limits: Dict[str, tuple] = {}
+
+
+def _hashed(value: str) -> str:
+    """Emails and IP addresses never appear in a key as written."""
+    return hashlib.sha256(str(value or "").strip().lower().encode()).hexdigest()[:32]
+
+
+def _client_ip(request) -> str:
+    if request is None:
+        return "unknown"
+    forwarded = (request.headers.get("x-forwarded-for") or "").split(",")[0]
+    return ((request.headers.get("x-real-ip") or "").strip() or forwarded.strip()
+            or (request.client.host if request.client else "unknown"))
+
+
+def _over_limit(name: str, limit: int, window: int) -> int:
+    """Count one use. Returns 0 when allowed, else the seconds until the window
+    ends. Windows are aligned to the epoch, so an 86400 one is the UTC day.
+    A Redis failure is logged and allowed: a limit must never lock runners out.
+    """
+    now = int(time.time())
+    key = f"{RATE_LIMIT_PREFIX}{name}:{now // window}"
+    retry_after = window - now % window
+    if _redis:
+        try:
+            count = _redis.incr(key)
+            if count == 1:
+                _redis.expire(key, window)
+        except Exception:
+            traceback.print_exc()
+            return 0
+    else:
+        for stale in [k for k, v in _local_limits.items() if v[1] <= now]:
+            _local_limits.pop(stale, None)
+        count = _local_limits.get(key, (0, 0))[0] + 1
+        _local_limits[key] = (count, now + retry_after)
+    return retry_after if count > limit else 0
+
+
+def _enforce_limit(name: str, limit: int, window: int, message: str):
+    retry_after = _over_limit(name, limit, window)
+    if retry_after:
+        raise RateLimitExceeded(message, retry_after)
+
+
+# --- AI spending limits ---
+#
+# A full rebuild of the longest block (182 days) is 27 week calls, 54 if every
+# week needs its retry. 300 a day is about eight full rebuilds (216) plus the
+# readiness, insight and recap calls.
+AI_ACCOUNT_DAILY_LIMIT = 300
+AI_DAILY_LIMIT = 3000
+# The largest real prompts (the readiness read, or a plan week with two weeks of
+# lap detail) are under 100,000 characters.
+AI_PROMPT_MAX_CHARS = 400_000
+
+
+def _env_int(name: str, default: int) -> int:
+    try:
+        return int(os.getenv(name) or default)
+    except ValueError:
+        return default
+
+
+def _reserve_ai_call(prompt: str, account: str):
+    """Call before every real OpenAI request made for a runner.
+
+    `account` is the runner's email (the session token if there is none).
+    Cached answers never reach this.
+    """
+    if len(prompt) > AI_PROMPT_MAX_CHARS:
+        raise ValueError(f"AI prompt too large ({len(prompt)} characters)")
+    _enforce_limit(f"ai:{_hashed(account)}",
+                   _env_int("PACEY_AI_ACCOUNT_DAILY_LIMIT", AI_ACCOUNT_DAILY_LIMIT), 86400,
+                   "You have used today's coaching requests. They reset at midnight UTC.")
+    _enforce_limit("ai-all", _env_int("PACEY_AI_DAILY_LIMIT", AI_DAILY_LIMIT), 86400,
+                   "The coach is fully booked for today. Please try again after midnight UTC.")
+
+
+# --- Client text caps ---
+#
+# Free text from the browser is clipped before it is stored or put in a prompt.
+# The fingerprint is the client's own copy of a whole workout, compared exactly.
+_TEXT_LIMITS = {
+    "name": 200, "race_name": 120, "title": 200, "description": 1000,
+    "detail": 1000, "trajectory_note": 500, "fingerprint": 20_000,
+}
+
+
+def _clip_text(value, limit: int = 200):
+    """Every string inside `value` cut to its field's cap, else to `limit`."""
+    if isinstance(value, str):
+        return value[:limit]
+    if isinstance(value, dict):
+        return {k: _clip_text(v, _TEXT_LIMITS.get(k, limit)) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_clip_text(v, limit) for v in value]
+    return value
 
 
 def _save_session(token: str, data: dict, ttl: int = SESSION_TTL):
@@ -321,6 +519,7 @@ def _update_session(token: str, updates: dict):
 
 def _delete_session(token: str):
     """Remove a session from Redis (or local fallback)."""
+    _token_email_memo.pop(token, None)
     if _redis:
         _redis.delete(f"{SESSION_PREFIX}{token}")
     else:
@@ -2653,8 +2852,12 @@ def _phase_for_days_left(days_left, boundaries=None):
     return "build"
 
 
-async def _call_ai(prompt, api_key):
-    """One AI call returning parsed JSON (the chunk's days array)."""
+async def _call_ai(prompt, api_key, account):
+    """One AI call returning parsed JSON (the chunk's days array).
+
+    Raises RateLimitExceeded once `account` is over its daily cap.
+    """
+    _reserve_ai_call(prompt, account)
     ai_client = AsyncOpenAI(api_key=api_key)
     response = await ai_client.chat.completions.create(
         model="gpt-5.6-luna",
@@ -3408,3 +3611,119 @@ def _append_workout_step(step: dict, out: list, level: int, pace_zones: dict | N
             step_pace = main_pace or pace_zones.get(workout_type) or pace_zones.get("Easy")
 
     out.append({"type": kind, "detail": detail, "level": level, "pace": step_pace})
+
+
+# --- Delete everything stored for one account ---
+#
+# Every store keyed by the runner's email must be listed here.
+
+# One key per email. The unversioned AI and fitness keys are older formats;
+# the AI one never expired.
+_ACCOUNT_KEY_PREFIXES = (
+    RACE_GOAL_PREFIX, RACE_HISTORY_PREFIX, ACTIVITY_INSIGHT_PREFIX,
+    AI_CACHE_PREFIX, "race:ai-cache:", "race:ai-cache:v2:",
+    COACH_CACHE_PREFIX, COACH_PREFS_PREFIX, PLAN_SYNC_PREFIX,
+    FITNESS_CACHE_PREFIX, "race:fitness:",
+    COURSE_CACHE_PREFIX, COURSE_INSIGHT_PREFIX,
+    f"{GARMIN_CACHE_PREFIX}runner:",
+)
+
+
+def _keys_with_prefix(prefix: str) -> list:
+    """Stored keys that really start with `prefix`, whatever characters it has."""
+    if not _redis:
+        return [k for k in list(_local_sessions) if k.startswith(prefix)]
+    pattern = re.sub(r"([\\*?\[\]])", r"\\\1", prefix) + "*"
+    found, cursor = [], 0
+    while True:
+        cursor, keys = _redis.scan(cursor, match=pattern, count=500)
+        for key in keys:
+            if isinstance(key, bytes):
+                key = key.decode()
+            if key.startswith(prefix):
+                found.append(key)
+        if str(cursor) in ("0", "b'0'"):
+            return found
+
+
+def _account_sessions(email: str) -> dict:
+    """{token: email as that session stored it} for every session of the account."""
+    wanted = email.strip().lower()
+    if _redis:
+        keys = _keys_with_prefix(SESSION_PREFIX)
+        records = []
+        for i in range(0, len(keys), 100):
+            batch = keys[i:i + 100]
+            records += [(k[len(SESSION_PREFIX):], v) for k, v in zip(batch, _redis.mget(*batch))]
+    else:
+        records = [(k, v) for k, v in list(_local_sessions.items()) if not k.startswith("race:")]
+    matches = {}
+    for token, sess in records:
+        try:
+            if isinstance(sess, (str, bytes)):
+                sess = json.loads(sess)
+            stored = sess.get("email") or ""
+        except (ValueError, AttributeError):
+            continue
+        if stored.strip().lower() == wanted:
+            matches[token] = stored
+    return matches
+
+
+def _delete_account_data(email: str, token: str) -> bool:
+    """Permanently remove everything Pacey stores for `email`, then its sessions.
+
+    Returns False if anything could not be removed; the caller's session is
+    then kept so the runner can try again. Rate-limit counters stay.
+    """
+    def delete(key):
+        if _redis:
+            _redis.delete(key)
+        else:
+            _local_sessions.pop(key, None)
+
+    try:
+        sessions = _account_sessions(email) if email else {}
+    except Exception:
+        traceback.print_exc()
+        return False
+    forms = set()
+    for value in [email, *sessions.values()]:
+        forms.update({value, value.lower(), value.strip().lower()})
+    forms.discard("")
+
+    ok = True
+    keys = {f"{prefix}{form}" for prefix in _ACCOUNT_KEY_PREFIXES for form in forms}
+    # Token-keyed Garmin data, saved when a session had no email.
+    keys.update(f"{GARMIN_CACHE_PREFIX}token:{t}" for t in {token, *sessions})
+    for form in forms:
+        # Families with a suffix. The suffix is checked too, so one address can
+        # never reach into another's keys.
+        for prefix, suffix in ((f"{COACH_CHUNK_PREFIX}{form}:", r"[0-9a-f]{16}"),
+                               (f"{LAP_CACHE_PREFIX}{form}:", r"(tag|splits):.*")):
+            try:
+                keys.update(k for k in _keys_with_prefix(prefix)
+                            if re.fullmatch(suffix, k[len(prefix):], re.S))
+            except Exception:
+                traceback.print_exc()
+                ok = False
+    for key in keys:
+        try:
+            delete(key)
+        except Exception:
+            traceback.print_exc()
+            ok = False
+    for memo_key in [k for k in list(_lap_memo)
+                     if any(k.startswith(f"{LAP_CACHE_PREFIX}{form}:") for form in forms)]:
+        _lap_memo.pop(memo_key, None)
+    if not ok:
+        return False
+
+    # The caller's own session goes last.
+    for other in [*(t for t in sessions if t != token), token]:
+        try:
+            _delete_session(other)
+        except Exception:
+            traceback.print_exc()
+            return False
+    return True

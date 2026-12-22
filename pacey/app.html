@@ -66,7 +66,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <!-- Preconnect to JSDelivr CDN for Chart.js — saves connection time
          when the deferred script loads -->
-    <link rel="preconnect" href="https://cdn.jsdelivr.net">
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
     <!-- Load Google Fonts via <link> instead of @import — @import inside
          a <style> tag is render-blocking and prevents preconnect from
          helping. <link> with display=swap lets text render immediately
@@ -83,7 +83,7 @@
          The dashboard JS waits for DOMContentLoaded before using Chart,
          so deferring this script is safe and saves ~1,830ms of
          render-blocking time. -->
-    <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.js" integrity="sha384-FcQlsUOd0TJjROrBxhJdUhXTUgNJQxTMcxZe6nHbaEfFL1zjQ+bq/uRoBQxb0KMo" crossorigin="anonymous"></script>
 
     <!-- Hand-drawn chart styling — chartjs-plugin-roughness routes Chart.js's
          canvas drawing through rough.js, so the bars and points come out
@@ -100,6 +100,15 @@
         "chart.js/helpers": "/pacey/chartjs-roughness-shim.js",
         "roughjs": "https://cdn.jsdelivr.net/npm/roughjs@4.6.6/+esm",
         "d3-path": "https://cdn.jsdelivr.net/npm/d3-path@3.1.0/+esm"
+      },
+      "integrity": {
+        "https://cdn.jsdelivr.net/npm/chartjs-plugin-roughness@1.0.6/index.js": "sha384-UPMPd94rod4x+dnCq/LfH+03dcdWCriDrShyEZrNNwyR/TXCdJ1afUiAUjxKsTfw",
+        "https://cdn.jsdelivr.net/npm/chartjs-plugin-roughness@1.0.6/bar.element.patch.js": "sha384-MgQIf/52d2rYjkfbTNg+PSHOTu6Agb+4v77s72hMrhwzpj3SgDtqd9W0AACn/2W9",
+        "https://cdn.jsdelivr.net/npm/chartjs-plugin-roughness@1.0.6/context2d.patch.js": "sha384-WAApKl+gDGmUg+UuAO7pO68bhcvahnZp9DD2IEUZ+I7BjuJnfjrOVFfxmhmxtEKx",
+        "https://cdn.jsdelivr.net/npm/chartjs-plugin-roughness@1.0.6/filler.patch.js": "sha384-7A3A+dhlrUpaa0nK6gPSvT9SfIdfzkElphmYrbFFpEPIg5TRutKoZRj32uUDJ2ft",
+        "https://cdn.jsdelivr.net/npm/chartjs-plugin-roughness@1.0.6/path-operation-names.js": "sha384-XAd9Tp75FQStniEmNx29CXAQDpAG6PInEYvZ9pO3AYmsJ7Eq7+E5MDj8EBEiStq4",
+        "https://cdn.jsdelivr.net/npm/chartjs-plugin-roughness@1.0.6/path2d.patch.js": "sha384-rwvogaFGUY1JP+UPM6TbI1OTFkI1n0jNqE3qe418yZzoG+EAW+k7V69FmQ4sPkGI",
+        "https://cdn.jsdelivr.net/npm/chartjs-plugin-roughness@1.0.6/tooltip.patch.js": "sha384-uJLbNmReTBweD5h+qrkVSTlug3LgrF8lLDFBCEm4AUiiqYV67zClUmzItV0F9yyK"
       }
     }
     </script>
@@ -136,11 +145,11 @@
     <link href="/pacey/pinboard-activities.css?v=20261222c" rel="stylesheet">
     <link href="/pacey/pinboard-readiness.css?v=20261222c" rel="stylesheet">
     <link href="/pacey/pinboard-plan.css?v=20261222c" rel="stylesheet">
-    <link href="/pacey/pinboard-overlays.css?v=20261222c" rel="stylesheet">
+    <link href="/pacey/pinboard-overlays.css?v=20261223a" rel="stylesheet">
     <link href="/pacey/pinboard-course.css?v=20261222c" rel="stylesheet">
     <!-- MapLibre GL — the race-course map. Raster/vector basemap tiles come
          from OpenFreeMap (free, no key); MapLibre renders and styles them. -->
-    <link href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/maplibre-gl.css" integrity="sha384-uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK" crossorigin="anonymous" rel="stylesheet">
 </head>
 
 <body class="m-0 relative h-full bg-white overflow-x-hidden">
@@ -1517,6 +1526,7 @@
                 </div>
                 <div class="pacey-settings-popup-footer">
                     <button class="pacey-btn pacey-btn-danger" id="pacey-settings-logout-btn">Disconnect Garmin</button>
+                    <button class="pacey-btn pacey-btn-secondary" id="pacey-settings-delete-btn" type="button" hidden>Delete my Pacey data</button>
                 </div>
             </div>
         </div>
@@ -1917,6 +1927,30 @@
             </div>
         </div>
 
+        <!-- Delete my data confirmation — same shape as the goal change one. -->
+        <div class="pacey-modal-overlay" id="pacey-delete-data-confirm" hidden role="dialog" aria-modal="true" aria-label="Delete your Pacey data">
+            <div class="pacey-goal-change-card">
+                <button class="pacey-modal-close" id="pacey-delete-data-close" type="button" title="Close" aria-label="Close delete data dialog">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+                <div class="pacey-goal-change-header">
+                    <h3 class="pacey-goal-change-title">Delete your Pacey data?</h3>
+                </div>
+                <div class="pacey-goal-change-body">
+                    <p class="pacey-goal-change-lead">This removes your goals, race history, training plan, coach notes and saved Garmin data from Pacey for good.</p>
+                    <p class="pacey-goal-change-note">Your Garmin account and workouts already sent to Garmin are not touched.</p>
+                    <p class="pacey-delete-data-error" id="pacey-delete-data-error" role="alert" hidden></p>
+                </div>
+                <div class="pacey-goal-change-actions">
+                    <button class="pacey-btn pacey-btn-secondary" id="pacey-delete-data-keep" type="button">Keep my data</button>
+                    <button class="pacey-btn pacey-btn-danger" id="pacey-delete-data-proceed" type="button">
+                        <span class="pacey-btn-text">Delete my data</span>
+                        <span class="pacey-btn-spinner" hidden></span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
         <!-- ========== GOAL CHANGE CONFIRMATION ========== -->
         <!-- Shown before a goal change that would discard a plan the runner is
              still following — a block mid-training, or a plan built for a race
@@ -2087,7 +2121,7 @@
          runs first, then this script, then DOMContentLoaded fires. -->
     <!-- MapLibre GL JS must be present before pacey.js builds the course map.
          Deferred, so execution order is preserved. -->
-    <script defer src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/maplibre-gl.js" integrity="sha384-nXMl9YiLoSG5KBPTFgvxVuIqQQcqIvo0bFrvoEaGJC6r7IibIzF1S36Zbf/sKBtL" crossorigin="anonymous"></script>
     <!-- Course analysis (GPX parsing + elevation filtering) must load before
          pacey.js, which reads the window.PaceyCourse global. Classic script,
          so defer preserves execution order. -->
@@ -2096,6 +2130,6 @@
          landing's sample previews, so the two surfaces can't drift -->
     <script defer src="/pacey/pacey-sample.js"></script>
     <script defer src="/pacey/pacey-radar.js"></script>
-    <script defer src="/pacey/pacey.js?v=20261222d"></script>
+    <script defer src="/pacey/pacey.js?v=20261223a"></script>
 </body>
 </html>

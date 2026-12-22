@@ -185,12 +185,13 @@ document.addEventListener('DOMContentLoaded', function () {
     // =========================================================================
 
     async function apiCall(method, path, body = null, isForm = false) {
-        let url = `${API_BASE}/${path}`;
-        if (method === 'GET' && sessionToken) {
-            const sep = url.includes('?') ? '&' : '?';
-            url = `${url}${sep}token=${encodeURIComponent(sessionToken)}`;
-        }
+        const url = `${API_BASE}/${path}`;
         const options = { method };
+        // GET and DELETE carry the session in a header, never in the URL —
+        // URLs end up in server logs and history.
+        if ((method === 'GET' || method === 'DELETE') && sessionToken) {
+            options.headers = { Authorization: `Bearer ${sessionToken}` };
+        }
         if (body && isForm) {
             const formData = new FormData();
             for (const [k, v] of Object.entries(body)) formData.append(k, v);
@@ -202,6 +203,14 @@ document.addEventListener('DOMContentLoaded', function () {
             options.body = JSON.stringify(payload);
         }
         return fetch(url, options);
+    }
+
+    // The server's own sentence for too many requests (429, rate_limited) or
+    // a request too large (413); '' for every other answer, so each feature
+    // keeps its usual copy.
+    function limitMessage(resp, data) {
+        const limited = resp.status === 413 || (resp.status === 429 && !!(data && data.rate_limited));
+        return limited && data && typeof data.error === 'string' ? data.error : '';
     }
 
     // Retry a data request once on 401. The backend silently refreshes the
@@ -2911,16 +2920,17 @@ document.addEventListener('DOMContentLoaded', function () {
     // One slot's honest note — when the prose cannot be had (demo, no key,
     // AI trouble, evidence that moved mid-flight) it says so plainly rather
     // than wearing a fake coach's voice.
-    function markGoalExplanationUnavailable(i) {
+    function markGoalExplanationUnavailable(i, message = '') {
         const slot = $(`#pacey-goal-suggestion-why-${i}`);
         if (slot) {
             slot.setAttribute('data-explain-state', 'unavailable');
             slot.innerHTML = '<p class="pacey-goal-suggestion-why-unavailable">The coach&rsquo;s perspective isn&rsquo;t available for this option.</p>';
+            if (message) slot.firstElementChild.textContent = message;
         }
     }
 
-    function markGoalExplanationsUnavailable() {
-        goalSuggestionsData.forEach((s, i) => markGoalExplanationUnavailable(i));
+    function markGoalExplanationsUnavailable(message) {
+        goalSuggestionsData.forEach((s, i) => markGoalExplanationUnavailable(i, message));
     }
 
     // Phase two: the options are already on screen and usable — this request
@@ -2963,7 +2973,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 });
                 return;
             }
-            markGoalExplanationsUnavailable();
+            markGoalExplanationsUnavailable(limitMessage(resp, data));
         } catch (err) {
             if (req !== goalSuggestionsReq || !box || box.hidden) return;
             markGoalExplanationsUnavailable();
@@ -3180,7 +3190,7 @@ document.addEventListener('DOMContentLoaded', function () {
             });
             const data = await resp.json();
             if (!resp.ok || !data.recap) {
-                setText(RACE_RECAP_UNAVAILABLE);
+                setText(limitMessage(resp, data) || RACE_RECAP_UNAVAILABLE);
                 return;
             }
             writeRaceRecapCache(state, data.recap);
@@ -5285,6 +5295,16 @@ document.addEventListener('DOMContentLoaded', function () {
                 el.insightLoading.hidden = true;
                 return;
             }
+            // Over the limit: say so in the block, and remember it for this
+            // course so a re-render does not ask again.
+            const limited = limitMessage(resp, data);
+            if (limited && courseRecord === rec) {
+                courseInsight = { text: limited, fingerprint };
+                el.insightText.textContent = limited;
+                el.insightText.hidden = false;
+                el.insightLoading.hidden = true;
+                return;
+            }
         } catch (e) {
             // Offline or signed out — fall through and hide the block.
         } finally {
@@ -5787,6 +5807,9 @@ document.addEventListener('DOMContentLoaded', function () {
                     loadMoreBtn.textContent = 'Load more';
                     loadMoreBtn.disabled = false;
                 }
+            } else if (loadMoreBtn) {
+                loadMoreBtn.textContent = 'Load more';
+                loadMoreBtn.disabled = false;
             }
         } catch (err) {
             console.error('Load more activities error:', err);
@@ -7921,7 +7944,7 @@ document.addEventListener('DOMContentLoaded', function () {
         }
         if (entry.status === 'loading') return activityInsightSkeletonHtml();
         if (entry.status === 'error') {
-            return '<p class="pacey-activity-insight-error">Could not write your insight right now. Try again later.</p>';
+            return `<p class="pacey-activity-insight-error">${escapeHtml(entry.message || 'Could not write your insight right now. Try again later.')}</p>`;
         }
         return `<p class="pacey-activity-insight-text">${escapeHtml(entry.text)}</p>`;
     }
@@ -7964,7 +7987,7 @@ document.addEventListener('DOMContentLoaded', function () {
             const data = await resp.json();
             activityInsights.set(key, resp.ok && data.insight
                 ? { status: 'ok', text: data.insight }
-                : { status: 'error' });
+                : { status: 'error', message: limitMessage(resp, data) });
         } catch (err) {
             activityInsights.set(key, { status: 'error' });
         }
@@ -9310,6 +9333,22 @@ document.addEventListener('DOMContentLoaded', function () {
         readinessUpdatedEl.hidden = false;
     }
 
+    // Paint a stored insights payload — radar, pillars and The Big Picture.
+    function renderAISummary(cached) {
+        showRadarSkeleton(false);
+        renderRadarChart(cached);
+        renderPillars(cached, normalizeOverallInsight(cached.overall, cached));
+        renderReadinessUpdated(cached.generated_at || readAICacheTimestamp());
+        // Use the AI-provided overall insight if present; fall back to
+        // deriveOverallInsight for cached responses from before the
+        // overall field was added to the API response, or when the
+        // cached overall object is missing topStrength/topGap.
+        renderOverallInsight(normalizeOverallInsight(cached.overall, cached));
+        // Hide the regenerate button in demo mode — there's no real AI
+        // call to refresh, so the action is meaningless for demo users.
+        refreshAnalysisBtn.hidden = window.__demoMode;
+    }
+
     async function loadAISummary(forceRefresh = false) {
         // Post-race the six-area analysis has nothing left to measure: it scores
         // fitness toward a race that has already happened. The recap takes its
@@ -9332,24 +9371,15 @@ document.addEventListener('DOMContentLoaded', function () {
             return;
         }
 
+        // Kept so a Refresh the server declines can put it back.
+        const previous = forceRefresh ? readAICache() : null;
         if (forceRefresh) clearAICache();
 
         // Check cache first — if valid, render immediately without API call
         const cached = !forceRefresh ? readAICache() : null;
         if (cached) {
             try {
-                showRadarSkeleton(false);
-                renderRadarChart(cached);
-                renderPillars(cached, normalizeOverallInsight(cached.overall, cached));
-                renderReadinessUpdated(cached.generated_at || readAICacheTimestamp());
-                // Use the AI-provided overall insight if present; fall back to
-                // deriveOverallInsight for cached responses from before the
-                // overall field was added to the API response, or when the
-                // cached overall object is missing topStrength/topGap.
-                renderOverallInsight(normalizeOverallInsight(cached.overall, cached));
-                // Hide the regenerate button in demo mode — there's no real AI
-                // call to refresh, so the action is meaningless for demo users.
-                refreshAnalysisBtn.hidden = window.__demoMode;
+                renderAISummary(cached);
                 return;
             } catch (err) {
                 console.error('Failed to render cached insights:', err);
@@ -9375,11 +9405,17 @@ document.addEventListener('DOMContentLoaded', function () {
                 // Show the coach-language fallback, not the raw server error
                 // (which can contain implementation details like API keys).
                 console.warn('Insights request failed:', data.error || resp.status);
+                const limited = limitMessage(resp, data);
+                const keep = limited ? previous : null;
+                if (keep) {
+                    writeAICache(keep);
+                    renderAISummary(keep);
+                }
                 summaryErrors.forEach(el => {
-                    el.textContent = 'Failed to load insights.';
+                    el.textContent = limited || 'Failed to load insights.';
                     el.hidden = false;
                 });
-                pillarsContents.forEach(el => el.hidden = true);
+                pillarsContents.forEach(el => el.hidden = !keep);
                 refreshAnalysisBtn.hidden = window.__demoMode;
                 return;
             }
@@ -10942,8 +10978,11 @@ document.addEventListener('DOMContentLoaded', function () {
     const settingsPopup = $('#pacey-settings-popup');
     const settingsPopupClose = $('#pacey-settings-popup-close');
     const settingsLogoutBtn = $('#pacey-settings-logout-btn');
+    const settingsDeleteBtn = $('#pacey-settings-delete-btn');
 
     async function openSettingsPopup(trigger) {
+        // Only a signed-in real account has data of its own to delete.
+        settingsDeleteBtn.hidden = !(sessionToken && sessionToken !== 'demo');
         if (sessionToken && sessionToken !== 'demo') {
             // Populate account details from the latest check-session data
             try {
@@ -11265,6 +11304,94 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     });
 
+    // =========================================================================
+    // Delete my data — same dialog shape as the goal change confirmation.
+    // =========================================================================
+    const deleteDataConfirm = $('#pacey-delete-data-confirm');
+    const deleteDataClose = $('#pacey-delete-data-close');
+    const deleteDataKeep = $('#pacey-delete-data-keep');
+    const deleteDataProceed = $('#pacey-delete-data-proceed');
+    const deleteDataError = $('#pacey-delete-data-error');
+    let deleteDataPending = false;
+
+    function openDeleteDataConfirm() {
+        closeSettingsPopup();
+        deleteDataError.hidden = true;
+        deleteDataConfirm.hidden = false;
+        deleteDataKeep.focus();
+    }
+
+    function closeDeleteDataConfirm() {
+        if (deleteDataPending) return;
+        deleteDataConfirm.hidden = true;
+        if (settingsPopupTrigger) settingsPopupTrigger.focus();
+    }
+
+    // Erase the account's data on the server, then everything of it kept in
+    // this browser. Nothing local is touched unless the server confirms.
+    async function deletePaceyData() {
+        const resp = await apiCall('DELETE', 'check-session?all=1');
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok || data.deleted !== true) return limitMessage(resp, data) || "Couldn't delete your data. Please try again.";
+        // Theme and install-prompt markers belong to the browser and stay.
+        [
+            'pacey_session_token', 'pacey_race_goal', 'pacey_display_name',
+            'pacey_profile_image_url', 'pacey_goal_mode', 'pacey_pace_reference',
+            'pacey_race_recap_v1', 'pacey_race_history_v1', 'pacey_course_v1',
+            'pacey_metrics_cache_v3', 'pacey_mileage_cache_v3',
+            'pacey_ai_radar_cache_v3', 'pacey_coach_plan_cache_v3', 'pacey_coach_prefs',
+        ].forEach(key => localStorage.removeItem(key));
+        coachPrefs = readCoachPrefs();
+        pastRaces = null;
+        selectedPastRaceKey = null;
+        selectedPastRaceIndex = null;
+        activityInsights.clear();
+        clearLocalSession();
+        return '';
+    }
+
+    settingsDeleteBtn.addEventListener('click', openDeleteDataConfirm);
+    deleteDataClose.addEventListener('click', closeDeleteDataConfirm);
+    deleteDataKeep.addEventListener('click', closeDeleteDataConfirm);
+    deleteDataConfirm.addEventListener('click', (e) => {
+        if (e.target === deleteDataConfirm) closeDeleteDataConfirm();
+    });
+    deleteDataProceed.addEventListener('click', async () => {
+        if (deleteDataPending) return;
+        deleteDataPending = true;
+        deleteDataError.hidden = true;
+        setModalControlsDisabled(deleteDataConfirm, true);
+        setButtonLoading(deleteDataProceed, true);
+        let failure;
+        try {
+            failure = await deletePaceyData();
+        } catch (err) {
+            failure = 'Network error. Please try again.';
+        }
+        deleteDataPending = false;
+        setModalControlsDisabled(deleteDataConfirm, false);
+        setButtonLoading(deleteDataProceed, false);
+        if (failure) {
+            deleteDataError.textContent = failure;
+            deleteDataError.hidden = false;
+            deleteDataKeep.focus();
+        } else {
+            closeDeleteDataConfirm();
+        }
+    });
+    document.addEventListener('keydown', (e) => {
+        if (deleteDataConfirm.hidden) return;
+        if (e.key === 'Escape') closeDeleteDataConfirm();
+        if (e.key !== 'Tab') return;
+        // Keep Tab inside the dialog.
+        e.preventDefault();
+        const buttons = [...deleteDataConfirm.querySelectorAll('button:not(:disabled)')];
+        if (!buttons.length) return;
+        const at = buttons.indexOf(document.activeElement);
+        const next = at < 0 ? 0 : (at + (e.shiftKey ? -1 : 1) + buttons.length) % buttons.length;
+        buttons[next].focus();
+    });
+
     // Mobile tab bar settings button — mirrors the sidebar settings button,
     // including the toggle behaviour (a second tap closes the panel).
     const tabSettingsBtn = $('#pacey-tab-settings');
@@ -11327,6 +11454,11 @@ document.addEventListener('DOMContentLoaded', function () {
     // Logout function — shared between settings and session expiry
     async function logout() {
         try { await apiCall('DELETE', 'check-session'); } catch (err) {}
+        clearLocalSession();
+    }
+
+    // Forget the signed-in account in this browser and return to the demo.
+    function clearLocalSession() {
         sessionToken = ''; displayName = 'Demo Runner'; raceGoal = null; profileImageUrl = '';
         courseAuthConfirmed = false;
         if (mileageChart) { mileageChart.destroy(); mileageChart = null; }
@@ -11444,6 +11576,7 @@ document.addEventListener('DOMContentLoaded', function () {
     // during the build redraws the note with the latest text.
     let coachPendingLabel = null;
     let coachPendingFailed = false;
+    let coachLimitMessage = ''; // the server's words when a build hits a limit
     // Plan dates already drawn with a workout during this build, so only
     // weeks that have just arrived play the reveal as they land.
     const coachShownPlanDates = new Set();
@@ -12244,7 +12377,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (coachPendingFailed) {
             note.classList.add('pacey-cal-pending-note--failed');
             if (title) title.textContent = coachPendingLabel || "Couldn't build your plan";
-            if (progress) progress.textContent = 'Reload to try again.';
+            if (progress) progress.textContent = coachLimitMessage || 'Reload to try again.';
         } else if (progress) {
             progress.textContent = coachPendingLabel || '';
         }
@@ -12293,6 +12426,10 @@ document.addEventListener('DOMContentLoaded', function () {
         if (coachBuildStatusEl) coachBuildStatusEl.hidden = true;
         coachShownPlanDates.clear();
         coachPendingFailed = false;
+        coachLimitMessage = '';
+        // Kept so a rebuild the server declines can put the old plan back.
+        const previousPlan = force && coachPlanData && coachPlanData.plan
+            && (coachPlanData.plan.days || []).length ? coachPlanData : null;
         // With a race date the page takes its full shape straight away: the
         // race card from the goal, the past weeks from the runs already
         // loaded, and every upcoming week drawn under one blurred loading
@@ -12380,9 +12517,11 @@ document.addEventListener('DOMContentLoaded', function () {
                     // Coach-language error — log the raw server message instead
                     // of surfacing implementation details to the runner.
                     console.warn('Coach plan request failed:', data.error || resp.status);
-                    coachErrorEl.textContent = 'Failed to build your plan.';
+                    const limited = limitMessage(resp, data);
+                    coachErrorEl.textContent = limited || 'Failed to build your plan.';
                     coachErrorEl.hidden = false;
                     coachCalendarEl.innerHTML = '';
+                    if (limited && previousPlan) restoreCoachPlan(previousPlan);
                     return;
                 }
                 coachPlanData = data;
@@ -12419,7 +12558,11 @@ document.addEventListener('DOMContentLoaded', function () {
                     // rather than failing that week.
                     const resp = await apiCallWithAuthRetry('POST', 'coach-plan', body);
                     const data = await resp.json();
-                    if (!resp.ok) throw new Error('Failed to build your plan.');
+                    if (!resp.ok) {
+                        const err = new Error('Failed to build your plan.');
+                        err.limitMessage = limitMessage(resp, data);
+                        throw err;
+                    }
                     return data;
                 }));
                 // Superseded while this batch was in flight — leave the page
@@ -12479,6 +12622,14 @@ document.addEventListener('DOMContentLoaded', function () {
             // section, whose note now says the build stopped — the past
             // weeks and any weeks that did land stay readable.
             console.warn('Coach plan build failed:', err);
+            coachLimitMessage = err.limitMessage || '';
+            // Nothing of the rebuild landed — show the plan that was there.
+            if (coachLimitMessage && !renderedAny && previousPlan) {
+                restoreCoachPlan(previousPlan);
+                coachErrorEl.textContent = coachLimitMessage;
+                coachErrorEl.hidden = false;
+                return;
+            }
             const pendingNote = coachPendingLabel !== null
                 && coachCalendarEl.querySelector('.pacey-cal-pending-note');
             if (pendingNote) {
@@ -12488,9 +12639,9 @@ document.addEventListener('DOMContentLoaded', function () {
             } else {
                 coachPendingLabel = null;
                 if (!renderedAny) coachCalendarEl.innerHTML = '';
-                coachErrorEl.textContent = renderedAny
+                coachErrorEl.textContent = coachLimitMessage || (renderedAny
                     ? 'Some weeks didn\'t load. Reload to try again.'
-                    : 'Failed to build your plan.';
+                    : 'Failed to build your plan.');
                 coachErrorEl.hidden = false;
             }
         } finally {
@@ -12498,6 +12649,16 @@ document.addEventListener('DOMContentLoaded', function () {
             // build finishing late must not clear it under the new one.
             if (isCurrentBuild()) coachGenerating = false;
         }
+    }
+
+    // Repaint and re-cache the plan a declined rebuild would have replaced.
+    function restoreCoachPlan(data) {
+        coachPendingLabel = null;
+        coachPlanData = data;
+        renderCoachCalendar(coachPlanData);
+        writeCoachCache(coachPlanData);
+        coachLoaded = true;
+        coachLoadedWeekKey = currentPlanWeekKey();
     }
 
     // Post-race the calendar is a training log rather than a schedule, so its
@@ -14165,7 +14326,11 @@ document.addEventListener('DOMContentLoaded', function () {
         try {
             const resp = await apiCall('POST', 'coach-plan', { action: 'insight', ...body });
             const data = await resp.json();
-            if (!resp.ok) throw new Error('Failed to write insight.');
+            if (!resp.ok) {
+                w.insight = '';
+                renderSheetInsight(w, limitMessage(resp, data));
+                return;
+            }
             w.insight = data.insight;
         } catch (err) {
             w.insight = '';
@@ -14174,13 +14339,13 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     // Swap the placeholder insight section for the real text (or an error).
-    function renderSheetInsight(w) {
+    function renderSheetInsight(w, message = '') {
         const slot = document.getElementById('pacey-sheet-insight-slot');
         if (!slot) return;
         if (w.insight) {
             slot.innerHTML = `<span class="pacey-sheet-section-title">Coach insight</span><p class="pacey-sheet-insight">${escapeHtml(w.insight)}</p>`;
         } else {
-            slot.innerHTML = '<span class="pacey-sheet-section-title">Coach insight</span><p class="pacey-sheet-insight pacey-sheet-insight--error">Could not write your insight right now. Try again later.</p>';
+            slot.innerHTML = '<span class="pacey-sheet-section-title">Coach insight</span><p class="pacey-sheet-insight pacey-sheet-insight--error">' + escapeHtml(message || 'Could not write your insight right now. Try again later.') + '</p>';
         }
     }
 

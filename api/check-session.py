@@ -1,5 +1,6 @@
 """GET /api/check-session — Check if a session token is still valid."""
 
+from fastapi import Query
 from fastapi.responses import JSONResponse
 import re
 # Add the api/ directory to Python's search path so lib._shared can be found
@@ -7,7 +8,7 @@ import re
 import sys, os
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
-from lib._shared import _session_exists, _get_session, _delete_session, _get_persistent_race_goal, _is_no_goal_marker, _get_latest_race_reference, _get_persistent_ai_cache, _get_persistent_coach_cache, _get_persistent_plan_syncs, create_app
+from lib._shared import _session_exists, _get_session, _delete_session, _get_persistent_race_goal, _is_no_goal_marker, _get_latest_race_reference, _get_persistent_ai_cache, _get_persistent_coach_cache, _get_persistent_plan_syncs, create_app, _delete_account_data
 
 # create_app() wraps the app with prefix-stripping + CORS middleware for
 # Vercel file-based mode (strips /api/check-session so routes at "/" match)
@@ -99,11 +100,20 @@ async def check_session(token: str = ""):
 
 
 @app.delete("/")
-async def logout(token: str = ""):
+async def logout(token: str = "", delete_all: str = Query("", alias="all")):
     """End a session and remove it from the session store (Redis or local).
 
     Merged here from the old logout.py so session lifecycle (check + logout)
     lives in one serverless function.
+
+    `all=1` needs a valid session and also removes everything Pacey stores for
+    that account, on every device.
     """
+    if delete_all == "1":
+        email = _get_session(token).get("email", "")  # 401 when invalid
+        if not _delete_account_data(email, token):
+            return JSONResponse(status_code=500, content={
+                "error": "Some of your data could not be deleted. Please try again."})
+        return JSONResponse(content={"message": "Your data has been deleted.", "deleted": True})
     _delete_session(token)
     return JSONResponse(content={"message": "Logged out."})

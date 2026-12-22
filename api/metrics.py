@@ -15,6 +15,7 @@ from lib._shared import (
     _classification_pace_ms,
     _compute_weekly_mileage, _save_fitness_snapshot, ALLOWED_ACTIVITY_TYPES,
     _garmin_last_sync, _garmin_sync_fingerprint, _prefetch_tag_laps,
+    _over_limit, _hashed,
 )
 
 # create_app() wraps the app with prefix-stripping + CORS middleware for
@@ -412,7 +413,11 @@ async def metrics(token: str = "", refresh: str = ""):
 
     force = refresh in ("1", "true", "yes")
     saved = _get_cached_garmin_data(token, email)
-    if not force and _saved_bundle_is_current(saved, fingerprint):
+    # Forced rebuilds cost 10-40 Garmin calls each. Past the hourly limit the
+    # saved card is served, current or not; with none, this rebuilds as usual.
+    over_limit = (force and _over_limit(f"refresh:{_hashed(email or token)}", 30, 3600)
+                  and isinstance((saved or {}).get("metrics_card"), dict))
+    if over_limit or (not force and _saved_bundle_is_current(saved, fingerprint)):
         # Nothing new on Garmin: hand back the finished card as it was built.
         card = dict(saved["metrics_card"])
         card["device_name"] = sess.get("device_name", "")

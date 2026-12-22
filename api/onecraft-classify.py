@@ -8,11 +8,19 @@ library only.
 
 Request:  {"image": "data:image/png;base64,..."}
 Response: {"type": "sword"}  or  {"type": null, "error": "..."}
+
+There is no sign-in, so calls are capped per IP and per day (counted in
+Upstash Redis through its REST API). Over a cap the answer is 429 and the
+game keeps its own shape rules' reading.
 """
 
+import base64
+import hashlib
+import hmac
 import json
 import os
 import re
+import time
 import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler
@@ -33,6 +41,14 @@ SYNONYMS = {
 }
 GAME_TYPE = {"mace": "blunt", "wand": "staff"}
 MAX_BODY = 300_000  # a small drawing is a few tens of KB
+PNG_PREFIX = "data:image/png;base64,"
+
+# A player makes one call per drawing read, and the smith's scene alone takes
+# several seconds, so nobody playing reaches these.
+IP_LIMIT = 60  # per IP address ...
+IP_WINDOW = 600  # ... in each 10 minutes
+DAILY_LIMIT = 3000  # everyone together, per UTC day (env: ONECRAFT_DAILY_LIMIT)
+REDIS_TIMEOUT = 2
 
 PROMPT = (
     "This is a one-stroke hand drawing of a weapon's outline, with the hand near the bottom. "
@@ -73,6 +89,68 @@ def to_type(text):
         w = SYNONYMS.get(w, w)
         if w in TYPES:
             return GAME_TYPE.get(w, w)
+    return None
+
+
+def is_png_data_url(image):
+    """True for a base64 data URL that really holds a PNG."""
+    if not isinstance(image, str) or not image.startswith(PNG_PREFIX):
+        return False
+    try:
+        raw = base64.b64decode(image[len(PNG_PREFIX):], validate=True)
+    except ValueError:
+        return False
+    return raw[:8] == b"\x89PNG\r\n\x1a\n" and raw[12:16] == b"IHDR"
+
+
+def redis_config():
+    """The Upstash REST address and token, under the names api/lib/_shared.py reads."""
+    url = os.getenv("KV_REST_API_URL") or os.getenv("UPSTASH_REDIS_REST_URL") or os.getenv("STORAGE_REDIS_REST_URL")
+    token = os.getenv("KV_REST_API_TOKEN") or os.getenv("UPSTASH_REDIS_REST_TOKEN") or os.getenv("STORAGE_REDIS_REST_TOKEN")
+    return url, token
+
+
+def count(url, token, key, ttl):
+    """Add one to a counter that expires by itself, and return the new total."""
+    req = urllib.request.Request(
+        url.rstrip("/") + "/pipeline",
+        data=json.dumps([["INCR", key], ["EXPIRE", key, ttl]]).encode(),
+        headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(req, timeout=REDIS_TIMEOUT) as res:
+        return int(json.load(res)[0]["result"])
+
+
+def daily_limit():
+    try:
+        return int(os.getenv("ONECRAFT_DAILY_LIMIT") or DAILY_LIMIT)
+    except ValueError:
+        return DAILY_LIMIT
+
+
+def over_limit(ip):
+    """Count this call. A message if a cap is passed, else None.
+
+    Without Redis, or if it fails, the call is allowed and logged: the game
+    should not break because a counter is down.
+    """
+    url, token = redis_config()
+    if not url or not token:
+        print(json.dumps({"onecraft_limit": "not counted: Redis is not configured"}), flush=True)
+        return None
+    try:
+        now = int(time.time())
+        who = hmac.new(token.encode(), ip.encode(), hashlib.sha256).hexdigest()[:24]
+        if count(url, token, f"onecraft:ip:{who}:{now // IP_WINDOW}", IP_WINDOW) > IP_LIMIT:
+            return "too many drawings, try again in a few minutes"
+        # Counted only after the IP check, so one blocked address cannot use
+        # up everybody's day.
+        day = time.strftime("%Y-%m-%d", time.gmtime(now))
+        if count(url, token, f"onecraft:day:{day}", 2 * 86400) > daily_limit():
+            return "daily drawing limit reached"
+    except Exception as err:  # noqa: BLE001
+        # The type only: the message can hold the Redis address.
+        print(json.dumps({"onecraft_limit": f"not counted: {type(err).__name__}"}), flush=True)
     return None
 
 
@@ -136,16 +214,23 @@ class handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(out)
 
+    def client_ip(self):
+        forwarded = (self.headers.get("x-forwarded-for") or "").split(",")[0]
+        return (self.headers.get("x-real-ip") or forwarded).strip() or "unknown"
+
     def do_POST(self):
         try:
             size = int(self.headers.get("Content-Length") or 0)
             if size <= 0 or size > MAX_BODY:
                 return self.reply(413, {"type": None, "error": "drawing too large"})
             image = json.loads(self.rfile.read(size)).get("image", "")
-            if not isinstance(image, str) or not image.startswith("data:image/png;base64,"):
+            if not is_png_data_url(image):
                 return self.reply(400, {"type": None, "error": "expected a PNG data URL"})
             if not os.getenv("ONECRAFT_OPENAI_KEY"):
                 return self.reply(503, {"type": None, "error": "not configured"})
+            blocked = over_limit(self.client_ip())
+            if blocked:
+                return self.reply(429, {"type": None, "error": blocked})
             return self.reply(200, {"type": classify(image)})
         except urllib.error.HTTPError as err:
             print(json.dumps({"onecraft_classify": {"error": err.code, "detail": err.read()[:300].decode("utf-8", "replace")}}), flush=True)

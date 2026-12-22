@@ -4,6 +4,7 @@ from fastapi.responses import JSONResponse
 from datetime import datetime
 import os
 import json
+import traceback
 from openai import AsyncOpenAI
 # Add the api/ directory to Python's search path so lib._shared can be found
 # when running as a Vercel serverless function (cwd is project root, not api/)
@@ -17,7 +18,7 @@ from lib._shared import (
     _get_persistent_ai_cache, _save_persistent_ai_cache, _delete_persistent_ai_cache,
     _get_persistent_course, _course_prompt_block, _training_gain_per_km,
     _mileage_prompt_lines, _slim_activity, _trail_runs_for_ai, _trail_prompt_block,
-    TRAIL_TYPES,
+    TRAIL_TYPES, _reserve_ai_call, RateLimitExceeded,
 )
 
 # create_app() wraps the app with prefix-stripping + CORS middleware for
@@ -237,8 +238,9 @@ async def ai_radar(token: str = "", force: str = ""):
                 _slim_activity(a) for a in summaries
                 if ((a.get("activityType") or {}).get("typeKey") or "").lower() in TRAIL_TYPES
             ]
-        except Exception as e:
-            return JSONResponse(status_code=502, content={"error": f"Failed to fetch activities: {str(e)}"})
+        except Exception:
+            traceback.print_exc()
+            return JSONResponse(status_code=502, content={"error": "Failed to fetch activities."})
         physio = _fetch_physio_trends(client, days=60)
 
     # Build race goal context for the prompt if the user has set one
@@ -471,6 +473,7 @@ OUTPUT FORMAT:
 """
 
     try:
+        _reserve_ai_call(prompt, email or token)
         ai_client = AsyncOpenAI(api_key=api_key)
         response = await ai_client.chat.completions.create(
             model="gpt-5.6-luna",
@@ -514,5 +517,8 @@ OUTPUT FORMAT:
         return JSONResponse(content=result)
     except json.JSONDecodeError:
         return JSONResponse(status_code=500, content={"error": "AI returned unparseable response."})
-    except Exception as e:
-        return JSONResponse(status_code=500, content={"error": f"AI radar failed: {str(e)}"})
+    except RateLimitExceeded:
+        raise
+    except Exception:
+        traceback.print_exc()
+        return JSONResponse(status_code=500, content={"error": "AI radar failed. Please try again."})
