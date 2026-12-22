@@ -273,8 +273,11 @@ if _redis_url and _redis_token:
 # This is NOT shared across processes — only use for local testing.
 _local_sessions: Dict[str, dict] = {}
 
-# Redis key prefix and session TTL (sliding expiration)
-SESSION_PREFIX = "race:session:"
+# Redis key prefix and session TTL (sliding expiration). Changing the version in
+# the prefix signs every runner out at once: older sessions are never read again
+# and expire on their own within SESSION_TTL. v2 ended all sessions from before
+# the two-factor sign-in fix (December 2026).
+SESSION_PREFIX = "race:session:v2:"
 SESSION_TTL = 3600 * 24 * 7  # 7 days — refreshed on each successful access
 
 
