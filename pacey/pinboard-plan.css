@@ -2266,3 +2266,22 @@
         grid-template-areas: "card" "main";
     }
 }
+
+/* ---- Marked up like a paper calendar ----
+   Today's date is circled in the coach's red pencil and finished runs get a
+   hand-drawn tick (marks: HAND-DRAWN MARKS in pinboard-theme.css). */
+#pacey-content .pacey-cal-row--today .pacey-cal-date-num {
+    position: relative;
+    margin: 0.2rem 0;
+    padding: 0.2rem 0.65rem;
+}
+.pacey-cal-card-row .pacey-cal-done {
+    flex: none;
+    width: 1.375rem;
+    height: 1.25rem;
+    margin-left: auto;
+}
+.pacey-cal-card-row .pacey-cal-done path {
+    stroke: var(--pacey-accent-green);
+    stroke-width: 3;
+}

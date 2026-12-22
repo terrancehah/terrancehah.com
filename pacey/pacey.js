@@ -4046,9 +4046,6 @@ document.addEventListener('DOMContentLoaded', function () {
         if (countdownValueEl) countdownValueEl.textContent = countdownValue;
         if (countdownLabelEl) countdownLabelEl.textContent = countdownLabel;
 
-        // The countdown just changed, and the mini note sits under it — so
-        // re-measure once that has laid out.
-        requestAnimationFrame(layoutGoalNote);
     }
 
     // =========================================================================
@@ -4517,6 +4514,12 @@ document.addEventListener('DOMContentLoaded', function () {
             if (fit && !map.__paceyFitted) {
                 map.fitBounds(fit.bounds, fit.options);
                 map.__paceyFitted = true;
+            } else if (fit && map === goalMap) {
+                // The goal card's map stretches with the card and moves into
+                // the recap, and nobody can pan it, so keep the whole route in
+                // frame at every size.
+                const padding = Math.round(Math.min(18, Math.max(8, node.clientHeight / 7)));
+                map.fitBounds(fit.bounds, { ...fit.options, padding, duration: 0 });
             }
         });
     }
@@ -4907,9 +4910,8 @@ document.addEventListener('DOMContentLoaded', function () {
             fitBoundsOptions: { padding: options.padding || 26 },
             // OpenFreeMap's style JSON ships NO attribution of its own, so it is
             // set explicitly here — OSM data is ODbL and credit is required.
-            // The thumbnail turns it off: at ~100px wide the control covers a
-            // quarter of the map, and the credit is carried by the full card
-            // map directly below it on the same screen.
+            // Collapsed to a small button; CSS hides it on the recap thumbnail,
+            // where it would cover a quarter of the map.
             attributionControl: options.showAttribution === false
                 ? false
                 : {
@@ -4991,30 +4993,10 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     /**
-     * Pin the mini note under the countdown.
-     *
-     * The countdown's height is viewport-clamped — its padding and font size
-     * both scale with width — so its lower edge can't be expressed in CSS
-     * without duplicating those clamps. Measuring it is the reliable option,
-     * and it re-runs on resize.
-     */
-    function positionGoalNote() {
-        const el = courseEls();
-        if (!el.goalMapNote || el.goalMapNote.hidden) return;
-        const countdown = $('#pacey-countdown-highlight');
-        if (!countdown || !countdown.offsetHeight) return;
-        // offsetTop is relative to the card, which is also the note's offset
-        // parent, so the two share a coordinate space.
-        const below = countdown.offsetTop + countdown.offsetHeight;
-        el.goalMapNote.style.top = `${Math.round(below + 10)}px`;
-    }
-
-    /**
-     * Re-run both halves of the mini note's layout: its width (which follows
-     * the map's responsive height) and its position under the countdown.
-     *
-     * Both depend on the viewport, so this is what the resize handler and the
-     * post-render hooks call.
+     * Re-run the mini map's layout. In the goal card CSS does it all: the map
+     * spans the card. In the post-race recap the note hugs the route's shape,
+     * and that width follows the map's responsive height, so the resize
+     * handler and the post-render hooks call this.
      */
     function layoutGoalNote() {
         const el = courseEls();
@@ -5022,7 +5004,6 @@ document.addEventListener('DOMContentLoaded', function () {
         if (courseRecord && Array.isArray(courseRecord.coords)) {
             sizeGoalMapToRoute(courseRecord.coords);
         }
-        positionGoalNote();
     }
 
     /**
@@ -5072,7 +5053,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     /**
-     * Size the mini note to the route's own shape.
+     * Size the recap's mini note to the route's own shape.
      *
      * A fixed box would leave a tall loop as a thin line down the middle of a
      * wide map with dead space either side — KLSCM's route is 2.6 km by 4.8 km,
@@ -5083,6 +5064,13 @@ document.addEventListener('DOMContentLoaded', function () {
     function sizeGoalMapToRoute(coords) {
         const el = courseEls();
         if (!el.goalMapNote || !el.goalMap) return;
+
+        // Full width in the goal card: drop anything measured for the recap.
+        if (el.goalMapNote.closest('#pacey-goal-map-home')) {
+            el.goalMapNote.style.width = '';
+            el.goalMapNote.classList.remove('pacey-goal-map-note--portrait');
+            return;
+        }
 
         let minLat = Infinity, maxLat = -Infinity, minLon = Infinity, maxLon = -Infinity;
         for (const c of coords) {
@@ -5123,12 +5111,11 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     /**
-     * The pinned mini map in the Race Goal card.
+     * The course preview in the Race Goal card (and, post-race, the recap).
      *
-     * A deliberately tiny, non-interactive preview of the same route, on a
-     * sticky note — so the goal card shows the course the runner is training
-     * for without duplicating the full Race Course card below it. Hidden
-     * entirely when there is no course.
+     * A non-interactive picture of the same route, so the goal card shows the
+     * course the runner is training for even while the Race Course section
+     * below is folded. Hidden entirely when there is no course.
      */
     function renderGoalMap(rec) {
         const el = courseEls();
@@ -5150,20 +5137,18 @@ document.addEventListener('DOMContentLoaded', function () {
         el.goalMapNote.hidden = false;
         sizeGoalMapToRoute(coords);
 
-        // The dots and the ring scale with the map, which doubles at the laptop
-        // breakpoint — a fixed size would look undersized there.
+        // The dots and the ring scale with the map — a fixed size would look
+        // undersized on a larger one. The goal card's scale is fixed rather than
+        // measured, because a cached course renders while the card is hidden.
         const mapH = parseFloat(getComputedStyle(el.goalMap).height) || 56;
-        const scale = Math.max(1, mapH / 56);
+        const scale = el.goalMapNote.closest('#pacey-goal-map-home')
+            ? 2.2
+            : Math.max(1, mapH / 56);
 
-        // The note is absolutely positioned under the countdown, so its top
-        // depends on the countdown's measured height.
         requestAnimationFrame(layoutGoalNote);
         try {
             goalMap = buildCourseMap(el.goalMap, rec, {
                 interactive: false,
-                // A thumbnail: no attribution control, which would otherwise
-                // cover a quarter of it. The card map below carries the credit.
-                showAttribution: false,
                 padding: Math.round(8 * scale),
                 markerSize: Math.round(6 * scale),
                 ringSize: Math.round(15 * scale),
@@ -5558,8 +5543,13 @@ document.addEventListener('DOMContentLoaded', function () {
             el.goalMapNote.setAttribute('role', 'button');
             el.goalMapNote.setAttribute('tabindex', '0');
             el.goalMapNote.setAttribute('aria-label', 'Go to the race course');
-            el.goalMapNote.addEventListener('click', goToCourseSection);
+            // The map credit is its own control inside the note.
+            const onMapCredit = (e) => !!e.target.closest('.maplibregl-ctrl');
+            el.goalMapNote.addEventListener('click', (e) => {
+                if (!onMapCredit(e)) goToCourseSection();
+            });
             el.goalMapNote.addEventListener('keydown', (e) => {
+                if (onMapCredit(e)) return;
                 if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault();
                     goToCourseSection();
@@ -5635,7 +5625,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     return;
                 }
                 renderRadarChart(getMockRadarData());
-                renderPillars(getMockPillars());
+                renderPillars(getMockPillars(), getMockOverallInsight());
                 renderOverallInsight(getMockOverallInsight());
                 // Demo mode never calls loadAISummary (which normally fills
                 // this), so stamp the readiness "last updated" line here too.
@@ -9347,7 +9337,7 @@ document.addEventListener('DOMContentLoaded', function () {
             try {
                 showRadarSkeleton(false);
                 renderRadarChart(cached);
-                renderPillars(cached);
+                renderPillars(cached, normalizeOverallInsight(cached.overall, cached));
                 renderReadinessUpdated(cached.generated_at || readAICacheTimestamp());
                 // Use the AI-provided overall insight if present; fall back to
                 // deriveOverallInsight for cached responses from before the
@@ -9397,7 +9387,7 @@ document.addEventListener('DOMContentLoaded', function () {
             // Render both the radar chart and the insight text from the same AI data
             showRadarSkeleton(false);
             renderRadarChart(data);
-            renderPillars(data);
+            renderPillars(data, normalizeOverallInsight(data.overall, data));
             renderReadinessUpdated(data.generated_at);
             // Use the AI-provided overall insight; fall back to client-side
             // derivation if the API response doesn't include it or is incomplete.
@@ -10105,6 +10095,59 @@ document.addEventListener('DOMContentLoaded', function () {
         overallInsightEl.innerHTML = overallInsightHtml(data);
     }
 
+    // =========================================================================
+    // The coach's red pencil — hand-drawn marks (see HAND-DRAWN MARKS in
+    // pinboard-theme.css). A mark draws itself the first time it comes on
+    // screen and is simply there on every later render, so re-rendering the
+    // calendar or the cards never replays it.
+    // =========================================================================
+    const PENCIL_RING_PATH = 'M62 6 C 82 7, 96 20, 95 36 C 93 56, 70 66, 44 65 C 20 64, 4 52, 5 34 C 6 16, 28 4, 54 5 C 64 5, 72 8, 78 12';
+
+    function pencilRingHtml(key) {
+        return `<svg class="pacey-pencil pacey-pencil--ring" data-pencil="${key}" viewBox="0 0 100 70" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path pathLength="100" d="${PENCIL_RING_PATH}"/></svg>`;
+    }
+
+    const pencilDrawn = new Set();
+    let pencilObserver = null;
+
+    function watchPencilMarks(root) {
+        if (!root || typeof IntersectionObserver !== 'function') return;
+        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+        if (!pencilObserver) {
+            pencilObserver = new IntersectionObserver((entries) => {
+                entries.forEach(entry => {
+                    if (!entry.isIntersecting) return;
+                    pencilObserver.unobserve(entry.target);
+                    pencilDrawn.add(entry.target.getAttribute('data-pencil'));
+                    entry.target.classList.remove('is-waiting');
+                });
+            }, { threshold: 0.5 });
+        }
+        root.querySelectorAll('[data-pencil]').forEach(mark => {
+            if (pencilDrawn.has(mark.getAttribute('data-pencil'))) return;
+            mark.classList.add('is-waiting');
+            pencilObserver.observe(mark);
+        });
+    }
+
+    // Which area gets the "work on this first" mark: the one the coach named as
+    // the biggest gap, so the mark never disagrees with the Big Picture card.
+    // Falls back to the lowest score when the names do not match.
+    function weakestPillarIndex(dims, overall) {
+        const clean = (v) => String(v || '').trim().toLowerCase();
+        const named = clean(overall && overall.topGap && overall.topGap.label);
+        const match = named ? dims.findIndex(d => clean(d.name) === named) : -1;
+        if (match !== -1) return match;
+        return dims.reduce((low, d, i) => (
+            typeof d.score === 'number' && (low === -1 || d.score < dims[low].score) ? i : low
+        ), -1);
+    }
+
+    // The note under the circled score, with its arrow pointing up at it.
+    function pencilNoteHtml(key) {
+        return `<p class="pacey-pencil-note">Work on this first<svg class="pacey-pencil pacey-pencil--arrow" data-pencil="${key}" viewBox="0 0 30 26" aria-hidden="true" focusable="false"><path pathLength="100" d="M2 21 C 13 23, 22 17, 23 4 L 16 11 M 23 4 L 28 12" style="stroke-width:2.6"/></svg></p>`;
+    }
+
         // Score colour — one six-band scale shared by both pages, so a score reads
     // identically wherever it appears. Brighter than the old three-band
     // green/amber/red, which rendered 6 and 9 in the same colour.
@@ -10120,14 +10163,16 @@ document.addEventListener('DOMContentLoaded', function () {
     // The full six-dimension cards — score, strengths and gaps — as shown on the
     // readiness page. Shared with the readiness-review modal so a card reads the
     // same wherever it appears.
-    function pillarInsightsHtml(dims) {
+    // markedIndex is the area to circle; past-race reviews pass none.
+    function pillarInsightsHtml(dims, markedIndex = -1) {
         return dims.map((d, i) => `
             <div class="pacey-pillar-card" data-pillar-index="${i}">
                 <div class="pacey-pillar-header">
                     <span class="pacey-pillar-dot" style="background:${RADAR_COLORS[i] || RADAR_COLORS[0]}"></span>
                     <span class="pacey-pillar-name">${escapeHtml(d.name)}</span>
-                    <span class="pacey-pillar-score" style="color:${pillarScoreColor(d.score)}">${d.score}<span class="pacey-pillar-score-max">/10</span></span>
+                    <span class="pacey-pillar-score${i === markedIndex ? ' pacey-pillar-score--marked' : ''}" style="color:${pillarScoreColor(d.score)}">${d.score}<span class="pacey-pillar-score-max">/10</span>${i === markedIndex ? pencilRingHtml('gap-ring-readiness') : ''}</span>
                 </div>
+                ${i === markedIndex ? pencilNoteHtml('gap-arrow-readiness') : ''}
                 <p class="pacey-pillar-summary">${escapeHtml(d.summary || d.strengths || '')}</p>
                 <button type="button" class="pacey-pillar-details-toggle" aria-expanded="false" data-pillar-details-toggle>
                     <span class="pacey-pillar-details-toggle-label">View details</span>
@@ -10245,7 +10290,8 @@ document.addEventListener('DOMContentLoaded', function () {
         }));
     }
 
-    function renderPillars(data) {
+    // overall is the normalized Big Picture insight; it names the area to circle.
+    function renderPillars(data, overall) {
         // Show content on all instances (overview + readiness pages)
         pillarsContents.forEach(el => el.hidden = false);
         summaryErrors.forEach(el => el.hidden = true);
@@ -10254,6 +10300,7 @@ document.addEventListener('DOMContentLoaded', function () {
         refreshAnalysisBtn.hidden = window.__demoMode;
 
         const dims = data.dimensions || [];
+        const markedIndex = weakestPillarIndex(dims, overall);
 
         // Overview page: quick summary only — no concrete data references.
         // Cards are clickable and navigate to the full insight on the
@@ -10267,8 +10314,9 @@ document.addEventListener('DOMContentLoaded', function () {
                 <div class="pacey-pillar-header">
                     <span class="pacey-pillar-dot" style="background:${RADAR_COLORS[i] || RADAR_COLORS[0]}"></span>
                     <span class="pacey-pillar-name">${escapeHtml(d.name)}</span>
-                    <span class="pacey-pillar-score" style="color:${scoreColor}">${d.score}<span class="pacey-pillar-score-max">/10</span></span>
+                    <span class="pacey-pillar-score${i === markedIndex ? ' pacey-pillar-score--marked' : ''}" style="color:${scoreColor}">${d.score}<span class="pacey-pillar-score-max">/10</span>${i === markedIndex ? pencilRingHtml('gap-ring-overview') : ''}</span>
                 </div>
+                ${i === markedIndex ? pencilNoteHtml('gap-arrow-overview') : ''}
                 <p class="pacey-pillar-summary">${escapeHtml(d.summary || '')}</p>
                 <span class="pacey-pillar-view-details">View details →</span>
             </div>
@@ -10278,7 +10326,7 @@ document.addEventListener('DOMContentLoaded', function () {
         // Readiness page: full breakdown with strengths and gaps, each
         // referencing specific data from the runner's activities. Shared with
         // the readiness-review modal so the two cannot render differently.
-        const insightsHtml = pillarInsightsHtml(dims);
+        const insightsHtml = pillarInsightsHtml(dims, markedIndex);
 
         // Fill each pillars-content container with the appropriate HTML.
         // The first container is on the overview page, the second on the
@@ -10296,6 +10344,7 @@ document.addEventListener('DOMContentLoaded', function () {
             }
             // Phone layout: the cards become a swipeable deck with position dots.
             setupPillarCarousel(el);
+            watchPencilMarks(el);
         });
 
         // Wire up click handlers on the overview summary cards — clicking
@@ -12825,6 +12874,7 @@ document.addEventListener('DOMContentLoaded', function () {
                         <span class="pacey-cal-pending-progress"></span>
                     </div>
                 </div>` : '');
+        watchPencilMarks(coachCalendarEl);
         coachCalendarEl.classList.toggle('pacey-coach-calendar--pending', pending);
         coachCalendarEl.setAttribute('aria-busy', pending ? 'true' : 'false');
         updateCoachPendingNote();
@@ -13626,11 +13676,11 @@ document.addEventListener('DOMContentLoaded', function () {
         ].filter(Boolean).join(' ');
 
         return `
-            <div class="pacey-cal-row ${isToday ? 'pacey-cal-row--today' : ''} ${isPast ? 'pacey-cal-row--past' : ''} ${stateClasses}" data-date="${day.date}">
+            <div class="pacey-cal-row ${isToday ? 'pacey-cal-row--today' : ''} ${isPast ? 'pacey-cal-row--past' : ''} ${stateClasses}" data-date="${day.date}"${isToday ? ' aria-current="date"' : ''}>
                 <div class="pacey-cal-date">
                     <span class="pacey-cal-date-dow">${dow}</span>
                     <span class="pacey-cal-date-value">
-                        <span class="pacey-cal-date-num">${dayNum}</span>
+                        <span class="pacey-cal-date-num">${dayNum}${isToday ? pencilRingHtml('today-' + day.date) : ''}</span>
                         <span class="pacey-cal-date-month">${monthShort}</span>
                     </span>
                 </div>
@@ -13650,6 +13700,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 </div>
                 <div class="pacey-cal-card-row">
                     <span class="pacey-cal-card-meta">${r.distance} km · ${pace}/km</span>
+                    <svg class="pacey-pencil pacey-cal-done" viewBox="0 0 26 24" role="img" aria-label="Done" focusable="false"><path pathLength="100" d="M3 13 C 6 15, 8 18, 10 21 C 13 13, 18 7, 24 2"/></svg>
                 </div>
             </div>
         `;

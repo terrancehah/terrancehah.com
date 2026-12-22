@@ -323,6 +323,18 @@ body {
     --pinboard-shadow: 0 1px 2px rgba(16, 24, 40, 0.06), 0 1px 3px rgba(16, 24, 40, 0.08);
     --pinboard-shadow-hover: 0 2px 4px rgba(16, 24, 40, 0.08), 0 6px 14px rgba(16, 24, 40, 0.10);
     --pinboard-shadow-static: 0 1px 2px rgba(16, 24, 40, 0.05);
+
+    /* Chalkboard — the app's Race Course section only. The same in both
+       themes, because a blackboard is dark whatever the room looks like. */
+    --pacey-slate: #2f3b35;
+    --pacey-slate-2: #3a4841;             /* stat boxes, row hover */
+    --pacey-slate-line: #5c6b63;
+    --pacey-slate-frame: #6d4b2f;         /* wooden frame */
+    --pacey-chalk: #f4f1e8;               /* 10:1 on the slate */
+    --pacey-chalk-muted: #d3d2c7;         /* 7:1 on the slate */
+    --pacey-chalk-blue: #a5d0ee;
+    --pacey-chalk-red: #ffb9ab;
+    --pacey-chalk-underline: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='14' viewBox='0 0 240 14'%3E%3Cpath d='M5 8 C 70 5.5, 150 9.5, 235 7' fill='none' stroke='%23f4f1e8' stroke-opacity='0.75' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E");
 }
 [data-theme="dark"] body {
     --pacey-plain-bg: #0f1317;

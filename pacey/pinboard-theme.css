@@ -1,8 +1,8 @@
 /* =====================================================================
    PACEY — THE BOARD (shared pinboard language)
-   The materials every page is built from: the cork surface, the paper and
-   post-it treatments, pushpins and washi tape, the handwriting assignment,
-   and the shell (sidebar, tab bar, footer) while the board is up.
+   What every page is built from: the plain base and cards, the handwriting
+   assignment, the washing line, the hand-drawn marks (red pencil and one
+   pushpin), and the shell (sidebar, tab bar, footer) while the board is up.
    Page-specific rules belong in the pinboard-<page>.css files, not here.
    ===================================================================== */
 
@@ -1083,4 +1083,93 @@
 }
 #pacey-content .pacey-section-title:has(.pacey-metrics-date) .pacey-section-title-text {
     margin-bottom: .55rem;
+}
+
+/* =====================================================================
+   HAND-DRAWN MARKS — the coach's red pencil, and one pushpin
+   ---------------------------------------------------------------------
+   Drawings only ever mark something: they circle it, tick it or pin it.
+   They never sit behind text. The pen is --pinboard-underline, the same as
+   the section titles and the tab ring. pacey.js (watchPencilMarks) holds a
+   mark back with .is-waiting until it is on screen, then lets it draw; with
+   no JS, or under reduced motion, every mark is simply already there.
+   ===================================================================== */
+.pacey-pencil {
+    pointer-events: none;
+    overflow: visible;
+}
+.pacey-pencil path {
+    fill: none;
+    stroke: var(--pinboard-underline);
+    stroke-width: 4;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-dasharray: 100;
+    stroke-dashoffset: 0;
+    transition: stroke-dashoffset 0.45s ease-out;
+}
+/* Opacity too: a round cap would leave a dot at the start of the stroke. */
+.pacey-pencil.is-waiting path {
+    stroke-dashoffset: 100;
+    stroke-opacity: 0;
+    transition: none;
+}
+/* A ring fills the box of the thing it circles. */
+.pacey-pencil--ring {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+}
+@media (prefers-reduced-motion: reduce) {
+    .pacey-pencil path,
+    .pacey-pencil.is-waiting path {
+        stroke-dashoffset: 0;
+        stroke-opacity: 1;
+        transition: none;
+    }
+}
+
+/* The weakest area: its score is circled, with a short note under it. */
+#pacey-content .pacey-pillar-score.pacey-pillar-score--marked {
+    position: relative;
+    padding: 0.35rem 0.8rem;
+}
+.pacey-pencil-note {
+    display: flex;
+    align-items: flex-end;
+    justify-content: flex-end;
+    gap: 0.375rem;
+    margin: 0;
+    font-family: var(--font-caveat);
+    font-weight: 700;
+    font-size: var(--pacey-text-subheading);
+    line-height: 1.1;
+    color: var(--pinboard-underline);
+}
+.pacey-pencil--arrow {
+    flex: none;
+    width: 1.75rem;
+    height: 1.5rem;
+    margin-right: 0.9rem;
+}
+
+/* The race goal is the one thing pinned to the wall. The other cards' pins
+   stay retired (see the empty pseudo-elements above). */
+#pacey-content #pacey-goal-specifics::before {
+    content: "";
+    position: absolute;
+    top: -0.55rem;
+    left: 50%;
+    width: 1.1rem;
+    height: 1.1rem;
+    margin-left: -0.55rem;
+    border-radius: 50%;
+    background: radial-gradient(circle at 34% 30%,
+        color-mix(in srgb, var(--pinboard-pin) 45%, white) 0%,
+        var(--pinboard-pin) 58%,
+        color-mix(in srgb, var(--pinboard-pin) 60%, black) 100%);
+    box-shadow: 0 0.2rem 0.25rem rgba(0, 0, 0, 0.3);
+    pointer-events: none;
+    z-index: 4;
 }

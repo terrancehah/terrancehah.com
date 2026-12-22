@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <link href="/styles/output.css" rel="stylesheet">
     <link href="/styles/style.css" type="text/css" rel="stylesheet">
-    <link href="/pacey/pacey.css?v=20261222" type="text/css" rel="stylesheet">
+    <link href="/pacey/pacey.css?v=20261222c" type="text/css" rel="stylesheet">
     <link rel="icon" href="/pacey/assets/icons/pacey-icon-32-white.png" type="image/png">
     <link rel="apple-touch-icon" href="/pacey/assets/icons/pacey-icon-180-white.png">
     <!-- The shell is an interactive entry point, not product content —
@@ -128,16 +128,16 @@
          font links above. No markup or assets are required — the cork and
          paper grain are inline SVG noise data URIs.
          ===================================================================== -->
-    <link href="/pacey/pacey-tokens.css?v=20261222" rel="stylesheet">
-    <link href="/pacey/pinboard-theme.css?v=20261222" rel="stylesheet">
+    <link href="/pacey/pacey-tokens.css?v=20261222c" rel="stylesheet">
+    <link href="/pacey/pinboard-theme.css?v=20261222c" rel="stylesheet">
     <!-- Per-page pinboard extensions. Kept in separate files so each page's
          styling stays self-contained and easy to revert independently. They
          load after the shared theme above, so they win on equal specificity. -->
-    <link href="/pacey/pinboard-activities.css?v=20261222" rel="stylesheet">
-    <link href="/pacey/pinboard-readiness.css?v=20261222" rel="stylesheet">
-    <link href="/pacey/pinboard-plan.css?v=20261222" rel="stylesheet">
-    <link href="/pacey/pinboard-overlays.css?v=20261222" rel="stylesheet">
-    <link href="/pacey/pinboard-course.css?v=20261222" rel="stylesheet">
+    <link href="/pacey/pinboard-activities.css?v=20261222c" rel="stylesheet">
+    <link href="/pacey/pinboard-readiness.css?v=20261222c" rel="stylesheet">
+    <link href="/pacey/pinboard-plan.css?v=20261222c" rel="stylesheet">
+    <link href="/pacey/pinboard-overlays.css?v=20261222c" rel="stylesheet">
+    <link href="/pacey/pinboard-course.css?v=20261222c" rel="stylesheet">
     <!-- MapLibre GL — the race-course map. Raster/vector basemap tiles come
          from OpenFreeMap (free, no key); MapLibre renders and styles them. -->
     <link href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
@@ -711,10 +711,9 @@
                                         <span class="pacey-countdown-value" id="pacey-countdown-value">--</span>
                                         <span class="pacey-countdown-label" id="pacey-countdown-label">days to go</span>
                                     </div>
-                                    <!-- The race route, taped into the goal card as a
-                                         sticky note, sitting under the countdown. A
-                                         tiny, non-interactive preview — the coach has
-                                         put the course next to the goal it belongs to.
+                                    <!-- The race route: a full-width, non-interactive
+                                         map between the race name and the facts, so
+                                         the course sits with the goal it belongs to.
                                          Clicking it goes to the full card below.
                                          Hidden until a course exists.
 
@@ -726,6 +725,9 @@
                                     <div id="pacey-goal-map-home">
                                         <div class="pacey-goal-map-note" id="pacey-goal-map-note" hidden>
                                             <div class="pacey-goal-map" id="pacey-goal-map"></div>
+                                            <!-- Says where a tap goes; the note's own aria-label
+                                                 carries it for screen readers. Goal card only. -->
+                                            <span class="pacey-goal-map-label" aria-hidden="true">See race course</span>
                                             <!-- Hand-drawn red circle scribbled around the note —
                                                  the coach circling the pinned course for attention.
                                                  Same pen as the board's other sketch marks: wobbly,
@@ -861,7 +863,7 @@
                              loaded view (hand-drawn route trace + elevation profile
                              + statistics), and an error line for files we can't read. -->
                         <section class="pacey-section pacey-section--spaced" id="pacey-course-section">
-                            <h2 class="pacey-section-title pacey-collapse-title"><button class="pacey-collapse-trigger" type="button" aria-expanded="false" aria-controls="pacey-collapse-course"><span class="pacey-section-title-text">Race Course</span><svg class="pacey-collapse-chevron" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg></button></h2>
+                            <h2 class="pacey-section-title pacey-collapse-title"><button class="pacey-collapse-trigger" type="button" aria-expanded="false" aria-controls="pacey-collapse-course"><span class="pacey-section-title-text">Race Course</span><span class="pacey-collapse-toggle" aria-hidden="true"><svg class="pacey-collapse-chevron" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg></span></button></h2>
                             <div class="pacey-disclosure pacey-collapse-panel" id="pacey-collapse-course" inert aria-hidden="true">
                                 <div class="pacey-disclosure-inner"><div class="pacey-collapse-body">
                             <div class="pacey-course-card" id="pacey-course-card">
@@ -1038,7 +1040,7 @@
                              Each chart card has its own h3 title inside.
                              Spaced — marks a topic shift from today's status to trends. -->
                         <section class="pacey-section pacey-section--spaced" id="pacey-training-trends">
-                            <h2 class="pacey-section-title pacey-collapse-title"><button class="pacey-collapse-trigger" type="button" aria-expanded="false" aria-controls="pacey-collapse-trends"><span class="pacey-section-title-text">Training Trends</span><svg class="pacey-collapse-chevron" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg></button></h2>
+                            <h2 class="pacey-section-title pacey-collapse-title"><button class="pacey-collapse-trigger" type="button" aria-expanded="false" aria-controls="pacey-collapse-trends"><span class="pacey-section-title-text">Training Trends</span><span class="pacey-collapse-toggle" aria-hidden="true"><svg class="pacey-collapse-chevron" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg></span></button></h2>
                             <div class="pacey-disclosure pacey-collapse-panel" id="pacey-collapse-trends" inert aria-hidden="true">
                                 <div class="pacey-disclosure-inner"><div class="pacey-collapse-body">
                             <div class="pacey-charts-row">
@@ -1066,7 +1068,7 @@
                              cached metrics never show two empty cards.
                              Tight — continues the Training Trends topic. -->
                         <section class="pacey-section pacey-section--tight" id="pacey-body-trends" hidden>
-                            <h2 class="pacey-section-title pacey-collapse-title"><button class="pacey-collapse-trigger" type="button" aria-expanded="false" aria-controls="pacey-collapse-bodytrends"><span class="pacey-section-title-text"><span class="pacey-title-default">Body &amp; Recovery</span><span class="pacey-title-wide">Body &amp; Fitness</span></span><svg class="pacey-collapse-chevron" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg></button></h2>
+                            <h2 class="pacey-section-title pacey-collapse-title"><button class="pacey-collapse-trigger" type="button" aria-expanded="false" aria-controls="pacey-collapse-bodytrends"><span class="pacey-section-title-text"><span class="pacey-title-default">Body &amp; Recovery</span><span class="pacey-title-wide">Body &amp; Fitness</span></span><span class="pacey-collapse-toggle" aria-hidden="true"><svg class="pacey-collapse-chevron" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg></span></button></h2>
                             <div class="pacey-disclosure pacey-collapse-panel" id="pacey-collapse-bodytrends" inert aria-hidden="true">
                                 <div class="pacey-disclosure-inner"><div class="pacey-collapse-body">
                             <div class="pacey-charts-row">
@@ -1093,7 +1095,7 @@
                              Tight — closely related to Training Trends (both "what
                              have I been doing"). -->
                         <section class="pacey-section pacey-section--tight" id="pacey-training-log">
-                            <h2 class="pacey-section-title pacey-collapse-title"><button class="pacey-collapse-trigger" type="button" aria-expanded="false" aria-controls="pacey-collapse-log"><span class="pacey-section-title-text">Training Log</span><svg class="pacey-collapse-chevron" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg></button></h2>
+                            <h2 class="pacey-section-title pacey-collapse-title"><button class="pacey-collapse-trigger" type="button" aria-expanded="false" aria-controls="pacey-collapse-log"><span class="pacey-section-title-text">Training Log</span><span class="pacey-collapse-toggle" aria-hidden="true"><svg class="pacey-collapse-chevron" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg></span></button></h2>
                             <div class="pacey-disclosure pacey-collapse-panel" id="pacey-collapse-log" inert aria-hidden="true">
                                 <div class="pacey-disclosure-inner"><div class="pacey-collapse-body">
                             <div class="pacey-charts-row">
@@ -2094,6 +2096,6 @@
          landing's sample previews, so the two surfaces can't drift -->
     <script defer src="/pacey/pacey-sample.js"></script>
     <script defer src="/pacey/pacey-radar.js"></script>
-    <script defer src="/pacey/pacey.js?v=20261222"></script>
+    <script defer src="/pacey/pacey.js?v=20261222c"></script>
 </body>
 </html>
