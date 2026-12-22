@@ -35,7 +35,6 @@ tsconfig.tsbuildinfo
 
 # Editor configs
 .vscode/settings.json
-.windsurfrules
 .idea/
 *.swp
 *.swo

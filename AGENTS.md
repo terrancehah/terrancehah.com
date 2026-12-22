@@ -2,12 +2,7 @@
 
 ## Project Overview
 
-This is a static HTML/CSS/vanilla JS personal website (terrancehah.com), deployed via Vercel. It is **not** a Next.js application, despite what `.windsurfrules` describes. The `.windsurfrules` file was written for a different project and does not apply to this codebase.
-
-## Agent Model And Deployment Permissions
-
-- Use SWE-2 as the implementation model for subagent code changes. Do not substitute another model that requires a fee or payment. If SWE-2 cannot be selected or confirmed, explain the limitation and ask the user before proceeding with delegated implementation.
-- Never add a serverless function to the Vercel deployment without the user's explicit permission. The Vercel Hobby plan has a limited serverless-function allowance; this applies to new function entry points and configuration changes that create additional deployed functions.
+This is a static HTML/CSS/vanilla JS personal website (terrancehah.com), deployed via Vercel. It is **not** a Next.js application.
 
 ## Website, SEO, and GEO References
 
@@ -18,7 +13,7 @@ Use the user's [Sites board on Xiaohongshu (RedNote)](https://www.rednote.com/bo
 - Static HTML pages (`index.html`, `articles.html`, `projects.html`, `playground.html`)
 - Vanilla CSS in `styles/` (no Tailwind build pipeline — `output.css` is pre-generated)
 - Vanilla JavaScript in `js/` (classic scripts, not ES modules)
-- Python API in `api/` (Vercel serverless functions)
+- Python API in `api/` (Vercel serverless functions). Each `api/*.py` file except the local-only `index.py` deploys as its own function, and the Vercel Hobby plan limits how many a deployment can have, so new endpoints fit best as routes on an existing function
 - No npm build step (`package.json` build script is `echo No build step`)
 
 ## Pacey product
@@ -48,22 +43,22 @@ Consensus: marathon pre-race companion. Diagnosis is six-area fitness vs the typ
 - Keep head-linked fonts/shared sheets aligned with their fallback imports. Preserve eager root heroes, native below-fold lazy loading, intrinsic image dimensions and photographer credits.
 - Use `scripts/optimize-site-images.py --write` for responsive derivatives and `--check` to validate them. Preserve originals, manifest mappings and gallery `data-full-src`; do not recompress sources in place or delete assets automatically.
 - The public style-guide article is a visual specimen sheet. Reuse real shared component rules in previews; do not replace the showcase with long-form prose.
-- Run the relevant offline checks listed in `docs/site-design.md`. Do not start a localhost server, install dependencies or access the network without the user's permission. Static tests do not establish rendered layout, Core Web Vitals or real-device behaviour.
+- Run the relevant offline checks listed in `docs/site-design.md`. Static tests do not establish rendered layout, Core Web Vitals or real-device behaviour.
 
 ### Project-Specific Design
 
 Pacey's UI also follows the CSS design system already in place, which is the practical expression of that context:
 
 - Every token lives in `pacey/pacey-tokens.css` — never hardcode a colour in a component style.
-- The board's materials (cork, paper, post-its, pushpins, yarn and pegs, handwriting faces) live in `pacey/pinboard-theme.css`. The washing line and the metric page-curl flight are described under Overview Controls in `pacey/.impeccable.md`.
+- The base is plain (`--pacey-plain-*`) with one accent (`--pacey-accent`). Text is at least 13px, sentences at least 15px, and tap targets at least 44px, all from tokens.
+- The shared look (cards, handwriting faces, washing line, hand-drawn marks) lives in `pacey/pinboard-theme.css`; the Race Course chalkboard is in `pacey/pinboard-course.css`. Folding sections, hand-drawn marks, the washing line and the metric page-curl flight are described in `pacey/.impeccable.md`.
+- The landing page (`pacey/index.html`) loads the tokens and most `pinboard-*.css` sheets but not `pacey.css` or `pacey.js`, so a change to a shared sheet can reach it. Pacey's CSS and JS links carry a `?v=` stamp; bump it when those files change.
 - Page-specific rules belong in the `pacey/pinboard-<page>.css` files; `pacey/pacey.css` holds only the shell and shared primitives.
-- The board and the paper-context modals pin their own `--pacey-*` palette because those surfaces stay light in both themes. Buttons inside them are outside `#pacey-content`, so board rules scoped there do not reach them — apply the treatment explicitly.
+- `#pacey-content` and the modals each re-point the `--pacey-*` palette at the plain tokens, and cards follow the theme. Buttons inside the modals are outside `#pacey-content`, so board rules scoped there do not reach them — apply the treatment explicitly.
 
 ## Conventions
 
 - Files: kebab-case
 - Variables/functions: camelCase
 - CSS classes: semantic names reflecting purpose
-- No new npm dependencies without explicit request
-- Never delete existing working code or comments
 - Keep changes minimal and clean

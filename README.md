@@ -76,7 +76,7 @@ mimic Vercel's routing:
 - API routes (Pacey, Biwa, running posture analyser) proxied from `/api/*`
 
 It needs the Python API setup below and isn't needed for the static
-pages — verify API setup first, and don't launch it automatically.
+pages.
 
 ```bash
 npm run dev
