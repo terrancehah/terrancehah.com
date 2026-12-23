@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <link href="/styles/output.css" rel="stylesheet">
     <link href="/styles/style.css" type="text/css" rel="stylesheet">
-    <link href="/pacey/pacey.css?v=20261222c" type="text/css" rel="stylesheet">
+    <link href="/pacey/pacey.css?v=20261224c" type="text/css" rel="stylesheet">
     <link rel="icon" href="/pacey/assets/icons/pacey-icon-32-white.png" type="image/png">
     <link rel="apple-touch-icon" href="/pacey/assets/icons/pacey-icon-180-white.png">
     <!-- The shell is an interactive entry point, not product content —
@@ -138,14 +138,14 @@
          paper grain are inline SVG noise data URIs.
          ===================================================================== -->
     <link href="/pacey/pacey-tokens.css?v=20261222c" rel="stylesheet">
-    <link href="/pacey/pinboard-theme.css?v=20261222c" rel="stylesheet">
+    <link href="/pacey/pinboard-theme.css?v=20261224b" rel="stylesheet">
     <!-- Per-page pinboard extensions. Kept in separate files so each page's
          styling stays self-contained and easy to revert independently. They
          load after the shared theme above, so they win on equal specificity. -->
-    <link href="/pacey/pinboard-activities.css?v=20261222c" rel="stylesheet">
-    <link href="/pacey/pinboard-readiness.css?v=20261222c" rel="stylesheet">
-    <link href="/pacey/pinboard-plan.css?v=20261222c" rel="stylesheet">
-    <link href="/pacey/pinboard-overlays.css?v=20261223a" rel="stylesheet">
+    <link href="/pacey/pinboard-activities.css?v=20261224a" rel="stylesheet">
+    <link href="/pacey/pinboard-readiness.css?v=20261224b" rel="stylesheet">
+    <link href="/pacey/pinboard-plan.css?v=20261224a" rel="stylesheet">
+    <link href="/pacey/pinboard-overlays.css?v=20261224a" rel="stylesheet">
     <link href="/pacey/pinboard-course.css?v=20261222c" rel="stylesheet">
     <!-- MapLibre GL — the race-course map. Raster/vector basemap tiles come
          from OpenFreeMap (free, no key); MapLibre renders and styles them. -->
@@ -523,7 +523,9 @@
                 <!-- Collapsible Sidebar -->
                 <aside class="pacey-sidebar" id="pacey-sidebar">
                     <div class="pacey-sidebar-inner">
-                        <!-- Toggle at top — panel collapse/expand icons -->
+                        <!-- Top row: the Pacey mark, then the collapse/expand toggle -->
+                        <div class="pacey-sidebar-top">
+                        <h1 class="pacey-brand"><img src="/pacey/assets/icons/pacey-icon-192.png" alt="" width="36" height="36">Pacey</h1>
                         <button class="pacey-sidebar-toggle" id="pacey-sidebar-toggle" title="Collapse sidebar">
                             <!-- Icon shown when sidebar is expanded (click to collapse) -->
                             <svg class="pacey-sidebar-toggle-icon--collapse" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -536,6 +538,7 @@
                                 <line x1="15" y1="3" x2="15" y2="21"/>
                             </svg>
                         </button>
+                        </div>
                         <div class="pacey-sidebar-header">
                             <div class="pacey-sidebar-profile">
                                 <div class="pacey-sidebar-avatar" id="pacey-sidebar-avatar">
@@ -687,13 +690,8 @@
 
                     <!-- ========== PAGE: Overview ========== -->
                     <div class="pacey-page" id="pacey-page-overview">
-                        <!-- Project title + intro — only on the overview page -->
-                        <div class="pacey-content-header">
-                            <div class="pacey-project-heading">
-                                <img class="pacey-project-logo" src="/pacey/assets/icons/pacey-icon-192.png" alt="" width="46" height="46">
-                                <h1 class="pacey-project-title">Pacey</h1>
-                            </div>
-                        </div>
+                        <!-- The Pacey mark on phones, where there is no sidebar to hold it -->
+                        <h1 class="pacey-brand pacey-brand--page"><img src="/pacey/assets/icons/pacey-icon-192.png" alt="" width="36" height="36">Pacey</h1>
 
                         <!-- ===== 1. Race Goal & Readiness =====
                              The main selling point: race parameters + AI readiness radar.
@@ -2130,6 +2128,6 @@
          landing's sample previews, so the two surfaces can't drift -->
     <script defer src="/pacey/pacey-sample.js"></script>
     <script defer src="/pacey/pacey-radar.js"></script>
-    <script defer src="/pacey/pacey.js?v=20261223a"></script>
+    <script defer src="/pacey/pacey.js?v=20261224a"></script>
 </body>
 </html>

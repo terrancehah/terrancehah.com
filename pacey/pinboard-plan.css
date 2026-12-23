@@ -470,7 +470,6 @@
 
 @keyframes pacey-activity-flash {
     0% { background: var(--pacey-sky); }
-    100% { background: transparent; }
 }
 
 .pacey-plan-insight {

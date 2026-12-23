@@ -113,7 +113,7 @@
     color: var(--pacey-plain-muted);
 }
 
-/* Route trace and elevation profile sit side by side as two taped notes,
+/* Route trace and elevation profile sit side by side,
    stacking on narrow screens. The row carries ONE bounded height: Chart.js
    sizes the canvas from its container, so an unbounded row lets the canvas
    and the container grow each other until the chart is taller than the
@@ -124,7 +124,6 @@
     gap: clamp(1.1rem, 2.4vw, 1.7rem);
     height: clamp(11rem, 25vw, 15rem);
     align-items: stretch;
-    /* Room for the tape strips that overhang the top of each note. */
     margin-top: 0.9rem;
 }
 

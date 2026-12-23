@@ -703,7 +703,7 @@ document.addEventListener('DOMContentLoaded', function () {
     const PAGE_OUT_MS = 140;
     const PAGE_IN_MS = 240;
     let pageAnimations = [];
-    let pendingTab = null;         // { page, timer } while the old sheet fades out
+    let pendingTab = null;         // { page, hash, timer } while the old sheet fades out
 
     function visiblePageName() {
         const visible = document.querySelector('.pacey-page:not([hidden])');
@@ -722,7 +722,7 @@ document.addEventListener('DOMContentLoaded', function () {
     function animateSheet(keyframes, options) {
         clearPageAnimations();
         pageAnimations = [...($('#pacey-content')?.children || [])]
-            .filter(el => !el.hidden && el.id !== 'pacey-demo-banner')
+            .filter(el => !el.hidden && el.id !== 'pacey-demo-banner' && el !== runFlight)
             .map(el => el.animate(keyframes, options));
     }
     function cancelPendingTab() {
@@ -730,6 +730,80 @@ document.addEventListener('DOMContentLoaded', function () {
         clearTimeout(pendingTab.timer);
         pendingTab = null;
         clearPageAnimations();
+        endRunFlight();
+    }
+
+    // Every way to another page goes through here — tabs, links, cards and
+    // buttons — so they all leave and arrive the same way. The hash is a page
+    // name or 'activities/<run id>'. onArrive runs once the new page is on
+    // screen, which is the moment to scroll to something on it.
+    let pageArrival = null;
+    function goToPage(hash, onArrive = null) {
+        if (pendingTab && pendingTab.hash === hash) return;
+        cancelPendingTab();
+        const page = hash.split('/')[0];
+        if (page === hash && page === visiblePageName() && page === getPageFromHash()) {
+            if (onArrive) onArrive();
+            return;
+        }
+        const go = () => {
+            pendingTab = null;
+            pageArrival = onArrive;
+            // The hash can already be right while another page is showing (a
+            // redirect in navigateTo), and then no hashchange would follow.
+            if (window.location.hash === `#${hash}`) showPageFromHash();
+            else window.location.hash = hash;
+        };
+        if (page === visiblePageName() || !canAnimatePages()) { go(); return; }
+        endRunFlight();
+        markActiveNav(page);
+        positionIndicators();
+        animateSheet([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(-0.25rem)' }],
+            { duration: PAGE_OUT_MS, easing: 'ease-in', fill: 'forwards' });
+        pendingTab = { page, hash, timer: setTimeout(go, PAGE_OUT_MS) };
+    }
+
+    // A run tapped in the overview's log travels to its place in the full
+    // list: a copy of the row stays put while the old sheet fades, then glides
+    // onto the real row as the new sheet settles. The copy lives inside
+    // #pacey-content, so it passes under the tab bar.
+    const RUN_FLIGHT_MS = 360;
+    let runFlight = null;
+    function endRunFlight() {
+        if (runFlight) runFlight.remove();
+        runFlight = null;
+    }
+    function liftRun(row) {
+        const rect = row.getBoundingClientRect();
+        runFlight = row.cloneNode(true);
+        runFlight.removeAttribute('data-activity-id');
+        runFlight.classList.add('pacey-activity-item--flight');
+        runFlight.setAttribute('aria-hidden', 'true');
+        runFlight.inert = true;
+        runFlight.style.left = `${rect.left}px`;
+        runFlight.style.top = `${rect.top}px`;
+        runFlight.style.width = `${rect.width}px`;
+        $('#pacey-content').appendChild(runFlight);
+    }
+    function landRun() {
+        const copy = runFlight;
+        if (!copy) return;
+        const match = /^#activities\/(\d+)$/.exec(window.location.hash);
+        const row = match && activitiesFull?.querySelector(`[data-activity-id="${match[1]}"]`);
+        if (!row) { endRunFlight(); return; }
+        const from = copy.getBoundingClientRect();
+        const to = row.getBoundingClientRect();
+        copy.animate([
+            { transform: 'none', width: `${from.width}px` },
+            { transform: `translate(${to.left - from.left}px, ${to.top - from.top}px)`, width: `${to.width}px` },
+        ], { duration: RUN_FLIGHT_MS, easing: 'cubic-bezier(0.32, 0.72, 0, 1)', fill: 'forwards' });
+        // The real row stays out of sight until the copy is nearly on it.
+        row.animate([{ opacity: 0 }, { opacity: 0, offset: 0.6 }, { opacity: 1 }], { duration: RUN_FLIGHT_MS });
+        copy.animate([{ opacity: 1 }, { opacity: 1, offset: 0.8 }, { opacity: 0 }],
+            { duration: RUN_FLIGHT_MS, fill: 'forwards' }).onfinish = () => {
+            if (runFlight === copy) runFlight = null;
+            copy.remove();
+        };
     }
 
     // The old sheet fades BEFORE the hash changes, so everything that listens
@@ -755,30 +829,40 @@ document.addEventListener('DOMContentLoaded', function () {
             cancelPendingTab();
             if (page === visiblePageName() || !canAnimatePages()) return;
             e.preventDefault();
-            markActiveNav(page);
-            positionIndicators();
-            animateSheet([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(-0.25rem)' }],
-                { duration: PAGE_OUT_MS, easing: 'ease-in', fill: 'forwards' });
-            pendingTab = {
-                page,
-                timer: setTimeout(() => {
-                    pendingTab = null;
-                    window.location.hash = page;
-                }, PAGE_OUT_MS),
-            };
+            goToPage(page);
         });
     });
 
-    // Listen for hash changes.
-    window.addEventListener('hashchange', () => {
+    // Links inside the pages (a run in the log, "Race Readiness", the insight's
+    // call to action). Tabs and sidebar items have their own handler above.
+    document.addEventListener('click', (e) => {
+        if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        const link = e.target.closest('a[href^="#"]');
+        if (!link || link.matches('.pacey-tab-item, .pacey-nav-item')) return;
+        const hash = link.getAttribute('href').slice(1);
+        if (!/^(overview|activities|readiness|plan)(\/\d+)?$/.test(hash)) return;
+        e.preventDefault();
+        if (pendingTab && pendingTab.hash === hash) return;
+        goToPage(hash);
+        const row = link.closest('.pacey-activity-item');
+        if (row && pendingTab && hash.includes('/')) liftRun(row);
+    });
+
+    // Put the page named by the hash on screen and settle it in.
+    function showPageFromHash() {
         cancelPendingTab();
         clearPageAnimations();
         const previousPage = visiblePageName();
         navigateTo(getPageFromHash());
-        if (previousPage === visiblePageName() || !canAnimatePages()) return;
+        const onArrive = pageArrival;
+        pageArrival = null;
+        if (onArrive) onArrive();
+        if (previousPage === visiblePageName() || !canAnimatePages()) { endRunFlight(); return; }
+        landRun();
         animateSheet([{ opacity: 0, transform: 'translateY(0.5rem)' }, { opacity: 1, transform: 'none' }],
             { duration: PAGE_IN_MS, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
-    });
+    }
+    window.addEventListener('hashchange', showPageFromHash);
 
     // Re-tap active tab scrolls to top — when the user taps the tab that
     // is already active, the hash doesn't change so hashchange never fires.
@@ -1972,16 +2056,7 @@ document.addEventListener('DOMContentLoaded', function () {
         return (parts[0].charAt(0) + parts[parts.length - 1].charAt(0)).toUpperCase();
     }
 
-    let introVisitChecked = false;
     function showDashboard(forceAIRefresh = false) {
-        if (!introVisitChecked) {
-            introVisitChecked = true;
-            try {
-                const header = $('#pacey-page-overview .pacey-content-header');
-                header.classList.toggle('pacey-return-visit', !!localStorage.getItem('pacey_intro_seen'));
-                localStorage.setItem('pacey_intro_seen', '1');
-            } catch (e) { /* Show the introduction when storage is unavailable. */ }
-        }
         showScreen(dashboardScreen);
         // Show full display name in sidebar (not just first name)
         greetingEl.textContent = displayName || 'Runner';
@@ -3043,7 +3118,6 @@ document.addEventListener('DOMContentLoaded', function () {
         const list = $('#pacey-goal-suggestions-list');
         const status = $('#pacey-goal-suggestions-status');
         if (!box || !list) return;
-        if (getPageFromHash() !== 'overview') window.location.hash = 'overview';
         goalSuggestionsTrigger = trigger || document.activeElement || null;
         box.hidden = false;
         if (status) status.hidden = true;
@@ -3053,7 +3127,9 @@ document.addEventListener('DOMContentLoaded', function () {
         // Smooth-scroll unless the runner has asked for reduced motion.
         const reduceMotion = window.matchMedia
             && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        box.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'nearest' });
+        goToPage('overview', () => {
+            box.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'nearest' });
+        });
         loadGoalSuggestions();
     }
 
@@ -3862,7 +3938,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     renderReadinessRecap(postRaceState(raceGoal, fullActivitiesLoaded), raceGoal);
                     syncReadinessNav();
                     closePastRacesModal();
-                    window.location.hash = 'readiness';
+                    goToPage('readiness');
                 }
                 return;
             }
@@ -8872,13 +8948,10 @@ document.addEventListener('DOMContentLoaded', function () {
     function scrollToPillarCard(chart, idx) {
         const modal = chart.canvas.closest('#pacey-readiness-review-modal');
         if (window.__demoMode && chart.canvas.closest('#pacey-page-overview')) {
-            window.addEventListener('hashchange', () => {
-                if (location.hash === '#readiness') {
-                    const card = document.querySelector(`#pacey-page-readiness [data-pillar-index="${idx}"]`);
-                    if (card) highlightPillarCard(card);
-                }
-            }, { once: true });
-            location.hash = 'readiness';
+            goToPage('readiness', () => {
+                const card = document.querySelector(`#pacey-page-readiness [data-pillar-index="${idx}"]`);
+                if (card) highlightPillarCard(card);
+            });
             return;
         }
         const scope = modal || document.querySelector('.pacey-page:not([hidden])');
@@ -10393,20 +10466,12 @@ document.addEventListener('DOMContentLoaded', function () {
             overviewPage.querySelectorAll('.pacey-pillar-card--summary').forEach(card => {
                 card.addEventListener('click', () => {
                     const idx = card.getAttribute('data-pillar-index');
-                    // Navigate to the readiness page via hash routing
-                    window.location.hash = 'readiness';
-                    // Scroll the corresponding pillar into view after the
-                    // page is shown — short delay to allow the page to unhide
-                    setTimeout(() => {
+                    goToPage('readiness', () => {
                         const pillar = readinessPage.querySelector(
                             `.pacey-pillars-content .pacey-pillar-card[data-pillar-index="${idx}"]`
                         );
-                        if (pillar) {
-                            pillar.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                            pillar.classList.add('pacey-pillar-highlight');
-                            setTimeout(() => pillar.classList.remove('pacey-pillar-highlight'), 2000);
-                        }
-                    }, 100);
+                        if (pillar) highlightPillarCard(pillar);
+                    });
                 });
             });
         }
@@ -11413,20 +11478,10 @@ document.addEventListener('DOMContentLoaded', function () {
     if (demoPageCtaBtn) demoPageCtaBtn.addEventListener('click', openLoginModal);
 
     // "Show more" button on the overview page — navigates to the full
-    // activities page and scrolls to the top so users land on the most
-    // recent activities first. On desktop the body is the scroll
-    // container (.pacey-content has overflow:clip, not auto), so we use
-    // window.scrollTo rather than scrollIntoView on a child element.
-    // A short setTimeout lets the hashchange → navigateTo() run first
-    // so the activities page is visible before we scroll.
+    // activities page, which opens at the top on the most recent runs.
     const showMoreActivitiesBtn = $('#pacey-show-more-activities');
     if (showMoreActivitiesBtn) {
-        showMoreActivitiesBtn.addEventListener('click', () => {
-            window.location.hash = 'activities';
-            setTimeout(() => {
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-            }, 50);
-        });
+        showMoreActivitiesBtn.addEventListener('click', () => goToPage('activities'));
     }
 
     // "Load more" button on the activities page — fetches the next batch
@@ -13641,22 +13696,21 @@ document.addEventListener('DOMContentLoaded', function () {
     // Jump to a specific run on the activities page and flash-highlight it.
     function navigateToActivity(activityId) {
         if (!activityId) return;
-        window.location.hash = 'activities';
-        // The activities page renders asynchronously — retry until the row
-        // exists (or give up after ~5s).
+        // The list renders asynchronously — retry until the row exists (or give
+        // up after ~5s). Only the full list counts: the overview keeps its own
+        // row for the latest runs, and that one is hidden here.
         let attempts = 0;
-        const iv = setInterval(() => {
-            attempts++;
-            const el = document.querySelector(`.pacey-activity-item[data-activity-id="${CSS.escape(String(activityId))}"]`);
+        const reveal = () => {
+            const el = activitiesFull?.querySelector(`[data-activity-id="${CSS.escape(String(activityId))}"]`);
             if (el) {
-                clearInterval(iv);
                 el.scrollIntoView({ behavior: 'smooth', block: 'center' });
                 el.classList.add('pacey-activity-item--flash');
                 setTimeout(() => el.classList.remove('pacey-activity-item--flash'), 2000);
-            } else if (attempts > 20) {
-                clearInterval(iv);
+            } else if (++attempts <= 20 && getPageFromHash() === 'activities') {
+                setTimeout(reveal, 250);
             }
-        }, 250);
+        };
+        goToPage('activities', reveal);
     }
 
     // Drawer expand/collapse + run navigation (event delegation).

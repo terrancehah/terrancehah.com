@@ -1043,7 +1043,45 @@ header.pacey-header-offset.pacey-header-collapsed {
 	white-space: nowrap;
 }
 
-/* Sidebar toggle — at the top of the sidebar */
+/* The Pacey mark — logo and name, straight on the page with no card. It sits
+   in the sidebar's top row; phones have no sidebar, so the overview shows its
+   own copy (--page) there instead. Only one is ever displayed. */
+.pacey-brand {
+	display: flex;
+	align-items: center;
+	gap: var(--pacey-space-sm);
+	min-width: 0;
+	margin: 0;
+	font-family: var(--font-caveat);
+	font-weight: 700;
+	font-size: var(--pacey-text-heading);
+	line-height: 1;
+	color: var(--pacey-plain-text);
+	white-space: nowrap;
+}
+.pacey-brand img {
+	width: 2.25rem;
+	height: 2.25rem;
+	flex: none;
+}
+.pacey-brand--page {
+	display: none;
+}
+.pacey-sidebar-top {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	margin-bottom: 0.25rem;
+}
+/* The collapsed rail only has room for the toggle */
+.pacey-sidebar.collapsed .pacey-brand {
+	display: none;
+}
+.pacey-sidebar.collapsed .pacey-sidebar-toggle {
+	width: 100%;
+}
+
+/* Sidebar toggle — at the end of the sidebar's top row */
 .pacey-sidebar-toggle {
 	min-height: var(--pacey-tap-min);
 	display: flex;
@@ -1058,9 +1096,9 @@ header.pacey-header-offset.pacey-header-collapsed {
 	transition:
 		color var(--pacey-transition),
 		background var(--pacey-transition);
-	width: 100%;
+	flex: none;
+	width: var(--pacey-tap-min);
 	box-sizing: border-box;
-	margin-bottom: 0.25rem;
 }
 
 /* Prevent SVG from shrinking inside the flex button */
@@ -1229,32 +1267,6 @@ header.pacey-header-offset.pacey-header-collapsed {
        auto, which creates a scroll context that breaks position:sticky on
        child elements like the demo banner */
 	overflow: clip;
-}
-
-/* Content header — project title + intro (overview page only) */
-.pacey-content-header {
-	display: flex;
-	flex-direction: column;
-	gap: var(--pacey-space-sm);
-	margin-bottom: clamp(1rem, 2vw, 1.5rem);
-}
-
-.pacey-project-title {
-	font-weight: 900;
-	font-size: var(--pacey-text-display);
-	color: var(--pacey-navy);
-	margin: 0;
-	line-height: 1.1;
-	letter-spacing: -0.01em;
-}
-
-/* Introductory statement under the project title */
-.pacey-project-intro {
-	font-size: var(--pacey-text-body);
-	color: var(--pacey-muted);
-	margin: 0;
-	line-height: 1.5;
-	/* max-width: 40rem; */
 }
 
 /* Demo mode info bar — subtle light-blue bar with info icon */
@@ -2705,6 +2717,11 @@ header.pacey-header-offset.pacey-header-collapsed {
 	.pacey-sidebar {
 		display: none;
 	}
+	.pacey-brand--page {
+		display: flex;
+		margin-bottom: var(--pacey-space-lg);
+		font-size: var(--pacey-text-display);
+	}
 
 	/* Show the profile section in the settings popup on mobile — the
        sidebar (which normally holds the profile) is hidden on mobile,
@@ -2976,9 +2993,6 @@ header.pacey-header-offset.pacey-header-collapsed {
 .pacey-demo-banner--away { translate: 0 calc(-100% - 4rem); opacity: 0; }
 @media (prefers-reduced-motion: reduce) {
     .pacey-demo-banner { transition: none; }
-}
-@media (max-width: 48rem) {
-    /* .pacey-return-visit .pacey-project-intro { display: none; } */
 }
 
 /* ---- Page transitions ----
@@ -3259,7 +3273,6 @@ html:has(#pacey-dashboard-screen:not([hidden])) .pacey-sidebar .pacey-sidebar-se
 	.pacey-collapse-title {
 		flex-wrap: nowrap;
 	}
-	.pacey-content-header,
 	.pacey-readiness-row > *,
 	.pacey-chart-card,
 	.pacey-collapse-trigger {

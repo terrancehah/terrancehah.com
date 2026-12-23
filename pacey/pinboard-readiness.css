@@ -680,11 +680,8 @@ html[data-theme="dark"]:has(#pacey-dashboard-screen:not([hidden])) #pacey-conten
     flex-direction: column;
     gap: var(--pacey-space-md);
     font-family: var(--font-fuzzy);
-    /* The paper, tape and tilt come from the board's shared card treatment in
-       pinboard-theme.css; this is the sheet's own breathing room. The top is
-       tighter than it was when a pushpin sat inside the sheet — the tape hangs
-       over the top edge, so the content only has to clear the strip's lower
-       half rather than a whole pin. */
+    /* The surface comes from the shared card treatment in pinboard-theme.css;
+       this is the sheet's own breathing room. */
     padding: clamp(1.1rem, 2vw, 1.45rem) clamp(1rem, 1.8vw, 1.35rem) clamp(1rem, 1.8vw, 1.35rem);
 }
 
@@ -954,7 +951,7 @@ html[data-theme="dark"]:has(#pacey-dashboard-screen:not([hidden])) #pacey-conten
 
    When the runner explicitly trains without a race, the goal/readiness row's
    slot is filled by one paper note, and the same section can reveal a second
-   sheet with the four fixed distance options. The paper, tape and tilt come
+   sheet with the four fixed distance options. The surface comes
    from the shared sheet rules in pinboard-theme.css — only the layout that is
    particular to these sheets lives here.
    ========================================================================== */
@@ -1522,6 +1519,8 @@ html[data-theme="dark"]:has(#pacey-dashboard-screen:not([hidden])) #pacey-conten
     grid-area: 1 / 2 / 3 / 3;
     align-self: start;
     justify-self: end;
+    /* Leaves room for the pin when the tile fills its column */
+    max-width: calc(100% - 0.5rem);
 }
 #pacey-goal-specifics-grid { display: contents; }
 #pacey-goal-specifics-grid > .pacey-goal-stat--full { grid-area: 2 / 1; }
@@ -1558,11 +1557,6 @@ html[data-theme="dark"]:has(#pacey-dashboard-screen:not([hidden])) #pacey-conten
     color: var(--pacey-plain-muted);
 }
 #pacey-content .pacey-pillar-summary {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-    overflow: hidden;
     font-size: var(--pacey-text-label);
     line-height: 1.5;
     color: var(--pacey-plain-text);

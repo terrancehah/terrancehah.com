@@ -63,6 +63,15 @@
 @media (prefers-reduced-motion: reduce) {
     #pacey-content .pacey-activity-item:hover { transform: none; }
 }
+/* The copy of a tapped run on its way from the overview's log to the full
+   list (liftRun in pacey.js, which sets its position and width). */
+#pacey-content .pacey-activity-item--flight {
+    position: fixed;
+    z-index: 10;
+    margin: 0;
+    pointer-events: none;
+    box-shadow: var(--pinboard-shadow-hover);
+}
 
 /* The whole header is the tap target: >= 64px tall, name/date/tag line on top,
    key stats beneath (distance, pace, HR). Ascent stays in the expanded detail. */

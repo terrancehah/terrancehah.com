@@ -1,7 +1,7 @@
 /* =====================================================================
    PACEY — THE BOARD (shared pinboard language)
    What every page is built from: the plain base and cards, the handwriting
-   assignment, the washing line, the hand-drawn marks (red pencil and one
+   assignment, the washing line, the hand-drawn marks (red pencil and the
    pushpin), and the shell (sidebar, tab bar, footer) while the board is up.
    Page-specific rules belong in the pinboard-<page>.css files, not here.
    ===================================================================== */
@@ -142,8 +142,7 @@
     #pacey-content .pacey-overall-insight-skeleton,
     #pacey-content .pacey-activity-item,
     #pacey-content .pacey-pillar-card,
-    #pacey-content .pacey-race-detail,
-    #pacey-content .pacey-content-header {
+    #pacey-content .pacey-race-detail {
         position: relative;
         background-color: var(--pacey-plain-surface);
         background-image: none;
@@ -152,15 +151,12 @@
         box-shadow: var(--pinboard-shadow);
         transition: box-shadow 0.18s ease-out;
     }
-    /* Masthead sheet gets breathing room inside the card */
-    #pacey-content .pacey-content-header { padding: 0.8rem 1.2rem; }
 
     /* Passive cards sit flatter than the interactive ones — the runner can
        never pick them up, so they carry the shallow static shadow and it
        never grows on hover. The interactive members of the group above
        (metric tiles, activity rows, pillar cards) keep the resting shadow
        and the hover shadow. */
-    #pacey-content .pacey-content-header,
     #pacey-content .pacey-no-goal-note,
     #pacey-content .pacey-goal-suggestions,
     #pacey-content .pacey-race-recap,
@@ -191,8 +187,6 @@
     #pacey-content .pacey-chart-card::after,
     #pacey-content .pacey-race-detail::before,
     #pacey-content .pacey-race-detail::after,
-    #pacey-content .pacey-content-header::before,
-    #pacey-content .pacey-content-header::after,
     #pacey-page-readiness .pacey-readiness-card::before,
     #pacey-page-readiness .pacey-readiness-card::after,
     #pacey-content .pacey-chart-card--equal:nth-child(1)::before,
@@ -280,7 +274,6 @@
     #pacey-content .pacey-activity-item { --tilt: 0deg; transform: none; }
 
     /* --- Handwriting: Caveat for headings, Fuzzy Bubbles for copy --- */
-    #pacey-content .pacey-project-title,
     #pacey-content .pacey-section-title,
     #pacey-content .pacey-card-title,
     #pacey-content .pacey-readiness-card-title,
@@ -292,10 +285,6 @@
         font-weight: 700;
         letter-spacing: 0;
     }
-    #pacey-content .pacey-project-title { font-size: var(--pacey-text-display); }
-    /* The Pacey mark sits beside the masthead title */
-    #pacey-content .pacey-project-heading { display: flex; align-items: center; gap: 0.5rem; }
-    #pacey-content .pacey-project-logo { width: 64px; height: 64px; flex: none; display: block; }
     /* Section title: a long hand-sketched underline tucked close to the text */
     #pacey-content .pacey-section-title {
         position: relative;
@@ -339,7 +328,6 @@
     #pacey-content .pacey-pillar-name { font-size: var(--pacey-text-subheading); }
 
     /* Coach copy, labels and data — Fuzzy Bubbles */
-    #pacey-content .pacey-project-intro,
     #pacey-content .pacey-section-sub,
     #pacey-content .pacey-readiness-card-sub,
     #pacey-content .pacey-radar-insight,
@@ -366,7 +354,6 @@
     #pacey-content .pacey-fitness-value,
     #pacey-content .pacey-fitness-delta { font-family: var(--font-fuzzy); }
 
-    #pacey-content .pacey-project-intro,
     #pacey-content .pacey-overall-insight-summary,
     #pacey-content .pacey-overall-insight-takeaway-note,
     #pacey-content .pacey-overall-insight-focus-text,
@@ -1039,41 +1026,9 @@
 }
 
 
-.pacey-demo-phone-intro,
 #pacey-overview-pillars-section,
 #pacey-overview-radar-insight {
     display: none;
-}
-
-@media (max-width: 48rem) {
-    .pacey-page#pacey-page-overview #pacey-content .pacey-content-header,
-    #pacey-page-overview .pacey-content-header {
-        display: grid;
-        grid-template-columns: 2.75rem minmax(0, 1fr);
-        column-gap: .65rem;
-        align-items: center;
-        padding: .65rem 1rem;
-    }
-    .pacey-page#pacey-page-overview #pacey-content .pacey-project-heading,
-    #pacey-page-overview .pacey-project-heading { display: contents; }
-    .pacey-page#pacey-page-overview #pacey-content .pacey-project-logo,
-    #pacey-page-overview .pacey-project-logo {
-        grid-row: 1 / 3;
-        width: 2.75rem;
-        height: 2.75rem;
-    }
-    .pacey-page#pacey-page-overview #pacey-content .pacey-project-title,
-    #pacey-page-overview .pacey-project-title { line-height: 1.1; }
-    .pacey-page#pacey-page-overview #pacey-content .pacey-project-intro,
-    #pacey-page-overview .pacey-project-intro { display: none; }
-    .pacey-page#pacey-page-overview #pacey-content .pacey-demo-phone-intro,
-    #pacey-page-overview .pacey-demo-phone-intro {
-        display: block;
-        grid-column: 2;
-        font-family: var(--font-fuzzy);
-        margin: 0;
-        font-size: var(--pacey-text-body);
-    }
 }
 
 /* Centre the sync timestamp against the whole heading, including its underline. */
@@ -1086,7 +1041,7 @@
 }
 
 /* =====================================================================
-   HAND-DRAWN MARKS — the coach's red pencil, and one pushpin
+   HAND-DRAWN MARKS — the coach's red pencil, and the pushpin
    ---------------------------------------------------------------------
    Drawings only ever mark something: they circle it, tick it or pin it.
    They never sit behind text. The pen is --pinboard-underline, the same as
@@ -1154,16 +1109,19 @@
     margin-right: 0.9rem;
 }
 
-/* The race goal is the one thing pinned to the wall. The other cards' pins
-   stay retired (see the empty pseudo-elements above). */
-#pacey-content #pacey-goal-specifics::before {
+/* The pushpin. Two cards have one: the race goal, and the Connect Garmin
+   dialog. It sits fully inside the card, centred near the top, clear of the
+   edge and of what is below it. When to use it: "Pins, pegs and tape" in
+   .impeccable.md. */
+#pacey-content #pacey-goal-specifics::before,
+#pacey-login-modal .pacey-auth-card::before {
     content: "";
     position: absolute;
-    top: -0.55rem;
+    top: 0.5rem;
     left: 50%;
-    width: 1.1rem;
-    height: 1.1rem;
-    margin-left: -0.55rem;
+    width: var(--pin-size, 1rem);
+    height: var(--pin-size, 1rem);
+    margin-left: calc(var(--pin-size, 1rem) / -2);
     border-radius: 50%;
     background: radial-gradient(circle at 34% 30%,
         color-mix(in srgb, var(--pinboard-pin) 45%, white) 0%,
@@ -1173,3 +1131,5 @@
     pointer-events: none;
     z-index: 4;
 }
+/* The dialog's logo starts higher, so its pin is a little smaller */
+#pacey-login-modal .pacey-auth-card { --pin-size: 0.8rem; }
