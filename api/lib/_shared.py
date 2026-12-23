@@ -1200,6 +1200,11 @@ def _delete_persistent_ai_cache(email: str):
 
 COACH_CACHE_PREFIX = "race:coach-cache:"
 
+# Raise this when the plan rules change: blocks built under the old rules are
+# then ignored everywhere (the plan page, sign-in, session checks) and rebuilt
+# on the next visit instead of being served until Monday.
+PLAN_VERSION = 2
+
 
 # --- Persistent fitness snapshot (Redis, keyed by email) ---
 #
@@ -1589,6 +1594,7 @@ def _save_persistent_coach_cache(email: str, data: dict, week_start: str = "", p
         # Which explicit rebuild produced these weeks ("" for an ordinary
         # build) — see _coach_chunk_signature.
         "rebuild_id": rebuild_id or "",
+        "version": PLAN_VERSION,
     }
     if _redis:
         _redis.set(key, json.dumps(entry))
@@ -1612,9 +1618,10 @@ def _get_persistent_coach_cache(email: str) -> dict | None:
             return None
         if isinstance(raw, bytes):
             raw = raw.decode()
-        return json.loads(raw)
+        entry = json.loads(raw)
     else:
-        return _local_sessions.get(key)
+        entry = _local_sessions.get(key)
+    return entry if entry and entry.get("version") == PLAN_VERSION else None
 
 
 # --- Per-week coach plan chunks (Redis hash, keyed by email + block) ---
@@ -1637,7 +1644,8 @@ def _coach_chunk_signature(review_week_start: str, race_date: str, preferences: 
     weeks never mix with the weeks of the plan it replaces — even when it is
     interrupted and finished on a later visit."""
     raw = json.dumps({"week": review_week_start, "race_date": race_date,
-                      "prefs": preferences or {}, "rebuild": rebuild_id or ""}, sort_keys=True)
+                      "prefs": preferences or {}, "rebuild": rebuild_id or "",
+                      "version": PLAN_VERSION}, sort_keys=True)
     return hashlib.sha256(raw.encode()).hexdigest()[:16]
 
 
@@ -2870,7 +2878,9 @@ async def _call_ai(prompt, api_key, account):
         ],
         response_format={"type": "json_object"},
         # gpt-5.6-luna only supports max_completion_tokens + reasoning_effort (no temperature)
-        max_completion_tokens=4096,
+        # The model's reasoning counts toward this too, so a full week needs
+        # the room or the JSON arrives cut off.
+        max_completion_tokens=8192,
         reasoning_effort="medium"
     )
     content = response.choices[0].message.content if response.choices else None
@@ -3037,7 +3047,15 @@ def _default_segments(spec: dict, wtype: str) -> list:
     segs = []
     if warm > 0:
         segs.append({"role": "warmup", "end": "distance", "distance_km": warm, "effort": "easy"})
-    segs.append({"role": "main", "end": "distance", "distance_km": main_km, "effort": effort})
+    if effort in ("intervals", "speed"):
+        # Nobody holds these paces for the whole block — split it into reps
+        # with a jog between them.
+        rep_km, jog_km = (1.0, 0.4) if effort == "intervals" else (0.4, 0.2)
+        segs.append({"role": "main", "end": "distance", "distance_km": rep_km, "effort": effort,
+                     "reps": max(2, round(main_km / (rep_km + jog_km))),
+                     "recovery": {"distance_km": jog_km, "effort": "recovery"}})
+    else:
+        segs.append({"role": "main", "end": "distance", "distance_km": main_km, "effort": effort})
     if cool > 0:
         segs.append({"role": "cooldown", "end": "distance", "distance_km": cool, "effort": "easy"})
     return segs
@@ -3117,7 +3135,7 @@ def _segment_detail(seg: dict) -> str:
         km = seg.get("distance_km")
         if km is None:
             return ""
-        return f"{int(km * 1000)} m" if km < 1 else f"{km:g} km"
+        return f"{round(km * 1000)} m" if km < 1 else f"{km:g} km"
     mins = seg.get("duration_min")
     if mins is None:
         return ""
@@ -3203,6 +3221,143 @@ def _compile_workout(spec: dict, pace_zones: dict, workout_type: str = "") -> di
     if headline:
         out["target_pace_min_per_km"] = headline
     out["steps"] = _segments_to_steps(resolved)
+    return out
+
+
+# Rep lengths a runner can find on a track or a watch.
+_REP_LENGTHS_KM = (0.2, 0.3, 0.4, 0.5, 0.6, 0.8, 1.0, 1.2, 1.6, 2.0, 3.0)
+_QUALITY_TYPES = ("tempo", "threshold", "intervals", "interval", "fartlek", "speedwork", "speed")
+
+
+def _half_km(km) -> float:
+    return round((km or 0) * 2) / 2
+
+
+def _plain_km(km):
+    """8.0 -> 8, so cards never print a trailing ".0"."""
+    return int(km) if float(km).is_integer() else round(km, 1)
+
+
+def _tidy_segment(seg: dict) -> dict:
+    """One resolved segment with round numbers: whole or half kilometres for
+    continuous running, standard rep lengths, and rests in half minutes or
+    whole 100 m. Continuous running planned by time becomes a distance."""
+    out = {"role": seg["role"], "effort": seg.get("effort"), "reps": seg.get("reps") or 1}
+    km, mins = seg.get("distance_km"), seg.get("duration_min")
+    by_time = seg.get("end") == "time"
+    if out["reps"] > 1:
+        if by_time and mins:
+            out["duration_min"] = max(0.5, _half_km(mins)) if mins >= 1 else mins
+        else:
+            out["distance_km"] = (min(_REP_LENGTHS_KM, key=lambda r: abs(r - (km or 0)))
+                                  if (km or 0) <= 3 else _half_km(km))
+        rec = seg.get("recovery")
+        if isinstance(rec, dict):
+            rest = {"role": "recovery", "effort": rec.get("effort") or "recovery"}
+            if rec.get("end") == "time" and rec.get("duration_min"):
+                m = rec["duration_min"]
+                rest["duration_min"] = max(0.5, _half_km(m)) if m >= 1 else m
+            else:
+                rest["distance_km"] = max(0.1, round(rec.get("distance_km") or 0.2, 1))
+            out["recovery"] = rest
+    elif km:
+        out["distance_km"] = max(0.5, _half_km(km))
+    else:
+        out["duration_min"] = mins
+    return out
+
+
+def _tidy_workout(spec: dict, pace_zones: dict, workout_type: str = "", target_km=None,
+                  hard_cap_km=None, step: float = 1.0) -> dict:
+    """Compile a workout into a session a runner would write down.
+
+    The total lands on a whole kilometre (`step`; 0.5 for the runner's own
+    edits) and every step is a round number. The easy running soaks up the
+    difference: the main block of a steady run, or the warm-up and cool-down
+    of a quality session. `target_km` sets the total; `hard_cap_km` limits how
+    much of a quality session is run hard. A timed jog between reps covers a
+    slightly uneven distance, so those totals are rounded to the nearest step.
+    """
+    wtype = (workout_type or spec.get("type") or "Easy").strip()
+    kind = wtype.lower()
+    first = _compile_workout(spec, pace_zones, workout_type=wtype)
+    if kind == "race":
+        return first
+    segs = [_tidy_segment(s) for s in first["segments"]]
+
+    def km_of(items):
+        return sum(_segment_contribution(_resolve_segment(s, pace_zones or {}, 1))[0] for s in items)
+
+    def resize(seg, bigger):
+        """Grow or shrink a block by one rep or half a kilometre."""
+        if seg["reps"] > 1:
+            if not bigger and seg["reps"] <= 2:
+                return False
+            seg["reps"] += 1 if bigger else -1
+        elif seg.get("distance_km") and (bigger or seg["distance_km"] > 1):
+            seg["distance_km"] += 0.5 if bigger else -0.5
+        else:
+            return False
+        return True
+
+    def fit(items, too_big):
+        """Shrink the largest block until too_big() is satisfied."""
+        while too_big():
+            if not any(resize(s, False) for s in sorted(items, key=lambda s: -km_of([s]))):
+                break
+
+    def to_step(km):
+        return round(km / step) * step
+
+    total = target_km or first.get("distance_km") or 5
+    if kind in _QUALITY_TYPES:
+        # Quality never starts or ends cold: one warm-up and one cool-down,
+        # added when missing, sized 1-3 km and 1-2 km.
+        core = [s for s in segs if s["reps"] > 1 or s["role"] not in ("warmup", "cooldown")]
+        hard = [s for s in core if s["effort"] not in ("easy", "recovery", "long_run")]
+        if hard_cap_km:
+            fit(hard, lambda: sum((s.get("distance_km") or 0) * s["reps"] for s in hard) > hard_cap_km)
+        if target_km:
+            fit(hard, lambda: km_of(core) > target_km - 2)
+            while target_km - km_of(core) > 5.25 and hard and resize(hard[0], True):
+                pass
+        else:
+            total = max(first.get("distance_km") or 0, km_of(core) + 2)
+            total = min(total, km_of(core) + 5)
+        total = to_step(total)
+        ends = min(5.0, max(2.0, _half_km(total - km_of(core))))
+        warm = min(3.0, max(1.0, _half_km(ends * 0.55)))
+        segs = ([{"role": "warmup", "effort": "easy", "reps": 1, "distance_km": warm}] + core
+                + [{"role": "cooldown", "effort": "easy", "reps": 1, "distance_km": ends - warm}])
+    else:
+        # Steady runs: the easy running is whatever is left of the total once
+        # any faster blocks are in, and is always at least half of it.
+        steady = [s for s in segs if s["reps"] == 1 and s["effort"] in ("easy", "recovery", "long_run", None)]
+        main = max(steady, key=lambda s: s.get("distance_km") or 0) if steady else None
+        if main is None:
+            main = {"role": "main", "effort": "long_run" if kind == "long run" else "easy", "reps": 1}
+            segs.insert(0, main)
+        main.pop("duration_min", None)
+        # An easy run is one run: a warm-up or cool-down at the same easy pace
+        # right beside it is not a separate step.
+        at = segs.index(main)
+        start, end = at, at + 1
+        while start > 0 and segs[start - 1] in steady:
+            start -= 1
+        while end < len(segs) and segs[end] in steady:
+            end += 1
+        main["role"] = "main"
+        segs[start:end] = [main]
+        total = max(step, to_step(total))
+        others = [s for s in segs if s is not main]
+        fit(others, lambda: km_of(others) > total / 2)
+        main["distance_km"] = max(0.5, _half_km(total - km_of(others)))
+
+    out = _compile_workout(dict(spec, segments=segs), pace_zones, workout_type=wtype)
+    exact = out.get("distance_km") or total
+    shown = _plain_km(total if abs(exact - total) <= 0.3 else to_step(exact))
+    out["distance_km"] = shown
+    out["totals"]["distance_km"] = shown
     return out
 
 
@@ -3330,14 +3485,45 @@ def _format_pace_min_km(sec_per_km) -> str | None:
     return f"{mins}:{secs:02d}"
 
 
+def _race_equivalent_paces(race_sec_per_km, race_km) -> dict | None:
+    """Training paces (sec/km) for a runner who races race_km at that pace.
+
+    The result is converted to equivalent efforts with Riegel's formula
+    (time grows with distance to the power 1.06), so the paces fit the race
+    distance: threshold is the pace the runner could hold for one hour, which
+    is slower than 5K pace but faster than marathon pace. One fixed offset
+    from race pace cannot be right for both.
+    - Tempo: one-hour race pace. Intervals: 5K pace. Speedwork: 1500 m pace.
+    - Recovery / Easy / Long Run: 5K pace plus 42 / 32 / 30%, the middle of
+      the usual conversational range.
+    """
+    if not race_sec_per_km or not race_km:
+        return None
+    total_sec = race_sec_per_km * race_km
+
+    def pace_over(km):
+        return total_sec * (km / race_km) ** 1.06 / km
+
+    five_k = pace_over(5)
+    one_hour_km = race_km * (3600 / total_sec) ** (1 / 1.06)
+    return {
+        "Recovery": five_k * 1.42,
+        "Easy": five_k * 1.32,
+        "Long Run": five_k * 1.30,
+        "Tempo": 3600 / one_hour_km,
+        "Intervals": five_k,
+        "Speedwork": pace_over(1.5),
+    }
+
+
 def _race_result_paces(goal: dict | None) -> dict | None:
     """Derive training paces from the runner's latest race result — the
     fitness anchor used only when recent history is sparse (live Garmin
     data always wins). Returns a {workout_type: "M:SS"} map, or None when
     no usable race result is stored.
 
-    Uses the same per-type offsets as the goal fallback, but anchored to
-    the ACTUAL race pace instead of the aspirational goal pace.
+    Uses the same conversion as the goal fallback, but from the ACTUAL
+    result instead of the aspirational goal.
     """
     if not goal:
         return None
@@ -3361,16 +3547,8 @@ def _race_result_paces(goal: dict | None) -> dict | None:
         return None
     if total_sec <= 0:
         return None
-    race_sec_per_km = total_sec / dist_km
-    offsets = {
-        "Recovery": 75, "Easy": 50, "Long Run": 35,
-        "Tempo": 5, "Intervals": -30, "Speedwork": -35,
-    }
-    return {
-        t: p for t, p in (
-            (t, _format_pace_min_km(race_sec_per_km + off)) for t, off in offsets.items()
-        ) if p
-    }
+    paces = _race_equivalent_paces(total_sec / dist_km, dist_km)
+    return {t: _format_pace_min_km(p) for t, p in paces.items()}
 
 
 def _fitness_samples(history: list[dict]) -> tuple:
@@ -3479,64 +3657,59 @@ def _pace_str_sec(pace_str) -> float | None:
     return None
 
 
-def _compute_pace_zones(goal_pace_ms: float, history: list[dict], fitness_anchor: dict | None = None, ramp_fraction: float = 0.0) -> dict:
+def _compute_pace_zones(goal_pace_ms: float, history: list[dict], fitness_anchor: dict | None = None,
+                        ramp_fraction: float = 0.0, race_distance_km: float | None = None) -> dict:
     """Derive per-workout-type target paces from recent fitness + race goal.
 
-    Follows Runna's "train at current fitness, not a rigid goal time" principle:
-    recent easy/fast paces are the primary anchor, and the race-goal pace plus
-    fixed offsets is only a fallback when recent data is sparse. Fast paces use
-    the lap-level work-rep pace when available — immune to stops/pauses between
-    sets dragging a session's blended average down and mis-tagging it as easy.
+    Train at current fitness, not at a rigid goal time: recent paces are the
+    primary anchor, and the paces the race goal implies (see
+    _race_equivalent_paces) are only a fallback when recent data is sparse.
+    Fast paces use the lap-level work-rep pace when available — immune to
+    stops/pauses between sets dragging a session's blended average down and
+    mis-tagging it as easy.
 
-    ramp_fraction (0..1) interpolates every zone linearly from current fitness
-    (0) toward the goal-derived value (1) across the block, so training paces
-    progress toward the goal instead of staying static. Returns
-    {workout_type: "M:SS"} for display; the numeric values are never
-    user- or AI-editable.
+    ramp_fraction (0..1) moves the QUALITY paces linearly from current fitness
+    (0) toward the goal-derived value (1) across the block. Easy, recovery and
+    long-run paces never ramp: they have to stay conversational at today's
+    fitness, whatever the goal is. Returns {workout_type: "M:SS"} for display;
+    the numeric values are never user- or AI-editable.
     """
     goal_sec = 1000 / goal_pace_ms if (goal_pace_ms and goal_pace_ms > 0) else None
+    goal = _race_equivalent_paces(goal_sec, race_distance_km or 21.1) if goal_sec else {}
 
-    easy_sec, fast_sec = _fitness_medians(history)
-
-    # Offsets from race pace (positive = slower): they define both the
-    # goal-derived values (what paces should be at race readiness) and the
-    # fallback when a category has no recent runs — anchored to the goal
-    # pace, or to the runner's latest race result (fitness anchor).
-    offsets = {
-        "Recovery": 75,
-        "Easy": 50,
-        "Long Run": 35,
-        "Tempo": 5,
-        "Intervals": -30,
-        "Speedwork": -35,
-    }
+    easy, fast = _fitness_samples(history)
+    easy_sec = _median([s["sec"] for s in easy])
+    is_tempo = lambda s: (s["run"].get("run_tag") or "") in ("Tempo", "Tempo Long")
+    tempo_sec = _median([s["sec"] for s in fast if is_tempo(s)])
+    reps_sec = _median([s["sec"] for s in fast if not is_tempo(s)])
 
     # Current-fitness values (seconds per km)
     fitness = {}
-    for wtype, off in offsets.items():
-        if wtype == "Recovery" and easy_sec:
-            fitness[wtype] = easy_sec + 15
-        elif wtype in ("Easy", "Recovery", "Long Run") and easy_sec:
-            fitness[wtype] = easy_sec
-        elif wtype in ("Tempo", "Intervals", "Speedwork") and fast_sec:
-            fitness[wtype] = fast_sec
-        elif fitness_anchor and fitness_anchor.get(wtype):
-            fitness[wtype] = _pace_str_sec(fitness_anchor[wtype])
-        elif goal_sec:
-            fitness[wtype] = goal_sec + off  # no data — start at goal-derived
-        else:
-            fitness[wtype] = None
+    if easy_sec:
+        fitness.update({"Recovery": easy_sec + 15, "Easy": easy_sec, "Long Run": easy_sec})
+    # Tempo and interval pace are different efforts, so each comes from its own
+    # sessions; when only one kind was run, the other is worked out from it by
+    # the usual gap between them. With both, intervals take the slower reading,
+    # because a few very short reps would otherwise set the pace for long ones.
+    gaps = goal or _race_equivalent_paces(300, 5)
+    if tempo_sec or reps_sec:
+        from_tempo = tempo_sec * gaps["Intervals"] / gaps["Tempo"] if tempo_sec else 0
+        intervals = max(reps_sec or 0, from_tempo)
+        fitness["Tempo"] = tempo_sec or reps_sec * gaps["Tempo"] / gaps["Intervals"]
+        fitness["Intervals"] = intervals
+        fitness["Speedwork"] = intervals * gaps["Speedwork"] / gaps["Intervals"]
 
-    # Linear interpolation: fitness at 0, goal-derived at 1
     frac = min(1.0, max(0.0, ramp_fraction))
     zones = {}
-    for wtype, off in offsets.items():
-        f = fitness.get(wtype)
-        if f is None or goal_sec is None:
-            zones[wtype] = _format_pace_min_km(f) if f else None
-            continue
-        g = goal_sec + off
-        zones[wtype] = _format_pace_min_km(f + (g - f) * frac)
+    for wtype in ("Recovery", "Easy", "Long Run", "Tempo", "Intervals", "Speedwork"):
+        g = goal.get(wtype)
+        # No recent runs of this kind — the latest race result, then the goal.
+        f = (fitness.get(wtype)
+             or _pace_str_sec((fitness_anchor or {}).get(wtype))
+             or g)
+        if f and g and wtype in ("Tempo", "Intervals", "Speedwork"):
+            f += (g - f) * frac
+        zones[wtype] = _format_pace_min_km(f)
     # The race-day workout always targets the goal pace itself — a Race
     # workout is the goal effort by definition, never a derived zone.
     if goal_sec:

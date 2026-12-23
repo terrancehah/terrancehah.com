@@ -943,7 +943,7 @@ document.addEventListener('DOMContentLoaded', function () {
     function clearClientPlanCache() {
         // Ephemeral demo — a refresh must not evict the account's plan cache.
         if (demoEphemeral) return;
-        try { localStorage.removeItem('pacey_coach_plan_cache_v3'); } catch (e) { /* ignore */ }
+        try { localStorage.removeItem('pacey_coach_plan_cache_v4'); } catch (e) { /* ignore */ }
     }
 
     function playRefreshAnimation(done) {
@@ -11662,7 +11662,7 @@ document.addEventListener('DOMContentLoaded', function () {
             'pacey_profile_image_url', 'pacey_goal_mode', 'pacey_pace_reference',
             'pacey_race_recap_v1', 'pacey_race_history_v1', 'pacey_course_v1',
             'pacey_metrics_cache_v3', 'pacey_mileage_cache_v3',
-            'pacey_ai_radar_cache_v3', 'pacey_coach_plan_cache_v3', 'pacey_coach_prefs',
+            'pacey_ai_radar_cache_v3', 'pacey_coach_plan_cache_v4', 'pacey_coach_prefs',
         ].forEach(key => localStorage.removeItem(key));
         coachPrefs = readCoachPrefs();
         pastRaces = null;
@@ -11860,7 +11860,9 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // v2: the trajectory/race-card payload changed shape — old cached plans
     // carry stale verdict text, so the key is bumped to ignore them.
-    const COACH_CACHE_KEY = 'pacey_coach_plan_cache_v3';
+    // v4: plans saved with uneven distances or missing weeks must not return.
+    const COACH_CACHE_KEY = 'pacey_coach_plan_cache_v4';
+    try { localStorage.removeItem('pacey_coach_plan_cache_v3'); } catch (e) { /* ignore */ }
     const COACH_CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 
     let coachPlanData = null;   // { history: [...], plan: { days: [...], pace_zones: {...} } }
@@ -12217,16 +12219,16 @@ document.addEventListener('DOMContentLoaded', function () {
                 .map(runSummary),
             // Median and spread of the demo's two quality runs (5:00 intervals,
             // 5:49 tempo). Kept consistent with the "on track" demo verdict:
-            // the real rule calls quality work behind past tempo + 25s.
+            // the real rule calls quality work behind past goal tempo + 25s.
             current_quality_pace: '5:24',
             current_quality_range: '5:00–5:49',
             current_quality_runs: mockHistory
                 .filter(r => ['Tempo Long', 'Tempo', 'Speedwork'].includes(r.run_tag))
                 .map(runSummary),
             // Goal pace for the demo's 1:50:00 half — the backend derives these
-            // from the goal (goal pace, and goal pace + 5s/km for quality work),
+            // from the goal (goal pace, and the tempo pace it implies),
             // so they have to move with the target time.
-            goal_quality_pace: '5:18',
+            goal_quality_pace: '5:02',
             goal_pace: '5:13',
         };
     }
@@ -12279,7 +12281,7 @@ document.addEventListener('DOMContentLoaded', function () {
             }
         }
         const paceZones = Object.assign(
-            { Recovery: '6:50', Easy: '6:30', 'Long Run': '6:25', Tempo: '5:50', Intervals: '5:00', Speedwork: '5:00' },
+            { Recovery: '6:50', Easy: '6:30', 'Long Run': '6:30', Tempo: '5:25', Intervals: '5:05', Speedwork: '4:45' },
             racePace ? { Race: racePace } : {}
         );
 
@@ -12287,20 +12289,42 @@ document.addEventListener('DOMContentLoaded', function () {
         const daysUntilMonday = (8 - planStart.getDay()) % 7; // 0=Sun..6=Sat → Mon=1
         const gapDays = daysUntilMonday === 0 ? 0 : daysUntilMonday;
 
-        // Long-run distance per full week: ramp in build, peak in specificity,
-        // cut in sharpen, minimal in taper (honesty rules). The peak follows
-        // the same distance-range ceilings the backend's _peak_long_km
-        // enforces.
+        // The peak long run follows the same distance-range ceilings the
+        // backend's _peak_long_km enforces.
         const peakLongKm = raceDistanceKm <= 5 ? 14
             : raceDistanceKm <= 10 ? 16
             : raceDistanceKm <= 21.1 ? 18
             : 32;
-        function mockLongKm(phase, weekIdx) {
-            if (phase === 'taper') return Math.round(0.6 * peakLongKm * 10) / 10;
-            if (phase === 'sharpen') return Math.round(0.7 * peakLongKm * 10) / 10;
-            if (phase === 'specificity') return peakLongKm;
-            return Math.min(peakLongKm, 12 + weekIdx * 1.2);
+        // Long runs, in whole km, keyed by day index. Build and specificity
+        // start at 12 and grow about 10% a week up to the peak, with every 4th
+        // week (counted back from the last one before sharpen) easier. Sharpen
+        // cuts back, in two steps beyond a half. Race week has none.
+        const longRunKm = new Map();
+        const longRuns = [];
+        for (let i = gapDays + 5; i < totalDays; i += 7) {
+            const daysLeft = totalDays - 1 - i;
+            const phase = mockPhase(daysLeft, phaseBoundaries);
+            if (phase !== 'taper') longRuns.push({ i, daysLeft, phase });
         }
+        let weeksBeforeSharpen = longRuns.filter(r => r.phase !== 'sharpen').length;
+        let ramp = 12;
+        let longest = 0;
+        longRuns.forEach(({ i, daysLeft, phase }) => {
+            if (phase === 'sharpen') {
+                const lastSharpen = raceDistanceKm > 21.1 && daysLeft < phaseBoundaries.taper_days + 7;
+                longRunKm.set(i, Math.round((lastSharpen ? 0.5 : 0.7) * (longest || 12)));
+                return;
+            }
+            const easier = weeksBeforeSharpen % 4 === 0 && longest > 0;
+            weeksBeforeSharpen -= 1;
+            if (easier) {
+                longRunKm.set(i, Math.round(0.7 * longest));
+                return;
+            }
+            longest = Math.min(peakLongKm, Math.floor(ramp));
+            longRunKm.set(i, longest);
+            ramp *= 1.1;
+        });
 
         // One Mon-Sun week's schedule: long run Sat, quality Tue, fill the
         // remaining workout days with easy/recovery in a fixed order.
@@ -12335,14 +12359,13 @@ document.addEventListener('DOMContentLoaded', function () {
             } else if (i < gapDays) {
                 if (gapDays >= 3 && i === Math.min(2, gapDays - 1)) wType = 'Easy';
             } else {
-                const weekIdx = Math.floor((i - gapDays) / 7);
                 const dowIdx = (i - gapDays) % 7;
                 const sched = mockWeekSchedule(daysPerWeek);
                 wType = sched[dowIdx];
                 // Race week keeps the long run off the calendar entirely.
-                if (wType === 'Long Run' && phase === 'taper') wType = null;
+                if (wType === 'Long Run' && !longRunKm.has(i)) wType = null;
                 if (wType === 'Long Run') {
-                    const longKm = mockLongKm(phase, weekIdx);
+                    const longKm = longRunKm.get(i);
                     const longPaceParts = paceZones['Long Run'].split(':').map(Number);
                     const longPaceMinutes = longPaceParts[0] + longPaceParts[1] / 60;
                     overrides = {
@@ -12394,10 +12417,10 @@ document.addEventListener('DOMContentLoaded', function () {
     const MOCK_WORKOUT_DEFS = {
         'Easy': { title: 'Easy 6km', distance_km: 6, duration_min: 40, intensity: 'easy', description: 'Relaxed aerobic run.' },
         'Recovery': { title: 'Recovery 5km', distance_km: 5, duration_min: 35, intensity: 'easy', description: 'Very easy shakeout.' },
-        'Long Run': { title: 'Long 16km', distance_km: 16, duration_min: 103, intensity: 'moderate', description: 'Endurance builder.' },
-        'Tempo': { title: 'Tempo 8km', distance_km: 8, duration_min: 50, intensity: 'moderate', description: 'Sustained threshold effort.' },
+        'Long Run': { title: 'Long Run', distance_km: 16, duration_min: 103, intensity: 'moderate', description: 'Endurance builder.' },
+        'Tempo': { title: 'Tempo 8km', distance_km: 8, duration_min: 48, intensity: 'moderate', description: 'Sustained threshold effort.' },
         'Speedwork': { title: '6 x 400m', distance_km: 6, duration_min: 45, intensity: 'hard', description: 'Short, fast repeats.' },
-        'Intervals': { title: '5 x 1km', distance_km: 7, duration_min: 50, intensity: 'hard', description: 'Longer repeats at threshold.' },
+        'Intervals': { title: '5 x 1km', distance_km: 7, duration_min: 50, intensity: 'hard', description: 'Longer repeats at 5K effort.' },
         'Race': { title: 'Race Day', distance_km: 42.195, duration_min: null, intensity: 'hard', description: 'Race day — execute the goal-pace plan you trained for.' },
     };
 
@@ -12495,6 +12518,8 @@ document.addEventListener('DOMContentLoaded', function () {
         const d = MOCK_WORKOUT_DEFS[type] || MOCK_WORKOUT_DEFS['Easy'];
         const o = overrides || {};
         const pace = zones[type] || '6:30';
+        // One decimal at most: a marathon reads 42.2, a half 21.1.
+        const distanceKm = Math.round((o.distance_km != null ? o.distance_km : d.distance_km) * 10) / 10;
         return {
             type,
             title: type === 'Long Run' && o.distance_km != null ? `Long ${o.distance_km}km` : d.title,
@@ -12502,13 +12527,13 @@ document.addEventListener('DOMContentLoaded', function () {
             // Lazy insight — the card opens with null and the sheet fills it
             // in via mockInsight (demo) or /api/coach-plan (action "insight") (real).
             insight: null,
-            distance_km: o.distance_km != null ? o.distance_km : d.distance_km,
+            distance_km: distanceKm,
             duration_min: o.duration_min != null ? o.duration_min : d.duration_min,
             intensity: d.intensity,
             target_pace_min_per_km: type === 'Race' ? (zones['Race'] || null) : pace,
             steps: type === 'Race'
-                ? [{ type: 'Run', detail: `${(o.distance_km != null ? o.distance_km : 42.195)} km`, level: 0, pace: zones['Race'] || null }]
-                : makeMockSteps(type, pace, zones, o.distance_km != null ? o.distance_km : d.distance_km),
+                ? [{ type: 'Run', detail: `${distanceKm} km`, level: 0, pace: zones['Race'] || null }]
+                : makeMockSteps(type, pace, zones, distanceKm),
         };
     }
 
@@ -12535,7 +12560,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (type === 'Tempo') {
             return [
                 { type: 'Warm up', detail: '10 min', level: 0, pace: easyPace },
-                { type: 'Run', detail: '8 km', level: 0, pace: typePace },
+                { type: 'Run', detail: '6 km', level: 0, pace: typePace },
                 { type: 'Cool down', detail: '5 min', level: 0, pace: easyPace },
             ];
         }
@@ -12597,7 +12622,10 @@ document.addEventListener('DOMContentLoaded', function () {
             const next = cursor >= taperStart
                 ? planEnd                              // taper chunk — last one
                 : (end > lastPreTaper ? lastPreTaper : end);
-            cursor.setDate(next.getDate() + 1);
+            // Move to "next" itself first: its day of the month alone lands
+            // in the wrong month when a week crosses a month end.
+            cursor.setTime(next.getTime());
+            cursor.setDate(cursor.getDate() + 1);
         }
         // Mirror the backend's pre-taper merge: a 1-2 day leftover chunk
         // before the taper window is absorbed into the previous chunk, so
@@ -12607,9 +12635,10 @@ document.addEventListener('DOMContentLoaded', function () {
         // stays its own chunk.
         if (starts.length >= 3) {
             const secondLast = parseDate(starts[starts.length - 2] + 'T00:00:00');
-            const leftoverDays = (lastPreTaper - secondLast) / 86400000 + 1;
+            // Rounded: a daylight-saving change makes a day 23 or 25 hours.
+            const leftoverDays = Math.round((lastPreTaper - secondLast) / 86400000) + 1;
             const thirdLast = parseDate(starts[starts.length - 3] + 'T00:00:00');
-            const mergedDays = (lastPreTaper - thirdLast) / 86400000 + 1;
+            const mergedDays = Math.round((lastPreTaper - thirdLast) / 86400000) + 1;
             if (leftoverDays <= 2 && mergedDays <= 13 && thirdLast.getDay() === 1) {
                 starts.splice(starts.length - 2, 1);
             }
@@ -12691,22 +12720,33 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     }
 
-    // Lay the loading veil over the upcoming weeks: from the first day still
-    // waiting for its workout to the bottom of the calendar. One veil and one
-    // pinned note for the whole section, not a spinner per week. Positioned
-    // from the rendered rows, so it is re-measured when the layout changes.
+    // Lay the loading veil over the weeks still waiting: the first unbroken run
+    // of days without their workout, so a week that loaded after a failed one
+    // is not covered. One veil and one pinned note for the whole section, not a
+    // spinner per week. Positioned from the rendered rows, so it is re-measured
+    // when the layout changes.
     function placeCoachPendingVeil() {
         const veil = coachCalendarEl && coachCalendarEl.querySelector('.pacey-cal-pending-veil');
         if (!veil) return;
-        const first = coachCalendarEl.querySelector('.pacey-cal-row--pending');
-        if (!first) { veil.remove(); return; }
-        const top = first.getBoundingClientRect().top - coachCalendarEl.getBoundingClientRect().top;
-        veil.style.top = `${Math.max(0, Math.round(top))}px`;
+        const rows = [...coachCalendarEl.querySelectorAll('.pacey-cal-row')];
+        const isPending = (row) => !!row && row.classList.contains('pacey-cal-row--pending');
+        let last = rows.findIndex(isPending);
+        if (last < 0) { veil.remove(); return; }
+        const first = rows[last];
+        while (isPending(rows[last + 1])) last += 1;
+        const top = first.getBoundingClientRect().top;
+        veil.style.top = `${Math.max(0, Math.round(top - coachCalendarEl.getBoundingClientRect().top))}px`;
+        veil.style.height = `${Math.max(0, Math.round(rows[last].getBoundingClientRect().bottom - top))}px`;
     }
     window.addEventListener('resize', placeCoachPendingVeil);
+    // Folding a week or the history moves the rows without a re-render.
+    if (window.ResizeObserver && coachCalendarEl) {
+        new ResizeObserver(placeCoachPendingVeil).observe(coachCalendarEl);
+    }
 
-    // Re-runs the build that failed, with the same force flag, so the
-    // loaded/in-flight guard below cannot swallow the retry.
+    // Re-runs the build that failed. A rebuild that got nowhere keeps its force
+    // flag, so the loaded/in-flight guard below cannot swallow the retry; one
+    // that built some weeks is continued instead (see the catch below).
     let coachRetry = null;
 
     async function generateCoachPlan(prefs, force) {
@@ -12852,6 +12892,38 @@ document.addEventListener('DOMContentLoaded', function () {
             const daysByDate = {};
             const zonesByDate = {};   // paces ramp across the block — each day knows its week's zones
             let complete = false;
+            let failedWeeks = 0;
+            // One week's request. A dropped connection or a server error is
+            // retried once; a week that still fails comes back as null so the
+            // later weeks are built anyway. A limit, or any other refusal,
+            // would refuse those too, so it stops the build.
+            const fetchWeek = async (ws, retried) => {
+                // Pass force=1 when the user explicitly regenerates so the
+                // server skips its persistent cache for every week.
+                const body = { ...coachPrefs, week_start: ws, today: clientToday };
+                if (force) { body.force = '1'; body.rebuild_id = rebuildId; }
+                let resp = null;
+                let data = null;
+                try {
+                    // A sign-in token can rotate mid-build; retry a 401 once
+                    // rather than failing that week.
+                    resp = await apiCallWithAuthRetry('POST', 'coach-plan', body);
+                    data = await resp.json();
+                } catch (e) {
+                    // No answer, or one that is not ours (a timeout page).
+                    console.warn('Coach plan week request failed:', e);
+                }
+                if (resp && resp.ok && data) return data;
+                const limited = resp ? limitMessage(resp, data) : '';
+                if (limited || (resp && !resp.ok && resp.status < 500)) {
+                    const err = new Error('Failed to build your plan.');
+                    err.limitMessage = limited;
+                    throw err;
+                }
+                if (retried || !isCurrentBuild()) return null;
+                await new Promise(resolve => setTimeout(resolve, 1500));
+                return isCurrentBuild() ? fetchWeek(ws, true) : null;
+            };
             for (let i = 0; i < weekStarts.length; i += batchSize) {
                 const batch = weekStarts.slice(i, i + batchSize);
                 // The first batch runs under the "Preparing your weeks…"
@@ -12860,27 +12932,17 @@ document.addEventListener('DOMContentLoaded', function () {
                 // so far — not which requests are in flight, so it never
                 // claims progress that has not happened yet. (Each request is
                 // one calendar week; only the first can be partial.)
-                if (i > 0) setCoachPendingLabel(`${i} of ${weekStarts.length} weeks ready`);
-                const results = await Promise.all(batch.map(async (ws) => {
-                    // Pass force=1 when the user explicitly regenerates so the
-                    // server skips its persistent cache for every week.
-                    const body = { ...coachPrefs, week_start: ws, today: clientToday };
-                    if (force) { body.force = '1'; body.rebuild_id = rebuildId; }
-                    // A sign-in token can rotate mid-build; retry a 401 once
-                    // rather than failing that week.
-                    const resp = await apiCallWithAuthRetry('POST', 'coach-plan', body);
-                    const data = await resp.json();
-                    if (!resp.ok) {
-                        const err = new Error('Failed to build your plan.');
-                        err.limitMessage = limitMessage(resp, data);
-                        throw err;
-                    }
-                    return data;
-                }));
+                if (i > 0) setCoachPendingLabel(`${i - failedWeeks} of ${weekStarts.length} weeks ready`);
+                const results = await Promise.all(batch.map(ws => fetchWeek(ws)));
                 // Superseded while this batch was in flight — leave the page
                 // and the cache to the build that replaced this one.
                 if (!isCurrentBuild()) return;
-                for (const data of results) {
+                const arrived = results.filter(Boolean);
+                failedWeeks += results.length - arrived.length;
+                // Nothing at all from the first batch: there is no plan to
+                // carry on with.
+                if (!renderedAny && !arrived.length) throw new Error('Failed to build your plan.');
+                for (const data of arrived) {
                     if (!history && data.history) history = data.history;
                     if (!meta && data.plan) {
                         meta = data.plan;
@@ -12905,7 +12967,8 @@ document.addEventListener('DOMContentLoaded', function () {
                 const plan = meta ? { ...meta, days: Object.keys(daysByDate).sort().map(k => daysByDate[k]), zones_by_date: zonesByDate } : {};
                 complete = !!(meta && meta.total_plan_days && Object.keys(daysByDate).length >= meta.total_plan_days);
                 coachPlanData = { history: history || [], plan };
-                const moreToCome = !complete && i + batchSize < weekStarts.length;
+                // A missing week stays drawn as pending after the last batch.
+                const moreToCome = !complete && (i + batchSize < weekStarts.length || failedWeeks > 0);
                 if (!moreToCome) coachPendingLabel = null;
                 renderCoachCalendar(coachPlanData, { pending: moreToCome, arriving: true });
                 renderedAny = true;
@@ -12915,6 +12978,9 @@ document.addEventListener('DOMContentLoaded', function () {
                     break;
                 }
             }
+
+            // An unfinished plan is never cached or marked loaded.
+            if (failedWeeks && !complete) throw new Error('Some weeks did not load.');
 
             if (coachBuildStatusEl) coachBuildStatusEl.hidden = true;
             if (coachPendingLabel !== null) {
@@ -12941,6 +13007,13 @@ document.addEventListener('DOMContentLoaded', function () {
                 coachErrorEl.textContent = coachLimitMessage;
                 coachErrorEl.hidden = false;
                 return;
+            }
+            // Part of the block is on the page. Try again without force, so
+            // the server carries on this same build and keeps the weeks it
+            // already has instead of starting a new rebuild.
+            if (renderedAny) {
+                coachLoaded = false;
+                coachRetry = () => generateCoachPlan(null, false);
             }
             const pendingNote = coachPendingLabel !== null
                 && coachCalendarEl.querySelector('.pacey-cal-pending-note');
@@ -13139,7 +13212,9 @@ document.addEventListener('DOMContentLoaded', function () {
         // have no workout yet are drawn as outlines under the loading veil.
         // arriving: this render belongs to a build, so days whose workout is
         // new since the last render play the reveal.
-        const pending = !!opts.pending && !historyOnlyPlanMode();
+        // A build that stopped short stays marked through later re-renders (an
+        // edit, "Show more"), so the note and its retry button do not vanish.
+        const pending = (!!opts.pending || coachPendingFailed) && !historyOnlyPlanMode();
         const arriving = !!opts.arriving;
         // History-only modes — post-race or no-goal — carry no workouts. The
         // calendar still renders (the training history is what it is for now),
@@ -13703,7 +13778,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // Pace ruler for the Recent paces note: a hand-drawn slow-to-fast scale
     // with the runner's long-run and speed ranges as hatched bands, and a
-    // red tick at what the goal asks of each (tempo = goal + 5s/km, the
+    // red tick at what the goal asks of each (its one-hour tempo pace, the
     // aerobic base = goal + 50s/km — the same references _build_trajectory
     // judges against). The gap label reads from the median: "13s to go",
     // "on the mark", or "8s quicker", and turns amber once the gap is past
@@ -13849,7 +13924,7 @@ document.addEventListener('DOMContentLoaded', function () {
                                 <span class="pacey-run-tag ${tagClass}">${escapeHtml(w.type)}</span>
                             </span>
                             <span class="pacey-cal-card-row">
-                                <span class="pacey-cal-card-meta">${w.distance_km ? `${escapeHtml(w.distance_km)} km · ` : ''}${escapeHtml(pace)}/km</span>
+                                <span class="pacey-cal-card-meta">${w.distance_km ? `${escapeHtml(planKm(w.distance_km))} km · ` : ''}${escapeHtml(pace)}/km</span>
                             </span>
                         </span>
                     </span>
@@ -14199,6 +14274,11 @@ document.addEventListener('DOMContentLoaded', function () {
         ));
     }
 
+    // Plan distances show one decimal at most (42.2, never 42.195).
+    function planKm(km) {
+        return Math.round(Number(km) * 10) / 10;
+    }
+
     function renderPlanCard(d) {
         // "Synced" only when the exact current workout content has been
         // pushed to Garmin — an edit invalidates the fingerprint, so the
@@ -14234,7 +14314,7 @@ document.addEventListener('DOMContentLoaded', function () {
                         </label>
                         <label class="pacey-plan-control">
                             <span class="pacey-plan-control-label">Distance (km)</span>
-                            <input type="number" data-field="distance_km" data-date="${d.date}" value="${escapeHtml(w.distance_km)}" min="0" step="0.5">
+                            <input type="number" data-field="distance_km" data-date="${d.date}" value="${escapeHtml(w.distance_km == null ? '' : planKm(w.distance_km))}" min="0" step="0.5">
                         </label>
                         <label class="pacey-plan-control">
                             <span class="pacey-plan-control-label">Duration (min)</span>
@@ -14263,7 +14343,7 @@ document.addEventListener('DOMContentLoaded', function () {
                         ${synced ? '<span class="pacey-plan-scheduled-badge">Synced</span>' : ''}
                     </div>
                     <div class="pacey-cal-card-row">
-                        <span class="pacey-cal-card-meta">${w.distance_km ? `${escapeHtml(w.distance_km)} km · ` : ''}${escapeHtml(pace)}/km</span>
+                        <span class="pacey-cal-card-meta">${w.distance_km ? `${escapeHtml(planKm(w.distance_km))} km · ` : ''}${escapeHtml(pace)}/km</span>
                     </div>
                 </div>
             </div>
@@ -14292,20 +14372,22 @@ document.addEventListener('DOMContentLoaded', function () {
         // step breakdown are all recomputed from the edit. The card, the detail
         // sheet and the Garmin upload read the compiled structure, so they must
         // move together — editing only the raw field would let them drift.
-        if (field !== 'date') recompileDay(dateKey);
+        if (field !== 'date') recompileDay(dateKey, field);
     }
 
     // Ask the server to recompile one edited workout and swap in the result.
     // Uses the day's own week pace zones so the recomputed paces still reflect
     // the runner's current fitness at that point in the block.
-    async function recompileDay(dateKey) {
+    // "edited" names the changed field: the server builds from the workout's
+    // segments, so without it an edited distance would snap back.
+    async function recompileDay(dateKey, edited) {
         if (window.__demoMode) return;
         const plan = coachPlanData && coachPlanData.plan;
         const day = plan ? plan.days.find(x => x.date === dateKey) : null;
         if (!day || !day.workout) return;
         const zones = (plan.zones_by_date || {})[dateKey] || plan.pace_zones || {};
         try {
-            const resp = await apiCall('POST', 'coach-plan', { action: 'compile', workout: day.workout, zones });
+            const resp = await apiCall('POST', 'coach-plan', { action: 'compile', workout: day.workout, zones, edited });
             const data = await resp.json();
             if (resp.ok && data.workout) {
                 data.workout.insight = null;
@@ -14568,7 +14650,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 <span class="pacey-run-tag ${tagClass}">${escapeHtml(w.type)}</span>
             </div>
             <div class="pacey-sheet-meta">
-                ${w.distance_km ? `<span class="pacey-sheet-meta-item"><strong>${escapeHtml(w.distance_km)}</strong> km</span>` : ''}
+                ${w.distance_km ? `<span class="pacey-sheet-meta-item"><strong>${escapeHtml(planKm(w.distance_km))}</strong> km</span>` : ''}
                 ${w.duration_min ? `<span class="pacey-sheet-meta-item"><strong>${escapeHtml(w.duration_min)}</strong> min</span>` : ''}
                 <span class="pacey-sheet-meta-item"><strong>${escapeHtml(pace)}</strong>/km</span>
                 <span class="pacey-sheet-meta-item">${sheetDate}</span>
