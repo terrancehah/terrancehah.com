@@ -19,6 +19,9 @@
         // same accessible label — so landing and app never disagree.
         var applyTheme = function (theme) {
             document.documentElement.setAttribute('data-theme', theme);
+            // Browser chrome follows the page: --pacey-plain-bg.
+            var meta = document.querySelector('meta[name="theme-color"]');
+            if (meta) meta.content = theme === 'dark' ? '#0f1317' : '#f2f3f5';
             try { localStorage.setItem('pacey_theme', theme); } catch (e) {}
             var label = theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode';
             toggle.setAttribute('aria-label', label);
@@ -962,7 +965,9 @@
                         },
                         scales: {
                             x: {
-                                ticks: { font: { family: headingFont, size: 10 }, color: muted },
+                                // Level labels, skipping weeks when 13px
+                                // "W12" no longer fits beside its neighbour.
+                                ticks: { font: { family: headingFont, size: 13 }, color: muted, maxRotation: 0, autoSkipPadding: 6 },
                                 grid: { display: false },
                             },
                             y: {
@@ -970,11 +975,11 @@
                                 title: {
                                     display: true,
                                     text: 'km',
-                                    font: { family: headingFont, size: 11 },
+                                    font: { family: headingFont, size: 13 },
                                     color: muted,
                                 },
                                 ticks: {
-                                    font: { family: headingFont, size: 10 },
+                                    font: { family: headingFont, size: 13 },
                                     color: muted,
                                     callback: function (v) { return Math.round(v); },
                                 },
@@ -989,21 +994,31 @@
             }
 
             try {
-                // The app's pace-bucket palette: hot to cold, goal pace
-                // (the middle bucket) always green.
+                // The app's pace-bucket palette, with green on the sample's
+                // race-pace bucket (the second one here).
                 var paceColors = [
                     'rgba(196, 75, 75, 0.8)',
-                    'rgba(204, 182, 42, 0.8)',
                     'rgba(63, 123, 79, 0.8)',
+                    'rgba(204, 182, 42, 0.8)',
                     'rgba(38, 139, 139, 0.8)',
                     'rgba(69, 123, 157, 0.8)',
                 ];
                 trendCharts.push(new Chart(paceCanvas, {
                     type: 'bar',
                     data: {
-                        // Multi-line labels — each array entry prints as
-                        // its own tick line, so they wrap on narrow cards.
-                        labels: trends.pace.labels,
+                        // Each array entry is its own tick line. Ranges break
+                        // at the dash so 13px labels fit a phone's five
+                        // slots without rotating.
+                        labels: trends.pace.labels.map(function (label) {
+                            var lines = [].concat(label);
+                            var range = lines[0].split('–');
+                            if (range.length === 2) {
+                                lines.splice(0, 1, range[0] + '–', range[1]);
+                            }
+                            return lines.map(function (line) {
+                                return line === 'Race pace' ? 'Race' : line;
+                            });
+                        }),
                         datasets: [{
                             data: trends.pace.kilometers,
                             backgroundColor: paceColors,
@@ -1028,10 +1043,10 @@
                                 title: {
                                     display: true,
                                     text: 'Pace (min/km)',
-                                    font: { family: headingFont, size: 11 },
+                                    font: { family: headingFont, size: 13 },
                                     color: muted,
                                 },
-                                ticks: { font: { family: headingFont, size: 10 }, color: muted },
+                                ticks: { font: { family: headingFont, size: 13 }, color: muted, maxRotation: 0, autoSkip: false },
                                 grid: { display: false },
                             },
                             y: {
@@ -1039,11 +1054,11 @@
                                 title: {
                                     display: true,
                                     text: 'km',
-                                    font: { family: headingFont, size: 11 },
+                                    font: { family: headingFont, size: 13 },
                                     color: muted,
                                 },
                                 ticks: {
-                                    font: { family: headingFont, size: 10 },
+                                    font: { family: headingFont, size: 13 },
                                     color: muted,
                                     callback: function (v) { return Math.round(v); },
                                 },
@@ -1202,6 +1217,10 @@
                 chart = null;
                 return;
             }
+            // The shared config drops to 11px on narrow canvases; the
+            // landing keeps the 13px floor and Chart.js shrinks the web.
+            chart.options.scales.r.pointLabels.font.size = 13;
+            chart.update('none');
             // The chart exists, so the print list trades places. The
             // shuffle stays unblurred — the desaturated palette alone
             // reads as the stand-in.

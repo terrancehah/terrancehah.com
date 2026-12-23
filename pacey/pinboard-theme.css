@@ -139,7 +139,6 @@
     #pacey-content .pacey-no-goal-note,
     #pacey-content .pacey-goal-suggestions,
     #pacey-content .pacey-overall-insight,
-    #pacey-content .pacey-overall-insight-skeleton,
     #pacey-content .pacey-activity-item,
     #pacey-content .pacey-pillar-card,
     #pacey-content .pacey-race-detail {
@@ -162,7 +161,6 @@
     #pacey-content .pacey-race-recap,
     #pacey-content .pacey-chart-card,
     #pacey-content .pacey-overall-insight,
-    #pacey-content .pacey-overall-insight-skeleton,
     #pacey-content .pacey-race-detail,
     #pacey-content .pacey-readiness-card {
         box-shadow: var(--pinboard-shadow-static);
@@ -213,11 +211,13 @@
         --tilt: 0deg;
         transition: box-shadow 0.18s ease-out;
     }
-    #pacey-content .pacey-metric-tile:hover,
-    #pacey-content .pacey-pillar-card:hover,
-    #pacey-content .pacey-activity-item:hover {
-        box-shadow: var(--pinboard-shadow-hover);
-        z-index: 6;
+    @media (hover: hover) {
+        #pacey-content .pacey-metric-tile:hover,
+        #pacey-content .pacey-pillar-card:hover,
+        #pacey-content .pacey-activity-item:hover {
+            box-shadow: var(--pinboard-shadow-hover);
+            z-index: 6;
+        }
     }
     /* The limiter / biggest gap keeps the faint tint token, as a flat card */
     #pacey-content .pacey-overall-insight-takeaway--gap {
@@ -405,14 +405,22 @@
     #pacey-content .pacey-show-more-btn,
     #pacey-content .pacey-pillar-view-details,
     #pacey-content .pacey-btn {
-        transition: transform 0.18s ease-out, background 0.18s ease-out, box-shadow 0.18s ease-out;
+        transition: transform 0.18s ease-out, background 0.18s ease-out, box-shadow 0.18s ease-out, scale 0.18s ease-out;
     }
-    #pacey-content .pacey-overall-insight-cta:hover { transform: translateY(-0.15rem); }
-    #pacey-content .pacey-show-more-btn:hover { transform: translateY(-0.12rem); }
+    @media (hover: hover) {
+        #pacey-content .pacey-overall-insight-cta:hover { transform: translateY(-0.15rem); }
+    }
+    @media (hover: hover) {
+        #pacey-content .pacey-show-more-btn:hover { transform: translateY(-0.12rem); }
+    }
     /* "View details" slides right when its card is hovered */
-    #pacey-content .pacey-pillar-card:hover .pacey-pillar-view-details { transform: translateX(0.3rem); }
-    html:has(#pacey-dashboard-screen:not([hidden])) .pacey-demo-cta-btn:hover,
-    html:has(#pacey-dashboard-screen:not([hidden])) .pacey-demo-banner-cta:hover { transform: translateY(-0.12rem); }
+    @media (hover: hover) {
+        #pacey-content .pacey-pillar-card:hover .pacey-pillar-view-details { transform: translateX(0.3rem); }
+    }
+    @media (hover: hover) {
+        html:has(#pacey-dashboard-screen:not([hidden])) .pacey-demo-cta-btn:hover,
+        html:has(#pacey-dashboard-screen:not([hidden])) .pacey-demo-banner-cta:hover { transform: translateY(-0.12rem); }
+    }
 
     /* --- Demo banner (sticky, outside the page container, so scoped via
        html:has): a plain notice strip with the faint warm tint --- */
@@ -441,8 +449,10 @@
         color: var(--pacey-accent-text);
         border-radius: var(--pacey-plain-radius);
     }
-    html:has(#pacey-dashboard-screen:not([hidden])) .pacey-demo-banner-cta:hover,
-    html:has(#pacey-dashboard-screen:not([hidden])) .pacey-demo-cta-btn:hover { background: var(--pacey-accent-hover); }
+    @media (hover: hover) {
+        html:has(#pacey-dashboard-screen:not([hidden])) .pacey-demo-banner-cta:hover,
+        html:has(#pacey-dashboard-screen:not([hidden])) .pacey-demo-cta-btn:hover { background: var(--pacey-accent-hover); }
+    }
     /* The slim (collapsed) banner's link is a secondary control */
     html:has(#pacey-dashboard-screen:not([hidden])) .pacey-demo-banner-slim-cta {
         min-height: var(--pacey-btn-height-secondary);
@@ -480,13 +490,15 @@
        only took away their resting tilt, never the motion. */
     #pacey-content .pacey-pillar-card,
     #pacey-content .pacey-activity-item {
-        transition: transform 0.18s ease-out, box-shadow 0.18s ease-out;
+        transition: transform 0.18s ease-out, box-shadow 0.18s ease-out, scale 0.18s ease-out;
     }
-    #pacey-content .pacey-pillar-card:hover,
-    #pacey-content .pacey-activity-item:hover {
-        transform: translateY(-0.4rem);
-        box-shadow: var(--pinboard-shadow-hover);
-        z-index: 6;
+    @media (hover: hover) {
+        #pacey-content .pacey-pillar-card:hover,
+        #pacey-content .pacey-activity-item:hover {
+            transform: translateY(-0.4rem);
+            box-shadow: var(--pinboard-shadow-hover);
+            z-index: 6;
+        }
     }
 
     /* --- Motion: the lifts above are replaced by a plain shadow change when
@@ -523,6 +535,7 @@
             grid-auto-columns: 42%;
             gap: 0.75rem;
             overflow-x: auto;
+            overscroll-behavior-x: contain;
             scroll-snap-type: x proximity;
             -webkit-overflow-scrolling: auto;
             padding: 0.75rem 0.3rem 1rem;
@@ -566,8 +579,10 @@
     #pacey-content .pacey-metrics-grid--line.is-swaying .pacey-metric-tile { transition: box-shadow 0.18s ease-out; }
     /* Hover: a small lift on the line (the notes are plain cards now, so no
        static tilt — the swing from the spring still rotates them) */
-    #pacey-content .pacey-metrics-grid--line .pacey-metric-tile:hover {
-        transform: translateY(calc(var(--hang, 0px) - 0.2rem)) rotate(var(--swing, 0deg));
+    @media (hover: hover) {
+        #pacey-content .pacey-metrics-grid--line .pacey-metric-tile:hover {
+            transform: translateY(calc(var(--hang, 0px) - 0.2rem)) rotate(var(--swing, 0deg));
+        }
     }
     .pacey-metric-yarn {
         position: absolute;
@@ -673,19 +688,12 @@
     }
     #pacey-content .pacey-metric-flyer-cardface {
         background-color: var(--pacey-plain-surface);
-        padding: clamp(1.5rem, 3vw, 2rem);
-        display: flex;
-        flex-direction: column;
-        gap: 0.7rem;
         color: var(--pacey-plain-text);
     }
-    /* still lines on the sheet: a shimmer would only fight the turn */
-    #pacey-content .pacey-metric-flyer-cardface .pacey-skeleton-line { width: 100%; flex: none; animation: none; }
-    #pacey-content .pacey-metric-flyer-cardface .pacey-skeleton-line--short { width: 60%; }
-    #pacey-content .pacey-metric-flyer-cardface .pacey-metric-flyer-sk-title { width: 40%; height: 1.2rem; }
-    #pacey-content .pacey-metric-flyer-cardface .pacey-metric-flyer-sk-value { width: 28%; height: 1.6rem; }
-    #pacey-content .pacey-metric-flyer-cardface .pacey-metric-flyer-sk-gauge { height: 0.5rem; margin-top: 0.4rem; }
-    #pacey-content .pacey-metric-flyer-cardface .pacey-metric-flyer-sk-legend { width: 65%; height: 0.55rem; margin-bottom: 0.4rem; }
+    /* Still bars, placed over the real card's elements (metricCardOutline in
+       pacey.js): a shimmer would only fight the turn */
+    #pacey-content .pacey-metric-flyer-bar { position: absolute; animation: none; }
+    #pacey-content .pacey-metric-flyer-bar--round { border-radius: 999px; }
     @media (prefers-reduced-motion: reduce) {
         #pacey-content .pacey-metrics-grid--line .pacey-metric-tile:hover {
             transform: translateY(var(--hang, 0px)) rotate(var(--swing, 0deg));
@@ -729,7 +737,9 @@
     #pacey-content .pacey-section-sub,
     #pacey-content .pacey-metrics-date,
     #pacey-content .pacey-readiness-updated { color: var(--pacey-plain-muted); }
-    #pacey-content .pacey-past-races-btn:hover { color: var(--pacey-accent); }
+    @media (hover: hover) {
+        #pacey-content .pacey-past-races-btn:hover { color: var(--pacey-accent); }
+    }
     /* Footer note sits on the plain page */
     html:has(#pacey-dashboard-screen:not([hidden])) .pacey-demo-cta-text { color: var(--pacey-plain-muted); }
     /* The demo notice's tint is faint in both themes; its copy follows the
@@ -767,9 +777,11 @@
     /* max-width: none matters — a global img { max-width: 100% } let the mark
        be squashed below its own size whenever the link got narrow. */
     .pacey-sidebar-site-link img { width: 18px; height: 18px; max-width: none; border-radius: 6px; display: block; flex: none; }
-    .pacey-sidebar-site-link:hover {
-        background: color-mix(in srgb, currentColor 12%, transparent);
-        transform: translateY(-1px);
+    @media (hover: hover) {
+        .pacey-sidebar-site-link:hover {
+            background: color-mix(in srgb, currentColor 12%, transparent);
+            transform: translateY(-1px);
+        }
     }
     /* Collapsed sidebar: icon only. The padding and alignment are deliberately
        left alone so the mark keeps the same left offset as the theme and
@@ -787,7 +799,9 @@
     }
     .pacey-settings-site-links { display: flex; flex-wrap: wrap; gap: 0.35rem 0.9rem; }
     .pacey-settings-site-links a { color: var(--pacey-blue); text-decoration: none; font-size: var(--pacey-text-label); display: inline-flex; align-items: center; min-height: var(--pacey-tap-min); }
-    .pacey-settings-site-links a:hover { text-decoration: underline; }
+    @media (hover: hover) {
+        .pacey-settings-site-links a:hover { text-decoration: underline; }
+    }
     .pacey-settings-site-socials { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
     .pacey-settings-site-socials img { width: 22px; height: 22px; display: block; }
     .pacey-settings-site-socials a { display: inline-flex; align-items: center; justify-content: center; min-width: var(--pacey-tap-min); min-height: var(--pacey-tap-min); }
@@ -898,7 +912,9 @@
     cursor: pointer;
 }
 
-.pacey-metric-tile:hover { box-shadow: var(--pacey-shadow-md); border-color: var(--pacey-blue); }
+@media (hover: hover) {
+    .pacey-metric-tile:hover { box-shadow: var(--pacey-shadow-md); border-color: var(--pacey-blue); }
+}
 
 /* Keyboard focus indicator — visible outline when navigating with Tab.
    Uses :focus-visible so the outline only appears for keyboard users,
@@ -1013,7 +1029,9 @@
     -webkit-tap-highlight-color: transparent;
 }
 
-.pacey-theme-toggle:hover { color: var(--pacey-navy); }
+@media (hover: hover) {
+    .pacey-theme-toggle:hover { color: var(--pacey-navy); }
+}
 .pacey-theme-toggle:active { transform: scale(0.9); }
 
 /* Dark mode: surface and border step back, shadow deepens, ink goes navy —

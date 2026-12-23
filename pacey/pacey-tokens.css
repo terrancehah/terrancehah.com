@@ -32,6 +32,14 @@
     /* Top-tier / neutral zone hues — mid-tones that read on both themes */
     --pacey-accent-purple: #9b6dd0;
     --pacey-accent-grey: #999999;
+    /* Six-band score colours (pillarScoreColor). Each is at least 4.5:1 on
+       the card surface of its theme. */
+    --pacey-score-full: #b01fc4;
+    --pacey-score-high: #23752f;
+    --pacey-score-good: #507a1f;
+    --pacey-score-fair: #8a6700;
+    --pacey-score-low: #bd4700;
+    --pacey-score-poor: #c8261b;
     /* HRV line on the Recovery chart — an orangey yellow, brighter than the
        amber accent so it stays apart from resting HR's red. */
     --pacey-trend-hrv: #f0a81c;
@@ -155,6 +163,12 @@
     /* Same mid-tones as light mode — they read on dark surfaces too */
     --pacey-accent-purple: #9b6dd0;
     --pacey-accent-grey: #999999;
+    --pacey-score-full: #e27bef;
+    --pacey-score-high: #4fbf62;
+    --pacey-score-good: #9fd060;
+    --pacey-score-fair: #e8bb2e;
+    --pacey-score-low: #ff8a4c;
+    --pacey-score-poor: #ff7a70;
     --pacey-trend-hrv: #f5b83a;
     --pacey-shadow: 0 0.0625rem 0.1875rem rgba(0, 0, 0, 0.2);
     --pacey-shadow-md: 0 0.25rem 0.75rem rgba(0, 0, 0, 0.25);

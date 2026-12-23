@@ -294,7 +294,13 @@
 	border-radius: var(--pacey-plain-radius, var(--pacey-radius-sm));
 	border: none;
 	cursor: pointer;
-	transition: all var(--pacey-transition);
+	transition:
+		background-color var(--pacey-transition),
+		color var(--pacey-transition),
+		border-color var(--pacey-transition),
+		box-shadow var(--pacey-transition),
+		transform var(--pacey-transition),
+		scale var(--pacey-transition);
 	width: 100%;
 }
 
@@ -311,11 +317,102 @@
 	background: var(--pacey-accent, var(--pacey-navy));
 	color: var(--pacey-accent-text, var(--pacey-btn-primary-text));
 }
-.pacey-btn-primary:hover {
-	background: var(--pacey-accent-hover, var(--pacey-btn-primary-hover));
+@media (hover: hover) {
+	.pacey-btn-primary:hover {
+		background: var(--pacey-accent-hover, var(--pacey-btn-primary-hover));
+	}
 }
-.pacey-btn-primary:active {
-	transform: translateY(0);
+/* ---- Press feedback ----
+   One set of rules for everything tappable. It uses the `scale` property, so
+   it adds to a transform instead of replacing it. A row does not answer a
+   press on a button inside it. :where() keeps the default
+   transition at zero specificity, so an element's own transition wins. */
+:where(
+	.pacey-btn,
+	.pacey-insight-more,
+	.pacey-pillar-details-toggle,
+	.pacey-plan-trajectory-why-more,
+	.pacey-vitals-toggle,
+	.pacey-goal-suggestion-toggle,
+	.pacey-past-races-btn,
+	.pacey-plan-edit-btn,
+	.pacey-cal-edit-btn,
+	.pacey-cal-save-btn,
+	.pacey-cal-rest-toggle,
+	.pacey-plan-add-workout,
+	.pacey-plan-rest-toggle,
+	.pacey-overall-insight-cta,
+	.pacey-demo-banner-cta,
+	.pacey-demo-banner-slim-cta,
+	.pacey-course-btn,
+	.pacey-collapse-trigger,
+	.pacey-activity-header,
+	.pacey-readiness-card-link,
+	.pacey-pillar-card--summary,
+	.pacey-cal-card[data-action="view"],
+	.pacey-plan-next-item,
+	.pacey-cal-week-head,
+	.pacey-cal-history-toggle,
+	.pacey-history-run-toggle,
+	.pacey-plan-fitness-toggle,
+	.pacey-plan-fitness-run,
+	.pacey-reset-goal-icon,
+	.pacey-score-info-btn,
+	.pacey-dimension-info-btn,
+	.pacey-goal-suggestions-close
+) {
+	-webkit-tap-highlight-color: transparent;
+	touch-action: manipulation;
+	transition: scale 0.2s ease-out;
+}
+@media (prefers-reduced-motion: no-preference) {
+	:is(
+		.pacey-btn,
+		.pacey-insight-more,
+		.pacey-pillar-details-toggle,
+		.pacey-plan-trajectory-why-more,
+		.pacey-vitals-toggle,
+		.pacey-goal-suggestion-toggle,
+		.pacey-past-races-btn,
+		.pacey-plan-edit-btn,
+		.pacey-cal-edit-btn,
+		.pacey-cal-save-btn,
+		.pacey-cal-rest-toggle,
+		.pacey-plan-add-workout,
+		.pacey-plan-rest-toggle,
+		.pacey-overall-insight-cta,
+		.pacey-demo-banner-cta,
+		.pacey-demo-banner-slim-cta,
+		.pacey-course-btn
+	):active:not(:disabled, [aria-disabled="true"]) {
+		scale: 0.97;
+		transition-duration: 0.1s;
+	}
+	:is(
+		.pacey-collapse-trigger,
+		.pacey-activity-header,
+		.pacey-readiness-card-link,
+		.pacey-pillar-card--summary,
+		.pacey-cal-card[data-action="view"],
+		.pacey-plan-next-item,
+		.pacey-cal-week-head,
+		.pacey-cal-history-toggle,
+		.pacey-history-run-toggle,
+		.pacey-plan-fitness-toggle,
+		.pacey-plan-fitness-run
+	):active:not(:disabled, [aria-disabled="true"], :has(:is(a, button, input, select):active)) {
+		scale: 0.985;
+		transition-duration: 0.1s;
+	}
+	:is(
+		.pacey-reset-goal-icon,
+		.pacey-score-info-btn,
+		.pacey-dimension-info-btn,
+		.pacey-goal-suggestions-close
+	):active:not(:disabled, [aria-disabled="true"]) {
+		scale: 0.92;
+		transition-duration: 0.1s;
+	}
 }
 
 .pacey-btn-secondary {
@@ -324,8 +421,10 @@
 	border: 0.0625rem solid var(--pacey-plain-separator, var(--pacey-border));
 	min-height: var(--pacey-btn-height-secondary);
 }
-.pacey-btn-secondary:hover {
-	background: var(--pacey-accent-tint, var(--pacey-sky));
+@media (hover: hover) {
+	.pacey-btn-secondary:hover {
+		background: var(--pacey-accent-tint, var(--pacey-sky));
+	}
 }
 
 .pacey-btn-ghost {
@@ -339,9 +438,11 @@
 	width: auto;
 	align-items: center;
 }
-.pacey-btn-ghost:hover {
-	color: var(--pacey-accent-red);
-	background: color-mix(in srgb, var(--pacey-accent-red) 6%, transparent);
+@media (hover: hover) {
+	.pacey-btn-ghost:hover {
+		color: var(--pacey-accent-red);
+		background: color-mix(in srgb, var(--pacey-accent-red) 6%, transparent);
+	}
 }
 
 /* Compact contextual action — the opt-out from .pacey-btn's width:100% for
@@ -432,7 +533,9 @@
 	.pacey-goal-suggestion-chevron,
 	.pacey-activity-chevron,
 	.pacey-plan-fitness-chevron,
-	.pacey-vitals-toggle-chevron {
+	.pacey-vitals-toggle-chevron,
+	#pacey-content .pacey-pillar-details,
+	.pacey-pillar-details-toggle-chevron {
 		transition: none !important;
 	}
 }
@@ -568,8 +671,10 @@ header.pacey-header-offset.pacey-header-collapsed {
 [data-theme="dark"] .pacey-header-link {
 	color: var(--pacey-muted);
 }
-[data-theme="dark"] .pacey-header-link:hover {
-	background: var(--pacey-light);
+@media (hover: hover) {
+	[data-theme="dark"] .pacey-header-link:hover {
+		background: var(--pacey-light);
+	}
 }
 [data-theme="dark"] header.pacey-header-offset {
 	background: var(--pacey-surface);
@@ -746,8 +851,10 @@ header.pacey-header-offset.pacey-header-collapsed {
 	stroke-width: calc(var(--pacey-icon-stroke, 2) * 1.5);
 }
 
-.pacey-tab-item:hover {
-	color: var(--pacey-accent, var(--pacey-navy));
+@media (hover: hover) {
+	.pacey-tab-item:hover {
+		color: var(--pacey-accent, var(--pacey-navy));
+	}
 }
 .pacey-tab-item:active {
 	transform: scale(0.92);
@@ -937,17 +1044,35 @@ header.pacey-header-offset.pacey-header-collapsed {
 	opacity: 0.5;
 	transition:
 		opacity 0.15s ease,
-		color 0.15s ease;
+		color 0.15s ease,
+		scale 0.2s ease-out;
 	flex-shrink: 0;
+	/* Anchors the invisible 44px hit area below. */
+	position: relative;
+}
+
+/* A 44px hit area around the small pencil, with no change to what is seen. */
+.pacey-reset-goal-icon::after {
+	content: '';
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	width: var(--pacey-tap-min);
+	height: var(--pacey-tap-min);
+	translate: -50% -50%;
 }
 
 /* Brighten on hover using the project's blue accent — no red */
-.pacey-sidebar-goal-row:hover .pacey-reset-goal-icon {
-	opacity: 0.8;
+@media (hover: hover) {
+	.pacey-sidebar-goal-row:hover .pacey-reset-goal-icon {
+		opacity: 0.8;
+	}
 }
-.pacey-reset-goal-icon:hover {
-	opacity: 1 !important;
-	color: var(--pacey-blue);
+@media (hover: hover) {
+	.pacey-reset-goal-icon:hover {
+		opacity: 1 !important;
+		color: var(--pacey-blue);
+	}
 }
 
 /* Sidebar nav */
@@ -1001,8 +1126,10 @@ header.pacey-header-offset.pacey-header-collapsed {
 	z-index: 1;
 }
 
-.pacey-nav-item:hover {
-	color: var(--pacey-navy);
+@media (hover: hover) {
+	.pacey-nav-item:hover {
+		color: var(--pacey-navy);
+	}
 }
 .pacey-nav-item.active {
 	color: var(--pacey-navy);
@@ -1106,9 +1233,11 @@ header.pacey-header-offset.pacey-header-collapsed {
 	flex-shrink: 0;
 }
 
-.pacey-sidebar-toggle:hover {
-	color: var(--pacey-navy);
-	background: var(--pacey-light);
+@media (hover: hover) {
+	.pacey-sidebar-toggle:hover {
+		color: var(--pacey-navy);
+		background: var(--pacey-light);
+	}
 }
 
 /* Toggle icon visibility — controlled purely by CSS classes, no inline styles */
@@ -1143,16 +1272,24 @@ header.pacey-header-offset.pacey-header-collapsed {
 	padding: 0.45rem 0.55rem;
 	border-radius: var(--pacey-radius-sm);
 	cursor: pointer;
-	transition: all var(--pacey-transition);
+	transition:
+		background-color var(--pacey-transition),
+		color var(--pacey-transition),
+		border-color var(--pacey-transition),
+		box-shadow var(--pacey-transition),
+		transform var(--pacey-transition),
+		scale var(--pacey-transition);
 	width: 100%;
 	box-sizing: border-box;
 	/* Relative positioning anchors the absolutely-positioned moon icon */
 	position: relative;
 }
 
-.pacey-sidebar-theme-toggle:hover {
-	background: var(--pacey-light);
-	color: var(--pacey-navy);
+@media (hover: hover) {
+	.pacey-sidebar-theme-toggle:hover {
+		background: var(--pacey-light);
+		color: var(--pacey-navy);
+	}
 }
 
 /* Theme label — fades out smoothly when sidebar collapses */
@@ -1224,14 +1361,22 @@ header.pacey-header-offset.pacey-header-collapsed {
 	padding: 0.45rem 0.55rem;
 	border-radius: var(--pacey-radius-sm);
 	cursor: pointer;
-	transition: all var(--pacey-transition);
+	transition:
+		background-color var(--pacey-transition),
+		color var(--pacey-transition),
+		border-color var(--pacey-transition),
+		box-shadow var(--pacey-transition),
+		transform var(--pacey-transition),
+		scale var(--pacey-transition);
 	width: 100%;
 	box-sizing: border-box;
 }
 
-.pacey-sidebar-settings:hover {
-	background: var(--pacey-light);
-	color: var(--pacey-navy);
+@media (hover: hover) {
+	.pacey-sidebar-settings:hover {
+		background: var(--pacey-light);
+		color: var(--pacey-navy);
+	}
 }
 
 /* Prevent SVG from shrinking inside the flex button */
@@ -1324,8 +1469,10 @@ header.pacey-header-offset.pacey-header-collapsed {
 	flex-shrink: 0;
 }
 
-.pacey-demo-banner-cta:hover {
-	background: var(--pacey-accent-hover, var(--pacey-btn-primary-hover));
+@media (hover: hover) {
+	.pacey-demo-banner-cta:hover {
+		background: var(--pacey-accent-hover, var(--pacey-btn-primary-hover));
+	}
 }
 .pacey-demo-banner-cta:active {
 	transform: scale(0.96);
@@ -1397,8 +1544,10 @@ header.pacey-header-offset.pacey-header-collapsed {
 	padding: 0 0.5rem;
 	cursor: pointer;
 }
-.pacey-demo-banner-slim-cta:hover {
-	text-decoration: underline;
+@media (hover: hover) {
+	.pacey-demo-banner-slim-cta:hover {
+		text-decoration: underline;
+	}
 }
 
 /* Slim state — shrink the container to a tight centered pill via
@@ -1458,8 +1607,10 @@ header.pacey-header-offset.pacey-header-collapsed {
 	background: var(--pacey-accent, var(--pacey-blue));
 }
 
-.pacey-demo-cta-btn:hover {
-	background: var(--pacey-accent-hover, var(--pacey-btn-primary-hover));
+@media (hover: hover) {
+	.pacey-demo-cta-btn:hover {
+		background: var(--pacey-accent-hover, var(--pacey-btn-primary-hover));
+	}
 }
 
 /* Page-level gap is set to the tight value; sections that mark a topic
@@ -1604,11 +1755,13 @@ header.pacey-header-offset.pacey-header-collapsed {
 	border-radius: 50%;
 }
 
-.pacey-score-info-btn:hover,
-.pacey-dimension-info-btn:hover {
-	color: var(--pacey-blue);
-	border-color: var(--pacey-blue);
-	background: var(--pacey-light);
+@media (hover: hover) {
+	.pacey-score-info-btn:hover,
+	.pacey-dimension-info-btn:hover {
+		color: var(--pacey-blue);
+		border-color: var(--pacey-blue);
+		background: var(--pacey-light);
+	}
 }
 
 .pacey-score-info-btn:focus-visible,
@@ -1745,7 +1898,7 @@ header.pacey-header-offset.pacey-header-collapsed {
 .pacey-readiness-card-link {
 	color: inherit;
 	text-decoration: none;
-	transition: color 0.2s ease;
+	transition: color 0.2s ease, scale 0.2s ease-out;
 	/* The title link is a tap target too: 44px tall without changing how
 	   the heading sits in the card. */
 	display: inline-flex;
@@ -1753,9 +1906,11 @@ header.pacey-header-offset.pacey-header-collapsed {
 	min-height: var(--pacey-tap-min);
 }
 
-.pacey-readiness-card-link:hover {
-	color: var(--pacey-blue);
-	text-decoration: underline;
+@media (hover: hover) {
+	.pacey-readiness-card-link:hover {
+		color: var(--pacey-blue);
+		text-decoration: underline;
+	}
 }
 
 .pacey-readiness-card-sub {
@@ -1950,6 +2105,15 @@ header.pacey-header-offset.pacey-header-collapsed {
 	width: 100%;
 	max-height: 20rem;
 }
+/* A fixed height with the canvas out of flow: sized by the canvas, the card
+   and the chart kept growing each other in steps while the page loaded. */
+.pacey-chart-wrap--tall {
+	height: 20rem;
+}
+.pacey-chart-wrap--tall canvas {
+	position: absolute;
+	inset: 0;
+}
 .pacey-chart-wrap--large {
 	max-width: 100%;
 	margin: 0 auto;
@@ -2037,14 +2201,6 @@ header.pacey-header-offset.pacey-header-collapsed {
 	flex: 1 0 auto;
 	min-height: 6rem;
 }
-/* Loading state: shimmer lines stand in for the legend values and the
-   headline numbers until the trends land. */
-.pacey-trend-legend-item--loading { width: 5.5rem; }
-.pacey-trend-legend-item--loading .pacey-skeleton-line,
-.pacey-trend-note .pacey-skeleton-line { width: 100%; }
-.pacey-trend-note .pacey-skeleton-line { width: 80%; }
-.pacey-fitness-loading { width: 4.5rem; align-self: center; }
-
 /* Canvases sit out of flow so their pixel size never feeds back into the
    card's height (the circular growth noted on .pacey-chart-card--equal):
    the wraps are sized by the card, and Chart.js fills them. */
@@ -2190,8 +2346,10 @@ header.pacey-header-offset.pacey-header-collapsed {
 	border-radius: 50%;
 }
 
-.pacey-calendar-dot:hover {
-	transform: scale(1.25);
+@media (hover: hover) {
+	.pacey-calendar-dot:hover {
+		transform: scale(1.25);
+	}
 }
 .pacey-calendar-dot.empty {
 	background: transparent;
@@ -2265,6 +2423,7 @@ header.pacey-header-offset.pacey-header-collapsed {
 		grid-template-columns: none;
 		gap: var(--pacey-space-md);
 		overflow-x: auto;
+		overscroll-behavior-x: contain;
 		scroll-snap-type: x mandatory;
 		-webkit-overflow-scrolling: touch;
 		/* The cards are the swipe surface; a scrollbar under them is noise. */
@@ -2326,8 +2485,10 @@ header.pacey-header-offset.pacey-header-collapsed {
 			transform 0.2s ease,
 			background 0.2s ease;
 	}
-	.pacey-pillar-dot-btn:hover::before {
-		opacity: 0.7;
+	@media (hover: hover) {
+		.pacey-pillar-dot-btn:hover::before {
+			opacity: 0.7;
+		}
 	}
 	.pacey-pillar-dot-btn.is-active::before {
 		background: var(--pacey-navy);
@@ -2372,23 +2533,6 @@ header.pacey-header-offset.pacey-header-collapsed {
 	}
 }
 
-.pacey-skeleton-text {
-	display: inline-block;
-	width: 1.5rem;
-	height: 1rem;
-	border-radius: 0.25rem;
-	background: var(--pacey-skeleton-gradient);
-	background-size: 200% 100%;
-	animation: pacey-skeleton-shimmer 1.5s infinite;
-}
-
-.pacey-skeleton-lines {
-	display: flex;
-	flex-direction: column;
-	gap: var(--pacey-space-sm);
-	margin-top: 0.5rem;
-}
-
 .pacey-skeleton-line {
 	/* Block so the same class works on <span> too (skeleton markup sometimes
        has to sit inside a <p>, where a <div> would be invalid) */
@@ -2411,39 +2555,59 @@ header.pacey-header-offset.pacey-header-collapsed {
 	animation-timing-function: linear;
 }
 
-.pacey-skeleton-line--short {
-	width: 60%;
+/* Skeletons borrow the real content's markup (skeletonCopy and skeletonWord in
+   pacey.js), so these only swap words for bars; sizes come from the real rules.
+   A paragraph: hidden filler text takes the space, and one bar sits in the
+   middle of each of its lines. The last line stops short, as a paragraph does. */
+.pacey-skeleton-copy {
+	display: block;
+	position: relative;
+	user-select: none;
 }
-
-/* Placeholder for the overview card's "View details →" affordance */
-.pacey-skeleton-line--link {
-	width: 38%;
-	height: 0.5rem;
-	margin-top: 0.15rem;
+.pacey-skeleton-filler {
+	visibility: hidden;
 }
-
-/* Sizes for the overall-insight skeleton. These were inline on the markup;
-   naming them here keeps the placeholder's shape next to the component it
-   stands in for, and keeps the HTML free of styling. */
-.pacey-skeleton-line--headline {
-	width: 40%;
-	height: 1rem;
+.pacey-skeleton-rows {
+	position: absolute;
+	inset: 0;
+	display: block;
+	overflow: hidden;
+	clip-path: polygon(0 0, 100% 0, 100% calc(100% - 1lh), 60% calc(100% - 1lh), 60% 100%, 0 100%);
 }
-.pacey-skeleton-line--score {
-	width: 2.5rem;
-	height: 1.25rem;
+.pacey-skeleton-rows > .pacey-skeleton-line {
+	height: 0.6em;
+	margin: 0.45em 0;
+	margin: calc((1lh - 0.6em) / 2) 0 calc(1lh - 0.6em);
 }
-.pacey-skeleton-line--label {
-	width: 30%;
-	height: 0.5rem;
+.pacey-skeleton-rows > .pacey-skeleton-line + .pacey-skeleton-line {
+	margin-top: 0;
 }
-.pacey-skeleton-line--value {
-	width: 50%;
-	height: 0.75rem;
+/* A few words inside a line of text: the line keeps its real height */
+.pacey-skeleton-word {
+	display: inline-block;
+	width: var(--skeleton-w, 8ch);
+	max-width: 100%;
+	height: 0.6em;
+	vertical-align: middle;
 }
-.pacey-skeleton-line--focus {
-	width: 45%;
-	height: 0.5rem;
+/* A button or tag, filled in with its words hidden */
+#pacey-content .pacey-skeleton-solid.pacey-skeleton-solid {
+	color: var(--pacey-plain-text);
+	-webkit-text-fill-color: transparent;
+	background: var(--pacey-skeleton-gradient);
+	background-size: 200% 100%;
+	border-color: transparent;
+	animation: pacey-skeleton-shimmer 1.5s infinite;
+	pointer-events: none;
+}
+/* A control's row, there for its height only */
+#pacey-content .pacey-skeleton-row {
+	display: inline-flex;
+	align-items: center;
+	pointer-events: none;
+}
+#pacey-content .pacey-goal-suggestion-toggle.pacey-skeleton-row {
+	display: grid;
 }
 
 /* Shimmer text label shown above the pillars skeleton cards — makes the
@@ -2511,8 +2675,10 @@ header.pacey-header-offset.pacey-header-collapsed {
 	transition: box-shadow var(--pacey-transition);
 }
 
-.pacey-activity-item:hover {
-	box-shadow: var(--pacey-shadow-md);
+@media (hover: hover) {
+	.pacey-activity-item:hover {
+		box-shadow: var(--pacey-shadow-md);
+	}
 }
 
 .pacey-activity-header {
@@ -2523,18 +2689,22 @@ header.pacey-header-offset.pacey-header-collapsed {
 	cursor: pointer;
 	user-select: none;
 	gap: var(--pacey-space-md);
-	transition: background 0.15s ease;
+	transition: background 0.15s ease, scale 0.2s ease-out;
 }
 
 /* Hover signal on activity headers — subtle background tint indicates
    the row is clickable and expands to show details */
-.pacey-activity-header:hover {
-	background: var(--pacey-light);
+@media (hover: hover) {
+	.pacey-activity-header:hover {
+		background: var(--pacey-light);
+	}
 }
 
 /* Activity name turns blue on hover to reinforce clickability */
-.pacey-activity-header:hover .pacey-activity-name {
-	color: var(--pacey-blue);
+@media (hover: hover) {
+	.pacey-activity-header:hover .pacey-activity-name {
+		color: var(--pacey-blue);
+	}
 }
 
 /* Keyboard focus indicator for activity headers — visible outline
@@ -2900,8 +3070,10 @@ header.pacey-header-offset.pacey-header-collapsed {
 		transition: color var(--pacey-transition);
 	}
 
-	.pacey-vitals-toggle:hover {
-		color: var(--pacey-blue);
+	@media (hover: hover) {
+		.pacey-vitals-toggle:hover {
+			color: var(--pacey-blue);
+		}
 	}
 
 	.pacey-vitals-toggle:focus-visible {
@@ -3053,7 +3225,7 @@ header.pacey-header-offset.pacey-header-collapsed {
 	font: inherit;
 	text-align: left;
 	cursor: pointer;
-	transition: background 0.15s ease;
+	transition: background 0.15s ease, scale 0.2s ease-out;
 }
 @media (hover: hover) {
 	.pacey-collapse-trigger:hover {
@@ -3301,5 +3473,63 @@ html:has(#pacey-dashboard-screen:not([hidden])) .pacey-sidebar .pacey-sidebar-se
 	}
 	.pacey-fitness-head {
 		gap: 0.25rem 0.5rem;
+	}
+}
+
+/* ---- Motion helpers (see pacey.js) ---- */
+/* While a clamp animates open, keep the card's children at their real size. */
+.pacey-height-animating {
+	overflow: hidden;
+}
+.pacey-height-animating > * {
+	flex-shrink: 0;
+}
+/* Score count-up: the see-through final number holds the width. */
+.pacey-count {
+	position: relative;
+	display: inline-block;
+}
+.pacey-count-final {
+	color: transparent;
+}
+.pacey-count-live {
+	position: absolute;
+	top: 0;
+	right: 0;
+}
+.pacey-load-retry {
+	display: flex;
+	width: fit-content;
+	margin: var(--pacey-space-sm) auto 0;
+}
+
+/* Digits of equal width, so stats line up and do not jiggle as they change
+   (only in faces that carry tabular figures). */
+:is(.pacey-metric-value, .pacey-metric-popup-value, .pacey-activity-stat-value,
+	.pacey-activity-detail-value, .pacey-goal-stat-value, .pacey-countdown-value,
+	.pacey-course-stat-value, .pacey-race-detail-value, .pacey-race-recap-stat-value,
+	.pacey-plan-race-countdown, .pacey-plan-race-meta, .pacey-cal-card-meta,
+	.pacey-cal-card-pace, .pacey-cal-date-value, .pacey-fitness-value,
+	.pacey-plan-fitness-run-meta, .pacey-overall-insight-score,
+	.pacey-pillar-score) {
+	font-variant-numeric: tabular-nums;
+}
+
+/* ---- Notch in landscape ----
+   viewport-fit=cover lets the page run under the notch. A notched phone on
+   its side is wide enough for the sidebar layout, so only that layout needs
+   to step in from the edges. The insets are 0 everywhere else. */
+@media (min-width: 48.0625rem) {
+	.pacey-sidebar {
+		left: env(safe-area-inset-left, 0px);
+	}
+	.pacey-dashboard-layout {
+		padding-left: calc(var(--pacey-sidebar-w) + env(safe-area-inset-left, 0px));
+	}
+	.pacey-dashboard-layout.sidebar-collapsed {
+		padding-left: calc(var(--pacey-sidebar-collapsed) + env(safe-area-inset-left, 0px));
+	}
+	.pacey-content {
+		padding-right: max(var(--pacey-content-padding), env(safe-area-inset-right, 0px));
 	}
 }

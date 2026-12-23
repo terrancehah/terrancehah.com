@@ -2,10 +2,30 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <!-- viewport-fit=cover makes env(safe-area-inset-*) real on notched phones. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <!-- Without this iOS turns paces and times into phone links. -->
+    <meta name="format-detection" content="telephone=no">
+    <meta name="apple-mobile-web-app-title" content="Pacey">
+    <!-- Literal colours: --pacey-plain-bg in pacey-tokens.css (light #f2f3f5,
+         dark #0f1317), also used by manifest.webmanifest. -->
+    <meta name="theme-color" content="#f2f3f5">
+    <!-- Theme before paint, so a dark-mode runner never gets a light flash.
+         Same rule as applyTheme() in pacey.js. -->
+    <script>
+        (function () {
+            var saved = null;
+            try { saved = localStorage.getItem('pacey_theme'); } catch (e) {}
+            var dark = saved === 'dark';
+            document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+            if (dark) document.querySelector('meta[name="theme-color"]').content = '#0f1317';
+        })();
+    </script>
+    <link rel="manifest" href="/pacey/manifest.webmanifest">
     <link href="/styles/output.css" rel="stylesheet">
-    <link href="/styles/style.css" type="text/css" rel="stylesheet">
-    <link href="/pacey/pacey.css?v=20261224c" type="text/css" rel="stylesheet">
+    <!-- body is h-full, which needs a sized html. -->
+    <style>html { height: 100%; }</style>
+    <link href="/pacey/pacey.css?v=20261224f" type="text/css" rel="stylesheet">
     <link rel="icon" href="/pacey/assets/icons/pacey-icon-32-white.png" type="image/png">
     <link rel="apple-touch-icon" href="/pacey/assets/icons/pacey-icon-180-white.png">
     <!-- The shell is an interactive entry point, not product content —
@@ -67,18 +87,10 @@
     <!-- Preconnect to JSDelivr CDN for Chart.js — saves connection time
          when the deferred script loads -->
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-    <!-- Load Google Fonts via <link> instead of @import — @import inside
-         a <style> tag is render-blocking and prevents preconnect from
-         helping. <link> with display=swap lets text render immediately
-         with fallback fonts while the web fonts load asynchronously.
-         Only Lato and Raleway are loaded — Baskervville is used by other
-         site pages but not by Pacey, so excluding it saves ~15-20KB
-         of font data and an unnecessary render-blocking request. -->
-    <link href="https://fonts.googleapis.com/css2?family=Lato:ital,wght@0,100;0,300;0,400;0,700;0,900;1,100;1,300;1,400;1,700;1,900&family=Raleway:ital,wght@0,100;0,200;0,300;0,400;0,500;0,600;0,700;0,800;0,900;1,100;1,200;1,300;1,400;1,500;1,600;1,700;1,800;1,900&display=swap" rel="stylesheet">
-    <!-- The two handwriting faces the board is set in — Caveat for headings,
-         Fuzzy Bubbles for coach copy and labels. Loaded here rather than with
-         the other families so only the board pays for them. -->
-    <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@400..700&family=Fuzzy+Bubbles&display=swap" rel="stylesheet">
+    <!-- One font request with only the faces Pacey draws: Caveat for headings,
+         Fuzzy Bubbles for copy (both weights, so bold is never faked), Lato
+         and Raleway 400/700 for form fields and chart fallbacks. -->
+    <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@400..700&family=Fuzzy+Bubbles:wght@400;700&family=Lato:wght@400;700&family=Raleway:wght@400;700&display=swap" rel="stylesheet">
     <!-- Chart.js — deferred so it doesn't block initial render.
          The dashboard JS waits for DOMContentLoaded before using Chart,
          so deferring this script is safe and saves ~1,830ms of
@@ -137,16 +149,16 @@
          font links above. No markup or assets are required — the cork and
          paper grain are inline SVG noise data URIs.
          ===================================================================== -->
-    <link href="/pacey/pacey-tokens.css?v=20261222c" rel="stylesheet">
-    <link href="/pacey/pinboard-theme.css?v=20261224b" rel="stylesheet">
+    <link href="/pacey/pacey-tokens.css?v=20261224f" rel="stylesheet">
+    <link href="/pacey/pinboard-theme.css?v=20261224f" rel="stylesheet">
     <!-- Per-page pinboard extensions. Kept in separate files so each page's
          styling stays self-contained and easy to revert independently. They
          load after the shared theme above, so they win on equal specificity. -->
-    <link href="/pacey/pinboard-activities.css?v=20261224a" rel="stylesheet">
-    <link href="/pacey/pinboard-readiness.css?v=20261224b" rel="stylesheet">
-    <link href="/pacey/pinboard-plan.css?v=20261224a" rel="stylesheet">
-    <link href="/pacey/pinboard-overlays.css?v=20261224a" rel="stylesheet">
-    <link href="/pacey/pinboard-course.css?v=20261222c" rel="stylesheet">
+    <link href="/pacey/pinboard-activities.css?v=20261224f" rel="stylesheet">
+    <link href="/pacey/pinboard-readiness.css?v=20261224f" rel="stylesheet">
+    <link href="/pacey/pinboard-plan.css?v=20261224f" rel="stylesheet">
+    <link href="/pacey/pinboard-overlays.css?v=20261224f" rel="stylesheet">
+    <link href="/pacey/pinboard-course.css?v=20261224f" rel="stylesheet">
     <!-- MapLibre GL — the race-course map. Raster/vector basemap tiles come
          from OpenFreeMap (free, no key); MapLibre renders and styles them. -->
     <link href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/maplibre-gl.css" integrity="sha384-uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK" crossorigin="anonymous" rel="stylesheet">
@@ -822,42 +834,9 @@
                                      Contains an overall readiness verdict, a summary
                                      paragraph, and key takeaways (top strength + top gap). -->
                             </div>
-                            <div class="pacey-overall-insight-skeleton" id="pacey-overall-insight-skeleton" hidden>
-                                <!-- Skeleton mirrors the real overall insight layout:
-                                     header row (verdict + score), summary paragraph,
-                                     two takeaway blocks, and a focus block. All as
-                                     animated skeleton lines inside the same card
-                                     container so the loading state matches the shape
-                                     of the final content. -->
-                                <div class="pacey-overall-insight-skeleton-header">
-                                    <div class="pacey-skeleton-line pacey-skeleton-line--headline"></div>
-                                    <div class="pacey-skeleton-line pacey-skeleton-line--score"></div>
-                                </div>
-                                <div class="pacey-overall-insight-skeleton-summary">
-                                    <div class="pacey-skeleton-line"></div>
-                                    <div class="pacey-skeleton-line"></div>
-                                    <div class="pacey-skeleton-line pacey-skeleton-line--short"></div>
-                                </div>
-                                <div class="pacey-overall-insight-skeleton-takeaways">
-                                    <div class="pacey-overall-insight-skeleton-takeaway">
-                                        <div class="pacey-skeleton-line pacey-skeleton-line--label"></div>
-                                        <div class="pacey-skeleton-line pacey-skeleton-line--value"></div>
-                                        <div class="pacey-skeleton-line"></div>
-                                        <div class="pacey-skeleton-line pacey-skeleton-line--short"></div>
-                                    </div>
-                                    <div class="pacey-overall-insight-skeleton-takeaway">
-                                        <div class="pacey-skeleton-line pacey-skeleton-line--label"></div>
-                                        <div class="pacey-skeleton-line pacey-skeleton-line--value"></div>
-                                        <div class="pacey-skeleton-line"></div>
-                                        <div class="pacey-skeleton-line pacey-skeleton-line--short"></div>
-                                    </div>
-                                </div>
-                                <div class="pacey-overall-insight-skeleton-focus">
-                                    <div class="pacey-skeleton-line pacey-skeleton-line--focus"></div>
-                                    <div class="pacey-skeleton-line"></div>
-                                    <div class="pacey-skeleton-line pacey-skeleton-line--short"></div>
-                                </div>
-                            </div>
+                            <!-- The same card with bars for words while it is written.
+                                 Filled by overallInsightSkeletonHtml() in pacey.js. -->
+                            <div class="pacey-overall-insight pacey-overall-insight-skeleton" id="pacey-overall-insight-skeleton" aria-hidden="true" hidden></div>
                         </section>
 
                         <!-- ===== 2b. Race Course =====
@@ -981,12 +960,8 @@
                                     <div class="pacey-course-insight" id="pacey-course-insight" hidden>
                                         <p class="pacey-course-insight-label">Coach's read on this course</p>
                                         <p class="pacey-course-insight-text" id="pacey-course-insight-text" hidden></p>
-                                        <div class="pacey-course-insight-skeleton" id="pacey-course-insight-loading"
-                                             hidden aria-hidden="true">
-                                            <span class="pacey-course-insight-skeleton-line"></span>
-                                            <span class="pacey-course-insight-skeleton-line"></span>
-                                            <span class="pacey-course-insight-skeleton-line pacey-course-insight-skeleton-line--short"></span>
-                                        </div>
+                                        <p class="pacey-course-insight-text pacey-ai-insight-loading" id="pacey-course-insight-loading"
+                                           hidden aria-hidden="true"></p>
                                     </div>
 
                                     <div class="pacey-course-actions">
@@ -1053,11 +1028,11 @@
                             <div class="pacey-charts-row">
                                 <div class="pacey-chart-card pacey-chart-card--equal pacey-chart-card--pace">
                                     <h3 class="pacey-card-title">Pace Breakdown</h3>
-                                    <canvas class="pacey-chart-canvas" id="pacey-pace-distribution-chart" title="Green is goal pace. Cluster there and your training is on target."></canvas>
+                                    <div class="pacey-chart-wrap pacey-chart-wrap--tall"><canvas class="pacey-chart-canvas" id="pacey-pace-distribution-chart" title="Green is goal pace. Cluster there and your training is on target."></canvas></div>
                                 </div>
                                 <div class="pacey-chart-card pacey-chart-card--equal pacey-chart-card--hr-pace">
                                     <h3 class="pacey-card-title">Heart Rate vs Pace</h3>
-                                    <canvas class="pacey-chart-canvas" id="pacey-hr-pace-scatter" title="Each dot is a run, darker is older. Drifting down and right means fitness is improving."></canvas>
+                                    <div class="pacey-chart-wrap pacey-chart-wrap--tall"><canvas class="pacey-chart-canvas" id="pacey-hr-pace-scatter" title="Each dot is a run, darker is older. Drifting down and right means fitness is improving."></canvas></div>
                                 </div>
                             </div>
                                 </div></div>
@@ -1313,11 +1288,7 @@
                                     <p class="pacey-plan-insight" id="pacey-plan-insight" hidden></p>
                                     <!-- Holds the place of the paces and coach
                                          line while the first weeks are built. -->
-                                    <div class="pacey-plan-race-skeleton" id="pacey-plan-race-skeleton" aria-hidden="true" hidden>
-                                        <span class="pacey-skeleton-line"></span>
-                                        <span class="pacey-skeleton-line"></span>
-                                        <span class="pacey-skeleton-line pacey-skeleton-line--short"></span>
-                                    </div>
+                                    <p class="pacey-plan-insight" id="pacey-plan-race-skeleton" aria-hidden="true" hidden></p>
                                     <!-- Up next — the next two workouts from today.
                                          Tapping one scrolls to its day in the
                                          calendar below. Drawn by renderPlanUpNext. -->
@@ -1532,7 +1503,7 @@
         <!-- Edit race goal popup — modal for changing the race goal after
              onboarding. Pre-filled with current values. Separate from the
              onboarding screen so it doesn't show "Step 2 of 4" branding. -->
-        <div class="pacey-modal-overlay" id="pacey-edit-goal-popup" hidden role="dialog" aria-modal="true" aria-label="Edit race goal">
+        <div class="pacey-modal-overlay pacey-modal-overlay--sheet" id="pacey-edit-goal-popup" hidden role="dialog" aria-modal="true" aria-label="Edit race goal">
             <div class="pacey-edit-goal-card">
                 <div class="pacey-edit-goal-header">
                     <h3 class="pacey-edit-goal-title">Edit race goal</h3>
@@ -1670,7 +1641,7 @@
         <!-- Scoring guide modal — explains the 0-10 score scale used by
              the What to Work On section. Static content, opened via the
              info buttons next to the insight titles. -->
-        <div class="pacey-modal-overlay" id="pacey-score-modal" hidden role="dialog" aria-modal="true" aria-label="How scores work">
+        <div class="pacey-modal-overlay pacey-modal-overlay--sheet" id="pacey-score-modal" hidden role="dialog" aria-modal="true" aria-label="How scores work">
             <div class="pacey-metric-popup-card pacey-score-modal-card">
                 <button class="pacey-modal-close" id="pacey-score-modal-close" title="Close" aria-label="Close scoring guide dialog">
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
@@ -1705,7 +1676,7 @@
         <!-- Areas explainer modal — explains what each of the six
              radar areas measures and how it influences race performance.
              Opened via the info button next to the Race Readiness title. -->
-        <div class="pacey-modal-overlay" id="pacey-dimension-modal" hidden role="dialog" aria-modal="true" aria-label="Understanding your six areas of fitness">
+        <div class="pacey-modal-overlay pacey-modal-overlay--sheet" id="pacey-dimension-modal" hidden role="dialog" aria-modal="true" aria-label="Understanding your six areas of fitness">
             <div class="pacey-metric-popup-card pacey-dimension-modal-card">
                 <button class="pacey-modal-close" id="pacey-dimension-modal-close" title="Close" aria-label="Close explanation dialog">
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
@@ -1764,7 +1735,7 @@
         </div>
 
         <!-- Plan preferences modal — customise days/week, intensity, and distance -->
-        <div class="pacey-modal-overlay" id="pacey-plan-prefs-modal" hidden role="dialog" aria-modal="true" aria-label="Plan preferences">
+        <div class="pacey-modal-overlay pacey-modal-overlay--sheet" id="pacey-plan-prefs-modal" hidden role="dialog" aria-modal="true" aria-label="Plan preferences">
             <div class="pacey-metric-popup-card pacey-plan-prefs-card">
                 <button class="pacey-modal-close" id="pacey-plan-prefs-close" title="Close" aria-label="Close plan preferences dialog">
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
@@ -1814,7 +1785,7 @@
         <!-- Race goal reminder popup — shown when a returning user logs in
              and has a persisted race goal from a previous session. Lets them
              keep the existing goal, edit it, or start fresh with a new one. -->
-        <div class="pacey-modal-overlay" id="pacey-goal-reminder-popup" hidden role="dialog" aria-modal="true" aria-label="Welcome back — race goal reminder">
+        <div class="pacey-modal-overlay pacey-modal-overlay--sheet" id="pacey-goal-reminder-popup" hidden role="dialog" aria-modal="true" aria-label="Welcome back — race goal reminder">
             <div class="pacey-goal-reminder-card">
                 <div class="pacey-goal-reminder-header">
                     <h3 class="pacey-goal-reminder-title">Welcome back</h3>
@@ -1847,7 +1818,7 @@
              GPX, so the result is theirs rather than an inference from a date.
              A race run on a watch that never reached Garmin has no activity to
              match, which is exactly the case this exists for. -->
-        <div class="pacey-modal-overlay" id="pacey-link-race-modal" hidden role="dialog" aria-modal="true" aria-label="Link your race result">
+        <div class="pacey-modal-overlay pacey-modal-overlay--sheet" id="pacey-link-race-modal" hidden role="dialog" aria-modal="true" aria-label="Link your race result">
             <div class="pacey-link-race-card">
                 <div class="pacey-link-race-header">
                     <h3 class="pacey-link-race-title">Link your race</h3>
@@ -1879,7 +1850,7 @@
              dimension cards exactly as they stood before the race. Filled by
              openReadinessReviewModal() from the snapshot the server froze onto
              the goal on race day, so it survives the AI cache expiring. -->
-        <div class="pacey-modal-overlay" id="pacey-readiness-review-modal" hidden role="dialog" aria-modal="true" aria-label="Your race readiness before the race">
+        <div class="pacey-modal-overlay pacey-modal-overlay--sheet" id="pacey-readiness-review-modal" hidden role="dialog" aria-modal="true" aria-label="Your race readiness before the race">
             <div class="pacey-readiness-review-card">
                 <button class="pacey-modal-close" id="pacey-readiness-review-close" title="Close" aria-label="Close readiness review dialog">
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
@@ -1911,7 +1882,7 @@
              readiness, so a past race can be revisited in full — the goal it
              belonged to is long gone, overwritten by the next one. Filled by
              openPastRacesModal() from the server-side history. -->
-        <div class="pacey-modal-overlay" id="pacey-past-races-modal" hidden role="dialog" aria-modal="true" aria-label="Your past races">
+        <div class="pacey-modal-overlay pacey-modal-overlay--sheet" id="pacey-past-races-modal" hidden role="dialog" aria-modal="true" aria-label="Your past races">
             <div class="pacey-past-races-card">
                 <button class="pacey-modal-close" id="pacey-past-races-close" title="Close" aria-label="Close past races dialog">
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
@@ -1949,6 +1920,25 @@
             </div>
         </div>
 
+        <!-- Disconnect Garmin confirmation -->
+        <div class="pacey-modal-overlay" id="pacey-disconnect-confirm" hidden role="dialog" aria-modal="true" aria-label="Disconnect Garmin">
+            <div class="pacey-goal-change-card">
+                <button class="pacey-modal-close" id="pacey-disconnect-close" type="button" title="Close" aria-label="Close disconnect dialog">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+                <div class="pacey-goal-change-header">
+                    <h3 class="pacey-goal-change-title">Disconnect Garmin?</h3>
+                </div>
+                <div class="pacey-goal-change-body">
+                    <p class="pacey-goal-change-lead">You will be signed out and see demo data until you connect again.</p>
+                </div>
+                <div class="pacey-goal-change-actions">
+                    <button class="pacey-btn pacey-btn-secondary" id="pacey-disconnect-keep" type="button">Keep connected</button>
+                    <button class="pacey-btn pacey-btn-danger" id="pacey-disconnect-proceed" type="button">Disconnect</button>
+                </div>
+            </div>
+        </div>
+
         <!-- ========== GOAL CHANGE CONFIRMATION ========== -->
         <!-- Shown before a goal change that would discard a plan the runner is
              still following — a block mid-training, or a plan built for a race
@@ -1973,12 +1963,12 @@
         <!-- ========== ADD TO HOME SCREEN MODAL ========== -->
         <!-- Instructional modal that teaches the runner how to add Pacey to
              their phone's home screen. There is no programmatic install API
-             on iOS, and none on Android without a web app manifest, so this is
+             on iOS, and Android's own prompt is not dependable, so this is
              guidance — not a one-tap install. Shown once (remembered in
              localStorage) and always reachable from Settings, so a dismissal
              never loses the instruction. The iOS / Android / generic step
              blocks are toggled by JS based on the visitor's platform. -->
-        <div class="pacey-modal-overlay" id="pacey-a2hs-modal" hidden role="dialog" aria-modal="true" aria-label="Add Pacey to your home screen">
+        <div class="pacey-modal-overlay pacey-modal-overlay--sheet" id="pacey-a2hs-modal" hidden role="dialog" aria-modal="true" aria-label="Add Pacey to your home screen">
             <div class="pacey-a2hs-card">
                 <button class="pacey-modal-close" id="pacey-a2hs-close" title="Close" aria-label="Close add to home screen dialog">
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
@@ -2076,7 +2066,7 @@
         </div>
 
         <!-- Workout detail — bottom sheet on mobile/tablet, centered modal on desktop -->
-        <div class="pacey-sheet-overlay" id="pacey-workout-sheet" hidden>
+        <div class="pacey-sheet-overlay" id="pacey-workout-sheet" hidden role="dialog" aria-modal="true" aria-label="Workout details">
             <div class="pacey-workout-sheet">
                 <button class="pacey-modal-close" id="pacey-workout-sheet-close" title="Close" aria-label="Close workout details">
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
@@ -2126,8 +2116,9 @@
     <script defer src="/pacey/pacey-course.js"></script>
     <!-- Shared demo fixture + radar presentation — also used by the
          landing's sample previews, so the two surfaces can't drift -->
-    <script defer src="/pacey/pacey-sample.js"></script>
+    <script defer src="/pacey/pacey-sample.js?v=20261224f"></script>
     <script defer src="/pacey/pacey-radar.js"></script>
-    <script defer src="/pacey/pacey.js?v=20261224a"></script>
+    <script defer src="/pacey/pacey-overlays.js?v=20261224f"></script>
+    <script defer src="/pacey/pacey.js?v=20261224f"></script>
 </body>
 </html>

@@ -51,7 +51,7 @@ Pacey's UI also follows the CSS design system already in place, which is the pra
 
 - Every token lives in `pacey/pacey-tokens.css` — never hardcode a colour in a component style.
 - The base is plain (`--pacey-plain-*`) with one accent (`--pacey-accent`). Text is at least 13px, sentences at least 15px, and tap targets at least 44px, all from tokens.
-- The shared look (cards, handwriting faces, washing line, hand-drawn marks) lives in `pacey/pinboard-theme.css`; the Race Course chalkboard is in `pacey/pinboard-course.css`. Folding sections, hand-drawn marks, the washing line and the metric page-curl flight are described in `pacey/.impeccable.md`.
+- The shared look (cards, handwriting faces, washing line, hand-drawn marks) lives in `pacey/pinboard-theme.css`; the Race Course chalkboard is in `pacey/pinboard-course.css`. Folding sections, hand-drawn marks, the washing line, the metric page-curl flight, dialogs and sheets are described in `pacey/.impeccable.md`. `pacey/pacey-overlays.js` owns shared dialog behaviour (scroll lock, focus, Escape, drag to close, toasts).
 - The landing page (`pacey/index.html`) loads the tokens and most `pinboard-*.css` sheets but not `pacey.css` or `pacey.js`, so a change to a shared sheet can reach it. Pacey's CSS and JS links carry a `?v=` stamp; bump it when those files change.
 - Page-specific rules belong in the `pacey/pinboard-<page>.css` files; `pacey/pacey.css` holds only the shell and shared primitives.
 - `#pacey-content` and the modals each re-point the `--pacey-*` palette at the plain tokens, and cards follow the theme. Buttons inside the modals are outside `#pacey-content`, so board rules scoped there do not reach them — apply the treatment explicitly.

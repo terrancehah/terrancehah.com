@@ -277,10 +277,12 @@
     font-size: var(--pacey-text-body);
     color: var(--pacey-text);
     text-align: left;
-    transition: background var(--pacey-transition);
+    transition: background var(--pacey-transition), scale 0.2s ease-out;
 }
 
-.pacey-plan-fitness-toggle:hover { background: var(--pacey-sky); }
+@media (hover: hover) {
+    .pacey-plan-fitness-toggle:hover { background: var(--pacey-sky); }
+}
 .pacey-plan-fitness-toggle:active { background: var(--pacey-border); }
 
 .pacey-plan-fitness-toggle:focus-visible {
@@ -382,11 +384,15 @@
     font-size: var(--pacey-text-label);
     color: var(--pacey-text);
     text-align: left;
-    transition: background var(--pacey-transition);
+    transition: background var(--pacey-transition), scale 0.2s ease-out;
 }
 
-.pacey-plan-fitness-run:hover { background: var(--pacey-light); }
-.pacey-plan-fitness-run:hover .pacey-plan-fitness-run-name { color: var(--pacey-blue); }
+@media (hover: hover) {
+    .pacey-plan-fitness-run:hover { background: var(--pacey-light); }
+}
+@media (hover: hover) {
+    .pacey-plan-fitness-run:hover .pacey-plan-fitness-run-name { color: var(--pacey-blue); }
+}
 
 .pacey-plan-fitness-run:focus-visible {
     outline: 0.125rem solid var(--pacey-blue);
@@ -424,7 +430,12 @@
     transition: transform var(--pacey-transition), color var(--pacey-transition);
 }
 
-.pacey-plan-fitness-run:hover .pacey-plan-fitness-run-arrow,
+@media (hover: hover) {
+    .pacey-plan-fitness-run:hover .pacey-plan-fitness-run-arrow {
+        transform: translateX(0.15rem);
+        color: var(--pacey-blue);
+    }
+}
 .pacey-plan-fitness-run:focus-visible .pacey-plan-fitness-run-arrow {
     transform: translateX(0.15rem);
     color: var(--pacey-blue);
@@ -609,10 +620,12 @@
     min-width: var(--pacey-tap-min);
     padding: 0.2rem 0.75rem;
     border-radius: var(--pacey-radius-sm);
-    transition: background var(--pacey-transition);
+    transition: background var(--pacey-transition), scale 0.2s ease-out;
 }
 
-.pacey-history-run-toggle:hover { background: var(--pacey-light); }
+@media (hover: hover) {
+    .pacey-history-run-toggle:hover { background: var(--pacey-light); }
+}
 
 .pacey-history-laps {
     margin-top: 0.5rem;
@@ -768,17 +781,21 @@
     color: var(--pacey-blue);
     min-height: var(--pacey-btn-height-secondary);
     padding: 0.4rem 1rem;
-    transition: background var(--pacey-transition), border-color var(--pacey-transition);
+    transition: background var(--pacey-transition), border-color var(--pacey-transition), scale 0.2s ease-out;
 }
 
-.pacey-plan-add-workout:hover,
-.pacey-plan-rest-toggle:hover {
-    background: var(--pacey-light);
-    border-color: var(--pacey-blue);
+@media (hover: hover) {
+    .pacey-plan-add-workout:hover,
+    .pacey-plan-rest-toggle:hover {
+        background: var(--pacey-light);
+        border-color: var(--pacey-blue);
+    }
 }
 
 .pacey-plan-rest-toggle { color: var(--pacey-muted); }
-.pacey-plan-rest-toggle:hover { color: var(--pacey-accent-red); border-color: var(--pacey-accent-red); }
+@media (hover: hover) {
+    .pacey-plan-rest-toggle:hover { color: var(--pacey-accent-red); border-color: var(--pacey-accent-red); }
+}
 
 .pacey-schedule-btn {
     margin-top: 0.5rem;
@@ -1050,7 +1067,9 @@
 @media (pointer: coarse) {
     .pacey-drag-handle { opacity: 0.85; }
 }
-.pacey-cal-card:hover .pacey-drag-handle { opacity: 1; }
+@media (hover: hover) {
+    .pacey-cal-card:hover .pacey-drag-handle { opacity: 1; }
+}
 .pacey-drag-handle svg { display: block; }
 
 /* Drop-target highlight when dragging over a day row */
@@ -1121,18 +1140,24 @@
     min-height: var(--pacey-btn-height-secondary);
     min-width: var(--pacey-tap-min);
     padding: 0.4rem 1rem;
-    transition: background var(--pacey-transition), border-color var(--pacey-transition), color var(--pacey-transition);
+    transition: background var(--pacey-transition), border-color var(--pacey-transition), color var(--pacey-transition), scale 0.2s ease-out;
     white-space: nowrap;
 }
 
 .pacey-cal-edit-btn { color: var(--pacey-blue); margin-left: auto; }
-.pacey-cal-edit-btn:hover { background: var(--pacey-sky); border-color: var(--pacey-blue); }
+@media (hover: hover) {
+    .pacey-cal-edit-btn:hover { background: var(--pacey-sky); border-color: var(--pacey-blue); }
+}
 
 .pacey-cal-save-btn { color: var(--pacey-navy); background: var(--pacey-sky); }
-.pacey-cal-save-btn:hover { border-color: var(--pacey-blue); }
+@media (hover: hover) {
+    .pacey-cal-save-btn:hover { border-color: var(--pacey-blue); }
+}
 
 .pacey-cal-rest-toggle { color: var(--pacey-muted); }
-.pacey-cal-rest-toggle:hover { color: var(--pacey-accent-red); border-color: var(--pacey-accent-red); }
+@media (hover: hover) {
+    .pacey-cal-rest-toggle:hover { color: var(--pacey-accent-red); border-color: var(--pacey-accent-red); }
+}
 
 /* Mobile: keep the date-left agenda but tighten spacing */
 /* Mobile: the date column keeps its width; the stacked day / number / month
@@ -1206,7 +1231,9 @@
     border-radius: 0;
     border-bottom: 1px solid var(--pacey-plain-separator);
 }
-#pacey-content .pacey-plan-fitness-toggle:hover { background: var(--pacey-accent-tint); }
+@media (hover: hover) {
+    #pacey-content .pacey-plan-fitness-toggle:hover { background: var(--pacey-accent-tint); }
+}
 
 #pacey-content .pacey-plan-fitness-toggle-label {
     font-family: var(--font-caveat);
@@ -1331,9 +1358,11 @@
     font: inherit;
     text-align: left;
     cursor: pointer;
-    transition: background var(--pacey-transition);
+    transition: background var(--pacey-transition), scale 0.2s ease-out;
 }
-#pacey-content .pacey-cal-week-head:hover { background: var(--pacey-accent-tint); }
+@media (hover: hover) {
+    #pacey-content .pacey-cal-week-head:hover { background: var(--pacey-accent-tint); }
+}
 #pacey-content .pacey-cal-week-head:focus-visible {
     outline: 0.125rem solid var(--pacey-accent);
     outline-offset: 0.125rem;
@@ -1487,13 +1516,15 @@
 #pacey-content .pacey-cal-card--suggested {
     background: var(--pacey-plain-surface);
     border: 1px solid var(--pacey-plain-separator);
-    transition: transform 0.18s ease-out, box-shadow 0.18s ease-out, border-color 0.18s ease-out;
+    transition: transform 0.18s ease-out, box-shadow 0.18s ease-out, border-color 0.18s ease-out, scale 0.2s ease-out;
 }
 #pacey-content .pacey-cal-card--suggested::before { content: none; }
-#pacey-content .pacey-cal-card--suggested:hover {
-    transform: translateY(-0.15rem);
-    border-color: var(--pacey-accent);
-    box-shadow: var(--pinboard-shadow-hover);
+@media (hover: hover) {
+    #pacey-content .pacey-cal-card--suggested:hover {
+        transform: translateY(-0.15rem);
+        border-color: var(--pacey-accent);
+        box-shadow: var(--pinboard-shadow-hover);
+    }
 }
 
 /* Synced workouts keep the green edge (status), re-declared here so it wins
@@ -1598,10 +1629,12 @@
     color: var(--pacey-plain-text);
     border-color: var(--pacey-plain-separator);
 }
-#pacey-content .pacey-plan-edit-btn:hover {
-    background: var(--pacey-accent-tint);
-    border-color: var(--pacey-accent);
-    color: var(--pacey-plain-text);
+@media (hover: hover) {
+    #pacey-content .pacey-plan-edit-btn:hover {
+        background: var(--pacey-accent-tint);
+        border-color: var(--pacey-accent);
+        color: var(--pacey-plain-text);
+    }
 }
 
 #pacey-content .pacey-cal-week-send {
@@ -1624,7 +1657,9 @@
     border-radius: var(--pacey-radius-sm);
     box-shadow: none;
 }
-#pacey-content .pacey-cal-week-send-btn:hover { background: var(--pacey-accent-hover); }
+@media (hover: hover) {
+    #pacey-content .pacey-cal-week-send-btn:hover { background: var(--pacey-accent-hover); }
+}
 #pacey-content .pacey-cal-week-send .pacey-coach-schedule-status {
     font-size: var(--pacey-text-label);
     padding: 0.5rem 0.75rem;
@@ -1776,15 +1811,6 @@
     to { stroke-dashoffset: 0; }
 }
 
-/* Summary skeleton — holds the place of the paces and coach line on the
-   race card until the first weeks of the plan land. */
-.pacey-plan-race-skeleton {
-    display: flex;
-    flex-direction: column;
-    gap: 0.45rem;
-    padding: 0.2rem 0 0.1rem;
-}
-
 /* ---------------------------------------------------------------------
    11. LOADING SECTION — the upcoming weeks while the block is built
    Past weeks render exactly as usual. From the first day still waiting for
@@ -1801,17 +1827,9 @@
 .pacey-cal-row--pending { pointer-events: none; }
 .pacey-cal-week-block--pending .pacey-cal-week-send { display: none; }
 .pacey-cal-card--pending {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 0.4rem;
-    min-height: var(--pacey-tap-min);
-    justify-content: center;
     background: color-mix(in srgb, var(--pinboard-paper) 70%, transparent);
     border: 0.0625rem dashed var(--pinboard-line);
 }
-.pacey-cal-card--pending .pacey-skeleton-line { width: 70%; }
-.pacey-cal-card--pending .pacey-skeleton-line--short { width: 40%; }
-
 .pacey-cal-pending-veil {
     position: absolute;
     left: -0.4rem;
@@ -1824,9 +1842,12 @@
 }
 /* The note rides down the section as the runner scrolls, so it is always
    in view while any of the block is still being written. */
+/* A failed build puts a "Try again" button in the note, so it takes taps. */
+.pacey-cal-pending-note--failed { pointer-events: auto; }
 .pacey-cal-pending-note {
     position: sticky;
     top: 38vh;
+    top: 38dvh;
     margin: 3.5rem auto 0;
     width: max-content;
     max-width: calc(100% - 2rem);

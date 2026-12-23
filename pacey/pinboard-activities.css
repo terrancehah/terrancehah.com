@@ -56,9 +56,11 @@
     box-shadow: none;
 }
 /* Hover keeps the lift the rows always had (only the resting tilt went). */
-#pacey-content .pacey-activity-item:hover {
-    transform: translateY(-0.4rem);
-    box-shadow: var(--pinboard-shadow-hover);
+@media (hover: hover) {
+    #pacey-content .pacey-activity-item:hover {
+        transform: translateY(-0.4rem);
+        box-shadow: var(--pinboard-shadow-hover);
+    }
 }
 @media (prefers-reduced-motion: reduce) {
     #pacey-content .pacey-activity-item:hover { transform: none; }
@@ -80,7 +82,15 @@
     padding: 0.75rem 2.75rem 0.75rem 1rem;
     align-items: center;
 }
-#pacey-content .pacey-activity-meta { gap: clamp(1rem, 4vw, 2rem); }
+/* Fixed columns, so distance, pace and heart rate each start at the same
+   place on every card instead of following the width of the number before. */
+#pacey-content .pacey-activity-meta {
+    display: grid;
+    grid-template-columns: 2.75rem 4.25rem 4.75rem;
+    justify-content: start;
+    gap: clamp(1rem, 4vw, 2rem);
+    padding-left: 0;
+}
 #pacey-content .pacey-activity-meta .pacey-activity-stat:nth-child(n+4) { display: none; }
 #pacey-content .pacey-activity-stat { align-items: flex-start; text-align: left; }
 #pacey-content .pacey-activity-name {
@@ -103,6 +113,10 @@
     #pacey-content .pacey-activity-name {
         flex: 1 1 calc(100% - 2.75rem);
         min-width: 0;
+    }
+    #pacey-content .pacey-activity-meta {
+        grid-template-columns: clamp(2.75rem, 15vw, 3.75rem) clamp(4.25rem, 20vw, 5rem) auto;
+        gap: 0;
     }
     #pacey-content .pacey-activity-date {
         margin-left: calc(clamp(1.75rem, 3vw, 2rem) + var(--pacey-space-md));
@@ -152,7 +166,9 @@
     color: var(--pacey-plain-muted);
     transition: transform 0.18s ease-out, color 0.18s ease-out;
 }
-#pacey-content .pacey-activity-header:hover .pacey-activity-chevron { color: var(--pacey-plain-text); }
+@media (hover: hover) {
+    #pacey-content .pacey-activity-header:hover .pacey-activity-chevron { color: var(--pacey-plain-text); }
+}
 
 /* --- Coach's read on one run: asked for from the expanded detail. The button
    is a full-width 44px secondary button; the read itself is one paragraph. --- */

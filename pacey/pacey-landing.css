@@ -24,12 +24,27 @@
 .landing-body {
 	margin: 0;
 	min-height: 100vh;
+	min-height: 100dvh;
 	background-color: var(--pacey-plain-bg);
 	color: var(--pacey-plain-text);
 	font-family: var(--font-fuzzy);
 	font-size: var(--pacey-text-body);
 	line-height: 1.6;
 	-webkit-font-smoothing: antialiased;
+}
+
+/* In-page jumps glide, unless the runner asked for stillness. */
+@media (prefers-reduced-motion: no-preference) {
+	html {
+		scroll-behavior: smooth;
+	}
+}
+
+/* Taps answer at once: no grey flash, no double-tap zoom delay. */
+.landing-body a,
+.landing-body button {
+	-webkit-tap-highlight-color: transparent;
+	touch-action: manipulation;
 }
 
 /* Former cork grain layer. The noise tokens are now `none`, so it paints
@@ -230,7 +245,14 @@
 	transition:
 		background-color var(--pacey-transition),
 		border-color var(--pacey-transition),
-		color var(--pacey-transition);
+		color var(--pacey-transition),
+		transform var(--pacey-transition);
+}
+
+/* Press feedback: quick on the way in, eased on the way out. */
+.landing-btn:active {
+	transform: scale(0.97);
+	transition-duration: 0.1s;
 }
 
 .landing-btn--primary {
@@ -239,9 +261,11 @@
 	border: 1px solid var(--pacey-accent);
 }
 
-.landing-btn--primary:hover {
-	background: var(--pacey-accent-hover);
-	border-color: var(--pacey-accent-hover);
+@media (hover: hover) {
+	.landing-btn--primary:hover {
+		background: var(--pacey-accent-hover);
+		border-color: var(--pacey-accent-hover);
+	}
 }
 
 .landing-btn--secondary {
@@ -250,8 +274,10 @@
 	border: 1px solid var(--pacey-plain-separator);
 }
 
-.landing-btn--secondary:hover {
-	background: var(--pacey-accent-tint);
+@media (hover: hover) {
+	.landing-btn--secondary:hover {
+		background: var(--pacey-accent-tint);
+	}
 }
 
 /* Keep the button corners when the shared focus ring rounds its target. */
@@ -519,7 +545,12 @@
 	stroke-dashoffset: 100;
 }
 
-.landing-evidence-link:hover,
+@media (hover: hover) {
+	.landing-evidence-link:hover {
+		color: var(--pacey-accent);
+	}
+}
+
 .landing-evidence-link:focus-visible {
 	color: var(--pacey-accent);
 }
@@ -911,8 +942,10 @@
 	text-underline-offset: 0.18em;
 }
 
-#pacey-content.landing-board .landing-course-official-link:hover {
-	color: var(--pacey-accent-hover);
+@media (hover: hover) {
+	#pacey-content.landing-board .landing-course-official-link:hover {
+		color: var(--pacey-accent-hover);
+	}
 }
 
 .landing-course-chart {
@@ -1070,7 +1103,12 @@
 }
 
 /* The label span and chevron inherit the accent. */
-.landing-question-toggle:hover,
+@media (hover: hover) {
+	.landing-question-toggle:hover {
+		color: var(--pacey-accent);
+	}
+}
+
 .landing-question-toggle:focus-visible {
 	color: var(--pacey-accent);
 }
@@ -1156,9 +1194,14 @@
 	padding-block: 0.9rem;
 }
 
-.landing-note a:hover,
+@media (hover: hover) {
+	.landing-note a:hover,
+	.landing-question-answer-copy a:hover {
+		color: var(--pacey-accent);
+	}
+}
+
 .landing-note a:focus-visible,
-.landing-question-answer-copy a:hover,
 .landing-question-answer-copy a:focus-visible {
 	color: var(--pacey-accent);
 }
@@ -1202,7 +1245,14 @@
 	padding-left: var(--pacey-space-md);
 }
 
-.landing-footer-link:hover,
+@media (hover: hover) {
+	.landing-footer-link:hover {
+		color: var(--pacey-accent);
+		text-decoration: underline;
+		text-underline-offset: 0.2em;
+	}
+}
+
 .landing-footer-link:focus-visible {
 	color: var(--pacey-accent);
 	text-decoration: underline;

@@ -464,7 +464,7 @@ document.addEventListener('DOMContentLoaded', function () {
         // from the password rather than showing a stale code field.
         resetMfaStep();
         // Return focus to the element that opened the modal
-        if (loginModalTrigger) loginModalTrigger.focus();
+        if (loginModalTrigger) loginModalTrigger.focus({ preventScroll: true });
     }
 
     loginModalClose.addEventListener('click', closeLoginModal);
@@ -518,6 +518,9 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function applyTheme(theme) {
         document.documentElement.setAttribute('data-theme', theme);
+        // Browser and installed-app chrome follows the page: --pacey-plain-bg.
+        const themeMeta = document.querySelector('meta[name="theme-color"]');
+        if (themeMeta) themeMeta.content = theme === 'dark' ? '#0f1317' : '#f2f3f5';
         themeToggle.title = theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode';
         // Update the label to show the current mode name
         const labelEl = $('#pacey-theme-label');
@@ -1826,7 +1829,7 @@ document.addEventListener('DOMContentLoaded', function () {
         try {
             const resp = await apiCall('POST', 'onboarding', body, true);
             const data = await resp.json();
-            if (!resp.ok) { alert(data.error || 'Failed to save race goal.'); return; }
+            if (!resp.ok) { window.PaceyOverlays?.toast(data.error || 'Failed to save race goal.', { tone: 'error' }); return; }
             fileRaceResultToHistory(raceGoal);
             raceGoal = data.goal;
             if (!demoEphemeral) localStorage.setItem('pacey_race_goal', JSON.stringify(raceGoal));
@@ -1840,7 +1843,7 @@ document.addEventListener('DOMContentLoaded', function () {
             await clearCourse();
             // Proceed to Step 3 — latest race result (current fitness)
             showScreen(onboardFitnessScreen);
-        } catch (err) { alert('Network error. Please try again.'); }
+        } catch (err) { window.PaceyOverlays?.toast('Network error. Please try again.', { tone: 'error' }); }
         finally { setButtonLoading(onboardBtn, false); }
     });
 
@@ -1931,7 +1934,7 @@ document.addEventListener('DOMContentLoaded', function () {
         try {
             const resp = await apiCall('POST', 'onboarding', body, true);
             const data = await resp.json();
-            if (!resp.ok) { alert(data.error || 'Failed to save race goal.'); return; }
+            if (!resp.ok) { window.PaceyOverlays?.toast(data.error || 'Failed to save race goal.', { tone: 'error' }); return; }
             fileRaceResultToHistory(raceGoal);
             raceGoal = data.goal;
             if (!demoEphemeral) localStorage.setItem('pacey_race_goal', JSON.stringify(raceGoal));
@@ -1940,7 +1943,7 @@ document.addEventListener('DOMContentLoaded', function () {
             onboardingReturnSnapshot = null;
             // Proceed to Step 4 — planning preferences
             showScreen(onboardPlanScreen);
-        } catch (err) { alert('Network error. Please try again.'); }
+        } catch (err) { window.PaceyOverlays?.toast('Network error. Please try again.', { tone: 'error' }); }
         finally { setButtonLoading(onboardFitnessBtn, false); }
     });
 
@@ -2458,13 +2461,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 ? escapeHtml(histProse)
                 : `<span class="pacey-race-recap-unavailable">${escapeHtml(RACE_RECAP_UNAVAILABLE)}</span>`}</div>`
             : `<div class="pacey-race-recap-prose" data-recap-prose>
-                    <div class="pacey-race-recap-prose-skeleton">
-                        <div class="pacey-skeleton-line"></div>
-                        <div class="pacey-skeleton-line"></div>
-                        <div class="pacey-skeleton-line"></div>
-                        <div class="pacey-skeleton-line"></div>
-                        <div class="pacey-skeleton-line pacey-skeleton-line--short"></div>
-                    </div>
+                    ${skeletonCopy(500)}
                 </div>`;
 
         // Reading order: which race it was, then how it went, then the figures,
@@ -2971,7 +2968,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     <div class="pacey-disclosure-inner">
                         <div class="pacey-goal-suggestion-detail-inner">
                             <div class="pacey-goal-suggestion-why" id="pacey-goal-suggestion-why-${i}" data-explain-state="pending" aria-live="polite">
-                                <div class="pacey-goal-suggestion-why-skeleton pacey-ai-insight-loading" role="status" aria-label="Generating coach perspective"><div class="pacey-skeleton-line"></div><div class="pacey-skeleton-line"></div></div>
+                                <div class="pacey-ai-insight-loading" role="status" aria-label="Generating coach perspective"><span class="pacey-goal-suggestion-why-label">${skeletonWord(18)}</span><p class="pacey-goal-suggestion-why-text">${skeletonCopy(160)}</p></div>
                             </div>
                             <button class="pacey-btn pacey-btn-secondary pacey-btn-inline pacey-goal-suggestion-use" type="button" data-use-suggestion="${i}">${hasTime ? 'Use this starting goal' : 'Use this distance'}</button>
                         </div>
@@ -2979,6 +2976,24 @@ document.addEventListener('DOMContentLoaded', function () {
                 </div>
             </div>`;
         }).join('');
+    }
+
+    // The options sheet while it loads: the four rows below with bars for words.
+    function goalSuggestionsSkeletonHtml() {
+        return `
+            <div class="pacey-goal-suggestion" aria-hidden="true">
+                <div class="pacey-goal-suggestion-toggle pacey-skeleton-row">
+                    <span class="pacey-goal-suggestion-main">
+                        <span class="pacey-goal-suggestion-distance">${skeletonWord(15)}</span>
+                        <span class="pacey-goal-suggestion-title">${skeletonWord(16)}</span>
+                    </span>
+                    <span class="pacey-goal-suggestion-target">
+                        <span class="pacey-goal-suggestion-time">${skeletonWord(7)}</span>
+                        <span class="pacey-goal-suggestion-pace">${skeletonWord(8)}</span>
+                    </span>
+                    <span class="pacey-goal-suggestion-chevron"></span>
+                </div>
+            </div>`.repeat(4);
     }
 
     // A coach's explanation lands in the option's own slot — labelled only
@@ -3123,7 +3138,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (status) status.hidden = true;
         // Ordinary skeleton lines while the options themselves load — the
         // coach's prose gets its own AI shimmer inside each card later.
-        list.innerHTML = '<div class="pacey-goal-suggestion-skeleton"><div class="pacey-skeleton-line"></div><div class="pacey-skeleton-line"></div><div class="pacey-skeleton-line"></div><div class="pacey-skeleton-line"></div></div>';
+        list.innerHTML = goalSuggestionsSkeletonHtml();
         // Smooth-scroll unless the runner has asked for reduced motion.
         const reduceMotion = window.matchMedia
             && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -3271,6 +3286,7 @@ document.addEventListener('DOMContentLoaded', function () {
             }
             writeRaceRecapCache(state, data.recap);
             setText(data.recap);
+            targets.forEach(fadeInContent);
             // The server stored this paragraph on the goal; mirror it locally so
             // a re-render — a theme change, a page switch — reads it without a
             // second call, and so it survives a reload.
@@ -3879,7 +3895,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 const list = $('#pacey-goal-suggestions-list');
                 const status = $('#pacey-goal-suggestions-status');
                 if (status) status.hidden = true;
-                if (list) list.innerHTML = '<div class="pacey-goal-suggestion-skeleton"><div class="pacey-skeleton-line"></div><div class="pacey-skeleton-line"></div><div class="pacey-skeleton-line"></div><div class="pacey-skeleton-line"></div></div>';
+                if (list) list.innerHTML = goalSuggestionsSkeletonHtml();
                 loadGoalSuggestions();
                 return;
             }
@@ -5327,6 +5343,7 @@ document.addEventListener('DOMContentLoaded', function () {
         }
 
         el.insightText.hidden = true;
+        el.insightLoading.innerHTML = skeletonCopy(480);
         el.insightLoading.hidden = false;
 
         // Not yet authenticated: leave the skeleton up and defer. The auth
@@ -6306,6 +6323,7 @@ document.addEventListener('DOMContentLoaded', function () {
         // Close the dialog first, so nothing below can leave it stuck open
         const card = metricPopup.querySelector('.pacey-metric-popup-card');
         const from = card.getBoundingClientRect();
+        const outline = metricCardOutline(card);
         metricFlight = null;
         metricPopup.classList.remove('pacey-metric-popup--flying', 'pacey-metric-popup--landing', 'pacey-metric-popup--held');
         metricPopup.hidden = true;
@@ -6316,7 +6334,7 @@ document.addEventListener('DOMContentLoaded', function () {
             if (el !== tile) el.classList.remove('is-picked');
         });
         if (tile && tile.isConnected && !metricFlightReducedMotion() && from.width > 0) {
-            flyMetricNote(tile, from, { reverse: true });
+            flyMetricNote(tile, from, { reverse: true, outline });
         } else if (tile) {
             tile.classList.remove('is-picked');
         }
@@ -6590,7 +6608,33 @@ document.addEventListener('DOMContentLoaded', function () {
         ? `polygon(${pts.map(p => `${p[0].toFixed(2)}px ${p[1].toFixed(2)}px`).join(', ')})`
         : 'polygon(0 0, 0 0, 0 0)');
 
-    function flyMetricNote(tile, cardRect, { reverse = false, onFree = null, onLanded = null } = {}) {
+    // The back of the flying note: the open card traced as plain bars, each at
+    // the real element's place and size, so nothing shifts when the card fades
+    // in over it. Read while the card is laid out (it may still be invisible).
+    function metricCardOutline(card) {
+        const box = card.getBoundingClientRect();
+        const bars = [];
+        const add = (r, height = r.height, round = '') => {
+            if (r.width < 1) return;
+            bars.push(`<span class="pacey-skeleton-line pacey-metric-flyer-bar${round}" style="`
+                + `left:${(r.left - box.left).toFixed(1)}px;top:${(r.top - box.top + (r.height - height) / 2).toFixed(1)}px;`
+                + `width:${r.width.toFixed(1)}px;height:${height.toFixed(1)}px"></span>`);
+        };
+        card.querySelectorAll('.pacey-metric-popup-icon, .pacey-metric-popup-zone, .pacey-gauge-bar, .pacey-gauge-legend-dot')
+            .forEach(el => add(el.getBoundingClientRect(), undefined, ' pacey-metric-flyer-bar--round'));
+        card.querySelectorAll('.pacey-metric-popup-title, .pacey-metric-popup-value, .pacey-metric-popup-unit, '
+            + '.pacey-gauge-scale-min, .pacey-gauge-scale-max, .pacey-gauge-legend-text, .pacey-metric-popup-explanation')
+            .forEach(el => {
+                // One bar per line of text, as thick as the letters
+                const range = document.createRange();
+                range.selectNodeContents(el);
+                const thick = parseFloat(getComputedStyle(el).fontSize) * 0.6;
+                [...range.getClientRects()].forEach(r => add(r, thick));
+            });
+        return bars.join('');
+    }
+
+    function flyMetricNote(tile, cardRect, { reverse = false, outline = '', onFree = null, onLanded = null } = {}) {
         const content = document.getElementById('pacey-content') || document.body;
         // Read the note's own paper while it is still showing: a picked tile
         // has gone transparent (only its empty peg stays on the line).
@@ -6635,14 +6679,7 @@ document.addEventListener('DOMContentLoaded', function () {
         backMirror.className = 'pacey-metric-flyer-mirror';
         const backFace = document.createElement('div');
         backFace.className = 'pacey-metric-flyer-content pacey-metric-flyer-cardface';
-        backFace.innerHTML = `
-            <span class="pacey-skeleton-line pacey-metric-flyer-sk-title"></span>
-            <span class="pacey-skeleton-line pacey-metric-flyer-sk-value"></span>
-            <span class="pacey-skeleton-line pacey-metric-flyer-sk-gauge"></span>
-            <span class="pacey-skeleton-line pacey-metric-flyer-sk-legend"></span>
-            <span class="pacey-skeleton-line"></span>
-            <span class="pacey-skeleton-line"></span>
-            <span class="pacey-skeleton-line pacey-skeleton-line--short"></span>`;
+        backFace.innerHTML = outline;
         Object.assign(backFace.style, {
             width: `${cw}px`, height: `${ch}px`, left: `calc(50% - ${cw / 2}px)`, top: `calc(50% - ${ch / 2}px)`,
         });
@@ -6924,6 +6961,7 @@ document.addEventListener('DOMContentLoaded', function () {
             const card = metricPopup.querySelector('.pacey-metric-popup-card');
             const flight = metricFlight = {};
             flyMetricNote(sourceTile, card.getBoundingClientRect(), {
+                outline: metricCardOutline(card),
                 onFree: () => {
                     if (metricFlight !== flight || metricPopup.hidden) return;
                     metricPopup.classList.remove('pacey-metric-popup--held');
@@ -6964,7 +7002,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!scoreModal) return;
         scoreModal.hidden = true;
         // Return focus to the info button that opened the modal
-        if (scoreModalTrigger) scoreModalTrigger.focus();
+        if (scoreModalTrigger) scoreModalTrigger.focus({ preventScroll: true });
     }
 
     scoreModalClose.addEventListener('click', closeScoreModal);
@@ -7001,7 +7039,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!dimensionModal) return;
         dimensionModal.hidden = true;
         // Return focus to the info button that opened the modal
-        if (dimensionModalTrigger) dimensionModalTrigger.focus();
+        if (dimensionModalTrigger) dimensionModalTrigger.focus({ preventScroll: true });
     }
 
     dimensionModalClose.addEventListener('click', closeDimensionModal);
@@ -8018,22 +8056,17 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!entry) {
             return `<button class="pacey-btn pacey-btn-secondary pacey-activity-insight-btn" type="button" data-activity-insight="${id}">Coach's insight</button>`;
         }
-        if (entry.status === 'loading') return activityInsightSkeletonHtml();
+        if (entry.status === 'loading') return activityInsightSkeletonHtml(a);
         if (entry.status === 'error') {
             return `<p class="pacey-activity-insight-error">${escapeHtml(entry.message || 'Could not write your insight right now. Try again later.')}</p>`;
         }
         return `<p class="pacey-activity-insight-text">${escapeHtml(entry.text)}</p>`;
     }
 
-    // Three lines in the shape of the read, so the block does not jump when the
-    // text lands.
-    function activityInsightSkeletonHtml() {
-        return '<div class="pacey-activity-insight-loading pacey-ai-insight-loading" aria-hidden="true">'
-            + '<span class="pacey-skeleton-lines">'
-            + '<span class="pacey-skeleton-line"></span>'
-            + '<span class="pacey-skeleton-line"></span>'
-            + '<span class="pacey-skeleton-line pacey-skeleton-line--short"></span>'
-            + '</span></div>';
+    // The read's own paragraph with bars for words, so the block does not jump
+    // when the text lands.
+    function activityInsightSkeletonHtml(a) {
+        return `<p class="pacey-activity-insight-text pacey-activity-insight-loading pacey-ai-insight-loading">${skeletonCopy(window.__demoMode ? getMockActivityInsight(a) : 440)}</p>`;
     }
 
     // Ask for the read on one run. The activity travels with the request; the
@@ -8076,7 +8109,9 @@ document.addEventListener('DOMContentLoaded', function () {
         const activity = activityById.get(String(id));
         if (!activity) return;
         document.querySelectorAll(`[data-insight-slot="${String(id)}"]`).forEach(slot => {
+            const wasLoading = !!slot.querySelector('.pacey-activity-insight-loading');
             slot.innerHTML = activityInsightSlotHtml(activity);
+            if (wasLoading) fadeInContent(slot);
         });
     }
 
@@ -8312,13 +8347,13 @@ document.addEventListener('DOMContentLoaded', function () {
         // typed target); and with neither, the median pace of the loaded
         // runs so the histogram still has a sensible middle.
         let baselineSecPerKm = 0;
-        let baselineLabel = '';
+        let baselineLabel = [];
         if (raceGoalPaceMs > 0) {
             baselineSecPerKm = 1000 / raceGoalPaceMs;
-            baselineLabel = '(Race Pace)';
+            baselineLabel = ['Race'];
         } else if (paceReference && Number.isFinite(paceReference.pace_ms) && paceReference.pace_ms > 0) {
             baselineSecPerKm = 1000 / paceReference.pace_ms;
-            baselineLabel = '(Last race pace)';
+            baselineLabel = ['Last', 'race'];
         } else {
             const runSecs = runs
                 .filter(a => Number.isFinite(a.avg_pace) && a.avg_pace > 0)
@@ -8331,7 +8366,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 baselineSecPerKm = runSecs.length % 2
                     ? runSecs[mid]
                     : (runSecs[mid - 1] + runSecs[mid]) / 2;
-                baselineLabel = '(Typical running pace)';
+                baselineLabel = ['Usual', 'pace'];
             }
         }
         // No baseline at all — no goal, no finished race, no usable paces —
@@ -8358,12 +8393,13 @@ document.addEventListener('DOMContentLoaded', function () {
         const secToMin = (s) => s / 60;
         const buckets = [
             { label: `<${formatPaceLabel(secToMin(edge(goalBucketMinSec - bucketWidthSec)))}`, min: -Infinity, max: secToMin(edge(goalBucketMinSec - bucketWidthSec)) },
-            { label: `${formatPaceLabel(secToMin(edge(goalBucketMinSec - bucketWidthSec)))}–${formatPaceLabel(secToMin(goalBucketMinSec))}`, min: secToMin(edge(goalBucketMinSec - bucketWidthSec)), max: secToMin(goalBucketMinSec) },
+            { label: [`${formatPaceLabel(secToMin(edge(goalBucketMinSec - bucketWidthSec)))}–`, formatPaceLabel(secToMin(goalBucketMinSec))], min: secToMin(edge(goalBucketMinSec - bucketWidthSec)), max: secToMin(goalBucketMinSec) },
             // Baseline bucket — its caption is part of the label itself (as
-            // a second line via Chart.js multi-line array) so it renders
-            // naturally under the pace range without a custom plugin.
-            { label: [`${formatPaceLabel(secToMin(goalBucketMinSec))}–${formatPaceLabel(secToMin(goalBucketMaxSec))}`, baselineLabel], min: secToMin(goalBucketMinSec), max: secToMin(goalBucketMaxSec) },
-            { label: `${formatPaceLabel(secToMin(goalBucketMaxSec))}–${formatPaceLabel(secToMin(edge(goalBucketMaxSec + bucketWidthSec)))}`, min: secToMin(goalBucketMaxSec), max: secToMin(edge(goalBucketMaxSec + bucketWidthSec)) },
+            // extra lines via Chart.js multi-line array) so it renders
+            // naturally under the pace range without a custom plugin. The
+            // ranges break after the dash so they fit without tilting.
+            { label: [`${formatPaceLabel(secToMin(goalBucketMinSec))}–`, formatPaceLabel(secToMin(goalBucketMaxSec)), ...baselineLabel], min: secToMin(goalBucketMinSec), max: secToMin(goalBucketMaxSec) },
+            { label: [`${formatPaceLabel(secToMin(goalBucketMaxSec))}–`, formatPaceLabel(secToMin(edge(goalBucketMaxSec + bucketWidthSec)))], min: secToMin(goalBucketMaxSec), max: secToMin(edge(goalBucketMaxSec + bucketWidthSec)) },
             { label: `>${formatPaceLabel(secToMin(edge(goalBucketMaxSec + bucketWidthSec)))}`, min: secToMin(edge(goalBucketMaxSec + bucketWidthSec)), max: Infinity },
         ];
 
@@ -8406,7 +8442,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
         // Update the card title to reflect the number of activities analysed
         const paceTitleEl = canvas.closest('.pacey-chart-card')?.querySelector('.pacey-card-title');
-        if (paceTitleEl) paceTitleEl.textContent = `Pace Distribution Over Last ${runs.length} Activities`;
+        if (paceTitleEl) paceTitleEl.textContent = `Pace Breakdown, last ${runs.length} runs`;
 
         paceDistChart = new Chart(canvas, {
             type: 'bar',
@@ -8444,6 +8480,7 @@ document.addEventListener('DOMContentLoaded', function () {
                         titleMarginBottom: 10,
                         bodySpacing: 10,
                         callbacks: {
+                            title: (items) => [].concat(bucketData[items[0].dataIndex].label).join(' ').replace('– ', '–'),
                             label: (ctx) => {
                                 const b = bucketData[ctx.dataIndex];
                                 return `${ctx.raw} km · ${b.count} run${b.count !== 1 ? 's' : ''}`;
@@ -8453,13 +8490,13 @@ document.addEventListener('DOMContentLoaded', function () {
                 },
                 scales: {
                     x: {
-                        title: { display: true, text: 'Pace (min/km)', font: { family: chartFonts.heading, size: 11 }, color: chartMuted },
-                        ticks: { font: { family: chartFonts.heading, size: 10 }, color: chartMuted }
+                        title: { display: true, text: 'Pace (min/km)', font: { family: chartFonts.heading, size: 13 }, color: chartMuted },
+                        ticks: { font: { family: chartFonts.heading, size: 13 }, color: chartMuted }
                     },
                     y: {
                         beginAtZero: true,
-                        title: { display: true, text: 'Total Distance (km)', font: { family: chartFonts.heading, size: 11 }, color: chartMuted },
-                        ticks: { font: { family: chartFonts.heading, size: 10 }, color: chartMuted, callback: v => Math.round(v) },
+                        title: { display: true, text: 'Total Distance (km)', font: { family: chartFonts.heading, size: 13 }, color: chartMuted },
+                        ticks: { font: { family: chartFonts.heading, size: 13 }, color: chartMuted, callback: v => Math.round(v) },
                         grid: { color: chartGridColor }
                     }
                 }
@@ -9422,6 +9459,20 @@ document.addEventListener('DOMContentLoaded', function () {
         refreshAnalysisBtn.hidden = window.__demoMode;
     }
 
+    // A failed load offers its own way back. A rate limit does not: trying
+    // again cannot help, and the server's message already says when it can.
+    function showLoadError(el, message, retry, limited) {
+        el.textContent = limited || message;
+        el.hidden = false;
+        if (limited || !retry) return;
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'pacey-btn pacey-btn-secondary pacey-btn-inline pacey-load-retry';
+        button.textContent = 'Try again';
+        button.addEventListener('click', retry, { once: true });
+        el.appendChild(button);
+    }
+
     async function loadAISummary(forceRefresh = false) {
         // Post-race the six-area analysis has nothing left to measure: it scores
         // fitness toward a race that has already happened. The recap takes its
@@ -9483,11 +9534,11 @@ document.addEventListener('DOMContentLoaded', function () {
                 if (keep) {
                     writeAICache(keep);
                     renderAISummary(keep);
+                } else if (overallInsightSkeleton) {
+                    overallInsightSkeleton.hidden = true;
                 }
-                summaryErrors.forEach(el => {
-                    el.textContent = limited || 'Failed to load insights.';
-                    el.hidden = false;
-                });
+                summaryErrors.forEach(el => showLoadError(el, 'Failed to load insights.',
+                    () => loadAISummary(forceRefresh), limited));
                 pillarsContents.forEach(el => el.hidden = !keep);
                 refreshAnalysisBtn.hidden = window.__demoMode;
                 return;
@@ -9506,10 +9557,9 @@ document.addEventListener('DOMContentLoaded', function () {
             renderOverallInsight(normalizeOverallInsight(data.overall, data));
         } catch (err) {
             showRadarSkeleton(false);
-            summaryErrors.forEach(el => {
-                el.textContent = 'Network error. Please try again.';
-                el.hidden = false;
-            });
+            if (overallInsightSkeleton) overallInsightSkeleton.hidden = true;
+            summaryErrors.forEach(el => showLoadError(el, 'Network error. Check your connection.',
+                () => loadAISummary(forceRefresh)));
             pillarsContents.forEach(el => el.hidden = true);
             refreshAnalysisBtn.hidden = window.__demoMode;
         }
@@ -9666,6 +9716,13 @@ document.addEventListener('DOMContentLoaded', function () {
         const chartMuted = getComputedStyle(loadingSource).getPropertyValue('--pacey-muted').trim() || '#5a7184';
         const chartGridColor = getComputedStyle(loadingSource).getPropertyValue('--pacey-border').trim() || '#dce8f2';
 
+        // The same axis titles, fonts and tick sizes as the real charts, so the
+        // plot area does not move when the real one is drawn.
+        const axisFont = { family: pinboardChartFonts(loadingSource).heading, size: 13 };
+        const axisTitle = (text) => ({ display: true, text, font: axisFont, color: chartMuted });
+        const mileageNote = document.getElementById('pacey-mileage-note');
+        if (mileageNote) mileageNote.innerHTML = skeletonCopy(125);
+
         // --- Mileage chart: 12 randomised bars ---
         const mileageCanvas = document.getElementById('pacey-mileage-chart');
         if (mileageCanvas) {
@@ -9700,8 +9757,8 @@ document.addEventListener('DOMContentLoaded', function () {
                     animation: false,
                     plugins: { legend: { display: false }, tooltip: { enabled: false } },
                     scales: {
-                        x: { ticks: { font: { family: 'Raleway', size: 10 }, color: chartMuted } },
-                        y: { beginAtZero: true, max: 50, ticks: { display: false }, grid: { color: chartGridColor } }
+                        x: { ticks: { font: axisFont, color: chartMuted, maxRotation: 0, autoSkip: false }, grid: { display: false } },
+                        y: { beginAtZero: true, max: 50, title: axisTitle('km'), ticks: { stepSize: 10, font: axisFont, color: 'transparent' }, grid: { color: chartGridColor } }
                     }
                 }
             });
@@ -9719,7 +9776,8 @@ document.addEventListener('DOMContentLoaded', function () {
         const paceCanvas = document.getElementById('pacey-pace-distribution-chart');
         if (paceCanvas) {
             if (paceDistChart) { paceDistChart.destroy(); paceDistChart = null; }
-            const paceLabels = ['', '', '', '', ''];
+            // Drawn see-through: they only hold the room the real labels need
+            const paceLabels = ['<4:45', ['4:45–', '5:15'], ['5:15–', '5:45', 'Race'], ['5:45–', '6:15'], '>6:15'];
             const paceData = Array.from({ length: 5 }, () => Math.random() * 30 + 2);
             const barColors = [
                 'rgba(196, 75, 75, 0.35)', 'rgba(204, 182, 42, 0.35)',
@@ -9744,8 +9802,8 @@ document.addEventListener('DOMContentLoaded', function () {
                     animation: false,
                     plugins: { legend: { display: false }, tooltip: { enabled: false } },
                     scales: {
-                        x: { ticks: { display: false }, grid: { display: false } },
-                        y: { beginAtZero: true, max: 40, ticks: { display: false }, grid: { color: chartGridColor } }
+                        x: { title: axisTitle('Pace (min/km)'), ticks: { font: axisFont, color: 'transparent' } },
+                        y: { beginAtZero: true, max: 40, title: axisTitle('Total Distance (km)'), ticks: { font: axisFont, color: 'transparent' }, grid: { color: chartGridColor } }
                     }
                 }
             });
@@ -9785,15 +9843,15 @@ document.addEventListener('DOMContentLoaded', function () {
                     plugins: { legend: { display: false }, tooltip: { enabled: false } },
                     scales: {
                         x: {
-                            title: { display: true, text: 'Pace (min/km)', font: { family: 'Raleway', size: 11 }, color: chartMuted },
-                            ticks: { font: { family: 'Raleway', size: 10 }, color: chartMuted },
+                            title: axisTitle('Pace (min/km)'),
+                            ticks: { font: axisFont, color: chartMuted },
                             grid: { color: chartGridColor },
                             reverse: true,
                             min: 4, max: 7,
                         },
                         y: {
-                            title: { display: true, text: 'Avg Heart Rate (bpm)', font: { family: 'Raleway', size: 11 }, color: chartMuted },
-                            ticks: { font: { family: 'Raleway', size: 10 }, color: chartMuted },
+                            title: axisTitle('Avg Heart Rate (bpm)'),
+                            ticks: { font: axisFont, color: chartMuted },
                             grid: { color: chartGridColor },
                             min: 100, max: 180,
                         }
@@ -9835,7 +9893,9 @@ document.addEventListener('DOMContentLoaded', function () {
         const POINTS = 12;
         const fade = (hex) => (/^#[0-9a-f]{6}$/i.test(hex) ? `${hex}66` : hex);
         const wander = (min, max) => Array.from({ length: POINTS }, () => min + Math.random() * (max - min));
-        const lineOptions = (yMin, yMax) => ({
+        // Room the real axes take, so the plot area does not move
+        const lineOptions = (yMin, yMax, padding) => ({
+            layout: { padding },
             responsive: true,
             maintainAspectRatio: false,
             animation: false,
@@ -9848,14 +9908,17 @@ document.addEventListener('DOMContentLoaded', function () {
         const lineDataset = (data, color) => ({
             data, borderColor: color, borderWidth: 2, pointRadius: 0, tension: 0.4, fill: false,
         });
-        const shimmer = (cls = '') => `<span class="pacey-skeleton-line${cls}" aria-hidden="true"></span>`;
-
         const legend = document.getElementById('pacey-recovery-legend');
-        if (legend) legend.innerHTML = RECOVERY_SERIES.map(() => `<li class="pacey-trend-legend-item pacey-trend-legend-item--loading">${shimmer()}</li>`).join('');
+        if (legend) legend.innerHTML = RECOVERY_SERIES.map(s => `
+                <li class="pacey-trend-legend-item" style="--pacey-trend-color: var(${s.token}, ${s.fallback})">
+                    <span class="pacey-trend-legend-swatch" aria-hidden="true"></span>
+                    <span class="pacey-trend-legend-label">${s.label}</span>
+                    <span class="pacey-trend-legend-value">${skeletonWord(s.unit ? 5 : 2)}</span>
+                </li>`).join('');
         const recoveryNote = document.getElementById('pacey-recovery-note');
-        if (recoveryNote) recoveryNote.innerHTML = shimmer();
+        if (recoveryNote) recoveryNote.innerHTML = skeletonCopy(70);
         const fitnessNote = document.getElementById('pacey-fitness-note');
-        if (fitnessNote) fitnessNote.innerHTML = shimmer();
+        if (fitnessNote) fitnessNote.innerHTML = skeletonCopy(56);
 
         const recoveryCanvas = document.getElementById('pacey-recovery-chart');
         if (recoveryCanvas) {
@@ -9867,7 +9930,7 @@ document.addEventListener('DOMContentLoaded', function () {
             const chart = new Chart(recoveryCanvas, {
                 type: 'line',
                 data: { labels: Array(POINTS).fill(''), datasets: series.map(s => lineDataset(s.data.slice(), s.color)) },
-                options: lineOptions(-20, 20),
+                options: lineOptions(-20, 20, { left: 48, top: 9, bottom: 27 }),
             });
             loadingCharts.push(chart);
             series.forEach((s, i) => chartMorphStates.push({
@@ -9883,7 +9946,8 @@ document.addEventListener('DOMContentLoaded', function () {
                 <div class="pacey-fitness-row">
                     <div class="pacey-fitness-head">
                         <span class="pacey-fitness-label">${s.label}</span>
-                        <span class="pacey-fitness-loading">${shimmer()}</span>
+                        <span class="pacey-fitness-value">${skeletonWord(4)}</span>
+                        <span class="pacey-fitness-delta">${skeletonWord(s.decimals ? 10 : 15)}</span>
                     </div>
                     <div class="pacey-fitness-chart"><canvas id="pacey-fitness-loading-${s.key}"></canvas></div>
                 </div>`).join('');
@@ -9895,7 +9959,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 const chart = new Chart(canvas, {
                     type: 'line',
                     data: { labels: Array(POINTS).fill(''), datasets: [lineDataset(data.slice(), color)] },
-                    options: lineOptions(0, 100),
+                    options: lineOptions(0, 100, { left: s.decimals ? 21 : 41, top: 9, right: 5, bottom: 9 }),
                 });
                 loadingCharts.push(chart);
                 chartMorphStates.push({
@@ -9968,55 +10032,63 @@ document.addEventListener('DOMContentLoaded', function () {
         chartMorphStates = [];
     }
 
+    // Skeleton building blocks. A placeholder is built from the real content's
+    // own markup and classes, so its padding, line heights and wrapping are the
+    // real ones at every width; only the words are swapped for bars.
+    //
+    // A paragraph: see-through filler of about the expected length takes the
+    // space the real text will, and one bar is drawn per line of it.
+    const SKELETON_FILLER = 'steady miles build a strong race day ';
+    // Pass the text itself where it is already known (the demo).
+    function skeletonCopy(textOrChars) {
+        const known = typeof textOrChars === 'string';
+        const chars = known ? textOrChars.length : textOrChars;
+        const filler = known ? escapeHtml(textOrChars)
+            : SKELETON_FILLER.repeat(Math.ceil(chars / SKELETON_FILLER.length)).slice(0, chars).trim();
+        const rows = '<span class="pacey-skeleton-line"></span>'.repeat(Math.ceil(chars / 14) + 1);
+        return `<span class="pacey-skeleton-copy" aria-hidden="true"><span class="pacey-skeleton-filler">${filler}</span>`
+            + `<span class="pacey-skeleton-rows">${rows}</span></span>`;
+    }
+
+    // A few words on one line, `ch` characters wide.
+    function skeletonWord(ch) {
+        return `<span class="pacey-skeleton-line pacey-skeleton-word" style="--skeleton-w: ${ch}ch" aria-hidden="true"></span>`;
+    }
+
     // Skeleton placeholder cards shown while AI is generating insights.
     // Each card shows animated skeleton lines for the summary text.
     // No loading text label — the skeleton cards themselves are the
     // visual feedback, and a text label would push the first real
     // card down when it loads.
-    // Skeleton for the six pillar cards. The two pages show different cards —
-    // the overview a one-paragraph summary, the readiness page a strengths and
-    // gaps breakdown — so the skeleton mirrors each rather than showing one
-    // generic card, which would jump as soon as the real text landed. Only the
-    // prose is a placeholder: the dimension names and the Strengths/Gaps
-    // labels are static, so they render for real. The cards are decorative
-    // while they load, so they're hidden from screen readers.
+    // Skeleton for the six pillar cards. It takes the shape the real card
+    // arrives in (strengths and gaps start folded), so nothing jumps when the
+    // text lands. Only the prose is a placeholder: the dimension names are
+    // static, so they render for real. The cards are decorative while they
+    // load, so they're hidden from screen readers. One card always carries the
+    // pencilled "Work on this first", so the first one keeps room for it.
     function showPillarsSkeleton() {
-        const cardHeader = (name, i) => `
-            <div class="pacey-pillar-header">
-                <span class="pacey-pillar-dot" style="background:${RADAR_COLORS[i] || RADAR_COLORS[0]}"></span>
-                <span class="pacey-pillar-name">${name}</span>
-                <span class="pacey-pillar-score pacey-skeleton-text"></span>
+        const demoDims = window.__demoMode ? getMockPillars().dimensions : null;
+        const cardHtml = (name, i, action, extraClass = '') => `
+            <div class="pacey-pillar-card pacey-pillar-card--skeleton${extraClass}" aria-hidden="true">
+                <div class="pacey-pillar-header">
+                    <span class="pacey-pillar-dot" style="background:${RADAR_COLORS[i] || RADAR_COLORS[0]}"></span>
+                    <span class="pacey-pillar-name">${name}</span>
+                    <span class="pacey-pillar-score">${skeletonWord(3)}</span>
+                </div>
+                ${i === 0 ? '<p class="pacey-pencil-note pacey-skeleton-filler">Work on this first</p>' : ''}
+                <p class="pacey-pillar-summary">${skeletonCopy(demoDims && demoDims[i] ? demoDims[i].summary : 190)}</p>
+                <span class="${action}">${skeletonWord(11)}</span>
             </div>`;
-        // Last line short, like a real paragraph's final line.
-        const textLines = (count) => `
-            <span class="pacey-skeleton-lines">${Array.from({ length: count }, (_, k) =>
-                `<span class="pacey-skeleton-line${k === count - 1 ? ' pacey-skeleton-line--short' : ''}"></span>`
-            ).join('')}</span>`;
-
-        const overviewHtml = RADAR_DIMENSIONS.map((name, i) => `
-            <div class="pacey-pillar-card pacey-pillar-card--summary pacey-pillar-card--skeleton" aria-hidden="true">
-                ${cardHeader(name, i)}
-                ${textLines(3)}
-                <span class="pacey-skeleton-line pacey-skeleton-line--link"></span>
-            </div>`).join('');
-
-        const insightsHtml = RADAR_DIMENSIONS.map((name, i) => `
-            <div class="pacey-pillar-card pacey-pillar-card--skeleton" aria-hidden="true">
-                ${cardHeader(name, i)}
-                <div class="pacey-pillar-section pacey-pillar-section--strengths">
-                    <span class="pacey-pillar-section-label pacey-pillar-section-label--strengths">Strengths</span>
-                    ${textLines(2)}
-                </div>
-                <div class="pacey-pillar-section pacey-pillar-section--gaps">
-                    <span class="pacey-pillar-section-label pacey-pillar-section-label--gaps">Gaps</span>
-                    ${textLines(2)}
-                </div>
-            </div>`).join('');
+        const overviewHtml = RADAR_DIMENSIONS.map((name, i) =>
+            cardHtml(name, i, 'pacey-pillar-view-details', ' pacey-pillar-card--summary')).join('');
+        const insightsHtml = RADAR_DIMENSIONS.map((name, i) =>
+            cardHtml(name, i, 'pacey-pillar-details-toggle')).join('');
 
         const overviewPage = document.getElementById('pacey-page-overview');
         pillarsContents.forEach(el => {
             el.hidden = false;
             el.innerHTML = (overviewPage && overviewPage.contains(el)) ? overviewHtml : insightsHtml;
+            setupPillarCarousel(el); // holds the room for the dots on phones
         });
     }
 
@@ -10136,9 +10208,44 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // Show/hide the overall insight skeleton loading state
     function showOverallInsightSkeleton(show) {
-        if (overallInsightSkeleton) overallInsightSkeleton.hidden = !show;
+        if (overallInsightSkeleton) {
+            if (show) overallInsightSkeleton.innerHTML = overallInsightSkeletonHtml();
+            overallInsightSkeleton.hidden = !show;
+        }
         if (overallInsightEl) overallInsightEl.hidden = show;
         if (show) renderOverviewRadarInsight(null);
+    }
+
+    // The Big Picture while it is written: the card below with bars for words.
+    // Lengths follow what the prompt asks for (long enough to reach the clamps,
+    // so "More" is there too); the demo's text is short and known.
+    function overallInsightSkeletonHtml() {
+        const demo = window.__demoMode ? getMockOverallInsight() : null;
+        const size = demo
+            ? { summary: demo.summary, strength: demo.topStrength.note, gap: demo.topGap.note, focus: demo.focus }
+            : { summary: 380, strength: 230, gap: 230, focus: 230 };
+        const takeaway = (kind, label, chars) => `
+                <div class="pacey-overall-insight-takeaway pacey-overall-insight-takeaway--${kind}">
+                    <span class="pacey-overall-insight-takeaway-label">${label}</span>
+                    <span class="pacey-overall-insight-takeaway-name">${skeletonWord(16)}</span>
+                    <p class="pacey-overall-insight-takeaway-note">${skeletonCopy(chars)}</p>
+                </div>`;
+        return `
+            <div class="pacey-overall-insight-header">
+                <div class="pacey-overall-insight-verdict">${skeletonWord(20)}</div>
+                <div class="pacey-overall-insight-score">${skeletonWord(3)}</div>
+            </div>
+            <p class="pacey-overall-insight-summary">${skeletonCopy(size.summary)}</p>
+            <div class="pacey-overall-insight-takeaways">
+                ${takeaway('strength', 'Top strength', size.strength)}
+                ${takeaway('gap', 'Biggest gap', size.gap)}
+            </div>
+            <div class="pacey-overall-insight-focus">
+                <span class="pacey-overall-insight-focus-label">What to focus on next</span>
+                <p class="pacey-overall-insight-focus-text">${skeletonCopy(size.focus)}</p>
+            </div>
+            ${demo ? '' : `<span class="pacey-insight-more pacey-skeleton-row">${skeletonWord(4)}</span>`}
+            <span class="pacey-overall-insight-cta pacey-skeleton-solid">See race readiness<svg viewBox="0 0 24 24" aria-hidden="true"></svg></span>`;
     }
 
     // The Big Picture card — verdict, summary, top strength/gap and focus.
@@ -10201,11 +10308,112 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!overallInsightEl) return;
         renderOverviewRadarInsight(data);
         if (!data) return;
+        const wasLoading = !!overallInsightSkeleton && !overallInsightSkeleton.hidden;
         showOverallInsightSkeleton(false);
         // A fresh render starts collapsed (the "More" button is re-emitted).
         overallInsightEl.classList.remove('is-insight-expanded');
         overallInsightEl.innerHTML = overallInsightHtml(data);
+        watchScores(overallInsightEl);
+        if (wasLoading) fadeInContent(overallInsightEl);
     }
+
+    // =========================================================================
+    // Motion helpers — soft content arrival, height disclosures, score reveal
+    // =========================================================================
+    function reducedMotionPreferred() {
+        return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    }
+
+    // Content that replaces a skeleton arrives softly instead of popping. Only
+    // call where a skeleton was really on screen, never for cached renders.
+    function fadeInContent(el) {
+        if (!el || typeof el.animate !== 'function' || reducedMotionPreferred()) return;
+        el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: 'ease' });
+    }
+
+    // Line clamps cannot transition, so measure both states and animate the
+    // height between them. A second tap starts from wherever the first got to.
+    const heightAnimations = new WeakMap();
+    function animateHeight(el, change) {
+        const from = el.offsetHeight;
+        const running = heightAnimations.get(el);
+        if (running) running.cancel();
+        el.classList.remove('pacey-height-animating');
+        change();
+        if (typeof el.animate !== 'function' || reducedMotionPreferred()) return;
+        const to = el.offsetHeight;
+        if (from === to) return;
+        el.classList.add('pacey-height-animating');
+        const animation = el.animate(
+            [{ height: `${from}px`, boxSizing: 'border-box' }, { height: `${to}px`, boxSizing: 'border-box' }],
+            { duration: 280, easing: 'cubic-bezier(0.4, 0, 0.2, 1)' });
+        heightAnimations.set(el, animation);
+        animation.onfinish = () => el.classList.remove('pacey-height-animating');
+    }
+
+    // One frame of a score counting up. The last frame is the input itself, so
+    // it matches the rendered string exactly; non-numbers pass straight through.
+    function countUpText(final, progress) {
+        if (progress >= 1 || !Number.isFinite(parseFloat(final))) return final;
+        const decimals = (String(final).split('.')[1] || '').length;
+        const eased = 1 - Math.pow(1 - Math.max(0, progress), 3);
+        return (Number(final) * eased).toFixed(decimals);
+    }
+
+    function countUpScore(el) {
+        const node = el.firstChild;
+        const final = node && node.nodeType === 3 ? node.nodeValue : '';
+        if (!Number.isFinite(parseFloat(final))) return;
+        // The final number stays in place, see-through: it is what screen
+        // readers hear and it holds the width, so nothing shifts.
+        const box = document.createElement('span');
+        box.className = 'pacey-count';
+        const hold = document.createElement('span');
+        hold.className = 'pacey-count-final';
+        hold.textContent = final;
+        const live = document.createElement('span');
+        live.className = 'pacey-count-live';
+        live.setAttribute('aria-hidden', 'true');
+        live.textContent = countUpText(final, 0);
+        box.append(hold, live);
+        el.replaceChild(box, node);
+        let start = null;
+        const step = (now) => {
+            if (start === null) start = now;
+            const progress = (now - start) / 600;
+            if (progress < 1) {
+                live.textContent = countUpText(final, progress);
+                requestAnimationFrame(step);
+            } else if (box.parentNode === el) {
+                el.replaceChild(node, box);
+            }
+        };
+        requestAnimationFrame(step);
+    }
+
+    // The one orchestrated moment: the first real score to come on screen
+    // counts them all up together, once per visit.
+    let scoresRevealed = false;
+    let scoreObserver = null;
+    const SCORE_SELECTOR = '.pacey-overall-insight-score, .pacey-pillar-score';
+    function watchScores(root) {
+        if (scoresRevealed || !root || typeof IntersectionObserver !== 'function') return;
+        if (reducedMotionPreferred()) return;
+        if (!scoreObserver) {
+            scoreObserver = new IntersectionObserver((entries) => {
+                if (scoresRevealed || !entries.some(entry => entry.isIntersecting)) return;
+                scoresRevealed = true;
+                scoreObserver.disconnect();
+                document.getElementById('pacey-content')
+                    .querySelectorAll(SCORE_SELECTOR).forEach(countUpScore);
+            });
+        }
+        root.querySelectorAll(SCORE_SELECTOR).forEach(score => scoreObserver.observe(score));
+    }
+
+    // Safari on iPhone only applies :active (the press feedback) once a
+    // touch listener exists.
+    document.addEventListener('touchstart', () => {}, { passive: true });
 
     // =========================================================================
     // The coach's red pencil — hand-drawn marks (see HAND-DRAWN MARKS in
@@ -10260,16 +10468,15 @@ document.addEventListener('DOMContentLoaded', function () {
         return `<p class="pacey-pencil-note">Work on this first<svg class="pacey-pencil pacey-pencil--arrow" data-pencil="${key}" viewBox="0 0 30 26" aria-hidden="true" focusable="false"><path pathLength="100" d="M2 21 C 13 23, 22 17, 23 4 L 16 11 M 23 4 L 28 12" style="stroke-width:2.6"/></svg></p>`;
     }
 
-        // Score colour — one six-band scale shared by both pages, so a score reads
-    // identically wherever it appears. Brighter than the old three-band
-    // green/amber/red, which rendered 6 and 9 in the same colour.
+    // Score colour — one six-band scale shared by both pages, so a score reads
+    // identically wherever it appears. Tokens, so each theme stays readable.
     function pillarScoreColor(score) {
-        if (score >= 10) return '#c026d3';   // full marks — bright magenta
-        if (score >= 8) return '#2f8a3d';    // green
-        if (score >= 7) return '#74a83d';    // light green
-        if (score >= 5) return '#d9a300';    // yellow
-        if (score >= 3) return '#e8590c';    // orange
-        return '#d92d20';                    // red
+        if (score >= 10) return 'var(--pacey-score-full)';
+        if (score >= 8) return 'var(--pacey-score-high)';
+        if (score >= 7) return 'var(--pacey-score-good)';
+        if (score >= 5) return 'var(--pacey-score-fair)';
+        if (score >= 3) return 'var(--pacey-score-low)';
+        return 'var(--pacey-score-poor)';
     }
 
     // The full six-dimension cards — score, strengths and gaps — as shown on the
@@ -10290,14 +10497,18 @@ document.addEventListener('DOMContentLoaded', function () {
                     <span class="pacey-pillar-details-toggle-label">View details</span>
                     <svg class="pacey-pillar-details-toggle-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
                 </button>
-                <div class="pacey-pillar-details" hidden>
-                    <div class="pacey-pillar-section pacey-pillar-section--strengths">
-                        <span class="pacey-pillar-section-label pacey-pillar-section-label--strengths">Strengths</span>
-                        <p class="pacey-pillar-note">${escapeHtml(d.strengths || '')}</p>
-                    </div>
-                    <div class="pacey-pillar-section pacey-pillar-section--gaps">
-                        <span class="pacey-pillar-section-label pacey-pillar-section-label--gaps">Gaps</span>
-                        <p class="pacey-pillar-note">${escapeHtml(d.gaps || '')}</p>
+                <div class="pacey-pillar-details pacey-disclosure" inert aria-hidden="true">
+                    <div class="pacey-disclosure-inner">
+                        <div class="pacey-pillar-details-body">
+                            <div class="pacey-pillar-section pacey-pillar-section--strengths">
+                                <span class="pacey-pillar-section-label pacey-pillar-section-label--strengths">Strengths</span>
+                                <p class="pacey-pillar-note">${escapeHtml(d.strengths || '')}</p>
+                            </div>
+                            <div class="pacey-pillar-section pacey-pillar-section--gaps">
+                                <span class="pacey-pillar-section-label pacey-pillar-section-label--gaps">Gaps</span>
+                                <p class="pacey-pillar-note">${escapeHtml(d.gaps || '')}</p>
+                            </div>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -10314,7 +10525,7 @@ document.addEventListener('DOMContentLoaded', function () {
             const details = toggle.nextElementSibling;
             const open = toggle.getAttribute('aria-expanded') !== 'true';
             toggle.setAttribute('aria-expanded', String(open));
-            if (details) details.hidden = !open;
+            setDisclosureExpanded(details, open, toggle);
             const label = toggle.querySelector('.pacey-pillar-details-toggle-label');
             if (label) label.textContent = open ? 'Hide details' : 'View details';
             return;
@@ -10323,7 +10534,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (more) {
             const root = more.parentElement;
             const open = !root.classList.contains('is-insight-expanded');
-            root.classList.toggle('is-insight-expanded', open);
+            animateHeight(root, () => root.classList.toggle('is-insight-expanded', open));
             more.setAttribute('aria-expanded', String(open));
             more.textContent = open ? 'Less' : 'More';
         }
@@ -10446,6 +10657,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const overviewPage = document.getElementById('pacey-page-overview');
         const readinessPage = document.getElementById('pacey-page-readiness');
         pillarsContents.forEach(el => {
+            const wasSkeleton = !!el.querySelector('.pacey-pillar-card--skeleton');
             if (overviewPage && overviewPage.contains(el)) {
                 el.innerHTML = overviewHtml;
             } else if (readinessPage && readinessPage.contains(el)) {
@@ -10457,6 +10669,8 @@ document.addEventListener('DOMContentLoaded', function () {
             // Phone layout: the cards become a swipeable deck with position dots.
             setupPillarCarousel(el);
             watchPencilMarks(el);
+            watchScores(el);
+            if (wasSkeleton) fadeInContent(el);
         });
 
         // Wire up click handlers on the overview summary cards — clicking
@@ -10616,7 +10830,7 @@ document.addEventListener('DOMContentLoaded', function () {
         $$('.pacey-field-error').forEach(el => {
             if (editGoalForm.contains(el)) el.hidden = true;
         });
-        if (editGoalTrigger) editGoalTrigger.focus();
+        if (editGoalTrigger) editGoalTrigger.focus({ preventScroll: true });
     }
 
     // Edit-goal form submission — validates, saves to API, reloads dashboard data
@@ -10722,7 +10936,7 @@ document.addEventListener('DOMContentLoaded', function () {
             } else {
                 const resp = await apiCall('POST', 'onboarding', body, true);
                 const data = await resp.json();
-                if (!resp.ok) { alert(data.error || 'Failed to save race goal.'); return; }
+                if (!resp.ok) { window.PaceyOverlays?.toast(data.error || 'Failed to save race goal.', { tone: 'error' }); return; }
                 raceGoal = data.goal;
             }
             // An ephemeral demo's goal save stays in memory — it never
@@ -10780,7 +10994,8 @@ document.addEventListener('DOMContentLoaded', function () {
             setEditGoalSavePending(false);
             setButtonLoading(editGoalBtn, false);
             closeEditGoalPopup();
-        } catch (err) { alert('Network error. Please try again.'); }
+            window.PaceyOverlays?.toast('Goal saved.', { tone: 'success' });
+        } catch (err) { window.PaceyOverlays?.toast('Network error. Please try again.', { tone: 'error' }); }
         finally {
             setEditGoalSavePending(false);
             setButtonLoading(editGoalBtn, false);
@@ -10899,7 +11114,7 @@ document.addEventListener('DOMContentLoaded', function () {
     function closeGoalReminderPopup() {
         if (!goalReminderPopup) return;
         goalReminderPopup.hidden = true;
-        if (goalReminderTrigger) goalReminderTrigger.focus();
+        if (goalReminderTrigger) goalReminderTrigger.focus({ preventScroll: true });
     }
 
     // Keep — go straight to the dashboard with the existing goal
@@ -11045,29 +11260,46 @@ document.addEventListener('DOMContentLoaded', function () {
     const settingsLogoutBtn = $('#pacey-settings-logout-btn');
     const settingsDeleteBtn = $('#pacey-settings-delete-btn');
 
-    async function openSettingsPopup(trigger) {
+    // Which session the panel's account fields were last filled for
+    let settingsAccountToken = '';
+
+    // Account details come from check-session, after the panel is already up.
+    async function loadSettingsAccount() {
+        const token = sessionToken;
+        try {
+            const resp = await apiCall('GET', 'check-session');
+            const data = await resp.json();
+            // A reply for a session since signed out must not fill the panel
+            if (token !== sessionToken || !data.valid) return;
+            settingsAccountToken = token;
+            $('#pacey-settings-name').textContent = data.full_name || data.display_name || '--';
+            $('#pacey-settings-email').textContent = data.email || '--';
+            $('#pacey-settings-device').textContent = data.device_name || '--';
+        } catch (e) {
+            // Fallback to cached data
+            if (token !== sessionToken) return;
+            $('#pacey-settings-name').textContent = displayName || '--';
+            $('#pacey-settings-email').textContent = '--';
+            $('#pacey-settings-device').textContent = '--';
+        }
+    }
+
+    function openSettingsPopup(trigger) {
         // Only a signed-in real account has data of its own to delete.
         settingsDeleteBtn.hidden = !(sessionToken && sessionToken !== 'demo');
         if (sessionToken && sessionToken !== 'demo') {
-            // Populate account details from the latest check-session data
-            try {
-                const resp = await apiCall('GET', 'check-session');
-                const data = await resp.json();
-                if (data.valid) {
-                    $('#pacey-settings-name').textContent = data.full_name || data.display_name || '--';
-                    $('#pacey-settings-email').textContent = data.email || '--';
-                    $('#pacey-settings-device').textContent = data.device_name || '--';
-                }
-            } catch (e) {
-                // Fallback to cached data
+            // Placeholders only until this session's details have been seen once
+            if (settingsAccountToken !== sessionToken) {
                 $('#pacey-settings-name').textContent = displayName || '--';
                 $('#pacey-settings-email').textContent = '--';
                 $('#pacey-settings-device').textContent = '--';
             }
+            loadSettingsAccount();
             // Real session — show disconnect button
             settingsLogoutBtn.textContent = 'Disconnect Garmin';
             settingsLogoutBtn.className = 'pacey-btn pacey-btn-danger';
         } else {
+            settingsAccountToken = '';
             // Demo mode — show placeholder + connect button. Assign a
             // realistic Garmin device (Forerunner 165) rather than a
             // "Demo Device" label so the settings read naturally.
@@ -11131,7 +11363,7 @@ document.addEventListener('DOMContentLoaded', function () {
         settingsPopup.classList.remove('pacey-settings-popup--open');
         // Return focus to the trigger while the panel is still on screen, so
         // focus never lands on a hidden element.
-        if (settingsPopupTrigger) settingsPopupTrigger.focus();
+        if (settingsPopupTrigger) settingsPopupTrigger.focus({ preventScroll: true });
         settingsCloseTimer = setTimeout(() => {
             settingsPopup.hidden = true;
             settingsCloseTimer = null;
@@ -11164,6 +11396,7 @@ document.addEventListener('DOMContentLoaded', function () {
     document.addEventListener('click', (e) => {
         if (!isSettingsPopupOpen() || noGoalSavePending) return;
         if (settingsPopup.contains(e.target)) return;
+        if (e.target.closest('[aria-modal="true"]')) return;
         if (settingsBtn.contains(e.target)) return;
         const tabBtn = document.getElementById('pacey-tab-settings');
         if (tabBtn && tabBtn.contains(e.target)) return;
@@ -11182,8 +11415,8 @@ document.addEventListener('DOMContentLoaded', function () {
     // =========================================================================
     // Add to Home Screen — instructional prompt
     // =========================================================================
-    // There is no programmatic install API on iOS, and none on Android without
-    // a web app manifest, so this is an education modal: it teaches the manual
+    // There is no programmatic install API on iOS, and Android's own prompt is
+    // not dependable, so this is an education modal: it teaches the manual
     // "Add to Home Screen" gesture. It shows once (remembered in localStorage)
     // and is always reachable from Settings, so a dismissal never loses the
     // instruction. Desktop is skipped (different affordance), and it never
@@ -11258,7 +11491,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (markSeen) {
             try { localStorage.setItem(A2HS_SEEN_KEY, String(Date.now())); } catch (e) { /* ignore */ }
         }
-        if (a2hsTrigger) a2hsTrigger.focus();
+        if (a2hsTrigger) a2hsTrigger.focus({ preventScroll: true });
     }
 
     if (a2hsClose) a2hsClose.addEventListener('click', () => closeA2HSModal(true));
@@ -11346,6 +11579,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!chatPopupOpen) return;
         // If the click was inside the popup card, don't dismiss
         if (chatPopup.contains(e.target)) return;
+        if (e.target.closest('[aria-modal="true"]')) return;
         // If the click was on the FAB, don't dismiss — the FAB's own click
         // handler will have already opened it
         if (chatFab.contains(e.target)) return;
@@ -11359,14 +11593,38 @@ document.addEventListener('DOMContentLoaded', function () {
     // Settings popup action button — disconnect if logged in, connect if demo
     settingsLogoutBtn.addEventListener('click', () => {
         if (sessionToken && sessionToken !== 'demo') {
-            if (confirm('Disconnect your Garmin account? You will return to demo mode.')) {
-                closeSettingsPopup();
-                logout();
-            }
+            openDisconnectConfirm();
         } else {
             closeSettingsPopup();
             openLoginModal();
         }
+    });
+
+    // =========================================================================
+    // Disconnect Garmin confirmation
+    // =========================================================================
+    const disconnectConfirm = $('#pacey-disconnect-confirm');
+    const disconnectKeep = $('#pacey-disconnect-keep');
+
+    function openDisconnectConfirm() {
+        closeSettingsPopup();
+        disconnectConfirm.hidden = false;
+        disconnectKeep.focus();
+    }
+
+    function closeDisconnectConfirm() {
+        disconnectConfirm.hidden = true;
+        if (settingsPopupTrigger) settingsPopupTrigger.focus({ preventScroll: true });
+    }
+
+    $('#pacey-disconnect-close').addEventListener('click', closeDisconnectConfirm);
+    disconnectKeep.addEventListener('click', closeDisconnectConfirm);
+    disconnectConfirm.addEventListener('click', (e) => {
+        if (e.target === disconnectConfirm) closeDisconnectConfirm();
+    });
+    $('#pacey-disconnect-proceed').addEventListener('click', () => {
+        closeDisconnectConfirm();
+        logout();
     });
 
     // =========================================================================
@@ -11389,7 +11647,7 @@ document.addEventListener('DOMContentLoaded', function () {
     function closeDeleteDataConfirm() {
         if (deleteDataPending) return;
         deleteDataConfirm.hidden = true;
-        if (settingsPopupTrigger) settingsPopupTrigger.focus();
+        if (settingsPopupTrigger) settingsPopupTrigger.focus({ preventScroll: true });
     }
 
     // Erase the account's data on the server, then everything of it kept in
@@ -11445,16 +11703,7 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     });
     document.addEventListener('keydown', (e) => {
-        if (deleteDataConfirm.hidden) return;
-        if (e.key === 'Escape') closeDeleteDataConfirm();
-        if (e.key !== 'Tab') return;
-        // Keep Tab inside the dialog.
-        e.preventDefault();
-        const buttons = [...deleteDataConfirm.querySelectorAll('button:not(:disabled)')];
-        if (!buttons.length) return;
-        const at = buttons.indexOf(document.activeElement);
-        const next = at < 0 ? 0 : (at + (e.shiftKey ? -1 : 1) + buttons.length) % buttons.length;
-        buttons[next].focus();
+        if (e.key === 'Escape' && !deleteDataConfirm.hidden) closeDeleteDataConfirm();
     });
 
     // Mobile tab bar settings button — mirrors the sidebar settings button,
@@ -12432,7 +12681,11 @@ document.addEventListener('DOMContentLoaded', function () {
         if (coachPendingFailed) {
             note.classList.add('pacey-cal-pending-note--failed');
             if (title) title.textContent = coachPendingLabel || "Couldn't build your plan";
-            if (progress) progress.textContent = coachLimitMessage || 'Reload to try again.';
+            if (progress) {
+                showLoadError(progress, 'Check your connection.', coachRetry, coachLimitMessage);
+                // The veil is decoration until it holds a button.
+                note.parentElement.removeAttribute('aria-hidden');
+            }
         } else if (progress) {
             progress.textContent = coachPendingLabel || '';
         }
@@ -12451,6 +12704,10 @@ document.addEventListener('DOMContentLoaded', function () {
         veil.style.top = `${Math.max(0, Math.round(top))}px`;
     }
     window.addEventListener('resize', placeCoachPendingVeil);
+
+    // Re-runs the build that failed, with the same force flag, so the
+    // loaded/in-flight guard below cannot swallow the retry.
+    let coachRetry = null;
 
     async function generateCoachPlan(prefs, force) {
         // History-only modes — post-race and no-goal — have no block to build.
@@ -12482,6 +12739,7 @@ document.addEventListener('DOMContentLoaded', function () {
         coachShownPlanDates.clear();
         coachPendingFailed = false;
         coachLimitMessage = '';
+        coachRetry = () => generateCoachPlan(null, force);
         // Kept so a rebuild the server declines can put the old plan back.
         const previousPlan = force && coachPlanData && coachPlanData.plan
             && (coachPlanData.plan.days || []).length ? coachPlanData : null;
@@ -12573,8 +12831,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     // of surfacing implementation details to the runner.
                     console.warn('Coach plan request failed:', data.error || resp.status);
                     const limited = limitMessage(resp, data);
-                    coachErrorEl.textContent = limited || 'Failed to build your plan.';
-                    coachErrorEl.hidden = false;
+                    showLoadError(coachErrorEl, 'Failed to build your plan.', coachRetry, limited);
                     coachCalendarEl.innerHTML = '';
                     if (limited && previousPlan) restoreCoachPlan(previousPlan);
                     return;
@@ -12694,10 +12951,9 @@ document.addEventListener('DOMContentLoaded', function () {
             } else {
                 coachPendingLabel = null;
                 if (!renderedAny) coachCalendarEl.innerHTML = '';
-                coachErrorEl.textContent = coachLimitMessage || (renderedAny
-                    ? 'Some weeks didn\'t load. Reload to try again.'
-                    : 'Failed to build your plan.');
-                coachErrorEl.hidden = false;
+                showLoadError(coachErrorEl, renderedAny
+                    ? 'Some weeks didn\'t load.'
+                    : 'Failed to build your plan.', coachRetry, coachLimitMessage);
             }
         } finally {
             // Only the current build owns the in-flight flag — a superseded
@@ -13086,6 +13342,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 </div>`;
         }
 
+        const wasSkeleton = !!coachCalendarEl.querySelector('.pacey-coach-loading');
         coachCalendarEl.innerHTML = historyHtml + planWeeks.map(renderWeekBlock).join('') + (pending && coachPendingLabel !== null ? `
                 <div class="pacey-cal-pending-veil" aria-hidden="true">
                     <div class="pacey-cal-pending-note">
@@ -13093,6 +13350,7 @@ document.addEventListener('DOMContentLoaded', function () {
                         <span class="pacey-cal-pending-progress"></span>
                     </div>
                 </div>` : '');
+        if (wasSkeleton) fadeInContent(coachCalendarEl);
         watchPencilMarks(coachCalendarEl);
         coachCalendarEl.classList.toggle('pacey-coach-calendar--pending', pending);
         coachCalendarEl.setAttribute('aria-busy', pending ? 'true' : 'false');
@@ -13256,6 +13514,7 @@ document.addEventListener('DOMContentLoaded', function () {
             renderFitnessDrawer({});
             renderTrajectoryNote({});
             if (planRaceSkeletonEl) {
+                planRaceSkeletonEl.innerHTML = skeletonCopy(145);
                 planRaceSkeletonEl.hidden = !!(planInsightEl && !planInsightEl.hidden
                     && planInsightEl.textContent.trim());
             }
@@ -13748,7 +14007,7 @@ document.addEventListener('DOMContentLoaded', function () {
             btn.addEventListener('click', () => {
                 const expanded = el.dataset.expanded === 'true';
                 el.dataset.expanded = expanded ? 'false' : 'true';
-                el.classList.toggle('is-clamped', expanded);
+                animateHeight(el, () => el.classList.toggle('is-clamped', expanded));
                 btn.textContent = expanded ? 'More' : 'Less';
                 btn.setAttribute('aria-expanded', expanded ? 'false' : 'true');
             });
@@ -13842,11 +14101,7 @@ document.addEventListener('DOMContentLoaded', function () {
         // A skeleton rather than a phrase: this line sits inside the race card,
         // which already carries a lot of text, so the loading state stays quiet.
         // Decorative, so it's hidden from screen readers.
-        planInsightEl.innerHTML = '<span class="pacey-skeleton-lines" aria-hidden="true">'
-            + '<span class="pacey-skeleton-line"></span>'
-            + '<span class="pacey-skeleton-line"></span>'
-            + '<span class="pacey-skeleton-line pacey-skeleton-line--short"></span>'
-            + '</span>';
+        planInsightEl.innerHTML = skeletonCopy(145);
         planInsightEl.hidden = false;
         const context = {
             race_goal: raceGoal,
@@ -13861,6 +14116,7 @@ document.addEventListener('DOMContentLoaded', function () {
             const data = await resp.json();
             if (resp.ok && data.insight) {
                 planInsightEl.textContent = data.insight;
+                fadeInContent(planInsightEl);
             } else {
                 planInsightEl.hidden = true;
             }
@@ -13883,7 +14139,16 @@ document.addEventListener('DOMContentLoaded', function () {
         if (day.plan) cards.push(renderPlanCard(day.plan));
         // A day still waiting for its workout gets a blank slip the size of a
         // real one, so the week keeps its shape under the loading veil.
-        if (day.pending) cards.push('<div class="pacey-cal-card pacey-cal-card--pending" aria-hidden="true"><span class="pacey-skeleton-line"></span><span class="pacey-skeleton-line pacey-skeleton-line--short"></span></div>');
+        if (day.pending) cards.push(`
+            <div class="pacey-cal-card pacey-cal-card--pending" aria-hidden="true">
+                <div class="pacey-cal-card-body">
+                    <div class="pacey-cal-card-title-row">
+                        <span class="pacey-cal-card-title">${skeletonWord(11)}</span>
+                        <span class="pacey-run-tag pacey-skeleton-solid">Easy</span>
+                    </div>
+                    <div class="pacey-cal-card-row"><span class="pacey-cal-card-meta">${skeletonWord(15)}</span></div>
+                </div>
+            </div>`);
         // A rest day with nothing logged collapses to one muted "Rest" line.
         const isRestDay = !!day.plan && (day.plan.is_rest || !day.plan.workout)
             && !day.history.length && !day.pending;
@@ -14294,12 +14559,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 <span class="pacey-sheet-section-title">Coach insight</span>
                 ${w.insight
                     ? `<p class="pacey-sheet-insight">${escapeHtml(w.insight)}</p>`
-                    : '<div class="pacey-sheet-insight pacey-sheet-insight--loading pacey-ai-insight-loading" aria-hidden="true">'
-                        + '<span class="pacey-skeleton-lines">'
-                        + '<span class="pacey-skeleton-line"></span>'
-                        + '<span class="pacey-skeleton-line"></span>'
-                        + '<span class="pacey-skeleton-line pacey-skeleton-line--short"></span>'
-                        + '</span></div>'}
+                    : `<p class="pacey-sheet-insight pacey-sheet-insight--loading pacey-ai-insight-loading">${skeletonCopy(window.__demoMode ? mockInsight(dateKey, w) : 300)}</p>`}
             </div>`;
 
         workoutSheetBody.innerHTML = `
@@ -14317,6 +14577,7 @@ document.addEventListener('DOMContentLoaded', function () {
             ${insightHtml}
             ${stepsHtml ? `<div class="pacey-sheet-section"><span class="pacey-sheet-section-title">Workout breakdown</span><div class="pacey-sheet-steps">${stepsHtml}</div></div>` : ''}
         `;
+        cancelSheetHide();
         workoutSheet.hidden = false;
         // Fill the insight slot when the plan did not carry one.
         if (!w.insight) loadWorkoutInsight(dateKey, w);
@@ -14396,6 +14657,8 @@ document.addEventListener('DOMContentLoaded', function () {
     function renderSheetInsight(w, message = '') {
         const slot = document.getElementById('pacey-sheet-insight-slot');
         if (!slot) return;
+        const wasLoading = !!slot.querySelector('.pacey-sheet-insight--loading');
+        if (wasLoading) fadeInContent(slot);
         if (w.insight) {
             slot.innerHTML = `<span class="pacey-sheet-section-title">Coach insight</span><p class="pacey-sheet-insight">${escapeHtml(w.insight)}</p>`;
         } else {
@@ -14403,20 +14666,33 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     }
 
+    let cancelPendingSheetHide = null;
+
+    function cancelSheetHide() {
+        if (cancelPendingSheetHide) cancelPendingSheetHide();
+        cancelPendingSheetHide = null;
+    }
+
     function closeWorkoutSheet() {
+        cancelSheetHide();
         workoutSheet.classList.remove('pacey-sheet-overlay--open');
-        // Wait for the exit animation before hiding — listen on the sheet
-        // element since both the slide-down (mobile) and scale-out (desktop)
-        // transitions happen there via transform
+        // Hide once the slide-down (mobile) or scale-out (desktop) has ended
         const sheet = workoutSheet.querySelector('.pacey-workout-sheet');
-        const onEnd = () => {
+        const hide = () => {
+            cancelSheetHide();
             workoutSheet.hidden = true;
-            sheet.removeEventListener('transitionend', onEnd);
+        };
+        // Transitions on the sheet's children bubble here and do not count
+        const onEnd = (e) => {
+            if (e.target === sheet && e.propertyName === 'transform') hide();
         };
         sheet.addEventListener('transitionend', onEnd);
-        // Safety fallback: if transitionend never fires (e.g. prefers-reduced-motion),
-        // hide after a timeout matching the longest transition
-        setTimeout(() => { workoutSheet.hidden = true; }, 400);
+        // In case transitionend never fires
+        const timer = setTimeout(hide, 400);
+        cancelPendingSheetHide = () => {
+            clearTimeout(timer);
+            sheet.removeEventListener('transitionend', onEnd);
+        };
     }
 
     workoutSheetClose.addEventListener('click', closeWorkoutSheet);
@@ -14464,6 +14740,7 @@ document.addEventListener('DOMContentLoaded', function () {
         coachPrefs = prefs;
         writeCoachPrefs(prefs);
         closePlanPrefsModal();
+        window.PaceyOverlays?.toast('Preferences saved.', { tone: 'success' });
         generateCoachPlan(prefs, true);
     });
 

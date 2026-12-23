@@ -1,0 +1,24 @@
+{
+    "name": "Pacey",
+    "short_name": "Pacey",
+    "description": "Your race-readiness companion for marathon prep.",
+    "start_url": "/pacey",
+    "scope": "/pacey",
+    "display": "standalone",
+    "background_color": "#f2f3f5",
+    "theme_color": "#f2f3f5",
+    "icons": [
+        {
+            "src": "/pacey/assets/icons/pacey-icon-192-white.png",
+            "sizes": "192x192",
+            "type": "image/png",
+            "purpose": "any"
+        },
+        {
+            "src": "/pacey/assets/icons/pacey-icon-512-white.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "any"
+        }
+    ]
+}

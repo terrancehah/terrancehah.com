@@ -326,8 +326,10 @@
     opacity: 0.7;
 }
 
-.pacey-radar-tooltip-link:hover {
-    text-decoration: underline;
+@media (hover: hover) {
+    .pacey-radar-tooltip-link:hover {
+        text-decoration: underline;
+    }
 }
 
 .pacey-radar-tooltip-score {
@@ -416,12 +418,14 @@
    insights page. */
 .pacey-pillar-card--summary {
     cursor: pointer;
-    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease, scale 0.2s ease-out;
 }
 
-.pacey-pillar-card--summary:hover {
-    border-color: var(--pacey-blue);
-    box-shadow: var(--pacey-shadow-md);
+@media (hover: hover) {
+    .pacey-pillar-card--summary:hover {
+        border-color: var(--pacey-blue);
+        box-shadow: var(--pacey-shadow-md);
+    }
 }
 
 .pacey-pillar-summary {
@@ -579,11 +583,13 @@
     inset: -0.6875rem;
 }
 
-#pacey-content .pacey-dimension-info-btn:hover,
-#pacey-content .pacey-score-info-btn:hover {
-    background: var(--pacey-accent-tint);
-    border-color: var(--pacey-accent);
-    color: var(--pacey-accent);
+@media (hover: hover) {
+    #pacey-content .pacey-dimension-info-btn:hover,
+    #pacey-content .pacey-score-info-btn:hover {
+        background: var(--pacey-accent-tint);
+        border-color: var(--pacey-accent);
+        color: var(--pacey-accent);
+    }
 }
 
 /* ---------------------------------------------------------------------
@@ -837,17 +843,6 @@ html[data-theme="dark"]:has(#pacey-dashboard-screen:not([hidden])) #pacey-conten
     font-size: var(--pacey-text-body);
     line-height: 1.5;
     color: var(--pinboard-ink);
-}
-
-/* The read is a paragraph, so its placeholder is a paragraph's shape — a few
-   full lines and a short last one, matching the length the prompt asks for so
-   the block barely changes height when the prose lands. Same animated shimmer
-   the board's other loading states use; the lines take the surrounding ink, so
-   they sit correctly on the paper in either theme. */
-#pacey-content .pacey-race-recap-prose-skeleton {
-    display: flex;
-    flex-direction: column;
-    gap: 0.4rem;
 }
 
 #pacey-content .pacey-race-recap-actions {
@@ -1170,13 +1165,6 @@ html[data-theme="dark"]:has(#pacey-dashboard-screen:not([hidden])) #pacey-conten
     margin: 0 0 var(--pacey-space-sm);
 }
 
-#pacey-content .pacey-goal-suggestion-why-skeleton {
-    display: flex;
-    flex-direction: column;
-    gap: 0.4rem;
-    color: var(--pinboard-muted);
-}
-
 /* A supporting label, not a handwritten heading — same label size and muted
    ink the rest of the sheet's secondary text uses. */
 #pacey-content .pacey-goal-suggestion-why-label {
@@ -1197,16 +1185,6 @@ html[data-theme="dark"]:has(#pacey-dashboard-screen:not([hidden])) #pacey-conten
 
 #pacey-content .pacey-goal-suggestions-status {
     margin: 0;
-    color: var(--pinboard-muted);
-}
-
-/* The deterministic fetch uses the ordinary skeleton lines, in the sheet's
-   ink so they sit correctly on the paper in either theme. */
-#pacey-content .pacey-goal-suggestion-skeleton {
-    display: flex;
-    flex-direction: column;
-    gap: 0.4rem;
-    padding: var(--pacey-space-sm) 0;
     color: var(--pinboard-muted);
 }
 
@@ -1428,9 +1406,11 @@ html[data-theme="dark"]:has(#pacey-dashboard-screen:not([hidden])) #pacey-conten
     border-radius: var(--pacey-radius-sm);
     padding: 0.55rem 1rem;
     text-decoration: none;
-    transition: background var(--pacey-transition), transform var(--pacey-transition);
+    transition: background var(--pacey-transition), transform var(--pacey-transition), scale 0.2s ease-out;
 }
-.pacey-overall-insight-cta:hover { background: var(--pacey-btn-primary-hover); }
+@media (hover: hover) {
+    .pacey-overall-insight-cta:hover { background: var(--pacey-btn-primary-hover); }
+}
 .pacey-overall-insight-cta:active { transform: translateY(0.0625rem); }
 .pacey-overall-insight-cta:focus-visible {
     outline: 0.125rem solid var(--pacey-blue);
@@ -1438,66 +1418,12 @@ html[data-theme="dark"]:has(#pacey-dashboard-screen:not([hidden])) #pacey-conten
 }
 .pacey-overall-insight-cta svg { width: 0.9rem; height: 0.9rem; }
 
-/* Skeleton loading state for the overall insight — mirrors the real
-   card layout (header, summary, takeaways, focus) with animated
-   skeleton lines inside the same card container so the loading
-   state matches the shape of the final content. */
-.pacey-overall-insight-skeleton {
-    background: var(--pacey-surface);
-    border: 0.0625rem solid var(--pacey-border);
-    border-radius: var(--pacey-radius);
-    padding: clamp(1rem, 2vw, 1.5rem);
-    display: flex;
-    flex-direction: column;
-    gap: var(--pacey-space-md);
-}
-
+/* The skeleton is the real card with bars for words, so it needs no layout of
+   its own; the bars fade in their clamped boxes without an ellipsis. */
 .pacey-overall-insight-skeleton[hidden] { display: none; }
-
-/* Header row — verdict placeholder on left, score on right */
-.pacey-overall-insight-skeleton-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--pacey-space-sm);
-}
-
-/* Summary paragraph — three lines of varying width */
-.pacey-overall-insight-skeleton-summary {
-    display: flex;
-    flex-direction: column;
-    gap: 0.4rem;
-}
-
-/* Takeaways — two-column grid matching the real layout */
-.pacey-overall-insight-skeleton-takeaways {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: var(--pacey-space-md);
-}
-
-@media (max-width: 37.5rem) {
-    .pacey-overall-insight-skeleton-takeaways { grid-template-columns: 1fr; }
-}
-
-/* Individual takeaway skeleton — tinted background matching the real
-   takeaway cards so the loading state has the same visual rhythm */
-.pacey-overall-insight-skeleton-takeaway {
-    display: flex;
-    flex-direction: column;
-    gap: 0.3rem;
-    padding: var(--pacey-space-sm) var(--pacey-space-md);
-    border-radius: var(--pacey-radius-sm);
-    background: var(--pacey-light);
-}
-
-/* Focus block skeleton — left accent border matching the real focus */
-.pacey-overall-insight-skeleton-focus {
-    display: flex;
-    flex-direction: column;
-    gap: 0.3rem;
-    padding-left: var(--pacey-space-md);
-    border-left: 0.1875rem solid var(--pacey-border);
+.pacey-overall-insight-skeleton { -webkit-text-fill-color: transparent; }
+.pacey-overall-insight-skeleton :is(.pacey-overall-insight-takeaway-label, .pacey-overall-insight-focus-label) {
+    -webkit-text-fill-color: currentColor;
 }
 
 /* ---- The Race Goal card ----
@@ -1587,7 +1513,9 @@ html[data-theme="dark"]:has(#pacey-dashboard-screen:not([hidden])) #pacey-conten
     box-shadow: none;
     cursor: pointer;
 }
-#pacey-content .pacey-pillar-details-toggle:hover { text-decoration: underline; }
+@media (hover: hover) {
+    #pacey-content .pacey-pillar-details-toggle:hover { text-decoration: underline; }
+}
 #pacey-content .pacey-pillar-details-toggle:focus-visible {
     outline: 0.125rem solid var(--pacey-accent);
     outline-offset: 0.1rem;
@@ -1601,14 +1529,30 @@ html[data-theme="dark"]:has(#pacey-dashboard-screen:not([hidden])) #pacey-conten
 #pacey-content .pacey-pillar-details-toggle[aria-expanded="true"] .pacey-pillar-details-toggle-chevron {
     transform: rotate(180deg);
 }
+/* A closed disclosure has no height but still sits in the card's flex gap;
+   cancel that gap until it opens. */
 #pacey-content .pacey-pillar-details {
+    margin-top: calc(-1 * var(--pacey-space-sm));
+    transition: grid-template-rows 0.28s cubic-bezier(0.4, 0, 0.2, 1), margin-top 0.28s cubic-bezier(0.4, 0, 0.2, 1);
+}
+#pacey-content .pacey-pillar-details.is-open { margin-top: 0; }
+#pacey-content .pacey-pillar-details-body {
     display: flex;
     flex-direction: column;
     gap: var(--pacey-space-md);
     padding-top: var(--pacey-space-sm);
     border-top: 1px solid var(--pacey-plain-separator);
 }
-#pacey-content .pacey-pillar-details[hidden] { display: none; }
+/* The gauge marker slides to its value once the card is showing: at open, or
+   when the flying note lands. */
+@media (prefers-reduced-motion: no-preference) {
+    #pacey-metric-popup:not(.pacey-metric-popup--flying) .pacey-gauge-marker {
+        animation: pacey-gauge-slide 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+}
+@keyframes pacey-gauge-slide {
+    from { left: 0; }
+}
 
 /* Deck dots: the visible dot stays 8px, the button is a 44px target. */
 @media (max-width: 37.5rem) {
@@ -1626,8 +1570,7 @@ html[data-theme="dark"]:has(#pacey-dashboard-screen:not([hidden])) #pacey-conten
    expands everything and only exists when the markup says the text is long.
    .is-insight-expanded is set on the button's parent, so the review modal's
    copy of the card behaves the same. */
-#pacey-content .pacey-overall-insight,
-#pacey-content .pacey-overall-insight-skeleton {
+#pacey-content .pacey-overall-insight {
     border: 1px solid var(--pacey-plain-separator);
     border-radius: var(--pacey-plain-radius);
 }
@@ -1680,7 +1623,9 @@ html[data-theme="dark"]:has(#pacey-dashboard-screen:not([hidden])) #pacey-conten
     border: none;
     cursor: pointer;
 }
-.pacey-insight-more:hover { text-decoration: underline; }
+@media (hover: hover) {
+    .pacey-insight-more:hover { text-decoration: underline; }
+}
 .pacey-insight-more:focus-visible {
     outline: 0.125rem solid var(--pacey-accent, var(--pacey-blue));
     outline-offset: 0.1rem;
@@ -1696,7 +1641,9 @@ html[data-theme="dark"]:has(#pacey-dashboard-screen:not([hidden])) #pacey-conten
     color: var(--pacey-accent-text);
     border-radius: var(--pacey-plain-radius);
 }
-#pacey-content .pacey-overall-insight-cta:hover { background: var(--pacey-accent-hover); }
+@media (hover: hover) {
+    #pacey-content .pacey-overall-insight-cta:hover { background: var(--pacey-accent-hover); }
+}
 
 /* Radar-card insight line under the radar on the overview. */
 #pacey-content .pacey-radar-insight { font-size: var(--pacey-text-label); }

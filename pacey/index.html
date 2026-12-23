@@ -3,6 +3,11 @@
 	<head>
 		<meta charset="UTF-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="apple-mobile-web-app-title" content="Pacey" />
+		<!-- Literal colours: --pacey-plain-bg in pacey-tokens.css (light
+         #f2f3f5, dark #0f1317), also used by manifest.webmanifest. -->
+		<meta name="theme-color" content="#f2f3f5" />
+		<link rel="manifest" href="/pacey/manifest.webmanifest" />
 		<!-- Entry routing, before anything paints: the landing is the signed-out
          door, and every other intent forwards from here.
 
@@ -46,23 +51,23 @@
 				}
 			})();
 		</script>
-		<link href="/pacey/pacey-tokens.css?v=20261222" type="text/css" rel="stylesheet" />
+		<link href="/pacey/pacey-tokens.css?v=20261224f" type="text/css" rel="stylesheet" />
 		<!-- The board materials + the real readiness/plan presentation — the
          sample previews below use the same classes the app renders. -->
 		<link
-			href="/pacey/pinboard-theme.css?v=20261224b"
+			href="/pacey/pinboard-theme.css?v=20261224f"
 			type="text/css"
 			rel="stylesheet" />
 		<link
-			href="/pacey/pinboard-readiness.css?v=20261224b"
+			href="/pacey/pinboard-readiness.css?v=20261224f"
 			type="text/css"
 			rel="stylesheet" />
 		<link
-			href="/pacey/pinboard-plan.css?v=20261224a"
+			href="/pacey/pinboard-plan.css?v=20261224f"
 			type="text/css"
 			rel="stylesheet" />
 		<link
-			href="/pacey/pinboard-course.css?v=20261222"
+			href="/pacey/pinboard-course.css?v=20261224f"
 			type="text/css"
 			rel="stylesheet" />
 		<!-- Hand-drawn annotation arrows for the mobile exhibit captions;
@@ -72,7 +77,7 @@
 			type="text/css"
 			rel="stylesheet" />
 		<link
-			href="/pacey/pacey-landing.css?v=20261222"
+			href="/pacey/pacey-landing.css?v=20261224f"
 			type="text/css"
 			rel="stylesheet" />
 		<link
@@ -131,7 +136,7 @@
 		<link rel="preconnect" href="https://fonts.googleapis.com" />
 		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 		<link
-			href="https://fonts.googleapis.com/css2?family=Caveat:wght@400..700&family=Fuzzy+Bubbles&display=swap"
+			href="https://fonts.googleapis.com/css2?family=Caveat:wght@400..700&family=Fuzzy+Bubbles:wght@400;700&display=swap"
 			rel="stylesheet" />
 		<!-- Theme before paint: use the saved choice when available and default to light. -->
 		<script>
@@ -142,6 +147,10 @@
 				} catch (e) {}
 				var theme = saved === "dark" ? "dark" : "light";
 				document.documentElement.setAttribute("data-theme", theme);
+				if (theme === "dark") {
+					document.querySelector('meta[name="theme-color"]').content =
+						"#0f1317";
+				}
 			})();
 		</script>
 		<!-- Chart.js + the hand-drawn roughness plugin, wired exactly as the app
@@ -1017,7 +1026,7 @@
 										</h3>
 										<p class="pacey-card-sub">
 											Where the distance lands across pace
-											ranges — the middle bucket is goal
+											ranges — the green bar is race
 											pace.
 										</p>
 										<div
@@ -1621,9 +1630,9 @@
          script (theme toggle, fixture sync, read-only radar). Loaded after Chart.js so the radar mounts when
          the library is there and stays as the printed scores when it is
          not. -->
-		<script src="/pacey/pacey-sample.js" defer></script>
+		<script src="/pacey/pacey-sample.js?v=20261224f" defer></script>
 		<script src="/pacey/pacey-radar.js" defer></script>
-		<script src="/pacey/pacey-landing.js" defer></script>
+		<script src="/pacey/pacey-landing.js?v=20261224f" defer></script>
 		<!-- Canvas charts keep the colours they were drawn with, so re-read the
          tokens from each canvas when the theme flips. Charts not mounted yet
          pick up the new theme when they are created. -->
