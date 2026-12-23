@@ -4,7 +4,7 @@
 		{
 			"name": "site-static",
 			"runtimeExecutable": "python3",
-			"runtimeArgs": ["-m", "http.server", "3001", "--bind", "127.0.0.1"],
+			"runtimeArgs": ["-c", "import http.server as h\n\nclass Preview(h.SimpleHTTPRequestHandler):\n    def end_headers(self):\n        self.send_header('Cache-Control', 'no-store')\n        super().end_headers()\n\nh.ThreadingHTTPServer.request_queue_size = 128\nh.ThreadingHTTPServer(('127.0.0.1', 3001), Preview).serve_forever()\n"],
 			"port": 3001
 		}
 	]
