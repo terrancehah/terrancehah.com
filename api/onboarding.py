@@ -6,7 +6,6 @@ never AI numerics); explain=true adds the coach's optional prose.
 
 from fastapi import Form
 from fastapi.responses import JSONResponse
-from datetime import datetime
 # Add the api/ directory to Python's search path so lib._shared can be found
 # when running as a Vercel serverless function (cwd is project root, not api/)
 import sys, os
@@ -14,7 +13,7 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
 from lib._shared import (
     _get_session, _update_session, _save_persistent_race_goal, create_app,
-    _delete_persistent_ai_cache, _delete_persistent_coach_cache,
+    _delete_persistent_ai_cache, _delete_persistent_coach_cache, _now_iso,
     _delete_persistent_plan_syncs, _get_cached_garmin_data,
     _get_persistent_race_goal, _archive_race_goal,
     _save_persistent_course, _call_ai, RUNNING_TYPES,
@@ -142,7 +141,7 @@ async def onboarding(
             _archive_race_goal(email, _get_persistent_race_goal(email))
             _save_persistent_race_goal(email, {
                 "mode": "no_goal",
-                "saved_at": datetime.now().isoformat(),
+                "saved_at": _now_iso(),
             })
             # Everything derived from the old goal is dropped: AI readiness,
             # the coach plan, its sync receipts, and the course — none of them
@@ -177,7 +176,7 @@ async def onboarding(
         "fitness_race_time": fitness_race_time,
         "gender": gender,
         "age": age,
-        "saved_at": datetime.now().isoformat(),
+        "saved_at": _now_iso(),
     }
     # Merge the race goal into the existing session and re-save to Redis
     _update_session(token, {"race_goal": goal, "goal_mode": "race"})

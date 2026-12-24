@@ -3541,6 +3541,14 @@ document.addEventListener('DOMContentLoaded', function () {
         return null;
     }
 
+    // Read a time the server saved. Stamps saved before it named their zone are
+    // UTC, which the Date constructor would take for the runner's local time.
+    function serverTime(iso) {
+        const text = String(iso);
+        const zoneless = /T\d\d:/.test(text) && !/(Z|[+-]\d\d:?\d\d)$/.test(text);
+        return new Date(zoneless ? `${text}Z` : iso);
+    }
+
     // The date the analysis was written, as a short "Aug 30". Empty when the
     // timestamp is missing or unparseable, so the line simply omits it.
     function formatReviewDate(iso) {
@@ -3548,7 +3556,7 @@ document.addEventListener('DOMContentLoaded', function () {
         // A bare date (YYYY-MM-DD) is read as UTC midnight by the Date
         // constructor, which lands on the previous day west of Greenwich — so it
         // is parsed as local midnight instead, matching the rest of the app.
-        const d = new Date(String(iso).length === 10 ? `${iso}T00:00:00` : iso);
+        const d = String(iso).length === 10 ? new Date(`${iso}T00:00:00`) : serverTime(iso);
         if (isNaN(d.getTime())) return '';
         return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
     }
@@ -9435,7 +9443,7 @@ document.addEventListener('DOMContentLoaded', function () {
     // cached payload written before generated_at was surfaced).
     function renderReadinessUpdated(iso) {
         if (!readinessUpdatedEl) return;
-        const d = iso ? new Date(iso) : null;
+        const d = iso ? serverTime(iso) : null;
         if (!d || isNaN(d.getTime())) { readinessUpdatedEl.hidden = true; return; }
         const today = demoClockNow();
         today.setHours(0, 0, 0, 0);
@@ -9510,7 +9518,41 @@ document.addEventListener('DOMContentLoaded', function () {
         el.appendChild(button);
     }
 
-    async function loadAISummary(forceRefresh = false) {
+    // A truncated reply (one pillar) must not replace or be stored over a whole one.
+    function isCompleteReadiness(data) {
+        return ((data && data.dimensions) || []).filter(d => d && d.summary).length >= 6;
+    }
+
+    let readinessLoading = false;   // a visible load is under way
+    let readinessCheck = 0;         // bumped to drop an older background check
+
+    // Bring readiness up to date behind what is already on screen. The server
+    // hands back its saved copy when there is no newer run, and writes a new one
+    // only when there is, so this rarely costs anything. A failure is silent: the
+    // runner keeps what they were reading.
+    async function checkReadiness() {
+        if (window.__demoMode || readinessLoading || isNoGoalMode()) return;
+        if (postRaceState(raceGoal, fullActivitiesLoaded).isPostRace) return;
+        const check = ++readinessCheck;
+        // The account and goal this answer will belong to.
+        const owner = getAICacheKey();
+        try {
+            const resp = await apiCall('GET', 'ai-radar');
+            const data = await resp.json();
+            if (check !== readinessCheck || owner !== getAICacheKey()) return;
+            if (!resp.ok || !isCompleteReadiness(data)) return;
+            const shown = readAICache();
+            if (shown && shown.generated_at === data.generated_at) return;
+            writeAICache(data);
+            renderAISummary(data);
+        } catch (err) {
+            console.warn('Readiness check failed:', err);
+        }
+    }
+
+    // `syncGarmin` fetches the runner's latest Garmin data first, so a Refresh
+    // covers a run that landed after the page was opened.
+    async function loadAISummary(forceRefresh = false, syncGarmin = false) {
         // Post-race the six-area analysis has nothing left to measure: it scores
         // fitness toward a race that has already happened. The recap takes its
         // place and the AI call is skipped entirely. This is the single place the
@@ -9543,6 +9585,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (cached) {
             try {
                 renderAISummary(cached);
+                checkReadiness();
                 return;
             } catch (err) {
                 console.error('Failed to render cached insights:', err);
@@ -9555,8 +9598,11 @@ document.addEventListener('DOMContentLoaded', function () {
         showPillarsSkeleton();
         showOverallInsightSkeleton(true);
         refreshAnalysisBtn.hidden = true;
+        readinessLoading = true;
+        readinessCheck++;
 
         try {
+            if (syncGarmin) await refreshGarminData();
             // Pass force=1 when forceRefresh is true so the server skips its
             // persistent email-keyed cache and regenerates from scratch.
             const url = forceRefresh ? 'ai-radar?force=1' : 'ai-radar';
@@ -9577,15 +9623,14 @@ document.addEventListener('DOMContentLoaded', function () {
                     setReadinessFailed(true);
                 }
                 summaryErrors.forEach(el => showLoadError(el, 'Failed to load insights.',
-                    () => loadAISummary(forceRefresh), limited));
+                    () => loadAISummary(forceRefresh, syncGarmin), limited));
                 pillarsContents.forEach(el => el.hidden = !keep);
                 refreshAnalysisBtn.hidden = window.__demoMode;
                 return;
             }
             // Cache complete responses only — a truncated payload (one
             // pillar) would otherwise stick in localStorage for 24 hours.
-            const realDims = (data.dimensions || []).filter(d => d && d.summary);
-            if (realDims.length >= 6) writeAICache(data);
+            if (isCompleteReadiness(data)) writeAICache(data);
             // Render both the radar chart and the insight text from the same AI data
             showRadarSkeleton(false);
             renderRadarChart(data);
@@ -9599,9 +9644,11 @@ document.addEventListener('DOMContentLoaded', function () {
             if (overallInsightSkeleton) overallInsightSkeleton.hidden = true;
             setReadinessFailed(true);
             summaryErrors.forEach(el => showLoadError(el, 'Network error. Check your connection.',
-                () => loadAISummary(forceRefresh)));
+                () => loadAISummary(forceRefresh, syncGarmin)));
             pillarsContents.forEach(el => el.hidden = true);
             refreshAnalysisBtn.hidden = window.__demoMode;
+        } finally {
+            readinessLoading = false;
         }
     }
 
@@ -10731,8 +10778,9 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     }
 
-    // "Regenerate Insights" button — force a fresh AI call, bypassing the cache
-    refreshAnalysisBtn.addEventListener('click', () => loadAISummary(true));
+    // "Refresh insights" button — latest Garmin data, then a fresh AI call,
+    // bypassing the cache
+    refreshAnalysisBtn.addEventListener('click', () => loadAISummary(true, true));
 
     // =========================================================================
     // Reset goal
@@ -11131,7 +11179,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (goal.saved_at) {
             // Show when the goal was last saved — helps the user decide if
             // it's still relevant
-            const savedDate = new Date(goal.saved_at).toLocaleDateString('en-US', {
+            const savedDate = serverTime(goal.saved_at).toLocaleDateString('en-US', {
                 month: 'short', day: 'numeric', year: 'numeric'
             });
             rows.push(['Last updated', savedDate]);
@@ -15354,19 +15402,25 @@ document.addEventListener('DOMContentLoaded', function () {
         return Date.now() - AUTO_REFRESH_INTERVAL_MS + FAILED_LOAD_RETRY_MS;
     }
 
-    // Re-fetch if enough time has passed since the last fetch. Guards
-    // against concurrent refreshes and demo mode.
-    let isRefreshing = false;
+    // Re-fetch if enough time has passed since the last fetch, then let
+    // readiness catch up with any run that arrived.
     function refreshDataIfStale() {
-        if (window.__demoMode || isRefreshing) return;
+        if (window.__demoMode || garminRefresh) return;
         if (Date.now() - lastDataFetchTime < AUTO_REFRESH_INTERVAL_MS) return;
-        isRefreshing = true;
+        refreshGarminData().then(checkReadiness);
+    }
+
+    // Never rejects. A call made while one is running shares it, so two can
+    // never sign in to Garmin at once.
+    let garminRefresh = null;
+    function refreshGarminData() {
+        if (garminRefresh) return garminRefresh;
         lastDataFetchTime = Date.now();
         // Silently re-fetch — no overlay, just update the data in place.
         // loadAllData shows the overlay which is disruptive for a background
         // refresh, so we fetch metrics + activities + mileage directly and
         // re-render without the loading state.
-        (async () => {
+        garminRefresh = (async () => {
             try {
                 // Metrics first (it stocks the shared cache), then the two
                 // readers in parallel — same sequencing as loadAllData so a
@@ -15416,9 +15470,10 @@ document.addEventListener('DOMContentLoaded', function () {
                 // or tab switch will retry.
                 console.warn('Background refresh failed:', err);
             } finally {
-                isRefreshing = false;
+                garminRefresh = null;
             }
         })();
+        return garminRefresh;
     }
 
     // Re-fetch when the tab becomes visible again (user switches back

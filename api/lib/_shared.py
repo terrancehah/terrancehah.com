@@ -985,7 +985,7 @@ def _archive_race_goal(email: str, goal: dict | None):
     if not (goal.get("race_result") or goal.get("race_recap") or goal.get("race_readiness")):
         return
     entry = dict(goal)
-    entry["archived_at"] = datetime.now().isoformat()
+    entry["archived_at"] = _now_iso()
     # Drop any entry with the same identity first, so re-archiving the same race
     # replaces it rather than stacking a duplicate. With no identity to match on
     # (a legacy goal carrying only a readiness snapshot), it is simply appended.
@@ -1019,6 +1019,12 @@ def _archive_race_goal(email: str, goal: dict | None):
 # key, not 500.
 
 ACTIVITY_INSIGHT_PREFIX = "race:activity-insight:"
+
+
+def _now_iso() -> str:
+    """The current time with its zone. The server runs in UTC, so a stamp
+    without one is read by the browser as the runner's local time."""
+    return datetime.now(timezone.utc).isoformat()
 
 
 # Raise this when the read's data or instructions change: reads written under an
@@ -1071,7 +1077,7 @@ def _save_activity_insight(email: str, activity_id, text: str, generated_at: str
     """
     if not email or not activity_id:
         return ""
-    generated_at = generated_at or datetime.now().isoformat()
+    generated_at = generated_at or _now_iso()
     entry = {"text": text, "generated_at": generated_at, "version": ACTIVITY_INSIGHT_VERSION}
     if context_kind:
         entry["context_kind"] = context_kind
@@ -1120,7 +1126,7 @@ def _get_activity_insight(email: str, activity_id) -> dict | None:
 # The cache entry includes:
 #   - data: the full AI response (dimensions + overall)
 #   - generated_at: ISO timestamp of when the AI call was made
-#   - latest_activity_date: the date of the most recent Garmin activity at
+#   - latest_activity_date: the start time of the most recent Garmin activity at
 #     generation time — used to detect new runs and invalidate the cache
 
 AI_CACHE_PREFIX = "race:ai-cache:v3:"
@@ -1141,7 +1147,7 @@ def _save_persistent_ai_cache(email: str, data: dict, latest_activity_date: str 
     if not email:
         return ""
     key = f"{AI_CACHE_PREFIX}{email}"
-    generated_at = generated_at or datetime.now().isoformat()
+    generated_at = generated_at or _now_iso()
     entry = {
         "data": data,
         "generated_at": generated_at,
@@ -1250,7 +1256,7 @@ def _save_fitness_snapshot(email: str, ui_activities: list, activities: list):
     entry = {
         "ui_activities": ui_activities,
         "activities": activities or [],
-        "generated_at": datetime.now().isoformat(),
+        "generated_at": _now_iso(),
         "latest_activity_date": latest,
     }
     if _redis:
@@ -1556,7 +1562,7 @@ def _save_course_insight(email: str, insight: str, fingerprint: str):
     entry = {
         "insight": insight,
         "fingerprint": fingerprint or "",
-        "generated_at": datetime.now().isoformat(),
+        "generated_at": _now_iso(),
     }
     if _redis:
         _redis.set(key, json.dumps(entry))
@@ -1596,7 +1602,7 @@ def _save_persistent_coach_cache(email: str, data: dict, week_start: str = "", p
     key = f"{COACH_CACHE_PREFIX}{email}"
     entry = {
         "data": data,
-        "generated_at": datetime.now().isoformat(),
+        "generated_at": _now_iso(),
         "week_start": week_start,
         "race_date": race_date,
         "preferences": preferences or {},

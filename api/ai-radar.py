@@ -1,7 +1,6 @@
 """GET /api/ai-radar — AI-powered 6-dimension race readiness ratings from GPT."""
 
 from fastapi.responses import JSONResponse
-from datetime import datetime
 import os
 import json
 import traceback
@@ -15,7 +14,7 @@ from lib._shared import (
     _get_session, _get_garmin_client, create_app,
     _get_cached_garmin_data, _fetch_physio_trends, _fetch_activities_for_ai,
     _compute_goal_pace_ms,
-    _get_persistent_ai_cache, _save_persistent_ai_cache, _delete_persistent_ai_cache,
+    _get_persistent_ai_cache, _save_persistent_ai_cache, _delete_persistent_ai_cache, _now_iso,
     _get_persistent_course, _course_prompt_block, _training_gain_per_km,
     _mileage_prompt_lines, _slim_activity, _trail_runs_for_ai, _trail_prompt_block,
     TRAIL_TYPES, _reserve_ai_call, RateLimitExceeded,
@@ -134,6 +133,13 @@ def _normalize_ai_result(result):
     return {"dimensions": dimensions, "overall": overall}
 
 
+def _latest_run_start(runs) -> str:
+    """When the newest of these runs started. The time counts as well as the
+    day, so an evening run is seen as new after a morning one. Entries saved
+    with only a day sort before any run on it and are rewritten once."""
+    return max((str(run.get("start_time") or run.get("date") or "")[:19].replace("T", " ") for run in runs), default="")
+
+
 @app.get("/")
 async def ai_radar(token: str = "", force: str = ""):
     """Send recent workout history to GPT for 6-dimension race readiness ratings.
@@ -182,16 +188,11 @@ async def ai_radar(token: str = "", force: str = ""):
             garmin_cache = _get_cached_garmin_data(token)
             current_latest = ""
             if garmin_cache:
-                for act in garmin_cache.get("activities", []):
-                    act_date = (act.get("start_time") or act.get("date") or "")[:10]
-                    if act_date and act_date > current_latest:
-                        current_latest = act_date
                 # Trail runs feed the prompt too (their own block), so a new
                 # one must also invalidate the stored read.
-                for act in _trail_runs_for_ai(garmin_cache.get("ui_activities")):
-                    act_date = (act.get("date") or "")[:10]
-                    if act_date and act_date > current_latest:
-                        current_latest = act_date
+                current_latest = _latest_run_start(
+                    (garmin_cache.get("activities") or [])
+                    + _trail_runs_for_ai(garmin_cache.get("ui_activities")))
             # Serve the cached read only when we can positively confirm there
             # are no newer runs. An empty Garmin cache means we cannot tell, so
             # it falls through and regenerates: the stored entry has no TTL, and
@@ -500,15 +501,11 @@ OUTPUT FORMAT:
         # invalidated when new runs are synced. Do not persist truncated
         # responses (e.g. a single Lactate Threshold pillar) — the entry has no
         # TTL, so a bad one would stick until the next run invalidates it.
-        latest_activity_date = ""
-        for act in list(activities_data) + trail_runs:
-            act_date = (act.get("start_time") or act.get("date") or "")[:10]
-            if act_date and act_date > latest_activity_date:
-                latest_activity_date = act_date
+        latest_activity_date = _latest_run_start(list(activities_data) + trail_runs)
         # Stamp the generation time once and reuse it for both the stored cache
         # entry and the response, so the client's "last updated" line matches
         # what other devices will see from the cache.
-        generated_at = datetime.now().isoformat()
+        generated_at = _now_iso()
         if email and complete:
             stored_at = _save_persistent_ai_cache(email, result, latest_activity_date, generated_at)
             if stored_at:
