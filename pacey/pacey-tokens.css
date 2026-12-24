@@ -340,6 +340,11 @@ body {
     --pinboard-shadow-hover: 0 2px 4px rgba(16, 24, 40, 0.08), 0 6px 14px rgba(16, 24, 40, 0.10);
     --pinboard-shadow-static: 0 1px 2px rgba(16, 24, 40, 0.05);
 
+    /* Plan calendar: the rule between days, and the grey laid over the
+       crumpled-paper tile on finished runs. */
+    --pacey-cal-rule: color-mix(in srgb, var(--pacey-plain-muted) 40%, transparent);
+    --pacey-crumple-wash: rgba(233, 236, 240, 0.75);
+
     /* Chalkboard — the app's Race Course section only. The same in both
        themes, because a blackboard is dark whatever the room looks like. */
     --pacey-slate: #2f3b35;
@@ -363,6 +368,8 @@ body {
     --pacey-accent-text: #0f1a26;
     --pacey-accent-hover: #c8d8e8;
     --pacey-accent-tint: #1f2e40;
+
+    --pacey-crumple-wash: rgba(34, 40, 48, 0.84);
 
     /* Cards are dark in dark mode now — the paper no longer stays light. */
     --pinboard-note-yellow: #2c2818;

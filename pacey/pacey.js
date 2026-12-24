@@ -5846,7 +5846,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 }
                 // A post-race Plan page opened before this fetch drew empty —
                 // repaint it now that the runs are in.
-                refreshPostRacePlanIfVisible();
+                repaintPlanIfVisible();
             }
             // Mileage chart uses dedicated weekly-mileage endpoint (not activities list)
             if (mileageResp.ok && mileageData.weeks) {
@@ -13241,10 +13241,13 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // If the runner opened the Plan page before the first activities landed,
     // its post-race history drew empty — refresh it once the list arrives.
-    function refreshPostRacePlanIfVisible() {
+    function repaintPlanIfVisible() {
         if (getPageFromHash() !== 'plan') return;
-        if (!historyOnlyPlanMode()) return;
-        renderPostRacePlan();
+        if (historyOnlyPlanMode()) renderPostRacePlan();
+        // A live plan needs the list too, to tell rest days from missed ones.
+        else if (coachLoaded && coachPlanData && !coachGenerating && !coachEditingDate && !planMoveSaving) {
+            renderCoachCalendar(coachPlanData);
+        }
     }
 
     // Open the plan page — resets the past history window to 2 weeks.
@@ -13478,13 +13481,13 @@ document.addEventListener('DOMContentLoaded', function () {
             // has none of.
             const weekOpen = planWeekOpen.has(weekKey) || weekPending
                 || (inSyncWindow && !planWeekClosed.has(weekKey));
-            // Short summary for the header: runs done or planned and their km.
+            // Short summary for the header: runs done or still planned, and their km.
             let weekRuns = 0;
             let weekKm = 0;
             week.forEach(day => {
                 if (day.history.length) {
                     day.history.forEach(r => { weekRuns += 1; weekKm += Number(r.distance) || 0; });
-                } else if (day.plan && !day.plan.is_rest && day.plan.workout) {
+                } else if (day.date >= todayKey && day.plan && !day.plan.is_rest && day.plan.workout) {
                     weekRuns += 1;
                     weekKm += Number(day.plan.workout.distance_km) || 0;
                 }
@@ -13493,7 +13496,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 ? 'Planning…'
                 : (weekRuns
                     ? `${weekRuns} ${weekRuns === 1 ? 'run' : 'runs'}${weekKm > 0 ? ` · ${Math.round(weekKm)} km` : ''}`
-                    : 'Rest week');
+                    : (week[6].date < todayKey ? 'No road runs' : 'Rest week'));
             const weekBodyId = `pacey-cal-week-body-${weekKey}`;
             return `
                 <div class="pacey-cal-week-block${weekPending ? ' pacey-cal-week-block--pending' : ''}" data-week-start="${weekKey}">
@@ -14352,8 +14355,19 @@ document.addEventListener('DOMContentLoaded', function () {
         const isPast = day.date < todayKey;
         const isToday = day.date === todayKey;
 
+        // A day shows what was run. What was planned only joins it while it can
+        // still be done, so a past run never sits above a "Rest" or a workout
+        // that looks like it is still to come.
         const cards = day.history.map(r => renderHistoryCard(r));
-        if (day.plan) cards.push(renderPlanCard(day.plan));
+        const trailKm = day.history.length ? 0 : trailKmOn(day.date);
+        const ran = day.history.length > 0 || trailKm > 0;
+        const settled = isPast && runsKnownOn(day.date);
+        const hasWorkout = !!day.plan && !day.plan.is_rest && !!day.plan.workout;
+        // Trail runs stay out of the plan history, but their day was no rest day.
+        const line = trailKm > 0 ? `Trail run · ${planKm(trailKm)} km`
+            : !ran && !hasWorkout && !day.pending && (day.plan || settled) ? 'Rest' : '';
+        if (line) cards.push(dayLineHtml(line));
+        if (hasWorkout && !(isPast && ran)) cards.push(renderPlanCard(day.plan, settled));
         // A day still waiting for its workout gets a blank slip the size of a
         // real one, so the week keeps its shape under the loading veil.
         if (day.pending) cards.push(`
@@ -14366,11 +14380,10 @@ document.addEventListener('DOMContentLoaded', function () {
                     <div class="pacey-cal-card-row"><span class="pacey-cal-card-meta">${skeletonWord(15)}</span></div>
                 </div>
             </div>`);
-        // A rest day with nothing logged collapses to one muted "Rest" line.
-        const isRestDay = !!day.plan && (day.plan.is_rest || !day.plan.workout)
-            && !day.history.length && !day.pending;
+        // A day that is only a line of text collapses to one muted row.
+        const isLineOnly = !!line && cards.length === 1;
         const stateClasses = [
-            isRestDay ? 'pacey-cal-row--rest' : '',
+            isLineOnly ? 'pacey-cal-row--rest' : '',
             day.pending ? 'pacey-cal-row--pending' : '',
             day.arrived ? 'pacey-cal-row--arrived' : '',
         ].filter(Boolean).join(' ');
@@ -14385,6 +14398,30 @@ document.addEventListener('DOMContentLoaded', function () {
                     </span>
                 </div>
                 <div class="pacey-cal-cards">${cards.join('')}</div>
+            </div>
+        `;
+    }
+
+    // Trail km run on a date. They come from the activity list, because the
+    // plan's own history holds road runs only.
+    function trailKmOn(dateKey) {
+        return (fullActivitiesLoaded || [])
+            .filter(a => isTrailActivity(a) && a.start_time && localDateKey(parseDate(a.start_time)) === dateKey)
+            .reduce((sum, a) => sum + (Number(a.distance) || 0), 0);
+    }
+
+    // Whether the loaded activities reach back to a date, so an empty day can
+    // be called a rest or a miss rather than left blank.
+    function runsKnownOn(dateKey) {
+        if (!activitiesLoaded) return false;
+        if (activitiesOffset == null) return true;
+        return (fullActivitiesLoaded || []).some(a => a.start_time && localDateKey(parseDate(a.start_time)) <= dateKey);
+    }
+
+    function dayLineHtml(text) {
+        return `
+            <div class="pacey-cal-card pacey-cal-card--rest">
+                <span class="pacey-cal-rest-label">${text}</span>
             </div>
         `;
     }
@@ -14421,20 +14458,12 @@ document.addEventListener('DOMContentLoaded', function () {
         return Math.round(Number(km) * 10) / 10;
     }
 
-    function renderPlanCard(d) {
+    function renderPlanCard(d, missed = false) {
         // "Synced" only when the exact current workout content has been
         // pushed to Garmin — an edit invalidates the fingerprint, so the
         // badge drops off until the updated session is synced again.
         const synced = d.workout && coachSyncedDates.get(d.date) === workoutFingerprint(d.workout);
         const editing = coachEditingDate === d.date;
-
-        if (d.is_rest || !d.workout) {
-            return `
-                <div class="pacey-cal-card pacey-cal-card--rest">
-                    <span class="pacey-cal-rest-label">Rest</span>
-                </div>
-            `;
-        }
 
         const w = d.workout;
         const pace = w.target_pace_min_per_km || '--';
@@ -14474,7 +14503,7 @@ document.addEventListener('DOMContentLoaded', function () {
         }
 
         return `
-            <div class="pacey-cal-card pacey-cal-card--suggested ${synced ? 'pacey-cal-card--scheduled' : ''}" draggable="true" role="button" tabindex="0" data-action="view" data-date="${d.date}">
+            <div class="pacey-cal-card pacey-cal-card--suggested ${missed ? 'pacey-cal-card--missed' : synced ? 'pacey-cal-card--scheduled' : ''}" draggable="true" role="button" tabindex="0" data-action="view" data-date="${d.date}">
                 <span class="pacey-drag-handle" title="Drag to rearrange" aria-hidden="true">
                     <svg width="12" height="16" viewBox="0 0 12 16" fill="currentColor"><circle cx="4" cy="2" r="1.5"/><circle cx="8" cy="2" r="1.5"/><circle cx="4" cy="8" r="1.5"/><circle cx="8" cy="8" r="1.5"/><circle cx="4" cy="14" r="1.5"/><circle cx="8" cy="14" r="1.5"/></svg>
                 </span>
@@ -14482,7 +14511,8 @@ document.addEventListener('DOMContentLoaded', function () {
                     <div class="pacey-cal-card-title-row">
                         <span class="pacey-cal-card-title">${escapeHtml(formatWorkoutTitle(w.title || w.type))}</span>
                         <span class="pacey-run-tag ${tagClass}">${escapeHtml(w.type)}</span>
-                        ${synced ? '<span class="pacey-plan-scheduled-badge">Synced</span>' : ''}
+                        ${missed ? '<span class="pacey-cal-missed-label">Missed</span>'
+                            : synced ? '<span class="pacey-plan-scheduled-badge">Synced</span>' : ''}
                     </div>
                     <div class="pacey-cal-card-row">
                         <span class="pacey-cal-card-meta">${w.distance_km ? `${escapeHtml(planKm(w.distance_km))} km · ` : ''}${escapeHtml(pace)}/km</span>
@@ -15455,7 +15485,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     renderHrPaceScatter(acts);
                     // Same recovery as the foreground load — a post-race Plan
                     // page opened before the list landed gets its history now.
-                    refreshPostRacePlanIfVisible();
+                    repaintPlanIfVisible();
                 }
                 if (mileageResp.ok && mileageData.weeks) {
                     renderMileageChart(mileageData.weeks);

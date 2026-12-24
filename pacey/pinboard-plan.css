@@ -1091,14 +1091,20 @@
 #pacey-content .pacey-cal-date-dow { font-size: var(--pacey-text-label); }
 #pacey-content .pacey-cal-date-num { color: var(--pacey-plain-text); }
 
-/* Day rows: no dashed rules, the cards separate the days. A date column of
+/* Day rows: a dashed rule between days, so each date and its cards read as one
+   group. Today's tint is its own edge, so no rule touches it. A date column of
    dow / number / month stacked, so nothing wraps at 375px. */
 #pacey-content .pacey-cal-row {
     border-bottom: none;
-    padding: 0.35rem 0.5rem;
+    padding: 0.5rem;
+}
+#pacey-content .pacey-cal-row + .pacey-cal-row { border-top: 1px dashed var(--pacey-cal-rule); }
+#pacey-content .pacey-cal-row--today {
+    background: var(--pacey-accent-tint);
     border-radius: var(--pacey-plain-radius);
 }
-#pacey-content .pacey-cal-row--today { background: var(--pacey-accent-tint); }
+#pacey-content .pacey-cal-row + .pacey-cal-row--today,
+#pacey-content .pacey-cal-row--today + .pacey-cal-row { border-top-color: transparent; }
 #pacey-content .pacey-cal-date-value {
     flex-direction: column;
     gap: 0;
@@ -1109,8 +1115,8 @@
    inline, month dropped) and the card is just the word "Rest". */
 #pacey-content .pacey-cal-row--rest {
     align-items: center;
-    padding-top: 0.2rem;
-    padding-bottom: 0.2rem;
+    padding-top: 0.35rem;
+    padding-bottom: 0.35rem;
 }
 #pacey-content .pacey-cal-row--rest .pacey-cal-date,
 #pacey-content .pacey-cal-row--rest .pacey-cal-date-value {
@@ -1130,9 +1136,8 @@
 
 /* ---------------------------------------------------------------------
    5. CALENDAR CARDS — activity & workout cards
-   Planned workouts: plain surface + hairline border. Past runs: surface-2.
-   The crumpled-paper texture, hand-cut radius, tilt and pushpin that used
-   to dress these cards are gone.
+   Planned workouts: plain surface + hairline border. Finished runs:
+   crumpled paper. Missed workouts: an empty outline.
    --------------------------------------------------------------------- */
 #pacey-content .pacey-cal-card {
     position: relative;
@@ -1144,18 +1149,28 @@
     box-shadow: var(--pinboard-shadow-static);
 }
 
-/* Past runs: a flatter surface-2 card whose ink steps back, so they recede
-   against the planned sessions. (The old crumpled-paper tile and its per-row
-   offset rules were removed in the plain-base refresh.) */
+/* Finished runs: crumpled paper, so done and still-to-do are told apart at a
+   glance. The tile is seamless, and a wash of the card's grey sits over it as
+   the top layer. That wash is the strength dial (--pacey-crumple-wash, one per
+   theme): a thinner wash brings the folds up and costs the text contrast. The
+   ink is darker than other muted copy to stay readable over the creases. */
 #pacey-content .pacey-cal-card--past {
-    background: var(--pacey-plain-surface-2);
-    box-shadow: none;
+    background:
+        linear-gradient(var(--pacey-crumple-wash), var(--pacey-crumple-wash)),
+        url("/pacey/assets/textures/paper-crumple-tile.jpg") 0 0 / 180px 180px;
 }
+/* Start the tile somewhere else on each row, or every card shows the same
+   folds. Uneven steps, so it does not read as a pattern. */
+#pacey-content .pacey-cal-row:nth-child(6n+2) .pacey-cal-card--past { background-position: 0 0, 37px 112px; }
+#pacey-content .pacey-cal-row:nth-child(6n+3) .pacey-cal-card--past { background-position: 0 0, 118px 41px; }
+#pacey-content .pacey-cal-row:nth-child(6n+4) .pacey-cal-card--past { background-position: 0 0, 64px 156px; }
+#pacey-content .pacey-cal-row:nth-child(6n+5) .pacey-cal-card--past { background-position: 0 0, 151px 88px; }
+#pacey-content .pacey-cal-row:nth-child(6n+6) .pacey-cal-card--past { background-position: 0 0, 92px 19px; }
 #pacey-content .pacey-cal-card--past .pacey-cal-card-title,
-#pacey-content .pacey-cal-card--past .pacey-cal-card-meta,
-#pacey-content .pacey-cal-card--past .pacey-cal-card-desc,
-#pacey-content .pacey-cal-card--past .pacey-cal-card-pace { color: var(--pacey-plain-muted); }
-#pacey-content .pacey-cal-card--past .pacey-run-tag { filter: saturate(0.8); opacity: 0.9; }
+#pacey-content .pacey-cal-card--past .pacey-cal-card-meta {
+    color: color-mix(in srgb, var(--pacey-plain-text) 80%, var(--pacey-plain-muted));
+}
+#pacey-content .pacey-cal-card--past .pacey-run-tag { filter: saturate(0.8); }
 
 /* Rest days are not cards: just the word, muted. */
 #pacey-content .pacey-cal-card--rest {
@@ -1185,6 +1200,20 @@
    over the planned rule above (equal specificity, later in the file). */
 #pacey-content .pacey-cal-card--scheduled {
     border-color: var(--pacey-accent-green);
+}
+
+/* Missed workouts: the day has passed, so the card empties to an outline. */
+#pacey-content .pacey-cal-card--missed {
+    background: transparent;
+    border-style: dashed;
+    border-color: var(--pacey-cal-rule);
+    box-shadow: none;
+}
+#pacey-content .pacey-cal-card--missed .pacey-cal-card-title { color: var(--pacey-plain-muted); }
+.pacey-cal-missed-label {
+    font-family: var(--font-fuzzy);
+    font-size: var(--pacey-text-label);
+    color: var(--pacey-plain-muted);
 }
 
 /* Editing variant — the same card with an accent "in progress" edge. */
