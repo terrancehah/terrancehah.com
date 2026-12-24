@@ -266,18 +266,6 @@ document.addEventListener('DOMContentLoaded', function () {
         return entry;
     }
 
-    // Inject a stroke SVG inline into any host element — used by the loading
-    // overlay and by the plan build's headline. Inline rather than an <img>
-    // because iOS WebKit doesn't run CSS animations inside an SVG used as an
-    // image. Leaves the host empty if the fetch fails.
-    async function injectStroke(host, src) {
-        if (!host) return;
-        try {
-            const entry = await strokeSource(src);
-            if (entry.markup) host.innerHTML = entry.markup;
-        } catch (e) { /* leave the host empty */ }
-    }
-
     // Swap in a phrase by replacing the injected SVG. Re-creating the elements
     // restarts the stroke animation from the start, even for the same file.
     function setOverlayStroke(entry, msgIndex) {
@@ -1658,6 +1646,9 @@ document.addEventListener('DOMContentLoaded', function () {
             demoEphemeral = false;
             displayName = data.display_name;
             profileImageUrl = data.profile_image_url || '';
+            // Whoever used this browser before, start clean.
+            clearAccountStorage();
+            forgetAccountState();
             localStorage.setItem('pacey_session_token', sessionToken);
             // Cache profile data so the dashboard can render instantly on refresh
             localStorage.setItem('pacey_display_name', displayName || '');
@@ -1716,7 +1707,7 @@ document.addEventListener('DOMContentLoaded', function () {
             if (window.paceyCanonicalizeAppUrl) window.paceyCanonicalizeAppUrl();
             // Drop the demo course from memory (never from the server) so the
             // runner's own course can load in its place.
-            resetCourseLocal();
+            resetCourseLocal(true);
             // A completed login is confirmed auth — release any course insight
             // that deferred while the session was unproven. After the reset so
             // no read is issued for a course this account doesn't own.
@@ -1830,7 +1821,6 @@ document.addEventListener('DOMContentLoaded', function () {
             const resp = await apiCall('POST', 'onboarding', body, true);
             const data = await resp.json();
             if (!resp.ok) { window.PaceyOverlays?.toast(data.error || 'Failed to save race goal.', { tone: 'error' }); return; }
-            fileRaceResultToHistory(raceGoal);
             raceGoal = data.goal;
             if (!demoEphemeral) localStorage.setItem('pacey_race_goal', JSON.stringify(raceGoal));
             // Saving a real goal leaves no-goal mode on this device — the
@@ -1935,7 +1925,6 @@ document.addEventListener('DOMContentLoaded', function () {
             const resp = await apiCall('POST', 'onboarding', body, true);
             const data = await resp.json();
             if (!resp.ok) { window.PaceyOverlays?.toast(data.error || 'Failed to save race goal.', { tone: 'error' }); return; }
-            fileRaceResultToHistory(raceGoal);
             raceGoal = data.goal;
             if (!demoEphemeral) localStorage.setItem('pacey_race_goal', JSON.stringify(raceGoal));
             setGoalMode('race');
@@ -2103,8 +2092,7 @@ document.addEventListener('DOMContentLoaded', function () {
         requestAnimationFrame(resizeCourseMap);
 
         loadAllData(forceAIRefresh);
-        // Pull any course stored against this account (cross-device). No-op
-        // when a local copy already exists or the user is signed out.
+        // Pull the course stored against this account (cross-device).
         loadCourseRemote();
         // Pull the archived races and reveal the past-races entrance if there are
         // any. Separate from the course because the history carries full recaps.
@@ -3328,6 +3316,8 @@ document.addEventListener('DOMContentLoaded', function () {
             ? String(raceGoal.race_result.activity_id) : null;
         if (result) raceGoal.race_result = result;
         else delete raceGoal.race_result;
+        // Until the server confirms it, the result exists only here.
+        if (!window.__demoMode) raceGoal.race_result_unsaved = true;
         const newActivityId = result && result.activity_id != null
             ? String(result.activity_id) : null;
         // The server writes the run's read against the context it resolves, so
@@ -3364,42 +3354,30 @@ document.addEventListener('DOMContentLoaded', function () {
         loadRaceRecapProse(state, raceGoal);
 
         if (window.__demoMode) return;
-        try {
-            await apiCall('POST', 'coach-plan', { action: 'race-result', race_result: result });
-        } catch (err) {
-            // Offline — the local copy stands and the next link retries.
+        if (!await pushRaceResult()) {
+            window.PaceyOverlays?.toast("Your result isn't saved to your account yet. Pacey will try again.", { tone: 'error' });
         }
     }
 
-    // Keep a finished race when the runner moves on to a new goal. The goal is
-    // overwritten on every save, so without this the result would vanish the
-    // moment they set the next target — and the race they just ran is exactly
-    // what they would want to look back at.
-    const RACE_HISTORY_KEY = 'pacey_race_history_v1';
-
-    function fileRaceResultToHistory(goal) {
-        // An ephemeral demo's finishes never enter the account's archive.
-        if (demoEphemeral) return;
-        if (!goal || !goal.race_result) return;
+    // Send the result held here to the account. While that has not worked the
+    // goal keeps its race_result_unsaved mark, so reconcileServerRaceGoal sends
+    // it again instead of replacing it with the server's older copy.
+    async function pushRaceResult() {
+        const goal = raceGoal;
+        const result = goal.race_result || null;
         try {
-            const raw = localStorage.getItem(RACE_HISTORY_KEY);
-            const parsed = raw ? JSON.parse(raw) : [];
-            const history = Array.isArray(parsed) ? parsed : [];
-            const entry = {
-                ...goal.race_result,
-                race_name: goal.race_name || goal.purpose || '',
-                time_target: goal.time_target || '',
-            };
-            // Keyed on date + finish time so re-saving an unchanged goal does not
-            // stack duplicates.
-            const key = `${entry.date}|${entry.duration_min}`;
-            if (!history.some(h => `${h.date}|${h.duration_min}` === key)) {
-                history.push(entry);
-                localStorage.setItem(RACE_HISTORY_KEY, JSON.stringify(history));
-            }
+            const resp = await apiCallWithAuthRetry('POST', 'coach-plan', { action: 'race-result', race_result: result });
+            if (!resp.ok) return false;
         } catch (err) {
-            // Quota or private mode — the recap simply does not carry forward.
+            return false;
         }
+        // Another result or goal may have been saved here in the meantime.
+        if (raceGoal !== goal || (goal.race_result || null) !== result) return true;
+        delete goal.race_result_unsaved;
+        try {
+            localStorage.setItem('pacey_race_goal', JSON.stringify(goal));
+        } catch (err) { /* quota or private mode */ }
+        return true;
     }
 
     // Candidate runs for the manual link: running activities within a week of
@@ -4405,14 +4383,14 @@ document.addEventListener('DOMContentLoaded', function () {
                         // (a 21.1 km course would run to 25), leaving dead space
                         // past the finish line.
                         max: rec.stats.distanceKm,
-                        title: { display: true, text: 'km', color: chartText, font: { family: chartFonts.body, size: 11 } },
-                        ticks: { color: chartText, font: { family: chartFonts.body, size: 10 }, maxTicksLimit: 6 },
+                        title: { display: true, text: 'km', color: chartText, font: { family: chartFonts.body, size: 13 } },
+                        ticks: { color: chartText, font: { family: chartFonts.body, size: 13 }, maxTicksLimit: 6 },
                         grid: { color: chartGrid, drawTicks: false },
                         border: { color: chartGrid },
                     },
                     y: {
-                        title: { display: true, text: 'm', color: chartText, font: { family: chartFonts.body, size: 11 } },
-                        ticks: { color: chartText, font: { family: chartFonts.body, size: 10 }, maxTicksLimit: 5 },
+                        title: { display: true, text: 'm', color: chartText, font: { family: chartFonts.body, size: 13 } },
+                        ticks: { color: chartText, font: { family: chartFonts.body, size: 13 }, maxTicksLimit: 5 },
                         grid: { color: chartGrid, drawTicks: false },
                         border: { color: chartGrid },
                     }
@@ -4428,7 +4406,7 @@ document.addEventListener('DOMContentLoaded', function () {
                         bodyColor: chartText,
                         borderColor: chartGrid,
                         borderWidth: 1,
-                        titleFont: { family: chartFonts.heading, size: 12 },
+                        titleFont: { family: chartFonts.heading, size: 13 },
                         bodyFont: { family: chartFonts.body, size: 13 },
                         titleSpacing: 4,
                         titleMarginBottom: 10,
@@ -5499,30 +5477,52 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // Cross-device sync, keyed by Garmin email server-side (same pattern as
     // the fitness snapshot). Only the distilled record is sent — never the file.
+    // `synced` marks a local copy the account is known to hold.
     async function saveCourseRemote() {
         if (window.__demoMode) return;
+        const record = courseRecord;
         try {
-            await apiCall('POST', 'coach-plan', { action: 'course', course: courseRecord });
+            const resp = await apiCallWithAuthRetry('POST', 'coach-plan', { action: 'course', course: record });
+            if (resp.ok && record && record === courseRecord) {
+                record.synced = true;
+                persistCourseLocal();
+            }
         } catch (e) {
             // Offline or signed out — the local copy still stands.
         }
     }
 
+    // Bring this device's course in line with the account's. The local copy
+    // paints first; the account's replaces it when it is newer, and a course
+    // removed on another device goes from here too.
     async function loadCourseRemote() {
         // No-goal mode has no race to attach a course to — skip the fetch.
         // demoEphemeral covers the init window before __demoMode is set, so a
         // forced demo visit never sends the account's token after its course.
-        if (window.__demoMode || demoEphemeral || courseRecord || isNoGoalMode()) return;
+        if (window.__demoMode || demoEphemeral || isNoGoalMode()) return;
+        const local = courseRecord;
         try {
             const resp = await apiCallWithAuthRetry('GET', 'coach-plan?action=course');
             const data = await resp.json();
-            if (resp.ok && data && data.course && data.course.version === 1) {
-                courseRecord = data.course;
-                renderCourseRecord();
-                persistCourseLocal();
+            // Uploaded, removed or signed out while this was loading.
+            if (!resp.ok || !data || courseRecord !== local || window.__demoMode) return;
+            const remote = data.course && data.course.version === 1 ? data.course : null;
+            if (!remote) {
+                if (local && local.synced) resetCourseLocal(true);
+                return;
             }
+            if (local && !(String(remote.savedAt || '') > String(local.savedAt || ''))) {
+                if (local.savedAt === remote.savedAt && !local.synced) {
+                    local.synced = true;
+                    persistCourseLocal();
+                }
+                return;
+            }
+            courseRecord = { ...remote, synced: true };
+            renderCourseRecord();
+            persistCourseLocal();
         } catch (e) {
-            // No stored course, or offline — the empty state stays.
+            // Offline — whatever is on screen stays.
         }
     }
 
@@ -5692,12 +5692,15 @@ document.addEventListener('DOMContentLoaded', function () {
 
     async function loadAllData(forceAIRefresh = false) {
         const isDemo = window.__demoMode;
+        showDataLoadNote('');
 
         if (isDemo) {
             // Use mock data — no API calls. Metrics/activity list/calendar
             // render immediately; the charts + AI pillars show a loading
             // state for DEMO_CHART_LOADING_MS to simulate the real fetch
             // before their values appear.
+            setReadinessFailed(false);
+            summaryErrors.forEach(el => el.hidden = true);
             renderMetrics(getMockMetrics());
             const mockActs = generateMockActivities();
             // Seed the shared activity store — the post-race detection reads it,
@@ -5779,6 +5782,8 @@ document.addEventListener('DOMContentLoaded', function () {
         // grow-from-zero animation is visible to the user (creating the
         // chart under the overlay would play the animation invisibly).
         let mileageWeeks = null;
+        let loaded = false;
+        let signedOut = false;
         try {
             // Metrics runs FIRST and alone. It is the endpoint that
             // authenticates to Garmin and stocks the shared Redis cache; the
@@ -5788,13 +5793,14 @@ document.addEventListener('DOMContentLoaded', function () {
             // and rotating-token race, which surfaced as empty activities and
             // missing charts. Sequencing guarantees the cache is warm first.
             const metricsResp = await apiCallWithAuthRetry('GET', 'metrics');
-            const metricsData = await metricsResp.json();
+            const metricsData = await metricsResp.json().catch(() => ({}));
             if (metricsResp.ok && metricsData.metrics) {
                 renderMetrics(metricsData.metrics);
                 writeSWRCache(METRICS_CACHE_KEY, metricsData.metrics);
             } else if (metricsResp.status === 401) {
                 // Genuine auth failure even after the silent retry — the
                 // Garmin session is dead, so ask the runner to log in again.
+                signedOut = true;
                 openLoginModal();
             }
 
@@ -5839,17 +5845,28 @@ document.addEventListener('DOMContentLoaded', function () {
                 mileageWeeks = mileageData.weeks;
                 writeSWRCache(MILEAGE_CACHE_KEY, mileageData.weeks);
             }
+            loaded = metricsResp.ok && activitiesResp.ok && mileageResp.ok;
         } catch (err) { console.error('Load error:', err); }
         hideOverlay();
         // Record the fetch time so the auto-refresh mechanism knows when
-        // the data was last refreshed from the API.
-        lastDataFetchTime = Date.now();
+        // the data was last refreshed from the API. A failed load is due
+        // again in a few minutes, not an hour.
+        lastDataFetchTime = loaded ? Date.now() : dataRetryTime();
+        if (signedOut) {
+            showDataLoadNote('Garmin needs you to sign in again.', 'Sign in', openLoginModal);
+        } else if (!loaded) {
+            showDataLoadNote(cachedMetrics.data
+                ? "Couldn't update from Garmin. Some numbers are from your last visit."
+                : "Couldn't load your Garmin data.", 'Try again', () => loadAllData());
+        }
 
         // Render the mileage chart now that the overlay is gone — its bars
         // grow from the x-axis to their final height as a visible entrance.
-        // Skip if already rendered from cache (stale-while-revalidate) to
-        // avoid replaying the entrance animation when fresh data matches.
-        if (mileageWeeks && !cachedMileage.data) renderMileageChart(mileageWeeks);
+        // Skip when the cached weeks already on screen are the same, to avoid
+        // replaying the entrance animation.
+        if (mileageWeeks && JSON.stringify(mileageWeeks) !== JSON.stringify(cachedMileage.data)) {
+            renderMileageChart(mileageWeeks);
+        }
 
         // AI radar + insight text load together — AI scores are the single
         // source of truth for both the radar chart and the pillar analysis.
@@ -5876,7 +5893,7 @@ document.addEventListener('DOMContentLoaded', function () {
             loadMoreBtn.disabled = true;
         }
         try {
-            const resp = await apiCall('GET', `activities?limit=${ACTIVITIES_PAGE_SIZE}&offset=${activitiesOffset}`);
+            const resp = await apiCallWithAuthRetry('GET', `activities?limit=${ACTIVITIES_PAGE_SIZE}&offset=${activitiesOffset}`);
             const data = await resp.json();
             if (resp.ok && data.activities) {
                 const newActs = data.activities;
@@ -5900,12 +5917,12 @@ document.addEventListener('DOMContentLoaded', function () {
                     loadMoreBtn.textContent = 'Load more';
                     loadMoreBtn.disabled = false;
                 }
-            } else if (loadMoreBtn) {
-                loadMoreBtn.textContent = 'Load more';
-                loadMoreBtn.disabled = false;
+            } else {
+                throw new Error(data.error || data.detail || `Status ${resp.status}`);
             }
         } catch (err) {
             console.error('Load more activities error:', err);
+            window.PaceyOverlays?.toast("Couldn't load more activities. Please try again.", { tone: 'error' });
             if (loadMoreBtn) {
                 loadMoreBtn.textContent = 'Load more';
                 loadMoreBtn.disabled = false;
@@ -7320,7 +7337,7 @@ document.addEventListener('DOMContentLoaded', function () {
                         bodyColor: chartText,
                         borderColor: chartIsDark ? '#4a4034' : '#ddd0b6',
                         borderWidth: 1,
-                        titleFont: { family: chartFonts.heading, size: 12 },
+                        titleFont: { family: chartFonts.heading, size: 13 },
                         bodyFont: { family: chartFonts.body, size: 14 },
                         // Standardized tooltip properties — shared across all
                         // Chart.js tooltips so they look identical regardless
@@ -8469,7 +8486,7 @@ document.addEventListener('DOMContentLoaded', function () {
                         bodyColor: chartText,
                         borderColor: chartIsDark ? '#4a4034' : '#ddd0b6',
                         borderWidth: 1,
-                        titleFont: { family: chartFonts.heading, size: 12 },
+                        titleFont: { family: chartFonts.heading, size: 13 },
                         bodyFont: { family: chartFonts.body, size: 14 },
                         displayColors: false,
                         padding: 8,
@@ -8595,7 +8612,7 @@ document.addEventListener('DOMContentLoaded', function () {
                         bodyColor: chartText,
                         borderColor: chartIsDark ? '#4a4034' : '#ddd0b6',
                         borderWidth: 1,
-                        titleFont: { family: chartFonts.heading, size: 12 },
+                        titleFont: { family: chartFonts.heading, size: 13 },
                         bodyFont: { family: chartFonts.body, size: 14 },
                         displayColors: false,
                         padding: 8,
@@ -8694,7 +8711,7 @@ document.addEventListener('DOMContentLoaded', function () {
             bodyColor: c.text,
             borderColor: c.tooltipBorder,
             borderWidth: 1,
-            titleFont: { family: c.fonts.heading, size: 12 },
+            titleFont: { family: c.fonts.heading, size: 13 },
             bodyFont: { family: c.fonts.body, size: 14 },
             padding: 8,
             cornerRadius: 3,
@@ -8825,14 +8842,14 @@ document.addEventListener('DOMContentLoaded', function () {
                 },
                 scales: {
                     x: {
-                        ticks: { font: { family: c.fonts.heading, size: 12 }, color: c.muted, maxTicksLimit: 5, maxRotation: 0 },
+                        ticks: { font: { family: c.fonts.heading, size: 13 }, color: c.muted, maxTicksLimit: 5, maxRotation: 0 },
                         grid: { display: false },
                     },
                     y: {
                         min: -yMax,
                         max: yMax,
                         ticks: {
-                            font: { family: c.fonts.heading, size: 12 },
+                            font: { family: c.fonts.heading, size: 13 },
                             color: c.muted,
                             stepSize: yMax,
                             callback: (v) => (v === 0 ? 'normal' : v > 0 ? 'better' : 'worse'),
@@ -8942,7 +8959,7 @@ document.addEventListener('DOMContentLoaded', function () {
                             min: Math.floor((lo - pad) / (s.decimals ? 1 : 100)) * (s.decimals ? 1 : 100),
                             max: Math.ceil((hi + pad) / (s.decimals ? 1 : 100)) * (s.decimals ? 1 : 100),
                             ticks: {
-                                font: { family: c.fonts.heading, size: 11 },
+                                font: { family: c.fonts.heading, size: 13 },
                                 color: c.muted,
                                 maxTicksLimit: 3,
                                 callback: (v) => fmt(v, 0),
@@ -8969,13 +8986,6 @@ document.addEventListener('DOMContentLoaded', function () {
         'lactate_threshold', 'aerobic_endurance', 'running_economy',
         'strength_durability', 'vo2max_speed', 'fatigue_resistance'
     ];
-
-    async function loadRadarData() {
-        // Radar chart now uses AI radar scores as the single source of truth.
-        // This function is kept for backward compatibility but delegates to loadAISummary
-        // which fetches ai-radar and renders both the chart and the insight text.
-        loadAISummary();
-    }
 
     // Scroll to the pillar card matching a radar dimension. The chart decides
     // the scope: the review modal's cards live in its own grid, while on the
@@ -9473,6 +9483,33 @@ document.addEventListener('DOMContentLoaded', function () {
         el.appendChild(button);
     }
 
+    // The stand-in scores drawn while loading must never be left on screen as if
+    // they were a reading, so a failed load takes the chart down.
+    function setReadinessFailed(failed) {
+        if (failed) {
+            radarCharts.forEach(c => c.destroy());
+            radarCharts = [];
+        }
+        $$('.pacey-readiness-card .pacey-radar-wrap').forEach(el => { el.hidden = failed; });
+        const bigPicture = $('#pacey-big-picture-section');
+        if (bigPicture) bigPicture.hidden = failed;
+    }
+
+    // One note above every page when Garmin data did not load, with the way out.
+    function showDataLoadNote(message, label, action) {
+        const el = $('#pacey-load-note');
+        if (!el) return;
+        el.textContent = message;
+        el.hidden = !message;
+        if (!message) return;
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'pacey-btn pacey-btn-secondary pacey-btn-inline pacey-load-retry';
+        button.textContent = label;
+        button.addEventListener('click', () => action());
+        el.appendChild(button);
+    }
+
     async function loadAISummary(forceRefresh = false) {
         // Post-race the six-area analysis has nothing left to measure: it scores
         // fitness toward a race that has already happened. The recap takes its
@@ -9486,6 +9523,8 @@ document.addEventListener('DOMContentLoaded', function () {
             applyGoalModeChrome();
             return;
         }
+        setReadinessFailed(false);
+        summaryErrors.forEach(el => el.hidden = true);
         const postRace = postRaceState(raceGoal, fullActivitiesLoaded);
         applyRaceRecapMode(postRace, raceGoal);
         if (postRace.isPostRace) {
@@ -9515,7 +9554,6 @@ document.addEventListener('DOMContentLoaded', function () {
         showRadarSkeleton(true);
         showPillarsSkeleton();
         showOverallInsightSkeleton(true);
-        summaryErrors.forEach(el => el.hidden = true);
         refreshAnalysisBtn.hidden = true;
 
         try {
@@ -9534,8 +9572,9 @@ document.addEventListener('DOMContentLoaded', function () {
                 if (keep) {
                     writeAICache(keep);
                     renderAISummary(keep);
-                } else if (overallInsightSkeleton) {
-                    overallInsightSkeleton.hidden = true;
+                } else {
+                    if (overallInsightSkeleton) overallInsightSkeleton.hidden = true;
+                    setReadinessFailed(true);
                 }
                 summaryErrors.forEach(el => showLoadError(el, 'Failed to load insights.',
                     () => loadAISummary(forceRefresh), limited));
@@ -9558,6 +9597,7 @@ document.addEventListener('DOMContentLoaded', function () {
         } catch (err) {
             showRadarSkeleton(false);
             if (overallInsightSkeleton) overallInsightSkeleton.hidden = true;
+            setReadinessFailed(true);
             summaryErrors.forEach(el => showLoadError(el, 'Network error. Check your connection.',
                 () => loadAISummary(forceRefresh)));
             pillarsContents.forEach(el => el.hidden = true);
@@ -10927,9 +10967,6 @@ document.addEventListener('DOMContentLoaded', function () {
         setEditGoalSavePending(true);
         setButtonLoading(editGoalBtn, true);
         try {
-            // A new goal replaces the old one, so a finished race on the old goal
-            // is filed to history before it is overwritten.
-            fileRaceResultToHistory(raceGoal);
             // In demo mode, save locally without an API call
             if (window.__demoMode) {
                 raceGoal = { ...body, saved_at: new Date().toISOString() };
@@ -11548,6 +11585,7 @@ document.addEventListener('DOMContentLoaded', function () {
     // button's position using CSS transform animation
     function openChatPopup() {
         chatFab.classList.add('pacey-chat-fab--hidden');
+        chatPopup.inert = false;
         chatPopup.classList.add('pacey-chat-popup--open');
         chatPopupOpen = true;
         // Focus the close button after the expand animation settles
@@ -11558,6 +11596,7 @@ document.addEventListener('DOMContentLoaded', function () {
     // the FAB again after the animation completes
     function closeChatPopup() {
         chatPopup.classList.remove('pacey-chat-popup--open');
+        chatPopup.inert = true;
         chatPopupOpen = false;
         // Show the FAB after the collapse animation finishes
         setTimeout(() => {
@@ -11656,19 +11695,6 @@ document.addEventListener('DOMContentLoaded', function () {
         const resp = await apiCall('DELETE', 'check-session?all=1');
         const data = await resp.json().catch(() => ({}));
         if (!resp.ok || data.deleted !== true) return limitMessage(resp, data) || "Couldn't delete your data. Please try again.";
-        // Theme and install-prompt markers belong to the browser and stay.
-        [
-            'pacey_session_token', 'pacey_race_goal', 'pacey_display_name',
-            'pacey_profile_image_url', 'pacey_goal_mode', 'pacey_pace_reference',
-            'pacey_race_recap_v1', 'pacey_race_history_v1', 'pacey_course_v1',
-            'pacey_metrics_cache_v3', 'pacey_mileage_cache_v3',
-            'pacey_ai_radar_cache_v3', 'pacey_coach_plan_cache_v5', 'pacey_coach_prefs',
-        ].forEach(key => localStorage.removeItem(key));
-        coachPrefs = readCoachPrefs();
-        pastRaces = null;
-        selectedPastRaceKey = null;
-        selectedPastRaceIndex = null;
-        activityInsights.clear();
         clearLocalSession();
         return '';
     }
@@ -11761,6 +11787,30 @@ document.addEventListener('DOMContentLoaded', function () {
         clearLocalSession();
     }
 
+    // Remove everything this browser holds for the signed-in account, so the
+    // next runner to sign in here never sees it. Theme and install-prompt
+    // markers belong to the browser and stay.
+    function clearAccountStorage() {
+        if (demoEphemeral) return;
+        [
+            'pacey_session_token', 'pacey_race_goal', 'pacey_display_name',
+            'pacey_profile_image_url', 'pacey_goal_mode', 'pacey_pace_reference',
+            'pacey_race_recap_v1', 'pacey_race_history_v1', 'pacey_course_v1',
+            'pacey_metrics_cache_v3', 'pacey_mileage_cache_v3',
+            'pacey_ai_radar_cache_v3', 'pacey_coach_plan_cache_v5', 'pacey_coach_prefs',
+        ].forEach(key => localStorage.removeItem(key));
+    }
+
+    // The same for what is held in memory.
+    function forgetAccountState() {
+        coachPrefs = readCoachPrefs();
+        pastRaces = null;
+        clearPastRaceSelection();
+        activityInsights.clear();
+        fullActivitiesLoaded = [];
+        activitiesOffset = null;
+    }
+
     // Forget the signed-in account in this browser and return to the demo.
     function clearLocalSession() {
         sessionToken = ''; displayName = 'Demo Runner'; raceGoal = null; profileImageUrl = '';
@@ -11784,12 +11834,8 @@ document.addEventListener('DOMContentLoaded', function () {
         coachSyncedDates.clear();
         // Clear all cached session data so the next load starts fresh —
         // unless this is an ephemeral demo, where none of it is ours.
-        if (!demoEphemeral) {
-            localStorage.removeItem('pacey_session_token');
-            localStorage.removeItem('pacey_race_goal');
-            localStorage.removeItem('pacey_display_name');
-            localStorage.removeItem('pacey_profile_image_url');
-        }
+        clearAccountStorage();
+        forgetAccountState();
         // The no-goal tombstone is account state — it follows the account,
         // not the browser, so it is re-read on the next login rather than
         // kept here.
@@ -12069,7 +12115,11 @@ document.addEventListener('DOMContentLoaded', function () {
     // An older payload has the pace values but no current_*_runs, which renders
     // as "no recent easy/quality runs — goal-based reference only" even though
     // the runner has them. Reject it so the plan is re-pulled.
+    // A plan reviewed in another week is out of date too: sign-in and the
+    // session check hand over the account's saved plan whatever its age.
     function coachCacheIsUsable(data) {
+        const reviewed = data && data.plan && data.plan.review_week_start;
+        if (reviewed && reviewed !== currentPlanWeekKey()) return false;
         const f = data && data.plan && data.plan.fitness;
         return !f || Array.isArray(f.current_easy_runs);
     }
@@ -13360,10 +13410,13 @@ document.addEventListener('DOMContentLoaded', function () {
             // Sendable: today/future, non-rest, with a workout, and not
             // already synced with the current content (edits change the
             // fingerprint, so an updated workout is sendable again).
+            // A day whose synced workout has moved away also needs a sync, to
+            // take the old one off the Garmin calendar.
             const sendable = week.filter(day =>
-                day.date >= todayKey && day.plan && !day.plan.is_rest
-                && day.plan.workout
-                && coachSyncedDates.get(day.date) !== workoutFingerprint(day.plan.workout));
+                day.date >= todayKey && day.plan
+                && (day.plan.is_rest || !day.plan.workout
+                    ? coachSyncedDates.has(day.date)
+                    : coachSyncedDates.get(day.date) !== workoutFingerprint(day.plan.workout)));
             // Only the current week gets a button, and only when there
             // is something to sync — future weeks are preview-only and show
             // no button at all (a disabled one would just confuse the runner).
@@ -14373,7 +14426,7 @@ document.addEventListener('DOMContentLoaded', function () {
         }
 
         return `
-            <div class="pacey-cal-card pacey-cal-card--suggested ${synced ? 'pacey-cal-card--scheduled' : ''}" draggable="true" data-action="view" data-date="${d.date}">
+            <div class="pacey-cal-card pacey-cal-card--suggested ${synced ? 'pacey-cal-card--scheduled' : ''}" draggable="true" role="button" tabindex="0" data-action="view" data-date="${d.date}">
                 <span class="pacey-drag-handle" title="Drag to rearrange" aria-hidden="true">
                     <svg width="12" height="16" viewBox="0 0 12 16" fill="currentColor"><circle cx="4" cy="2" r="1.5"/><circle cx="8" cy="2" r="1.5"/><circle cx="4" cy="8" r="1.5"/><circle cx="8" cy="8" r="1.5"/><circle cx="4" cy="14" r="1.5"/><circle cx="8" cy="14" r="1.5"/></svg>
                 </span>
@@ -14586,20 +14639,74 @@ document.addEventListener('DOMContentLoaded', function () {
         if (e.target.closest('.pacey-drag-handle')) e.preventDefault();
     });
 
-    function moveWorkout(sourceDate, targetDate) {
+    // One move is saved at a time, so the account's copy always ends up in the
+    // order the runner made them.
+    let planMoveSaving = false;
+
+    async function moveWorkout(sourceDate, targetDate) {
         if (!coachPlanData || !coachPlanData.plan || sourceDate === targetDate) return;
-        const days = coachPlanData.plan.days;
-        const sourceDay = days.find(x => x.date === sourceDate);
-        const targetDay = days.find(x => x.date === targetDate);
+        const toast = (text) => window.PaceyOverlays?.toast(text, { tone: 'error' });
+        const plan = coachPlanData.plan;
+        const sourceDay = plan.days.find(x => x.date === sourceDate);
+        const targetDay = plan.days.find(x => x.date === targetDate);
         if (!sourceDay || !targetDay || !sourceDay.workout) return;
+        if (coachGenerating) { toast('Your plan is still loading. Try again once every week is in.'); return; }
+        if (planMoveSaving) { toast('Still saving your last move. Try again in a moment.'); return; }
+        if ([sourceDay, targetDay].some(d => d.workout && d.workout.type === 'Race')) {
+            toast("Race day can't be moved.");
+            return;
+        }
+        if (targetDate < localDateKey(demoClockNow())) { toast("That day has already passed."); return; }
+
         // Swap the workout and rest state between the two days
-        const workout = sourceDay.workout;
-        const isRest = sourceDay.is_rest;
-        sourceDay.workout = targetDay.workout;
-        sourceDay.is_rest = targetDay.is_rest;
-        targetDay.workout = workout;
-        targetDay.is_rest = isRest;
-        renderCoachCalendar(coachPlanData);
+        const swap = () => {
+            [sourceDay.workout, targetDay.workout] = [targetDay.workout, sourceDay.workout];
+            [sourceDay.is_rest, targetDay.is_rest] = [targetDay.is_rest, sourceDay.is_rest];
+        };
+        const repaint = () => {
+            if (coachPlanData && coachPlanData.plan === plan) renderCoachCalendar(coachPlanData);
+        };
+        swap();
+        repaint();
+        if (window.__demoMode) return;
+
+        planMoveSaving = true;
+        const cacheKey = getCoachCacheKey();
+        try {
+            const resp = await apiCallWithAuthRetry('POST', 'coach-plan', {
+                action: 'move', date: sourceDate, to_date: targetDate, today: localDateIso(),
+            });
+            const data = await resp.json().catch(() => ({}));
+            if (!resp.ok) throw new Error(data.error || data.detail || `Status ${resp.status}`);
+            plan.moved_at = data.moved_at;
+            // Only while this is still the account and plan on this device.
+            if (coachPlanData && coachPlanData.plan === plan && getCoachCacheKey() === cacheKey) {
+                writeCoachCache(coachPlanData);
+            }
+        } catch (err) {
+            console.warn('Workout move failed:', err);
+            swap();
+            repaint();
+            toast("Couldn't save that move, so the workout is back where it was.");
+        } finally {
+            planMoveSaving = false;
+        }
+    }
+
+    // Take over moves made on another device. The session check carries the
+    // account's saved plan; only the days change, and only within the same plan.
+    function adoptServerPlanMoves(data) {
+        const theirs = data && data.cached_coach_plan && data.cached_coach_plan.plan;
+        const mine = coachPlanData || readCoachCache();
+        if (!theirs || !theirs.moved_at || !mine || !mine.plan || planMoveSaving || coachGenerating) return;
+        const same = ['plan_start', 'review_week_start', 'total_plan_days', 'race_date']
+            .every(k => theirs[k] === mine.plan[k]) && (theirs.days || []).length === (mine.plan.days || []).length;
+        if (!same || theirs.moved_at <= (mine.plan.moved_at || '')) return;
+        const next = { ...mine, plan: { ...mine.plan, days: theirs.days, moved_at: theirs.moved_at } };
+        writeCoachCache(next);
+        if (!coachPlanData) return;
+        coachPlanData = next;
+        if (coachLoaded && getPageFromHash() === 'plan' && !coachEditingDate) renderCoachCalendar(coachPlanData);
     }
 
     coachCalendarEl.addEventListener('click', (e) => {
@@ -14637,6 +14744,13 @@ document.addEventListener('DOMContentLoaded', function () {
             day.workout = { type: 'Easy', title: 'Easy Run', description: 'Easy aerobic run.', distance_km: 5, duration_min: 35, intensity: 'easy', target_pace_min_per_km: zones['Easy'] || '6:30' };
         }
         renderCoachCalendar(coachPlanData);
+    });
+
+    coachCalendarEl.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        if (!e.target.matches('.pacey-cal-card[data-action="view"]')) return;
+        e.preventDefault();
+        openWorkoutSheet(e.target.getAttribute('data-date'));
     });
 
     // Workout detail sheet — slides up from the bottom when a suggested
@@ -14890,6 +15004,12 @@ document.addEventListener('DOMContentLoaded', function () {
             // in the sync receipt — a later edit changes it and makes the
             // workout sendable again.
             .map(d => ({ date: d.date, workout: d.workout, fingerprint: workoutFingerprint(d.workout) }));
+        // Days whose synced workout has moved away. Sent without a workout, so
+        // the server takes the old one off the Garmin calendar.
+        const emptied = coachPlanData.plan.days
+            .filter(d => (d.is_rest || !d.workout) && coachSyncedDates.has(d.date)
+                && d.date >= todayKey && d.date >= weekStart && d.date <= weekEnd)
+            .map(d => ({ date: d.date, workout: null }));
         const statusEl = btn.nextElementSibling;
         // The status line now only carries messages that need explaining, so
         // it is shown in the error tone rather than the old success green.
@@ -14899,7 +15019,7 @@ document.addEventListener('DOMContentLoaded', function () {
             statusEl.hidden = false;
         };
 
-        if (!days.length) {
+        if (!days.length && !emptied.length) {
             statusEl.textContent = 'Nothing to send for this week.';
             statusEl.classList.remove('pacey-coach-schedule-status--error');
             statusEl.hidden = false;
@@ -14922,6 +15042,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
         // Demo mode: simulate success without touching Garmin
         if (window.__demoMode) {
+            emptied.forEach(d => coachSyncedDates.delete(d.date));
             days.forEach(d => coachSyncedDates.set(d.date, workoutFingerprint(d.workout)));
             btn.hidden = true;
             renderCoachCalendar(coachPlanData);
@@ -14929,11 +15050,11 @@ document.addEventListener('DOMContentLoaded', function () {
         }
 
         try {
-            const resp = await apiCall('POST', 'coach-plan', { action: 'schedule', days, today: localDateIso() });
+            const resp = await apiCall('POST', 'coach-plan', { action: 'schedule', days: [...days, ...emptied], today: localDateIso() });
             const data = await resp.json();
             if (!resp.ok) {
                 console.warn('Schedule request failed:', data.error || resp.status);
-                setStatus('Could not send workouts to Garmin. Please try again.');
+                setStatus(limitMessage(resp, data) || 'Could not send workouts to Garmin. Please try again.');
             } else {
                 // The server's persisted receipts are canonical — reloads and
                 // other devices read the same "Synced" badges from them.
@@ -14942,6 +15063,10 @@ document.addEventListener('DOMContentLoaded', function () {
                     // Defensive fallback for a response without receipts —
                     // record the fingerprints we just sent so badges update.
                     days.forEach(d => coachSyncedDates.set(d.date, d.fingerprint));
+                }
+                const leftCount = (data.not_removed || []).length;
+                if (leftCount) {
+                    window.PaceyOverlays?.toast(`${leftCount} old workout${leftCount !== 1 ? 's are' : ' is'} still on your Garmin calendar. Delete ${leftCount !== 1 ? 'them' : 'it'} in Garmin Connect.`, { tone: 'error', duration: 8000 });
                 }
                 const errorCount = (data.errors || []).length;
                 if (errorCount) {
@@ -14989,6 +15114,14 @@ document.addEventListener('DOMContentLoaded', function () {
         const serverMode = data && data.goal_mode === 'no_goal' ? 'no_goal'
             : (serverGoal ? 'race' : '');
         const noGoalFlip = (serverMode === 'no_goal') !== (goalMode === 'no_goal');
+        // A race result this device could not save yet belongs to this same
+        // goal: send it again and keep it.
+        if (raceGoal && raceGoal.race_result_unsaved && serverGoal
+                && serverGoal.saved_at === raceGoal.saved_at) {
+            if (serverMode !== goalMode) setGoalMode(serverMode);
+            pushRaceResult();
+            return false;
+        }
         if (!noGoalFlip && raceGoalsMatch(raceGoal, serverGoal)) {
             if (serverMode !== goalMode) setGoalMode(serverMode);
             return false;
@@ -15063,6 +15196,7 @@ document.addEventListener('DOMContentLoaded', function () {
             courseAuthReady();
             // Receipts update the badges without touching the loaded plan.
             applyCoachSyncHistory(data);
+            if (!changed) adoptServerPlanMoves(data);
             return changed;
         } catch (err) {
             console.warn('Goal refresh failed — keeping the cached goal', err);
@@ -15111,7 +15245,11 @@ document.addEventListener('DOMContentLoaded', function () {
         // Verify session in the background — if invalid, fall back to demo mode
         apiCall('GET', 'check-session').then(async (resp) => {
             const data = await resp.json();
-            if (data.valid) {
+            // Only a clear "not valid" ends the session. Anything else is the
+            // server having trouble, handled like a lost connection below.
+            const expired = resp.status === 401 || (resp.ok && data.valid === false);
+            if (!expired && !(resp.ok && data.valid)) throw new Error(`Session check failed: ${resp.status}`);
+            if (!expired) {
                 // Update with fresh data from the server
                 displayName = data.display_name || displayName;
                 profileImageUrl = data.profile_image_url || profileImageUrl;
@@ -15144,6 +15282,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 if (data.cached_coach_plan && !readCoachCache()) {
                     writeCoachCache(data.cached_coach_plan);
                 }
+                adoptServerPlanMoves(data);
             } else {
                 // Session expired — clear the account keys. An explicit
                 // ?entry=login visit keeps the login modal it was promised
@@ -15152,10 +15291,8 @@ document.addEventListener('DOMContentLoaded', function () {
                 // back there flagged signed-out rather than silently
                 // dropping into the demo.
                 sessionToken = '';
-                localStorage.removeItem('pacey_session_token');
-                localStorage.removeItem('pacey_race_goal');
-                localStorage.removeItem('pacey_display_name');
-                localStorage.removeItem('pacey_profile_image_url');
+                clearAccountStorage();
+                forgetAccountState();
                 // The mode travels with the account — an expired session
                 // leaves nothing to show it against in demo mode.
                 setGoalMode('');
@@ -15177,10 +15314,10 @@ document.addEventListener('DOMContentLoaded', function () {
                 }
             }
         }).catch(() => {
-            // Network error — keep showing the cached dashboard.
+            // Network or server error — keep showing the cached dashboard.
             // The user can still see their data; API calls will retry on the
             // next interaction. Don't flash demo mode for a transient error.
-            console.warn('Session check failed (network error) — showing cached data');
+            console.warn('Session check failed — showing cached data');
         });
     } else {
         // No usable saved session — run the demo as the backdrop either
@@ -15210,6 +15347,12 @@ document.addEventListener('DOMContentLoaded', function () {
     // =========================================================================
 
     const AUTO_REFRESH_INTERVAL_MS = 60 * 60 * 1000; // 1 hour — matches SWR TTL
+    const FAILED_LOAD_RETRY_MS = 5 * 60 * 1000;
+
+    // The "last fetched" time that makes the next refresh due in five minutes.
+    function dataRetryTime() {
+        return Date.now() - AUTO_REFRESH_INTERVAL_MS + FAILED_LOAD_RETRY_MS;
+    }
 
     // Re-fetch if enough time has passed since the last fetch. Guards
     // against concurrent refreshes and demo mode.
@@ -15248,6 +15391,7 @@ document.addEventListener('DOMContentLoaded', function () {
                         syncPaceReference(activitiesData.pace_reference);
                     }
                     fullActivitiesLoaded = acts;
+                    activitiesLoaded = true;
                     activitiesOffset = activitiesData.next_offset;
                     const more = $('#pacey-load-more-activities');
                     if (more) more.hidden = activitiesOffset == null;
@@ -15263,7 +15407,10 @@ document.addEventListener('DOMContentLoaded', function () {
                     renderMileageChart(mileageData.weeks);
                     writeSWRCache(MILEAGE_CACHE_KEY, mileageData.weeks);
                 }
+                if (metricsResp.ok && activitiesResp.ok && mileageResp.ok) showDataLoadNote('');
+                else lastDataFetchTime = dataRetryTime();
             } catch (err) {
+                lastDataFetchTime = dataRetryTime();
                 // Network error during background refresh — silently skip.
                 // The user still sees the cached data; next manual reload
                 // or tab switch will retry.

@@ -224,7 +224,7 @@
         --pinboard-pin: #b83b2e;
         --pinboard-pin-blue: #2f6fb0;
         /* Trajectory status inks — darkened from the app accents so they
-           clear 4.5:1 on the cream paper (used by the plan's status stamp,
+           clear 4.5:1 on the light plan card (used by the status stamp,
            the pace ruler and the old trajectory label). */
         --pinboard-status-on-track: #245a33;
         --pinboard-status-behind: #8a3a1e;
@@ -274,13 +274,12 @@
         --pinboard-peg-spring-edge: #5f6368;
         --pinboard-pin: #8f2f24;
         --pinboard-pin-blue: #2a5d92;
-        /* Trajectory status inks — darkened from the app accents so they
-           clear 4.5:1 on the cream paper (used by the plan's status stamp,
-           the pace ruler and the old trajectory label). */
-        --pinboard-status-on-track: #245a33;
-        --pinboard-status-behind: #8a3a1e;
-        --pinboard-status-ahead: #1f5a7a;
-        --pinboard-status-mixed: #8a6313;
+        /* Trajectory status inks — lightened so they clear 4.5:1 on the dark
+           plan card (used by the status stamp and the pace ruler). */
+        --pinboard-status-on-track: #7cc492;
+        --pinboard-status-behind: #f0a184;
+        --pinboard-status-ahead: #8cc4e6;
+        --pinboard-status-mixed: #e0b860;
         --pinboard-underline: #d98b74;
         --pinboard-sketch-underline: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='14' viewBox='0 0 240 14'%3E%3Cpath d='M5 8 C 70 5.5, 150 9.5, 235 7' fill='none' stroke='%23d98b74' stroke-width='4.5' stroke-linecap='round'/%3E%3C/svg%3E");
         --pinboard-shadow: 0 1px 1px rgba(0, 0, 0, 0.4), 0 0.5rem 0.8rem rgba(0, 0, 0, 0.45), 0 1.4rem 1.8rem rgba(0, 0, 0, 0.4);

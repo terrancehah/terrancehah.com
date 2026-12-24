@@ -24,22 +24,7 @@
     gap: var(--pacey-space-md);
 }
 
-.pacey-plan-header-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--pacey-space-md);
-}
-
-.pacey-plan-header-row .pacey-refresh-btn {
-    width: auto;
-    min-height: var(--pacey-btn-height-secondary);
-    padding: 0.4rem 1rem;
-    font-size: var(--pacey-text-label);
-}
-
-.pacey-coach-loading,
-.pacey-coach-empty {
+.pacey-coach-loading {
     font-family: var(--font-fuzzy);
     font-size: var(--pacey-text-subheading);
     color: var(--pacey-muted);
@@ -52,60 +37,6 @@
     text-align: center;
 }
 
-/* Circling halo — a rotating conic gradient ring around the loading
-   container. Uses a ::before pseudo-element positioned slightly outside
-   the container, with a conic gradient that sweeps from transparent to
-   the blue accent. The container's own background sits on top via
-   z-index stacking so only the ring halo is visible. The rotation
-   runs on a 2s linear loop, synchronized with the shimmer text. */
-.pacey-coach-loading--active {
-    position: relative;
-    border-color: transparent;
-    overflow: hidden;
-}
-
-.pacey-coach-loading--active::before {
-    content: '';
-    position: absolute;
-    inset: -0.125rem;
-    border-radius: inherit;
-    /* Tight comet: the lit band is 72%-90% (about 65 degrees) with a
-       symmetric fade, so only ONE arc is visible at a time. The old
-       60%-100% band wrapped across the 0-degree point, stretching from
-       the bottom edge to the top edge at once — reading as two halos. */
-    background: conic-gradient(
-        from 0deg,
-        transparent 0%,
-        transparent 72%,
-        var(--pacey-blue) 82%,
-        transparent 90%,
-        transparent 100%
-    );
-    animation: pacey-halo-spin 2s linear infinite;
-    z-index: 0;
-}
-
-/* Keep the shimmer text above the rotating halo */
-.pacey-coach-loading--active > * {
-    position: relative;
-    z-index: 1;
-}
-
-/* Solid background layer to mask the inner part of the conic gradient
-   so only the ring shows */
-.pacey-coach-loading--active::after {
-    content: '';
-    position: absolute;
-    inset: 0.0625rem;
-    border-radius: calc(var(--pacey-radius) - 0.0625rem);
-    background: var(--pacey-surface);
-    z-index: 0;
-}
-
-@keyframes pacey-halo-spin {
-    from { transform: rotate(0deg); }
-    to   { transform: rotate(360deg); }
-}
 
 /* ---- Plan page loading skeleton ---- */
 /* A light aura revolving around the loading container's border (adapted
@@ -512,30 +443,6 @@
     color: var(--pacey-text);
 }
 
-.pacey-plan-trajectory-dot {
-    width: 0.5rem;
-    height: 0.5rem;
-    border-radius: 50%;
-    background: var(--pacey-accent-green);
-    flex: none;
-}
-
-.pacey-plan-trajectory--behind .pacey-plan-trajectory-dot { background: var(--pacey-accent-amber); }
-.pacey-plan-trajectory--ahead .pacey-plan-trajectory-dot { background: var(--pacey-blue); }
-.pacey-plan-trajectory--mixed .pacey-plan-trajectory-dot { background: var(--pacey-accent-amber); }
-
-.pacey-plan-trajectory-label {
-    font-weight: 700;
-    font-size: var(--pacey-text-label);
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    color: var(--pacey-accent-green);
-}
-
-.pacey-plan-trajectory--behind .pacey-plan-trajectory-label { color: var(--pacey-accent-amber); }
-.pacey-plan-trajectory--ahead .pacey-plan-trajectory-label { color: var(--pacey-blue); }
-.pacey-plan-trajectory--mixed .pacey-plan-trajectory-label { color: var(--pacey-accent-amber); }
-
 .pacey-plan-trajectory-note {
     grid-column: 1 / -1;
     color: var(--pacey-muted);
@@ -546,156 +453,7 @@
     justify-self: start;
 }
 
-/* ---- Last 2 weeks history ---- */
-.pacey-coach-history {
-    display: flex;
-    flex-direction: column;
-    gap: var(--pacey-space-lg);
-}
 
-.pacey-history-day {
-    display: flex;
-    flex-direction: column;
-    gap: 0.4rem;
-}
-
-.pacey-history-day-header {
-    font-family: var(--font-fuzzy);
-    font-weight: 400;
-    font-size: var(--pacey-text-label);
-    color: var(--pacey-navy);
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-}
-
-.pacey-history-run {
-    background: var(--pacey-surface);
-    border: 0.0625rem solid var(--pacey-border);
-    border-radius: var(--pacey-radius-sm);
-    padding: 0.6rem 0.75rem;
-}
-
-.pacey-history-run-main {
-    display: flex;
-    align-items: center;
-    gap: var(--pacey-space-sm);
-    flex-wrap: wrap;
-}
-
-.pacey-history-run-type {
-    font-family: var(--font-fuzzy);
-    font-weight: 400;
-    font-size: var(--pacey-text-caption);
-    color: var(--pacey-blue);
-    background: var(--pacey-light);
-    padding: 0.15rem 0.5rem;
-    border-radius: 62.5rem;
-    text-transform: uppercase;
-    letter-spacing: 0.03em;
-}
-
-.pacey-history-run-name {
-    font-family: var(--font-fuzzy);
-    font-weight: 400;
-    font-size: var(--pacey-text-body);
-    color: var(--pacey-text);
-}
-
-.pacey-history-run-meta {
-    font-family: var(--font-fuzzy);
-    font-size: var(--pacey-text-label);
-    color: var(--pacey-muted);
-}
-
-.pacey-history-run-toggle {
-    margin-left: auto;
-    background: none;
-    border: none;
-    cursor: pointer;
-    font-family: var(--font-fuzzy);
-    font-weight: 400;
-    font-size: var(--pacey-text-label);
-    color: var(--pacey-blue);
-    min-height: var(--pacey-btn-height-secondary);
-    min-width: var(--pacey-tap-min);
-    padding: 0.2rem 0.75rem;
-    border-radius: var(--pacey-radius-sm);
-    transition: background var(--pacey-transition), scale 0.2s ease-out;
-}
-
-@media (hover: hover) {
-    .pacey-history-run-toggle:hover { background: var(--pacey-light); }
-}
-
-.pacey-history-laps {
-    margin-top: 0.5rem;
-    display: flex;
-    flex-direction: column;
-    gap: 0.2rem;
-}
-
-.pacey-lap-row {
-    display: grid;
-    grid-template-columns: 2rem 1fr 1fr 1fr;
-    gap: var(--pacey-space-sm);
-    align-items: center;
-    font-family: var(--font-fuzzy);
-    font-size: var(--pacey-text-label);
-    color: var(--pacey-muted);
-    padding: 0.2rem 0;
-    border-bottom: 0.0625rem dashed var(--pacey-border);
-}
-
-.pacey-lap-row:last-child { border-bottom: none; }
-.pacey-lap-idx { font-weight: 700; color: var(--pacey-navy); }
-.pacey-lap-pace { color: var(--pacey-text); }
-
-/* ---- Upcoming week plan ---- */
-.pacey-coach-plan {
-    display: flex;
-    flex-direction: column;
-    gap: var(--pacey-space-md);
-}
-
-.pacey-plan-day {
-    background: var(--pacey-surface);
-    border: 0.0625rem solid var(--pacey-border);
-    border-radius: var(--pacey-radius);
-    padding: 0.75rem 1rem;
-    display: flex;
-    flex-direction: column;
-    gap: 0.6rem;
-}
-
-.pacey-plan-day--rest {
-    border-style: dashed;
-    background: var(--pacey-bg);
-}
-
-.pacey-plan-day--scheduled {
-    border-color: var(--pacey-accent-green);
-}
-
-.pacey-plan-day-header {
-    display: flex;
-    align-items: center;
-    gap: var(--pacey-space-sm);
-}
-
-.pacey-plan-day-dow {
-    font-family: var(--font-fuzzy);
-    font-weight: 400;
-    font-size: var(--pacey-text-subheading);
-    color: var(--pacey-navy);
-}
-
-.pacey-plan-day-date {
-    font-family: var(--font-fuzzy);
-    font-size: var(--pacey-text-label);
-    color: var(--pacey-muted);
-}
-
-.pacey-plan-rest-label,
 .pacey-plan-scheduled-badge {
     margin-left: auto;
     font-family: var(--font-fuzzy);
@@ -706,15 +464,7 @@
     padding: 0.15rem 0.5rem;
     border-radius: 62.5rem;
 }
-
-.pacey-plan-rest-label { color: var(--pacey-muted); background: var(--pacey-light); }
 .pacey-plan-scheduled-badge { color: var(--pacey-accent-text); background: var(--pacey-accent-green); }
-
-.pacey-plan-day-body {
-    display: flex;
-    flex-direction: column;
-    gap: 0.6rem;
-}
 
 .pacey-plan-controls {
     display: grid;
@@ -758,51 +508,6 @@
 .pacey-plan-control select:focus {
     border-color: var(--pacey-blue);
     box-shadow: 0 0 0 0.1875rem color-mix(in srgb, var(--pacey-accent) 20%, transparent);
-}
-
-.pacey-plan-day-desc {
-    font-family: var(--font-fuzzy);
-    font-size: var(--pacey-text-label);
-    line-height: 1.5;
-    color: var(--pacey-muted);
-    margin: 0;
-}
-
-.pacey-plan-add-workout,
-.pacey-plan-rest-toggle {
-    align-self: flex-start;
-    background: none;
-    border: 0.0625rem solid var(--pacey-border);
-    border-radius: var(--pacey-radius-sm);
-    cursor: pointer;
-    font-family: var(--font-fuzzy);
-    font-weight: 400;
-    font-size: var(--pacey-text-label);
-    color: var(--pacey-blue);
-    min-height: var(--pacey-btn-height-secondary);
-    padding: 0.4rem 1rem;
-    transition: background var(--pacey-transition), border-color var(--pacey-transition), scale 0.2s ease-out;
-}
-
-@media (hover: hover) {
-    .pacey-plan-add-workout:hover,
-    .pacey-plan-rest-toggle:hover {
-        background: var(--pacey-light);
-        border-color: var(--pacey-blue);
-    }
-}
-
-.pacey-plan-rest-toggle { color: var(--pacey-muted); }
-@media (hover: hover) {
-    .pacey-plan-rest-toggle:hover { color: var(--pacey-accent-red); border-color: var(--pacey-accent-red); }
-}
-
-.pacey-schedule-btn {
-    margin-top: 0.5rem;
-    width: auto;
-    align-self: flex-start;
-    min-height: var(--pacey-btn-height);
-    padding: 0.7rem 1.5rem;
 }
 
 .pacey-coach-schedule-status,
@@ -864,14 +569,6 @@
 }
 
 .pacey-plan-pref-field .pacey-input { width: 100%; }
-
-.pacey-generate-btn {
-    width: auto;
-    min-height: var(--pacey-btn-height);
-    padding: 0.6rem 1.5rem;
-    font-size: var(--pacey-text-body);
-    font-weight: 600;
-}
 
 .pacey-coach-calendar {
     display: flex;
@@ -1080,24 +777,6 @@
     outline-offset: -0.125rem;
 }
 
-.pacey-workout-type {
-    font-family: var(--font-fuzzy);
-    font-weight: 400;
-    font-size: var(--pacey-text-caption);
-    color: var(--pacey-accent-text);
-    background: var(--pacey-accent);
-    padding: 0.12rem 0.5rem;
-    border-radius: 62.5rem;
-    text-transform: uppercase;
-    letter-spacing: 0.03em;
-}
-
-.pacey-cal-card-meta--suggested {
-    font-size: var(--pacey-text-label);
-    color: var(--pacey-navy);
-    white-space: nowrap;
-}
-
 .pacey-cal-rest-label {
     font-weight: 600;
     font-size: var(--pacey-text-label);
@@ -1127,7 +806,6 @@
     margin-top: 0.2rem;
 }
 
-.pacey-cal-edit-btn,
 .pacey-cal-save-btn,
 .pacey-cal-rest-toggle {
     background: none;
@@ -1142,11 +820,6 @@
     padding: 0.4rem 1rem;
     transition: background var(--pacey-transition), border-color var(--pacey-transition), color var(--pacey-transition), scale 0.2s ease-out;
     white-space: nowrap;
-}
-
-.pacey-cal-edit-btn { color: var(--pacey-blue); margin-left: auto; }
-@media (hover: hover) {
-    .pacey-cal-edit-btn:hover { background: var(--pacey-sky); border-color: var(--pacey-blue); }
 }
 
 .pacey-cal-save-btn { color: var(--pacey-navy); background: var(--pacey-sky); }
@@ -1292,25 +965,6 @@
     color: var(--pinboard-muted);
 }
 
-/* ---------------------------------------------------------------------
-   3. TRAJECTORY STATUS ROW — label + note inside the race card
-   Status colour is kept (semantic) but uses the darkened status inks so
-   it clears contrast on the card in both themes. The rebuild button
-   inherits the shared .pacey-btn treatment and just picks up the
-   handwriting-free body face.
-   --------------------------------------------------------------------- */
-#pacey-content .pacey-plan-trajectory-label {
-    font-family: var(--font-caveat);
-    font-weight: 700;
-    font-size: var(--pacey-text-subheading);
-    letter-spacing: 0;
-    text-transform: none;
-    color: var(--pinboard-ink);
-}
-#pacey-content .pacey-plan-trajectory--on_track .pacey-plan-trajectory-label { color: var(--pinboard-status-on-track); }
-#pacey-content .pacey-plan-trajectory--behind .pacey-plan-trajectory-label { color: var(--pinboard-status-behind); }
-#pacey-content .pacey-plan-trajectory--ahead .pacey-plan-trajectory-label { color: var(--pinboard-status-ahead); }
-#pacey-content .pacey-plan-trajectory--mixed .pacey-plan-trajectory-label { color: var(--pinboard-status-mixed); }
 #pacey-content .pacey-plan-trajectory-note {
     font-family: var(--font-fuzzy);
     font-weight: 400;
@@ -1550,7 +1204,6 @@
     letter-spacing: 0;
 }
 #pacey-content .pacey-cal-card-meta,
-#pacey-content .pacey-cal-card-meta--suggested,
 #pacey-content .pacey-cal-card-desc,
 #pacey-content .pacey-cal-card-pace {
     font-family: var(--font-fuzzy);
@@ -1610,10 +1263,7 @@
    --------------------------------------------------------------------- */
 #pacey-content .pacey-plan-edit-btn,
 #pacey-content .pacey-cal-save-btn,
-#pacey-content .pacey-cal-rest-toggle,
-#pacey-content .pacey-cal-edit-btn,
-#pacey-content .pacey-plan-add-workout,
-#pacey-content .pacey-plan-rest-toggle {
+#pacey-content .pacey-cal-rest-toggle {
     font-family: var(--font-fuzzy);
     font-size: var(--pacey-text-label);
     min-height: var(--pacey-btn-height-secondary);
@@ -1665,14 +1315,6 @@
     padding: 0.5rem 0.75rem;
 }
 
-/* Generate / schedule / refresh / rebuild actions: primary sizing. */
-#pacey-content .pacey-generate-btn,
-#pacey-content .pacey-schedule-btn {
-    min-height: var(--pacey-btn-height);
-    font-size: var(--pacey-text-body);
-    font-weight: 600;
-}
-#pacey-content .pacey-plan-header-row .pacey-refresh-btn,
 #pacey-content .pacey-plan-show-more {
     min-height: var(--pacey-btn-height-secondary);
     font-size: var(--pacey-text-label);

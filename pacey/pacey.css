@@ -192,11 +192,6 @@
 	color: var(--pacey-accent-red);
 	font-weight: 400;
 }
-.pacey-optional {
-	color: var(--pacey-muted);
-	font-weight: 400;
-	font-size: var(--pacey-text-caption);
-}
 
 /* Duration picker */
 .pacey-duration-picker {
@@ -555,7 +550,8 @@
 .pacey-demo-banner-cta:focus-visible,
 .pacey-settings-popup-close:focus-visible,
 .pacey-modal-close:focus-visible,
-.pacey-goal-suggestions-close:focus-visible {
+.pacey-goal-suggestions-close:focus-visible,
+.pacey-cal-card:focus-visible {
 	outline: 0.125rem solid var(--pacey-blue);
 	outline-offset: 0.125rem;
 	border-radius: var(--pacey-radius-sm);
@@ -588,28 +584,6 @@
 	border-left: 0.1875rem solid var(--pacey-accent-red);
 }
 
-/* Demo section */
-.pacey-demo-section {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: var(--pacey-space-sm);
-	padding: 1rem 0 0;
-	border-top: 0.0625rem solid var(--pacey-border);
-	margin-top: 0.5rem;
-}
-
-.pacey-demo-section .pacey-btn {
-	width: auto;
-	padding: 0.6rem 1.75rem;
-}
-
-.pacey-demo-hint {
-	font-family: var(--font-fuzzy);
-	font-size: var(--pacey-text-label);
-	color: var(--pacey-muted);
-	margin: 0;
-}
 
 /* Auth footer */
 .pacey-auth-footer {
@@ -650,54 +624,16 @@ header.pacey-header-offset.pacey-header-collapsed {
 	}
 }
 
-/* Header colour scheme — uses the design system tokens so the header
-   transitions correctly when switching between light and dark themes. */
-.pacey-header-title {
-	color: var(--pacey-navy);
-	transition: color 0.3s ease;
-}
-.pacey-header-link {
-	color: var(--pacey-blue);
-	transition:
-		color 0.3s ease,
-		background-color 0.3s ease;
-}
 
-/* Header dark mode overrides — values come from the theme tokens so a
-   palette change stays in one place. */
-[data-theme="dark"] .pacey-header-title {
-	color: var(--pacey-navy);
-}
-[data-theme="dark"] .pacey-header-link {
-	color: var(--pacey-muted);
-}
-@media (hover: hover) {
-	[data-theme="dark"] .pacey-header-link:hover {
-		background: var(--pacey-light);
-	}
-}
 [data-theme="dark"] header.pacey-header-offset {
 	background: var(--pacey-surface);
 	border-bottom: 0.0625rem solid var(--pacey-border);
 }
 
 /* Invert social media icons in dark mode — PNGs are dark-on-transparent, */
-/* so invert+brightness makes them light-on-transparent for visibility */
-[data-theme="dark"] .pacey-social-icon {
-	filter: invert(1) brightness(1.8);
-	transition: filter 0.3s ease;
-}
 
-/* Smooth filter transition when switching to light mode too */
-.pacey-social-icon {
-	transition: filter 0.3s ease;
-}
 
 /* Projects button — currently highlighted with light blue bg-[#c0e9fc] */
-/* In dark mode, use a darker secondary blue for the highlight */
-[data-theme="dark"] .pacey-header-link--active {
-	background: var(--pacey-sky) !important;
-}
 
 .pacey-dashboard-layout {
 	display: flex;
@@ -1913,13 +1849,6 @@ header.pacey-header-offset.pacey-header-collapsed {
 	}
 }
 
-.pacey-readiness-card-sub {
-	font-size: var(--pacey-text-label);
-	color: var(--pacey-muted);
-	margin: 0 0 0.75rem;
-	line-height: 1.4;
-}
-
 /* One-line reading of the same six-area assessment shown in The Big Picture. */
 .pacey-radar-insight {
 	font-size: var(--pacey-text-label);
@@ -2054,10 +1983,6 @@ header.pacey-header-offset.pacey-header-collapsed {
 	min-width: 0;
 }
 
-.pacey-chart-card--large {
-	padding: clamp(1rem, 2.5vw, 1.75rem);
-}
-
 .pacey-card-title {
 	font-weight: 700;
 	font-size: var(--pacey-text-subheading);
@@ -2113,10 +2038,6 @@ header.pacey-header-offset.pacey-header-collapsed {
 .pacey-chart-wrap--tall canvas {
 	position: absolute;
 	inset: 0;
-}
-.pacey-chart-wrap--large {
-	max-width: 100%;
-	margin: 0 auto;
 }
 /* ---- Body & Recovery cards (overview) ----
    The Recovery card's value legend and note, and the Fitness card's two
@@ -2385,10 +2306,6 @@ header.pacey-header-offset.pacey-header-collapsed {
 		0 0 0 0.1875rem var(--pacey-blue);
 }
 
-/* Calendar legend (hidden by default) */
-.pacey-calendar-legend {
-	display: none;
-}
 
 /* ---- 6-Pillar Grid ---- */
 .pacey-pillars-grid {
@@ -2838,39 +2755,12 @@ header.pacey-header-offset.pacey-header-collapsed {
 	color: var(--pacey-navy);
 }
 
-/* ---- Skeleton loading ---- */
-.pacey-skeleton-block {
-	display: flex;
-	flex-direction: column;
-	gap: var(--pacey-space-md);
-	padding: 1rem 0;
-}
 
 .pacey-skeleton {
 	background: var(--pacey-skeleton-gradient);
 	background-size: 200% 100%;
 	animation: pacey-skeleton-shimmer 1.5s infinite;
 	border-radius: 0.25rem;
-}
-
-.pacey-skeleton--line {
-	height: 0.875rem;
-	width: 100%;
-}
-.pacey-skeleton--line.w-90 {
-	width: 90%;
-}
-.pacey-skeleton--line.w-70 {
-	width: 70%;
-}
-.pacey-skeleton--line.w-60 {
-	width: 60%;
-}
-.pacey-skeleton--line.w-50 {
-	width: 50%;
-}
-.pacey-skeleton--line.w-40 {
-	width: 40%;
 }
 
 /* ========== RESPONSIVE BREAKPOINTS ========== */
@@ -2978,21 +2868,8 @@ header.pacey-header-offset.pacey-header-collapsed {
 		box-shadow: var(--pinboard-shadow-static);
 	}
 
-	/* Tap hint — shown on touch devices with enhanced styling */
-	.pacey-tap-hint {
-		display: inline;
-		color: var(--pacey-blue);
-		font-weight: 600;
-	}
 }
 
-/* Tap hints are also visible on desktop — device-neutral "Select" wording
-   works for both mouse and touch. No need to hide on hover-capable devices. */
-.pacey-tap-hint {
-	display: inline;
-	color: var(--pacey-blue);
-	font-weight: 600;
-}
 
 /* Phone: single column, compact */
 @media (max-width: 30rem) {
@@ -3120,10 +2997,6 @@ header.pacey-header-offset.pacey-header-collapsed {
 		grid-template-columns: repeat(2, 1fr);
 	}
 
-	.pacey-dimension-legend {
-		grid-template-columns: 1fr;
-	}
-
 	.pacey-calendar-dot {
 		width: clamp(0.8rem, 4.4vw, 1rem);
 		height: clamp(0.8rem, 4.4vw, 1rem);
@@ -3141,9 +3014,6 @@ header.pacey-header-offset.pacey-header-collapsed {
 	}
 
 	.pacey-chart-card {
-		padding: var(--pacey-space-md);
-	}
-	.pacey-chart-card--large {
 		padding: var(--pacey-space-md);
 	}
 
@@ -3496,6 +3366,17 @@ html:has(#pacey-dashboard-screen:not([hidden])) .pacey-sidebar .pacey-sidebar-se
 	position: absolute;
 	top: 0;
 	right: 0;
+}
+/* Shown above every page when Garmin data did not load */
+.pacey-load-note {
+	margin-bottom: var(--pacey-space-lg);
+	padding: var(--pacey-space-md);
+	text-align: center;
+	font-size: var(--pacey-text-body);
+	color: var(--pacey-text);
+	background: var(--pacey-surface);
+	border: 0.0625rem solid var(--pacey-border);
+	border-radius: var(--pacey-radius-sm);
 }
 .pacey-load-retry {
 	display: flex;

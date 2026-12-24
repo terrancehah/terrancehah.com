@@ -21,21 +21,6 @@
     margin-top: clamp(1rem, 2vw, 1.5rem);
 }
 
-.pacey-dimension-explainer-title {
-    font-family: var(--font-caveat);
-    font-weight: 700;
-    font-size: var(--pacey-text-subheading);
-    color: var(--pacey-navy);
-    margin: 0 0 0.75rem;
-}
-
-.pacey-dimension-explainer-grid {
-    display: grid;
-    /* Two columns on large screens, one on mobile */
-    grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr));
-    gap: clamp(0.75rem, 1.5vw, 1rem);
-}
-
 .pacey-dimension-explainer-item {
     display: flex;
     gap: 0.6rem;
@@ -337,33 +322,6 @@
     color: var(--pacey-muted);
 }
 
-/* ---- Dimension legend ---- */
-.pacey-dimension-legend {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(clamp(10rem, 16vw, 12rem), 1fr));
-    gap: var(--pacey-space-sm);
-    margin-top: 1rem;
-    padding-top: 1rem;
-    border-top: 0.0625rem solid var(--pacey-border);
-}
-
-.pacey-legend-item {
-    display: flex;
-    align-items: center;
-    gap: var(--pacey-space-sm);
-    font-family: var(--font-fuzzy);
-    font-size: var(--pacey-text-label);
-    color: var(--pacey-navy);
-}
-
-.pacey-legend-dot { width: 0.5rem; height: 0.5rem; border-radius: 50%; flex-shrink: 0; }
-
-.pacey-legend-score {
-    margin-left: auto;
-    font-weight: 400;
-    font-family: var(--font-fuzzy);
-    font-size: var(--pacey-text-label);
-}
 
 /* ---- Summary ---- */
 .pacey-summary-error {
@@ -591,22 +549,6 @@
     }
 }
 
-/* ---------------------------------------------------------------------
-   4. TAP HINT — "Select a label for details." inside .pacey-section-sub
-   It sits on the cork. The app colours it with --pacey-blue, which is dark
-   and vanishes on the night board; brighten it for dark mode only.
-   --------------------------------------------------------------------- */
-#pacey-content .pacey-tap-hint {
-    font-family: var(--font-fuzzy);
-    font-weight: 600;
-}
-
-/* Plain base: the hint uses the accent, which is already light in dark mode,
-   so no night-board brightening is needed. */
-#pacey-content .pacey-tap-hint {
-    font-size: var(--pacey-text-label);
-    color: var(--pacey-accent);
-}
 
 /* ---------------------------------------------------------------------
    5. RADAR — paper card with the radar plot + loading skeleton
@@ -1651,5 +1593,3 @@ html[data-theme="dark"]:has(#pacey-dashboard-screen:not([hidden])) #pacey-conten
 #pacey-content .pacey-dimension-explainer-name,
 #pacey-content .pacey-dimension-explainer-desc { color: var(--pacey-plain-text); }
 #pacey-content .pacey-dimension-explainer-desc { color: var(--pacey-plain-muted); }
-#pacey-content .pacey-legend-item,
-#pacey-content .pacey-legend-score { font-size: var(--pacey-text-label); }

@@ -9,7 +9,7 @@ Four operations share this one serverless function, dispatched by the request's
 """
 
 from fastapi.responses import JSONResponse
-from datetime import date, timedelta, datetime as _dt
+from datetime import date, timedelta, timezone, datetime as _dt
 from typing import Optional, List, Any
 from pydantic import BaseModel
 import os
@@ -1111,7 +1111,9 @@ class CoachPlanRequest(BaseModel):
     edited: str = ""              # which field the runner just changed: distance_km | duration_min | type
     # --- schedule ---
     days: List[ScheduleDay] = []
-    # --- insight ---
+    # --- move ---
+    to_date: str = ""             # "date" (below) is the day the workout leaves
+    # --- insight / move ---
     date: str = ""
     context: Optional[dict] = None
     kind: str = "workout"         # "workout" (single session) | "plan" (race card line)
@@ -1188,6 +1190,8 @@ async def coach_plan(body: CoachPlanRequest):
         return await _compile_workout_action(body)
     if action == "schedule":
         return await _schedule_plan_action(body)
+    if action == "move":
+        return await _move_workout_action(body)
     if action == "insight":
         return await _workout_insight_action(body)
     if action == "course":
@@ -1750,8 +1754,74 @@ async def _compile_workout_action(body: CoachPlanRequest):
     return JSONResponse(content={"workout": compiled})
 
 
+async def _move_workout_action(body: CoachPlanRequest):
+    """Swap two days of the account's saved plan, so a move survives a reload
+    and shows on every device. Only the dates come from the client; the
+    workouts are the ones already saved."""
+    sess = _get_session(body.token)
+    email = sess.get("email", "")
+    today = _request_today(body.today)
+    entry = _get_persistent_coach_cache(email)
+    plan = ((entry or {}).get("data") or {}).get("plan") or {}
+    by_date = {d.get("date"): d for d in plan.get("days") or [] if isinstance(d, dict)}
+    source, target = by_date.get(body.date), by_date.get(body.to_date)
+    if (not source or not target or source is target or not source.get("workout")
+            or entry.get("week_start") != _calendar_week_start(today).isoformat()):
+        return JSONResponse(status_code=409, content={"error": "Your plan has changed. Please reload the page."})
+    if body.to_date < today.isoformat():
+        return JSONResponse(status_code=400, content={"error": "That day has already passed."})
+    if any((d.get("workout") or {}).get("type") == "Race" for d in (source, target)):
+        return JSONResponse(status_code=400, content={"error": "Race day can't be moved."})
+    for key in ("workout", "is_rest"):
+        source[key], target[key] = target.get(key), source.get(key)
+    # Lets another device tell its own copy of this plan is behind.
+    plan["moved_at"] = _dt.now(timezone.utc).isoformat()
+    _save_persistent_coach_cache(
+        email, entry["data"], week_start=entry.get("week_start", ""),
+        preferences=entry.get("preferences"), race_date=entry.get("race_date", ""),
+        rebuild_id=entry.get("rebuild_id", ""))
+    # The per-week copies are folded back over the plan whenever another week
+    # is built, so they have to hold the move too.
+    signature = _coach_chunk_signature(entry.get("week_start", ""), entry.get("race_date", ""),
+                                       entry.get("preferences"), entry.get("rebuild_id", ""))
+    moved = {body.date: source, body.to_date: target}
+    for week, days in _get_coach_chunks(email, signature).items():
+        if any(isinstance(d, dict) and d.get("date") in moved for d in days):
+            _save_coach_chunk(email, signature, week, [
+                {**d, "workout": moved[d["date"]].get("workout"), "is_rest": moved[d["date"]].get("is_rest")}
+                if isinstance(d, dict) and d.get("date") in moved else d for d in days])
+    return JSONResponse(content={"ok": True, "moved_at": plan["moved_at"]})
+
+
+def _remove_synced_workout(client, receipt) -> bool:
+    """Take a workout Pacey sent earlier off the Garmin calendar and out of the
+    workout library. True when it is gone, including when the runner had already
+    deleted it. Only ids from Pacey's own receipts ever reach this."""
+    workout_id = (receipt or {}).get("workout_id")
+    if not workout_id:
+        return True
+    if receipt.get("schedule_id"):
+        try:
+            client.unschedule_workout(receipt["schedule_id"])
+        except Exception:
+            pass  # deleting the workout below clears its calendar entry too
+    try:
+        client.delete_workout(workout_id)
+    except Exception as e:
+        if str(e).startswith("API Error 404"):
+            return True
+        traceback.print_exc()
+        return False
+    return True
+
+
 async def _schedule_plan_action(body: CoachPlanRequest):
-    """Upload each workout as a Garmin template and schedule it on its date."""
+    """Upload each workout as a Garmin template and schedule it on its date.
+
+    A date sent before has its old workout removed once the new one is in place,
+    so a changed session never appears twice. A day without a workout only has
+    its old one removed (the runner moved it to another day).
+    """
     sess = _get_session(body.token)
     # Scheduling pushes workouts for a goal's block — without an active goal
     # there is nothing to send (no-goal mode hides the controls, but a direct
@@ -1776,10 +1846,11 @@ async def _schedule_plan_action(body: CoachPlanRequest):
 
     scheduled = []
     errors = []
+    not_removed = []   # dates whose old workout is still on Garmin
 
     for day in body.days:
-        # Rest days / empty slots are skipped — nothing to write
-        if not day.workout:
+        # Nothing to write for a rest day without an earlier send
+        if not day.workout and day.date not in receipts:
             continue
         # Reject dates outside the current week's remaining days before any
         # Garmin write — the button being hidden client-side is not a guard.
@@ -1791,6 +1862,12 @@ async def _schedule_plan_action(body: CoachPlanRequest):
         if target_date < today or target_date > sync_week_end:
             errors.append({"date": day.date,
                            "error": "Only the current week's remaining workouts can be sent."})
+            continue
+        if not day.workout:
+            if _remove_synced_workout(client, receipts[day.date]):
+                receipts.pop(day.date)
+            else:
+                not_removed.append(day.date)
             continue
         try:
             workout = _build_running_workout(day.workout)
@@ -1816,10 +1893,14 @@ async def _schedule_plan_action(body: CoachPlanRequest):
                 # which content reached Garmin.
                 "fingerprint": day.fingerprint,
             })
+            if not _remove_synced_workout(client, receipts.pop(day.date, None)):
+                not_removed.append(day.date)
             if day.fingerprint:
                 receipts[day.date] = {
                     "fingerprint": day.fingerprint,
                     "workout_id": workout_id,
+                    "schedule_id": (schedule_data.get("workoutScheduleId")
+                                    if isinstance(schedule_data, dict) else None),
                     "synced_at": _dt.now().isoformat(),
                 }
         except Exception:
@@ -1827,7 +1908,8 @@ async def _schedule_plan_action(body: CoachPlanRequest):
             errors.append({"date": day.date, "error": "This workout could not be sent."})
 
     _save_persistent_plan_syncs(email, receipts)
-    return JSONResponse(content={"scheduled": scheduled, "errors": errors, "sync_history": receipts})
+    return JSONResponse(content={"scheduled": scheduled, "errors": errors,
+                                 "not_removed": not_removed, "sync_history": receipts})
 
 
 async def _workout_insight_action(body: CoachPlanRequest):

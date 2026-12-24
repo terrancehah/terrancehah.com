@@ -33,7 +33,7 @@ function load(globals) {
 		FormData,
 		...globals,
 	});
-	const code = ["apiCall", "limitMessage", "deletePaceyData"].map(fn).join("\n");
+	const code = ["apiCall", "limitMessage", "deletePaceyData", "clearAccountStorage"].map(fn).join("\n");
 	vm.runInContext(code, context);
 	return context;
 }
@@ -100,9 +100,11 @@ async function runDelete(answer) {
 			};
 		},
 		localStorage: { removeItem: (key) => store.delete(key) },
-		readCoachPrefs: () => ({}),
-		activityInsights: new Map(),
-		clearLocalSession: () => cleared++,
+		demoEphemeral: false,
+		clearLocalSession: () => {
+			cleared++;
+			context.clearAccountStorage();
+		},
 	});
 	const result = await context.deletePaceyData().catch(() => "threw");
 	return { result, calls, cleared, keys: [...store.keys()] };
@@ -136,4 +138,5 @@ test("logout ends the server session, then clears locally", () => {
 	assert.match(fn("logout"), /apiCall\('DELETE', 'check-session'\)/);
 	assert.match(fn("logout"), /clearLocalSession\(\)/);
 	assert.doesNotMatch(fn("clearLocalSession"), /apiCall/);
+	assert.match(fn("clearLocalSession"), /clearAccountStorage\(\);/);
 });

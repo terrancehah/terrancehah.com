@@ -1162,22 +1162,6 @@
     /* width: min-content; */
 }
 
-.pacey-sheet-pace {
-    font-family: var(--font-fuzzy);
-    font-weight: 400;
-    font-size: var(--pacey-text-subheading);
-    color: var(--pacey-blue);
-    white-space: nowrap;
-}
-
-.pacey-sheet-pace-unit {
-    font-family: var(--font-fuzzy);
-    font-weight: 400;
-    font-size: var(--pacey-text-caption);
-    color: var(--pacey-muted);
-    margin-left: 0.15rem;
-}
-
 .pacey-sheet-meta {
     display: flex;
     flex-wrap: wrap;
@@ -1344,8 +1328,7 @@
     .pacey-shimmer-text,
     .pacey-skeleton,
     #pacey-content .pacey-skeleton-solid.pacey-skeleton-solid,
-    .pacey-skeleton-line,
-    .pacey-coach-loading--active {
+    .pacey-skeleton-line {
         animation: none !important;
         background: var(--pacey-light) !important;
     }
@@ -1355,10 +1338,7 @@
 
     /* Disable the radar pulse and pillar highlight pulse */
     .pacey-radar-skeleton { opacity: 0.3 !important; }
-    .pacey-pillar-card--highlight { animation: none !important; box-shadow: none !important; }
 
-    /* Disable the conic-gradient halo spin on coach loading */
-    .pacey-coach-loading--active::before { animation: none !important; }
 
     /* Disable the spinner rotation */
     .pacey-btn-spinner { animation: none !important; }
@@ -1456,15 +1436,6 @@
 @keyframes pacey-shimmer-sweep {
     0%   { background-position: 150% center, 0 center; }
     100% { background-position: -50% center, 0 center; }
-}
-
-.pacey-spinner {
-    width: 2.25rem;
-    height: 2.25rem;
-    border: 0.1875rem solid var(--pacey-border);
-    border-top-color: var(--pacey-blue);
-    border-radius: 50%;
-    animation: pacey-spin 0.7s linear infinite;
 }
 
 /* --- Shared plain sheet ----------------------------------------------
