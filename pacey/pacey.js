@@ -14431,14 +14431,16 @@ document.addEventListener('DOMContentLoaded', function () {
         const tagClass = RUN_TAG_CLASS[r.run_tag] || 'pacey-run-tag--easy';
         return `
             <div class="pacey-cal-card pacey-cal-card--past">
-                <div class="pacey-cal-card-title-row">
-                    <span class="pacey-cal-card-title">${escapeHtml(r.name || 'Run')}</span>
-                    <span class="pacey-run-tag ${tagClass}">${escapeHtml(runTagName(r.run_tag))}</span>
+                <div class="pacey-cal-card-body">
+                    <div class="pacey-cal-card-title-row">
+                        <span class="pacey-cal-card-title">${escapeHtml(r.name || 'Run')}</span>
+                        <span class="pacey-run-tag ${tagClass}">${escapeHtml(runTagName(r.run_tag))}</span>
+                    </div>
+                    <div class="pacey-cal-card-row">
+                        <span class="pacey-cal-card-meta">${r.distance} km · ${pace}/km</span>
+                    </div>
                 </div>
-                <div class="pacey-cal-card-row">
-                    <span class="pacey-cal-card-meta">${r.distance} km · ${pace}/km</span>
-                    <svg class="pacey-pencil pacey-cal-done" viewBox="0 0 26 24" role="img" aria-label="Done" focusable="false"><path pathLength="100" d="M3 13 C 6 15, 8 18, 10 21 C 13 13, 18 7, 24 2"/></svg>
-                </div>
+                <svg class="pacey-pencil pacey-cal-done" viewBox="0 0 26 24" role="img" aria-label="Done" focusable="false"><path pathLength="100" d="M3 13 C 6 15, 8 18, 10 21 C 13 13, 18 7, 24 2"/></svg>
             </div>
         `;
     }
