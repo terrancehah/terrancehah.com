@@ -26,6 +26,7 @@ spec.loader.exec_module(activities_mod)
 ROW = {"averageSpeed": 3.21, "duration": 300, "distance": 963, "averageHr": 171}
 READERS = {
     "tag": "get_activity_splits",
+    "laps": "get_activity_splits",
     "splits": "get_activity_split_summaries",
 }
 
@@ -33,7 +34,7 @@ READERS = {
 def fake_client(username):
     client = Mock()
     client.username = username
-    client.get_activity_splits.return_value = {"lapDTOs": [dict(ROW)]}
+    client.get_activity_splits.return_value = {"lapDTOs": [dict(ROW), dict(ROW)]}
     client.get_activity_split_summaries.return_value = {"splitSummaries": [dict(ROW)]}
     return client
 
@@ -42,6 +43,11 @@ def read(client, kind, activity_id):
     """The laps one client gets for one run, through the real readers."""
     if kind == "splits":
         return shared._split_summary_rows(client, activity_id)
+    if kind == "laps":
+        try:
+            return shared._run_laps(client, activity_id)
+        except Exception:
+            return []
     run = {"activityId": activity_id, "activityType": {"typeKey": "running"},
            "activityName": "Morning Run", "distance": 1500}
     return shared._with_tag_laps(client, run, 0)["lapDTOs"]
@@ -73,7 +79,7 @@ def check_insight_prompt_has_no_foreign_laps():
     shared._local_sessions["b"] = {"email": "b@example.com"}
     owner = fake_client("a@example.com")
     other = fake_client("b@example.com")
-    other.get_activity_split_summaries.side_effect = Exception("not your activity")
+    other.get_activity_splits.side_effect = Exception("not your activity")
     prompts = []
 
     def call_ai(*args, **kwargs):
@@ -89,9 +95,9 @@ def check_insight_prompt_has_no_foreign_laps():
                 response = asyncio.run(activities_mod.activity_insight(request))
             assert response.status_code == 200
     assert len(prompts) == 2
-    assert "Lap 1" in prompts[0]  # the owner's prompt proves the check can see laps
-    assert "Lap 1" not in prompts[1]
-    assert other.get_activity_split_summaries.call_count == 1
+    assert "LAPS, in order" in prompts[0]  # the owner's prompt proves the check can see laps
+    assert "LAPS, in order" not in prompts[1]
+    assert other.get_activity_splits.call_count == 1
 
 
 def check_owner_reuses_saved_laps():

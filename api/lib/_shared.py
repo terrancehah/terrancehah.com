@@ -763,9 +763,12 @@ def _garmin_sync_fingerprint(client, synced_at: str | None = None) -> dict | Non
 # MGET. The owner is essential: an activity id can arrive from the browser
 # (POST /activities), so an id alone would hand one runner's paces and heart
 # rates to another. With no known owner, laps are neither read nor saved.
-# Two shapes are kept because two Garmin endpoints feed two consumers:
+# Three shapes are kept, one per consumer:
 #   "tag"    — get_activity_splits lapDTOs trimmed to the classifier's fields
-#   "splits" — get_activity_split_summaries rows trimmed to the AI/plan fields
+#   "laps"   — the same lapDTOs trimmed to what the coach's read of a run needs
+#   "splits" — get_activity_split_summaries rows trimmed to the AI/plan fields.
+#              These are totals per split type (all running, all walking, all
+#              standing), not laps in order.
 # Only a successful Garmin answer is saved (an empty lap list included); a
 # failed call is retried next time.
 # v1 entries carried no owner: they are never read again and expire on their own.
@@ -1000,8 +1003,9 @@ def _archive_race_goal(email: str, goal: dict | None):
 # --- Activity insight cache (Redis hash, keyed by email, fielded by activity) ---
 #
 # The coach's read on one completed run, written on demand from the activities
-# page. A finished run never changes, so the read can never go stale — but what
-# the run WAS can: a run linked as the goal race's result needs a different read
+# page. A finished run never changes, so the read only goes stale when Pacey's
+# own way of reading runs does (ACTIVITY_INSIGHT_VERSION) — but what the run
+# WAS can change: a run linked as the goal race's result needs a different read
 # than the same run reviewed as training. Entries therefore carry optional
 # context metadata (kind, key, snapshot) so the writer can accept a cached read
 # only when it was written against the context that still resolves today, and
@@ -1015,6 +1019,11 @@ def _archive_race_goal(email: str, goal: dict | None):
 # key, not 500.
 
 ACTIVITY_INSIGHT_PREFIX = "race:activity-insight:"
+
+
+# Raise this when the read's data or instructions change: reads written under an
+# older version are then rewritten the next time the runner asks for them.
+ACTIVITY_INSIGHT_VERSION = 2
 
 
 def _activity_insight_key(email: str) -> str:
@@ -1063,7 +1072,7 @@ def _save_activity_insight(email: str, activity_id, text: str, generated_at: str
     if not email or not activity_id:
         return ""
     generated_at = generated_at or datetime.now().isoformat()
-    entry = {"text": text, "generated_at": generated_at}
+    entry = {"text": text, "generated_at": generated_at, "version": ACTIVITY_INSIGHT_VERSION}
     if context_kind:
         entry["context_kind"] = context_kind
         entry["context_key"] = context_key
@@ -2663,6 +2672,43 @@ def _split_summary_rows(client, activity_id) -> list | None:
             for s in splits if isinstance(s, dict)]
     _save_laps(client, "splits", activity_id, rows)
     return rows
+
+
+# The lap fields the coach's read of one run uses.
+_RUN_LAP_FIELDS = ("distance", "duration", "movingDuration", "elapsedDuration",
+                   "averageSpeed", "averageHR", "maxHR", "elevationGain", "intensityType")
+
+
+def _run_laps(client, activity_id) -> list:
+    """One run's real laps, in the order they were run: the saved copy, else
+    one Garmin call (saved). Raises when Garmin could not be reached."""
+    saved = _get_saved_laps(client, "laps", activity_id)
+    if saved is not _MISSING:
+        return saved or []
+    data = client.get_activity_splits(str(activity_id))
+    laps = [{k: lap[k] for k in _RUN_LAP_FIELDS if lap.get(k) is not None}
+            for lap in (data or {}).get("lapDTOs") or [] if isinstance(lap, dict)]
+    _save_laps(client, "laps", activity_id, laps)
+    return laps
+
+
+def _run_detail(client, activity_id) -> dict:
+    """What only the full activity record carries: the runner's own note and
+    effort rating, and the time spent moving. Not saved, because a note can be
+    edited after the run. Raises when Garmin could not be reached."""
+    data = client.get_activity(str(activity_id))
+    data = data if isinstance(data, dict) else {}
+    summary = data.get("summaryDTO")
+    summary = summary if isinstance(summary, dict) else {}
+    # Garmin stores the 1-10 effort rating as 10-100.
+    rpe = _parse_float(summary.get("directWorkoutRpe"))
+    note = data.get("description")
+    return {
+        "note": " ".join(note.split())[:500] if isinstance(note, str) else "",
+        "rpe": round(rpe / 10) if rpe else None,
+        "moving_s": _parse_float(summary.get("movingDuration")),
+        "elapsed_s": _parse_float(summary.get("elapsedDuration")),
+    }
 
 
 def _fetch_lap_summaries(client, activity_id, goal_pace_ms: float = 0) -> dict | None:
