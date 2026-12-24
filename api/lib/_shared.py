@@ -1023,7 +1023,7 @@ ACTIVITY_INSIGHT_PREFIX = "race:activity-insight:"
 
 # Raise this when the read's data or instructions change: reads written under an
 # older version are then rewritten the next time the runner asks for them.
-ACTIVITY_INSIGHT_VERSION = 2
+ACTIVITY_INSIGHT_VERSION = 3
 
 
 def _activity_insight_key(email: str) -> str:
@@ -2675,7 +2675,7 @@ def _split_summary_rows(client, activity_id) -> list | None:
 
 
 # The lap fields the coach's read of one run uses.
-_RUN_LAP_FIELDS = ("distance", "duration", "movingDuration", "elapsedDuration",
+_RUN_LAP_FIELDS = ("distance", "duration", "elapsedDuration",
                    "averageSpeed", "averageHR", "maxHR", "elevationGain", "intensityType")
 
 
@@ -2694,8 +2694,8 @@ def _run_laps(client, activity_id) -> list:
 
 def _run_detail(client, activity_id) -> dict:
     """What only the full activity record carries: the runner's own note and
-    effort rating, and the time spent moving. Not saved, because a note can be
-    edited after the run. Raises when Garmin could not be reached."""
+    effort rating. Not saved, because a note can be edited after the run.
+    Raises when Garmin could not be reached."""
     data = client.get_activity(str(activity_id))
     data = data if isinstance(data, dict) else {}
     summary = data.get("summaryDTO")
@@ -2706,8 +2706,6 @@ def _run_detail(client, activity_id) -> dict:
     return {
         "note": " ".join(note.split())[:500] if isinstance(note, str) else "",
         "rpe": round(rpe / 10) if rpe else None,
-        "moving_s": _parse_float(summary.get("movingDuration")),
-        "elapsed_s": _parse_float(summary.get("elapsedDuration")),
     }
 
 
