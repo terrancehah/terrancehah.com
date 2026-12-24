@@ -444,7 +444,6 @@
 }
 
 .pacey-pillar-note {
-    /* Standardized to Raleway — matches all other body text in the dashboard */
     font-size: var(--pacey-text-label);
     line-height: 1.55;
     color: var(--pacey-text);

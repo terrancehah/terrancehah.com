@@ -100,6 +100,7 @@ test("demo plan distances are whole km except on race day", () => {
 					"mockPhaseBoundaries",
 					"mockPhase",
 					"localDateKey",
+					"paceStrToSec",
 				],
 				{
 					demoClockNow: () => new Date(today),
@@ -112,8 +113,13 @@ test("demo plan distances are whole km except on race day", () => {
 				APP.match(/^    const MOCK_WORKOUT_DEFS = \{[^]*?^    \};$/m)[0],
 				app,
 			);
-			app.raceGoal = { purpose, race_date: app.localDateKey(race) };
+			app.raceGoal = {
+				purpose,
+				race_date: app.localDateKey(race),
+				time_target: "3:50:00",
+			};
 			const plan = app.getMockCoachPlan({ days_per_week: 4 });
+			let goalPaceLongRuns = 0;
 			for (const day of plan.days) {
 				const w = day.workout;
 				if (!w) continue;
@@ -126,9 +132,26 @@ test("demo plan distances are whole km except on race day", () => {
 					`${purpose} ${day.date}: ${w.distance_km}`,
 				);
 				if (w.type === "Long Run") {
-					assert.strictEqual(w.title, `Long ${w.distance_km}km`);
+					if (w.steps.length === 1) {
+						assert.strictEqual(w.title, `Long ${w.distance_km}km`);
+						continue;
+					}
+					goalPaceLongRuns++;
+					const kms = w.steps.map((s) => parseFloat(s.detail));
+					assert.strictEqual(
+						kms.reduce((a, b) => a + b),
+						w.distance_km,
+					);
+					assert.strictEqual(
+						w.title,
+						`Long run, ${kms[1]} km at goal pace`,
+					);
 				}
 			}
+			assert.ok(
+				km < 21 ? goalPaceLongRuns === 0 : weeks < 10 || goalPaceLongRuns >= 2,
+				`${purpose}, ${weeks} weeks: ${goalPaceLongRuns} goal-pace long runs`,
+			);
 		}
 	}
 });

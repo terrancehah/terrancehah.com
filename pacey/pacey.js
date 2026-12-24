@@ -943,7 +943,7 @@ document.addEventListener('DOMContentLoaded', function () {
     function clearClientPlanCache() {
         // Ephemeral demo — a refresh must not evict the account's plan cache.
         if (demoEphemeral) return;
-        try { localStorage.removeItem('pacey_coach_plan_cache_v4'); } catch (e) { /* ignore */ }
+        try { localStorage.removeItem('pacey_coach_plan_cache_v5'); } catch (e) { /* ignore */ }
     }
 
     function playRefreshAnimation(done) {
@@ -11662,7 +11662,7 @@ document.addEventListener('DOMContentLoaded', function () {
             'pacey_profile_image_url', 'pacey_goal_mode', 'pacey_pace_reference',
             'pacey_race_recap_v1', 'pacey_race_history_v1', 'pacey_course_v1',
             'pacey_metrics_cache_v3', 'pacey_mileage_cache_v3',
-            'pacey_ai_radar_cache_v3', 'pacey_coach_plan_cache_v4', 'pacey_coach_prefs',
+            'pacey_ai_radar_cache_v3', 'pacey_coach_plan_cache_v5', 'pacey_coach_prefs',
         ].forEach(key => localStorage.removeItem(key));
         coachPrefs = readCoachPrefs();
         pastRaces = null;
@@ -11860,9 +11860,9 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // v2: the trajectory/race-card payload changed shape — old cached plans
     // carry stale verdict text, so the key is bumped to ignore them.
-    // v4: plans saved with uneven distances or missing weeks must not return.
-    const COACH_CACHE_KEY = 'pacey_coach_plan_cache_v4';
-    try { localStorage.removeItem('pacey_coach_plan_cache_v3'); } catch (e) { /* ignore */ }
+    // v5: plans saved under older training rules must not return.
+    const COACH_CACHE_KEY = 'pacey_coach_plan_cache_v5';
+    try { localStorage.removeItem('pacey_coach_plan_cache_v4'); } catch (e) { /* ignore */ }
     const COACH_CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 
     let coachPlanData = null;   // { history: [...], plan: { days: [...], pace_zones: {...} } }
@@ -12109,8 +12109,8 @@ document.addEventListener('DOMContentLoaded', function () {
         const names = ['Easy Morning', 'Weekend Long Run', 'Steady Long Run', 'Tempo Session', 'Interval 400s', 'Recovery Jog'];
         // Tags match the backend classifier so the demo insight's
         // similar-session lookup behaves exactly like the real one.
-        const tags = ['Easy', 'LSD', 'LSD', 'Tempo Long', 'Speedwork', 'Recovery'];
-        const secPerKm = [400, 420, 410, 350, 300, 450]; // easy, long, steady long, tempo, interval, recovery
+        const tags = ['Easy', 'LSD', 'LSD', 'Tempo', 'Speedwork', 'Recovery'];
+        const secPerKm = [400, 405, 385, 350, 300, 450]; // easy, long, steady long, tempo, interval, recovery
         const distances = [6, 18, 19, 10, 8, 5];
         // Spread across the week like a real runner's schedule: Tue(1),
         // Thu(3), Sat(5), Sun(6) — a rest day between runs, with only the
@@ -12211,20 +12211,32 @@ document.addEventListener('DOMContentLoaded', function () {
             avg_pace: r.avg_pace,
             run_tag: r.run_tag,
         });
+        // Distance first, as on the server: 12 km or more is a long run at any
+        // pace, and only the shorter runs can be speedwork.
+        const longRuns = mockHistory.filter(r => r.distance >= 12);
+        const fastRuns = mockHistory.filter(r => r.distance < 12
+            && ['Tempo', 'Speedwork'].includes(r.run_tag));
+        const paces = (runs) => {
+            const secs = runs.map(r => Math.round(1000 / r.avg_pace)).sort((a, b) => a - b);
+            const mid = (secs.length - 1) / 2;
+            return {
+                median: secToPaceStr(Math.round((secs[Math.floor(mid)] + secs[Math.ceil(mid)]) / 2)),
+                range: `${secToPaceStr(secs[0])}–${secToPaceStr(secs[secs.length - 1])}`,
+            };
+        };
+        const long = paces(longRuns);
+        const fast = paces(fastRuns);
         return {
-            current_easy_pace: '6:32',
-            current_easy_range: '6:20–6:50',
-            current_easy_runs: mockHistory
-                .filter(r => ['Easy', 'LSD', 'Recovery'].includes(r.run_tag))
-                .map(runSummary),
-            // Median and spread of the demo's two quality runs (5:00 intervals,
-            // 5:49 tempo). Kept consistent with the "on track" demo verdict:
-            // the real rule calls quality work behind past goal tempo + 25s.
-            current_quality_pace: '5:24',
-            current_quality_range: '5:00–5:49',
-            current_quality_runs: mockHistory
-                .filter(r => ['Tempo Long', 'Tempo', 'Speedwork'].includes(r.run_tag))
-                .map(runSummary),
+            current_easy_pace: long.median,
+            current_easy_range: long.range,
+            current_easy_runs: longRuns.map(runSummary),
+            long_run_min_km: 12,
+            // Has to stay consistent with the "on track" demo verdict: the real
+            // rule calls quality work behind past goal tempo + 25s, and long
+            // runs behind past goal pace + 95s.
+            current_quality_pace: fast.median,
+            current_quality_range: fast.range,
+            current_quality_runs: fastRuns.map(runSummary),
             // Goal pace for the demo's 1:50:00 half — the backend derives these
             // from the goal (goal pace, and the tempo pace it implies),
             // so they have to move with the target time.
@@ -12309,13 +12321,15 @@ document.addEventListener('DOMContentLoaded', function () {
         let weeksBeforeSharpen = longRuns.filter(r => r.phase !== 'sharpen').length;
         let ramp = 12;
         let longest = 0;
-        longRuns.forEach(({ i, daysLeft, phase }) => {
+        longRuns.forEach((run) => {
+            const { i, daysLeft, phase } = run;
             if (phase === 'sharpen') {
                 const lastSharpen = raceDistanceKm > 21.1 && daysLeft < phaseBoundaries.taper_days + 7;
                 longRunKm.set(i, Math.round((lastSharpen ? 0.5 : 0.7) * (longest || 12)));
                 return;
             }
             const easier = weeksBeforeSharpen % 4 === 0 && longest > 0;
+            run.easier = easier;
             weeksBeforeSharpen -= 1;
             if (easier) {
                 longRunKm.set(i, Math.round(0.7 * longest));
@@ -12325,6 +12339,22 @@ document.addEventListener('DOMContentLoaded', function () {
             longRunKm.set(i, longest);
             ramp *= 1.1;
         });
+        // Goal pace inside some long runs, placed as _goal_long_runs does:
+        // every other one of the specificity phase, counted back from the race
+        // and skipping the easier weeks, growing to 40% of the run.
+        const goalLongKm = new Map();
+        if (raceDistanceKm >= 21) {
+            const marathon = raceDistanceKm > 22;
+            const shares = [0.4, 0.33, 0.25, 0.25];
+            longRuns.filter(r => r.phase === 'specificity' && !r.easier).reverse()
+                .filter((r, n) => n % 2 === (marathon ? 1 : 0))
+                .slice(0, shares.length)
+                .forEach((r, n) => goalLongKm.set(r.i, Math.round(shares[n] * longRunKm.get(r.i))));
+            const sharpening = longRuns.filter(r => r.phase === 'sharpen');
+            if (marathon && sharpening.length > 1) {
+                goalLongKm.set(sharpening[0].i, Math.round(0.33 * longRunKm.get(sharpening[0].i)));
+            }
+        }
 
         // One Mon-Sun week's schedule: long run Sat, quality Tue, fill the
         // remaining workout days with easy/recovery in a fixed order.
@@ -12366,11 +12396,13 @@ document.addEventListener('DOMContentLoaded', function () {
                 if (wType === 'Long Run' && !longRunKm.has(i)) wType = null;
                 if (wType === 'Long Run') {
                     const longKm = longRunKm.get(i);
-                    const longPaceParts = paceZones['Long Run'].split(':').map(Number);
-                    const longPaceMinutes = longPaceParts[0] + longPaceParts[1] / 60;
+                    const goalKm = (paceZones.Race && goalLongKm.get(i)) || 0;
+                    const easySec = paceStrToSec(paceZones['Long Run']);
+                    const goalSec = goalKm ? paceStrToSec(paceZones.Race) : 0;
                     overrides = {
                         distance_km: longKm,
-                        duration_min: Math.round(longKm * longPaceMinutes),
+                        goal_km: goalKm,
+                        duration_min: Math.round(((longKm - goalKm) * easySec + goalKm * goalSec) / 60),
                     };
                 }
             }
@@ -12384,6 +12416,7 @@ document.addEventListener('DOMContentLoaded', function () {
             });
         }
 
+        const fitness = buildMockFitness();
         return {
             week_start: localDateKey(planStart),
             plan_start: localDateKey(planStart),
@@ -12400,11 +12433,11 @@ document.addEventListener('DOMContentLoaded', function () {
             // Current fitness summary for the race card — mirrors the
             // backend's plan.fitness shape, with ranges + the runs behind
             // them for the training-paces drawer.
-            fitness: buildMockFitness(),
+            fitness,
             // Demo trajectory — on track, so the status row shows green.
             trajectory: {
                 status: 'on_track',
-                note: 'Your recent quality work (5:00–5:49/km) is where the plan expects it, and your long runs sit at a sustainable aerobic shape — keep the block moving.',
+                note: `Your recent quality work (${fitness.current_quality_range}/km) is where the plan expects it, and your long runs sit at a sustainable aerobic shape — keep the block moving.`,
                 rebuild: false,
             },
             days,
@@ -12522,8 +12555,9 @@ document.addEventListener('DOMContentLoaded', function () {
         const distanceKm = Math.round((o.distance_km != null ? o.distance_km : d.distance_km) * 10) / 10;
         return {
             type,
-            title: type === 'Long Run' && o.distance_km != null ? `Long ${o.distance_km}km` : d.title,
-            description: d.description,
+            title: o.goal_km ? `Long run, ${o.goal_km} km at goal pace`
+                : type === 'Long Run' && o.distance_km != null ? `Long ${o.distance_km}km` : d.title,
+            description: o.goal_km ? 'Easy first, then goal pace on tired legs, like the end of the race.' : d.description,
             // Lazy insight — the card opens with null and the sheet fills it
             // in via mockInsight (demo) or /api/coach-plan (action "insight") (real).
             insight: null,
@@ -12533,6 +12567,11 @@ document.addEventListener('DOMContentLoaded', function () {
             target_pace_min_per_km: type === 'Race' ? (zones['Race'] || null) : pace,
             steps: type === 'Race'
                 ? [{ type: 'Run', detail: `${distanceKm} km`, level: 0, pace: zones['Race'] || null }]
+                : o.goal_km ? [
+                    { type: 'Run', detail: `${distanceKm - o.goal_km - 1} km`, level: 0, pace },
+                    { type: 'Run', detail: `${o.goal_km} km`, level: 0, pace: zones['Race'] },
+                    { type: 'Cool down', detail: '1 km', level: 0, pace: zones['Easy'] },
+                ]
                 : makeMockSteps(type, pace, zones, distanceKm),
         };
     }
@@ -13727,7 +13766,7 @@ document.addEventListener('DOMContentLoaded', function () {
     // produced it. Each run links to the activities page.
     function renderFitnessDrawer(fitness) {
         if (!planFitnessEl) return;
-        if (!fitness || !fitness.current_quality_pace) {
+        if (!fitness || !(fitness.current_quality_pace || fitness.current_easy_pace)) {
             planFitnessEl.hidden = true;
             if (planRulerEl) planRulerEl.hidden = true;
             return;
@@ -13747,13 +13786,15 @@ document.addEventListener('DOMContentLoaded', function () {
         planPaceFastRunsEl.innerHTML = buildFitnessRunRows(fitness.current_quality_runs || []);
         const easyRuns = (fitness.current_easy_runs || []).length;
         const fastRuns = (fitness.current_quality_runs || []).length;
+        const longFrom = fitness.long_run_min_km;
         planPaceEasyNoteEl.textContent = easyRuns
-            ? `Based on ${easyRuns} recent run${easyRuns === 1 ? '' : 's'}.`
+            ? (longFrom ? `Your recent runs of ${longFrom} km or more, at any pace.`
+                : 'No long runs yet, so these are your easy runs.')
             : 'No recent easy runs — goal-based reference only.';
         planPaceEasyNoteEl.hidden = false;
         planPaceFastNoteEl.textContent = fastRuns
-            ? `Based on ${fastRuns} recent quality run${fastRuns === 1 ? '' : 's'}.`
-            : 'No recent quality runs — goal-based reference only.';
+            ? (longFrom ? `Your recent faster runs under ${longFrom} km.` : 'Your recent faster runs.')
+            : 'No recent speedwork yet.';
         planPaceFastNoteEl.hidden = false;
         planFitnessEl.hidden = false;
     }

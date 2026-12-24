@@ -783,6 +783,9 @@
 /* At recap size the map credit would cover a quarter of the thumbnail. */
 .pacey-goal-map-note--recap .maplibregl-ctrl-bottom-right { display: none; }
 
+/* MapLibre sets Helvetica on its maps; the map credit wears our face. */
+.maplibregl-map .maplibregl-ctrl-attrib { font-family: var(--font-fuzzy); }
+
 /* Clears the sticky demo banner when the mini note scrolls here. */
 #pacey-course-section {
     scroll-margin-top: 4rem;

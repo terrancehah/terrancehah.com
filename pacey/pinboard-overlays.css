@@ -2845,7 +2845,8 @@
 
 .pacey-link-race-title {
     margin: 0;
-    font-size: var(--pacey-text-subheading);
+    font-family: var(--font-caveat);
+    font-size: var(--pacey-text-heading);
     font-weight: 700;
     color: var(--pacey-navy);
 }

@@ -39,7 +39,7 @@ from lib._shared import (
     _mileage_prompt_lines,
     _call_ai, _clip_text, RateLimitExceeded, _phase_boundaries, _phase_for_days_left,
     _goal_target_seconds, _format_finish_time, _format_pace_per_km,
-    _median, _fitness_medians, _fitness_samples, _long_run_samples, _cap_recent,
+    _median, _fitness_medians, _fitness_samples, _recent_pace_groups, _long_run_floor_km, _cap_recent,
     _pace_str_sec, _pace_range_sec,
     RUNNING_TYPES,
 )
@@ -134,13 +134,11 @@ def _fitness_summary(history, goal_pace_ms, race_distance_km=None):
     goal-derived reference paces. None when there is not enough data."""
     if not history or not goal_pace_ms or goal_pace_ms <= 0:
         return None
-    easy_samples, fast_samples = _fitness_samples(history)
-    # The card labels this bucket "Long", so show the LONG runs specifically —
-    # a short easy run shouldn't stand in for long-run pace. Falls back to the
-    # full easy bucket when the history has no long runs yet. Both buckets are
-    # capped to the most recent runs, matching the trajectory read.
-    long_samples = (_cap_recent(_long_run_samples(history), MAX_SAMPLES_PER_TYPE)
-                    or _cap_recent(easy_samples, MAX_SAMPLES_PER_TYPE))
+    # Long runs by distance first, then speedwork from the shorter runs. With
+    # no long runs yet the easy runs stand in. Both groups are capped to the
+    # most recent runs, matching the trajectory read.
+    long_runs, fast_samples = _recent_pace_groups(history)
+    long_samples = _cap_recent(long_runs or _fitness_samples(history)[0], MAX_SAMPLES_PER_TYPE)
     fast_samples = _cap_recent(fast_samples, MAX_SAMPLES_PER_TYPE)
     easy_secs = [s["sec"] for s in long_samples]
     fast_secs = [s["sec"] for s in fast_samples]
@@ -171,6 +169,9 @@ def _fitness_summary(history, goal_pace_ms, race_distance_km=None):
         "current_easy_pace": _format_sec_km(_median(easy_secs)) if easy_secs else None,
         "current_easy_range": _range_str(easy_secs),
         "current_easy_runs": _slim_runs(long_samples),
+        # What counted as a long run, for the card's note; None when the easy
+        # runs stood in.
+        "long_run_min_km": round(_long_run_floor_km(history)) if long_runs else None,
         "current_quality_pace": _format_sec_km(_median(fast_secs)) if fast_secs else None,
         "current_quality_range": _range_str(fast_secs),
         "current_quality_runs": _slim_runs(fast_samples),
@@ -284,7 +285,10 @@ def _build_trajectory(history, goal_pace_ms, cached_plan=None, days_to_race=None
     """
     if not history or not goal_pace_ms or goal_pace_ms <= 0:
         return None
-    easy_samples, fast_samples = _fitness_samples(history)
+    long_runs, short_fast = _recent_pace_groups(history)
+    easy_samples, all_fast = _fitness_samples(history)
+    # Quality work done only inside long runs still counts as evidence.
+    fast_samples = short_fast or all_fast
     # Cap each bucket to the most recent runs — a six-week window can hold a
     # dozen quality sessions, and the oldest no longer describe current fitness.
     fast_samples = _cap_recent(fast_samples, MAX_SAMPLES_PER_TYPE)
@@ -296,8 +300,7 @@ def _build_trajectory(history, goal_pace_ms, cached_plan=None, days_to_race=None
     # Endurance evidence: the LONG runs, not the whole easy bucket — a short
     # easy run shouldn't stand in for long-run durability. Fall back to the
     # easy bucket only when the history has no long runs at all.
-    long_samples = (_cap_recent(_long_run_samples(history), MAX_SAMPLES_PER_TYPE)
-                    or _cap_recent(easy_samples, MAX_SAMPLES_PER_TYPE))
+    long_samples = _cap_recent(long_runs or easy_samples, MAX_SAMPLES_PER_TYPE)
     long_secs = sorted(s["sec"] for s in long_samples)
     long_med = _median(long_secs) if long_secs else None
 
@@ -591,17 +594,58 @@ def _session_targets(target, runs, quality_days, peak_long_km):
     }
 
 
-def _week_focus(phase, weeks_to_race, cutback, race_distance_km, quality_days, sizes):
+def _goal_long_runs(phases, targets, race_distance_km):
+    """Which long runs carry goal pace, and for how many km: {week index: km}.
+
+    Half marathon and longer. Every other long run of the specificity phase,
+    skipping the easier weeks, with the goal-pace part growing from a quarter
+    of the run to 40% as the race gets closer. Counted back from the race so a
+    Monday rebuild keeps them on the same dates.
+
+    A half ends on one, two weeks out. A marathon's last and longest run stays
+    easy, because 32 km with a fast finish costs more than it gives; its final
+    goal-pace long run is the shorter one two weeks before the race.
+    """
+    if race_distance_km < 21:
+        return {}
+    marathon = race_distance_km > 22
+    specific = [i for i, p in enumerate(phases)
+                if p == "specificity" and not targets[i]["cutback"] and targets[i]["long_km"]]
+    picks = list(reversed(specific))[1 if marathon else 0::2]
+    sharpening = [i for i, p in enumerate(phases) if p == "sharpen"]
+    out = {i: share for i, share in zip(picks, (0.4, 0.33, 0.25, 0.25))}
+    if marathon and len(sharpening) > 1:
+        out[sharpening[0]] = 0.33
+    goal_km = {i: round(min(share * targets[i]["long_km"], 0.25 * targets[i]["week_km"]))
+               for i, share in out.items()}
+    # Under 3 km is a fast finish, not goal-pace practice.
+    return {i: km for i, km in goal_km.items() if km >= 3}
+
+
+def _full_weeks_after(phases, targets):
+    """For each week, how many build or specificity weeks after it are not easier ones."""
+    full = [p in ("build", "specificity") and not t["cutback"] for p, t in zip(phases, targets)]
+    return [sum(full[i + 1:]) for i in range(len(full))]
+
+
+def _week_focus(phase, turn, cutback, race_distance_km, quality_days, sizes):
     """What this week's hard running is: (quality text, long-run text).
 
     Decided here because every week is written by its own AI call, which cannot
-    see what the week before was given. Counted back from the race, like the
-    easier weeks, so the pattern holds when the block is rebuilt on Monday.
+    see what the week before was given. `turn` is how many full training weeks
+    (not easier ones) are left after this one. Counting the easier weeks too
+    would let them swallow one kind of session: they fall every fourth week,
+    always on the same side of odd and even.
     """
-    odd = weeks_to_race % 2 == 1
+    odd = turn % 2 == 1
     easy_long = "easy and conversational all the way"
     if cutback:
         return "tempo, at the short end of its range", easy_long
+    if sizes.get("long_goal_km") and sizes["long_km"]:
+        # The race-specific work is in the long run this week, so the midweek
+        # session is kept short.
+        return "tempo, at the short end of its range", (
+            f"easy, then {sizes['long_goal_km']} km at goal pace, then 1 km easy to finish")
     if phase == "sharpen":
         return "goal pace, short: the runner should finish wanting more", easy_long
     alternate = "intervals" if odd else "tempo"
@@ -610,11 +654,6 @@ def _week_focus(phase, weeks_to_race, cutback, race_distance_km, quality_days, s
     if race_distance_km <= 10:
         return ("one intervals at race effort and one tempo" if quality_days > 1
                 else "intervals at race effort" if odd else "tempo"), easy_long
-    if odd and sizes["long_km"]:
-        # The race-specific work is in the long run this week.
-        goal_km = round(min(0.3 * sizes["long_km"], sizes["hard_km"]["goal_pace"]))
-        return ("one tempo and one intervals" if quality_days > 1 else "tempo"), (
-            f"easy, with the last {goal_km} km at goal pace")
     return ("one goal-pace session and one intervals" if quality_days > 1
             else "a goal-pace session"), easy_long
 
@@ -659,6 +698,11 @@ def _attach_workout_details(days, pace_zones, peak_long_km=None, sizes=None, rac
     the others stay near theirs — our numbers, not the AI's prose, are what the
     display, the detail steps, and the Garmin payload all show. Without it,
     peak_long_km still caps the long run."""
+    kinds = {str(d["workout"].get("type") or "").strip().lower()
+             for d in days if isinstance(d.get("workout"), dict)}
+    # A week whose hard session was swapped for an easy run is one the AI eased
+    # because recovery is poor; its long run stays easy too.
+    eased = bool(sizes and sizes.get("quality_days")) and not kinds & {"tempo", "intervals", "speedwork"}
     for day in days:
         w = day.get("workout")
         if not isinstance(w, dict):
@@ -678,6 +722,14 @@ def _attach_workout_details(days, pace_zones, peak_long_km=None, sizes=None, rac
             if kind == "long run":
                 if sizes:
                     target = sizes["long_km"] or min(proposed, sizes["easy_km"])
+                    # Whether it holds goal pace, and how much, is ours too.
+                    goal_km = 0 if eased or not sizes["long_km"] else sizes.get("long_goal_km") or 0
+                    w["segments"] = [{"role": "main", "effort": "long_run",
+                                      "distance_km": target - goal_km - (1 if goal_km else 0)}]
+                    if goal_km:
+                        w["segments"] += [
+                            {"role": "main", "effort": "goal_pace", "distance_km": goal_km},
+                            {"role": "cooldown", "effort": "easy", "distance_km": 1}]
                 elif peak_long_km and proposed > peak_long_km:
                     target = peak_long_km
             elif sizes and kind in ("easy", "recovery"):
@@ -701,6 +753,8 @@ def _attach_workout_details(days, pace_zones, peak_long_km=None, sizes=None, rac
                 title = re.sub(rf"^\s*{km}[\s–—:,-]*|[\s–—:,-]*{km}\s*$", "",
                                str(w.get("title") or ""), flags=re.I).strip()
                 w["title"] = title or {"easy": "Easy run", "recovery": "Recovery run"}.get(kind, "Long run")
+                if kind == "long run" and sizes and goal_km:
+                    w["title"] = f"Long run, {goal_km} km at goal pace"
         except Exception:
             traceback.print_exc()
             w["steps"] = [{"type": "Run", "detail": f"{w.get('distance_km') or '--'} km"}]
@@ -2302,7 +2356,7 @@ async def _generate_plan(body: CoachPlanRequest):
         "sharpen": (
             "RACE PHASE — SHARPEN ({days} days to race):\n"
             "- Less volume, same intensity: keep one short goal-pace or tempo session.\n"
-            "- The long run is easy all the way.\n"
+            "- The long run is easy, apart from any goal-pace running this week's distances give it.\n"
             "- No new fitness gains expected — hold what the runner has and let the legs freshen."
         ),
         "taper": (
@@ -2454,6 +2508,8 @@ async def _generate_plan(body: CoachPlanRequest):
         long_done = max(this_week, default=0) >= 0.8 * base_long_km
         block_targets = _block_targets(phases, base_long_km, base_weekly_km, days_per_week,
                                        peak_long_km, distance_adj, long_done)
+        goal_long_runs = _goal_long_runs(phases, block_targets, race_distance_km)
+        full_weeks_after = _full_weeks_after(phases, block_targets)
         week_plan = []
         for week_idx, (w_start, w_end) in enumerate(windows):
             chunk_days_count = (w_end - w_start).days + 1
@@ -2528,8 +2584,18 @@ async def _generate_plan(body: CoachPlanRequest):
                 sizes = _session_targets(target, chunk_runs, 0, peak_long_km)
                 sizes["race_day"] = race_date_str
             else:
-                chunk_quality = 1 if target["cutback"] or chunk_phase == "sharpen" else quality_days
+                # A long run with goal pace in it is one of the week's hard days.
+                goal_km = goal_long_runs.get(week_idx, 0)
+                chunk_quality = (1 if target["cutback"] or chunk_phase == "sharpen" or goal_km
+                                 else quality_days)
                 sizes = _session_targets(target, days_per_week, chunk_quality, peak_long_km)
+                sizes["long_goal_km"] = goal_km
+                if goal_km:
+                    # The midweek session steps back: a shorter tempo, in a
+                    # session sized to it (warm-up and cool-down are 5 km).
+                    tempo_km = max(3, round(0.6 * sizes["hard_km"]["tempo"]))
+                    sizes["hard_km"]["tempo"] = tempo_km
+                    sizes["quality_km"] = min(sizes["quality_km"], tempo_km + 4)
                 if chunk_days_count < 7:
                     # A part week keeps full-size sessions, just fewer: the
                     # long run first, then an easy run, then a hard one.
@@ -2541,7 +2607,7 @@ async def _generate_plan(body: CoachPlanRequest):
                     sizes["easy_days"] = others - sizes["quality_days"]
             targets_text = _targets_text(
                 sizes, target["cutback"], race_day_chunk, race_distance_km,
-                _week_focus(chunk_phase, total_chunks - week_idx, target["cutback"],
+                _week_focus(chunk_phase, full_weeks_after[week_idx], target["cutback"],
                             race_distance_km, sizes["quality_days"], sizes))
             if race_day_chunk:
                 targets_text += (f"\n- The Race workout counts as one of the {days_per_week} "

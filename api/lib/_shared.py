@@ -1203,7 +1203,7 @@ COACH_CACHE_PREFIX = "race:coach-cache:"
 # Raise this when the plan rules change: blocks built under the old rules are
 # then ignored everywhere (the plan page, sign-in, session checks) and rebuilt
 # on the next visit instead of being served until Monday.
-PLAN_VERSION = 2
+PLAN_VERSION = 3
 
 
 # --- Persistent fitness snapshot (Redis, keyed by email) ---
@@ -3551,6 +3551,21 @@ def _race_result_paces(goal: dict | None) -> dict | None:
     return {t: _format_pace_min_km(p) for t, p in paces.items()}
 
 
+QUALITY_TAGS = ("Speedwork", "Tempo", "Tempo Long")
+LONG_RUN_MIN_KM = 12
+
+
+def _long_run_floor_km(history: list[dict]) -> float:
+    """The distance from which a run is one of this runner's long runs.
+
+    12 km, or half the longest recent run when that is further (never above
+    16 km): a marathoner who runs 30 km on Sundays does 14 km tempo sessions
+    midweek, and those are not long runs.
+    """
+    longest = max((a.get("distance") or 0 for a in history or []), default=0)
+    return min(16, max(LONG_RUN_MIN_KM, longest / 2))
+
+
 def _fitness_samples(history: list[dict]) -> tuple:
     """Bucket recent runs into easy and quality samples, each carrying the
     run itself (so the UI can show which runs produced a pace).
@@ -3564,6 +3579,10 @@ def _fitness_samples(history: list[dict]) -> tuple:
     for a in history:
         tag = a.get("run_tag") or ""
         laps = a.get("laps")
+        # A long run with a few kilometres at goal pace is still a long run:
+        # those laps are not speedwork and must not set the interval pace.
+        if (a.get("distance") or 0) >= LONG_RUN_MIN_KM and tag not in QUALITY_TAGS:
+            laps = None
         if isinstance(laps, dict) and (laps.get("work_lap_count") or 0) > 0:
             work_pace_ms = laps.get("work_avg_pace_ms")
             if work_pace_ms and work_pace_ms > 0:
@@ -3574,7 +3593,7 @@ def _fitness_samples(history: list[dict]) -> tuple:
             continue
         sec = 1000 / pace_ms
         # Only supported easy or quality tags should anchor training paces.
-        if tag in ("Speedwork", "Tempo", "Tempo Long"):
+        if tag in QUALITY_TAGS:
             fast.append({"sec": sec, "run": a})
         elif tag in ("Easy", "Recovery", "Warmup", "LSD"):
             easy.append({"sec": sec, "run": a})
@@ -3582,25 +3601,26 @@ def _fitness_samples(history: list[dict]) -> tuple:
 
 
 def _long_run_samples(history: list[dict]) -> list:
-    """Long-run (endurance) samples — the easy long runs only.
+    """Every long run, at whatever pace it was run.
 
-    Endurance is judged on the long runs, not the whole easy bucket: a short
-    recovery jog shouldn't stand in for long-run durability. Prefers the
-    classifier's long-run tag; falls back to a distance floor. Returns [] when
-    the history has no long runs, so the caller can fall back to the easy set.
+    Distance decides first: a fast long run is still a long run, and holding
+    pace over distance is the best endurance evidence there is. Returns []
+    when there are none, so the caller can fall back to the easy runs.
     """
-    out = []
-    for a in history:
-        tag = a.get("run_tag") or ""
-        # Quality sessions and warmups aren't aerobic-endurance evidence
-        if tag in ("Speedwork", "Tempo", "Tempo Long", "Warmup"):
-            continue
-        dist = a.get("distance") or 0
-        if tag == "LSD" or (dist and dist >= 12):
-            pace_ms = a.get("avg_pace") or 0
-            if pace_ms and pace_ms > 0:
-                out.append({"sec": 1000 / pace_ms, "run": a})
-    return out
+    floor = _long_run_floor_km(history)
+    return [{"sec": 1000 / a["avg_pace"], "run": a} for a in history
+            if (a.get("distance") or 0) >= floor and (a.get("avg_pace") or 0) > 0]
+
+
+def _recent_pace_groups(history: list[dict]) -> tuple:
+    """(long runs, speedwork) for the Recent paces card and its verdict.
+
+    Long runs are taken out by distance before pace is looked at; only the
+    shorter runs can be speedwork. No run is in both.
+    """
+    floor = _long_run_floor_km(history)
+    return _long_run_samples(history), [
+        s for s in _fitness_samples(history)[1] if (s["run"].get("distance") or 0) < floor]
 
 
 def _cap_recent(samples: list, limit: int) -> list:

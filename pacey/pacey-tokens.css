@@ -302,6 +302,9 @@
    links, and nothing else. Status colours stay semantic (green / amber /
    red) and always sit next to a word. */
 body {
+    /* The default face. Without it, any element that forgets to name a font
+       falls back to the device's system font. */
+    font-family: var(--font-fuzzy);
     --pacey-plain-bg: #f2f3f5;
     --pacey-plain-surface: #ffffff;
     --pacey-plain-surface-2: #f6f7f9;
