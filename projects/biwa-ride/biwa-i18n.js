@@ -7,15 +7,14 @@
  * names, day labels) never lives in the shared trip snapshot — it is
  * translated at display time only, keyed by stable placeId/dayId, so
  * user-authored labels and pins always keep their own text. The choice
- * persists in localStorage, never in the shared trip: under this app's own
- * key and under "site-lang", the whole site's choice (js/site-lang.js).
+ * persists in localStorage, never in the shared trip.
  */
 (function (global) {
 	"use strict";
 
 	var I18n = {};
 	var STORAGE_KEY = "biwa-lang";
-	var SITE_KEY = "site-lang";
+	var TWINS_ON = false; // Chinese terms and privacy pages: docs/chinese-style-guide.md
 	var lang = "en";
 
 	// --- UI strings: English literal -> 简体中文 ------------------------------------
@@ -539,13 +538,9 @@
 	// and the masthead switch's segment states. Dynamic views repaint
 	// through the app's normal render() call (the caller triggers it).
 	I18n.setLang = function (next) {
-		var previous = lang;
 		lang = next === "zh" ? "zh" : "en";
 		try {
 			localStorage.setItem(STORAGE_KEY, lang);
-			// The app also calls this at boot with the language it already has;
-			// only a switch by the rider speaks for the whole site.
-			if (lang !== previous) localStorage.setItem(SITE_KEY, lang);
 		} catch (e) {
 			/* private mode */
 		}
@@ -584,6 +579,7 @@
 	// outside the service worker's scope, so offline the links stay on the
 	// cached English pages.
 	function applyTwinLinks() {
+		if (!TWINS_ON) return;
 		var online = typeof navigator === "undefined" || navigator.onLine !== false;
 		document.querySelectorAll("a[data-zh-href]").forEach(function (link) {
 			if (!link.dataset.enHref)
@@ -603,11 +599,10 @@
 		I18n.setLang(lang === "zh" ? "en" : "zh");
 	};
 
-	// The site's choice wins, then this app's own; otherwise follow the browser language so Chinese
+	// Saved choice wins; otherwise follow the browser language so Chinese
 	// readers land on 中文 without a tap.
 	try {
 		lang =
-			localStorage.getItem(SITE_KEY) ||
 			localStorage.getItem(STORAGE_KEY) ||
 			(typeof navigator !== "undefined" &&
 			(navigator.language || "").indexOf("zh") === 0

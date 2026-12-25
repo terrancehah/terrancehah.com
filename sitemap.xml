@@ -110,9 +110,13 @@
         <loc>https://terrancehah.com/projects/teaching-syllabus-template</loc>
         <lastmod>2026-10-20</lastmod>
     </url>
-    <!-- Simplified Chinese pages, built by scripts/build-zh-pages.py. Each pair
-         also names the other in its hreflang links. lastmod is the day the
-         Chinese text last changed. -->
+    <!-- Pacey in Simplified Chinese, built by scripts/build-zh-pages.py. lastmod
+         is the day the Chinese text last changed. -->
+    <url>
+        <loc>https://terrancehah.com/zh/pacey</loc>
+        <lastmod>2026-12-25</lastmod>
+    </url>
+    <!-- zh-off: the other Chinese pages are off, see docs/chinese-style-guide.md
     <url>
         <loc>https://terrancehah.com/zh</loc>
         <lastmod>2026-12-25</lastmod>
@@ -127,10 +131,6 @@
     </url>
     <url>
         <loc>https://terrancehah.com/zh/playground</loc>
-        <lastmod>2026-12-25</lastmod>
-    </url>
-    <url>
-        <loc>https://terrancehah.com/zh/pacey</loc>
         <lastmod>2026-12-25</lastmod>
     </url>
     <url>
@@ -213,4 +213,5 @@
         <loc>https://terrancehah.com/zh/projects/teaching-syllabus-template</loc>
         <lastmod>2026-12-25</lastmod>
     </url>
+    zh-off -->
 </urlset>

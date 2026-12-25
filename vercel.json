@@ -9,6 +9,21 @@
     },
     "redirects": [
         {
+            "source": "/zh",
+            "destination": "/",
+            "permanent": false
+        },
+        {
+            "source": "/zh/",
+            "destination": "/",
+            "permanent": false
+        },
+        {
+            "source": "/zh/:path((?!pacey(?:/|$)).+)",
+            "destination": "/:path",
+            "permanent": false
+        },
+        {
             "source": "/projects/pacey",
             "destination": "/pacey",
             "permanent": true

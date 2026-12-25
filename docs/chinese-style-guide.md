@@ -3,6 +3,25 @@
 How Simplified Chinese is written on terrancehah.com and in Pacey. Read it
 before adding or changing any Chinese.
 
+## What is on
+
+Only Pacey: the app and its landing page (`/zh/pacey`). The owner asked on
+25 December 2026 for every other page to stay English, with the code kept. Do not
+turn them on without asking. Their `/zh/` addresses redirect to the English pages,
+and their files in `zh/` and `i18n/` are not built or checked.
+
+OneCraft, the EdTech canvas, Philosophy Sphere and Biwa had a language switch of
+their own before this. They keep it, and each remembers its own choice.
+
+To turn the other pages on:
+
+1. Set `PAGES_ON` to true in `scripts/build-zh-pages.py` and `js/site-lang.js`, and
+   `TWINS_ON` in `projects/biwa-ride/biwa-i18n.js` (bump `SHELL_VERSION` there).
+2. Take the `zh-off` comment markers out of the pages and `sitemap.xml`, keeping
+   what is between them, and widen the line in `llms.txt`.
+3. Remove the three `/zh` redirects from `vercel.json`.
+4. Run the commands below: English text changed since then needs its Chinese.
+
 ## Where the Chinese lives, and how to add it
 
 | Surface | Chinese text | How it reaches the reader |
@@ -11,10 +30,10 @@ before adding or changing any Chinese.
 | Text written by shared or page scripts | a `siteLang.add({...})` block in the same script (`js/footer.js` has its own few words) | `tr('English')` |
 | Pacey app, one address | `pacey/pacey-zh.js` | `tr()`; `siteLang.translate()` for text already in `app.html`. Switched only by Language in Settings |
 | Pacey coach text from the server | saved in English; the Chinese is made from it on request and kept separately | `coach()` in `pacey/pacey-i18n.js`, `translate` action in `api/coach-plan.py` |
-| OneCraft, EdTech canvas, Philosophy Sphere, Biwa | their own language files | their own switch, sharing the site's choice |
+| OneCraft, EdTech canvas, Philosophy Sphere, Biwa | their own language files | their own switch and their own remembered choice |
 
 `js/site-lang.js` remembers the choice as `site-lang` in localStorage, and moves
-a reader who chose Chinese from an English address to its twin. Nobody is moved
+a reader who chose Chinese from an English address to its twin, if that is on. Nobody is moved
 by browser language. `styles/site-zh.css` and `pacey/pacey-zh.css` hold the
 Chinese faces.
 

@@ -10,14 +10,20 @@
  *   - App pages (data-app on the script tag) keep one address. The remembered
  *     choice decides, and scripts look their text up with tr().
  *
- * The choice is the browser's, under one key for the whole site. It is kept in
- * localStorage, so the footer's "no cookies" stays true.
+ * Only Pacey is in Chinese for now: PAGES_ON is false, and the other pages keep
+ * their switch and hreflang links in zh-off comments. How to turn them on:
+ * docs/chinese-style-guide.md.
+ *
+ * The choice is the browser's, kept in localStorage so the footer's "no cookies"
+ * stays true. An app page with a language choice of its own names its key in
+ * data-key.
  */
 (function () {
 	'use strict';
-	var KEY = 'site-lang';
+	var PAGES_ON = false; // same as PAGES_ON in scripts/build-zh-pages.py
 	var root = document.documentElement;
 	var script = document.currentScript;
+	var KEY = (script && script.getAttribute('data-key')) || 'site-lang';
 	var isApp = !!script && script.hasAttribute('data-app');
 	var words = {};
 
@@ -92,6 +98,7 @@
 	window.siteLang = {
 		lang: lang,
 		isZh: lang === 'zh',
+		pagesOn: PAGES_ON,
 		locale: lang === 'zh' ? 'zh-CN' : 'en-US',
 		add: function (more) { for (var key in more) words[key] = more[key]; },
 		has: has,
@@ -133,7 +140,7 @@
 
 	/* App pages that sit under the shared site header: the menu is Chinese and
 	   leads to the Chinese pages. */
-	if (isApp && lang === 'zh') {
+	if (PAGES_ON && isApp && lang === 'zh') {
 		document.addEventListener('DOMContentLoaded', function () {
 			var menu = { Home: '首页', Articles: '文章', Projects: '项目', Playground: '游乐场' };
 			var title = document.querySelector('.site-header-title');

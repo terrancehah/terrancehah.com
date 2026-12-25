@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
 """Offline checks for the Simplified Chinese site.
 
-Every written page has a Chinese twin that is complete and up to date, the two
-point at each other, the switch is in the header, and the sitemap lists both.
+Every page that is on in Chinese (LIVE in scripts/build-zh-pages.py) has a twin
+that is complete and up to date, the two point at each other, the switch is in
+the header, and the sitemap lists both. A page that is off offers no way into
+Chinese, and its /zh/ address leads to the English one.
 
     python3 tests/check-zh-pages.py
 """
 
 import importlib.util
+import json
 import re
 import subprocess
 import sys
@@ -42,10 +45,27 @@ for name in tracked:
 
 sitemap = (ROOT / "sitemap.xml").read_text()
 listed = set(re.findall(r"<loc>([^<]+)</loc>", sitemap))
-for url in sorted(u for u in listed if "/zh" not in u):
-    check(url.replace(SITE, SITE + "/zh", 1).rstrip("/") in listed, f"sitemap: no Chinese entry for {url}")
-
+listed = set(re.findall(r"<loc>([^<]+)</loc>", re.sub(r"<!--.*?-->", "", sitemap, flags=re.S)))
+live = [name for name in build.PAGES if name in build.LIVE]
 for name in build.PAGES:
+    path = build.clean_path("/" + name)
+    url = SITE + "/zh" + ("" if path == "/" else path)
+    if name in live:
+        check(url in listed or "biwa-ride" in name, f"sitemap: no {url}")
+        continue
+    check(url not in listed, f"sitemap: {url} is off")
+    text = re.sub(r"<!--.*?-->", "", (ROOT / name).read_text(), flags=re.S)
+    check("data-site-lang" not in text and "hreflang" not in text and "/zh" not in text,
+          f"{name}: still offers Chinese")
+flag = "true" if build.PAGES_ON else "false"
+check(f"PAGES_ON = {flag};" in (ROOT / "js/site-lang.js").read_text(), "js/site-lang.js: PAGES_ON differs")
+check(f"TWINS_ON = {flag};" in (ROOT / "projects/biwa-ride/biwa-i18n.js").read_text(), "biwa-i18n.js: TWINS_ON differs")
+redirects = {r["source"]: r for r in json.loads((ROOT / "vercel.json").read_text())["redirects"]}
+for source in ("/zh", "/zh/", "/zh/:path((?!pacey(?:/|$)).+)"):
+    check((source in redirects) != build.PAGES_ON, f"vercel.json: redirect from {source}")
+    check(not redirects.get(source, {}).get("permanent"), f"vercel.json: {source} must stay temporary")
+
+for name in live:
     path = build.clean_path("/" + name)
     english, chinese = SITE + path, SITE + "/zh" + ("" if path == "/" else path)
     for file, lang in ((name, "en"), (f"zh/{name}", "zh-Hans")):
@@ -84,4 +104,4 @@ for name in build.PAGES:
 if FAILS:
     print("\n".join(FAILS[:60]))
     sys.exit(f"{len(FAILS)} FAILURES")
-print(f"{len(build.PAGES)} pages in both languages\nALL PASS")
+print(f"{len(live)} of {len(build.PAGES)} pages on in Chinese\nALL PASS")

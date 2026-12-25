@@ -6,7 +6,7 @@
 // Global variables
 let svg, simulation, link, node, nodeText, zoomBehavior;
 let fullGraphData = { nodes: [], links: [] };
-// The whole site's choice, from js/site-lang.js in the <head>
+// This page's own choice, read by js/site-lang.js in the <head>
 const currentLanguage = siteLang.lang; // 'en' or 'zh'
 let currentFilter = 'all';
 let width, height;
@@ -845,7 +845,7 @@ function setupEventListeners() {
 }
 
 /**
- * Switch the whole site between English and Chinese; this reloads the page
+ * Switch this page between English and Chinese; this reloads it
  */
 function toggleLanguage() {
     siteLang.choose(currentLanguage === 'en' ? 'zh' : 'en');

@@ -22,7 +22,6 @@ import { ODDITIES } from './onecraft-oddities.js';
 
 export const LANGS = ['en', 'zh'];
 const LANG_KEY = 'oneCraft.lang';
-const SITE_KEY = 'site-lang'; // the whole site's choice, shared with js/site-lang.js
 
 const detect = () => {
 	try { if (typeof navigator !== 'undefined' && /^zh/i.test(navigator.language || '')) return 'zh'; } catch { /* no navigator */ }
@@ -30,8 +29,8 @@ const detect = () => {
 };
 let lang = (() => {
 	try {
-		const saved = typeof localStorage !== 'undefined' && [SITE_KEY, LANG_KEY].map((k) => localStorage.getItem(k)).find((l) => LANGS.includes(l));
-		if (saved) return saved;
+		const saved = typeof localStorage !== 'undefined' && localStorage.getItem(LANG_KEY);
+		if (LANGS.includes(saved)) return saved;
 	} catch { /* storage blocked */ }
 	return detect();
 })();
@@ -41,7 +40,7 @@ export const getLang = () => lang;
 export function setLang(l) {
 	if (!LANGS.includes(l)) return;
 	lang = l;
-	try { localStorage.setItem(LANG_KEY, l); localStorage.setItem(SITE_KEY, l); } catch { /* private mode: it just won't be remembered */ }
+	try { localStorage.setItem(LANG_KEY, l); } catch { /* private mode: it just won't be remembered */ }
 	if (typeof document !== 'undefined') applyStatic();
 	for (const fn of listeners) fn(l);
 }

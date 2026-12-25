@@ -83,7 +83,8 @@ class HeaderParser(HTMLParser):
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 os.chdir(REPO)
 
-SKIP_DIRS = {"zh", "node_modules", ".archive", ".vercel", ".git", "pacey", "biwa-ride"}
+ZH_PAGES_ON = "\nPAGES_ON = True" in open("scripts/build-zh-pages.py").read()
+SKIP_DIRS = {"zh", "dist", "node_modules", ".archive", ".vercel", ".git", "pacey", "biwa-ride"}
 FAILS = []
 
 
@@ -180,10 +181,11 @@ for p in sorted(consumers()):
         if "site-social-icon" not in i.get("class", ""):
             FAILS.append(f"{p}: social img without .site-social-icon")
 
-    # language switch: one, on every page that has a Chinese twin (app pages
-    # carry their own)
-    if "data-app" not in s and [a.get("class") for a in hp.lang_switches] != ["site-lang-switch"]:
-        FAILS.append(f"{p}: needs exactly one .site-lang-switch")
+    # language switch: one on every written page while the Chinese pages are on,
+    # none while they are off (app pages carry their own)
+    expected = ["site-lang-switch"] if ZH_PAGES_ON else []
+    if "data-app" not in s and "canvas-language" not in s and [a.get("class") for a in hp.lang_switches] != expected:
+        FAILS.append(f"{p}: should have {len(expected)} .site-lang-switch")
 
     # stylesheet coverage: direct link, or styles/style.css (imports it)
     direct = "/styles/site-header.css" in s

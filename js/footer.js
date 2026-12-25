@@ -16,8 +16,9 @@ document.addEventListener('DOMContentLoaded', function() {
     };
     const here = normalizePath(location.pathname);
 
-    // Chinese pages (and app pages showing Chinese) link to their /zh/ twins.
-    const zh = /^zh/i.test(document.documentElement.lang);
+    // Chinese pages (and app pages showing Chinese) link to their /zh/ twins,
+    // while those are on (PAGES_ON in site-lang.js).
+    const zh = /^zh/i.test(document.documentElement.lang) && !!(window.siteLang && window.siteLang.pagesOn);
     const footerLinks = [
         [zh ? '首页' : 'Home', '/'],
         [zh ? '文章' : 'Articles', '/articles.html'],

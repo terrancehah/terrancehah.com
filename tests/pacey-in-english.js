@@ -10,7 +10,7 @@ const path = require("path");
 const vm = require("vm");
 
 const window = {};
-const script = { hasAttribute: (name) => name === "data-app" };
+const script = { hasAttribute: (name) => name === "data-app", getAttribute: () => null };
 vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "site-lang.js"), "utf8"), {
 	window,
 	document: { documentElement: { lang: "en" }, currentScript: script, addEventListener() {} },

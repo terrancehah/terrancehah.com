@@ -48,7 +48,7 @@ function load({ lang = "zh", token = "t1", answer = () => ZH, content = element(
 			removeItem: (k) => storage.delete(k),
 		},
 		document: {
-			currentScript: { hasAttribute: () => true },
+			currentScript: { hasAttribute: () => true, getAttribute: () => null },
 			documentElement: { lang: "en" },
 			addEventListener() {},
 			getElementById: (id) => (id === "pacey-content" ? content : null),

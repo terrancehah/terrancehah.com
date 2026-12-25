@@ -38,6 +38,11 @@ PAGES = sorted(
         "teaching-syllabus-template")])
 SOURCES = PAGES + ["feed.xml"]
 
+# Only Pacey is in Chinese for now. The other pages stay in zh/ and i18n/ as they
+# were, unbuilt and unchecked; docs/chinese-style-guide.md says how to turn them on.
+PAGES_ON = False
+LIVE = SOURCES if PAGES_ON else ["pacey/index.html"]
+
 VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source",
         "track", "wbr"}
 INLINE = {"a", "abbr", "b", "bdi", "br", "cite", "code", "del", "em", "i", "img", "ins", "kbd", "mark",
@@ -112,7 +117,7 @@ def clean_path(path):
     return re.sub(r"/index$", "", path).rstrip("/") or "/"
 
 
-PAGE_PATHS = {clean_path("/" + page): page for page in PAGES}
+PAGE_PATHS = {clean_path("/" + page): page for page in PAGES if page in LIVE}
 
 
 class Catalog:
@@ -287,7 +292,7 @@ class Page:
             elif name in URL_ATTRS:
                 rel = found.get("rel", "")
                 new = self.link(value, page_link=node.tag == "a" or rel == "canonical")
-                if rel == "alternate" and value.endswith("/feed.xml"):
+                if rel == "alternate" and value.endswith("/feed.xml") and "feed.xml" in LIVE:
                     new = SITE + "/zh/feed.xml"
             elif name == "srcset":
                 new = ", ".join(" ".join([self.link(part.split()[0]), *part.split()[1:]])
@@ -346,7 +351,7 @@ class Page:
 
 
 def build_all(catalog):
-    return {f"zh/{name}": Page(name, catalog).build() for name in SOURCES}
+    return {f"zh/{name}": Page(name, catalog).build() for name in LIVE}
 
 
 def extract(catalog):
@@ -359,9 +364,10 @@ def extract(catalog):
         target = "_shared" if len(pages) >= 3 else None
         for page in [target] if target else pages:
             catalog.load(page).setdefault(key, "")
-    for name in ["_shared", *SOURCES]:
+    for name in ["_shared", *LIVE]:
         used = catalog.used.get(name, set())
-        entries = {k: v for k, v in catalog.load(name).items() if v == "" or k in used}
+        keep = name == "_shared" and not PAGES_ON  # the pages that are off use them
+        entries = {k: v for k, v in catalog.load(name).items() if v == "" or k in used or keep}
         path = CATALOG / f"{name}.json"
         if not entries and not path.exists():
             continue
@@ -379,9 +385,9 @@ def verify(catalog, built, compare):
         name = path.relative_to(CATALOG).as_posix()
         if name not in known:
             problems.append(f"i18n/zh/{name}: no such page")
-    for name in ["_shared", *SOURCES]:
+    for name in ["_shared", *LIVE]:
         for key, value in catalog.load(name).items():
-            if key not in catalog.used.get(name, set()):
+            if key not in catalog.used.get(name, set()) and (PAGES_ON or name != "_shared"):
                 problems.append(f"{name}: unused entry: {key[:100]}")
             if value not in ("", "=") and not CJK.search(value):
                 problems.append(f"{name}: no Chinese in: {value[:100]} (use \"=\" to keep the English)")
@@ -391,7 +397,7 @@ def verify(catalog, built, compare):
             if not path.exists() or path.read_text() != text:
                 problems.append(f"{name}: out of date, run scripts/build-zh-pages.py --write")
         for path in sorted((ROOT / "zh").rglob("*")):
-            if path.is_file() and path.name != ".DS_Store" and path.relative_to(ROOT).as_posix() not in built:
+            if path.is_file() and path.name != ".DS_Store" and path.relative_to(ROOT / "zh").as_posix() not in SOURCES:
                 problems.append(f"{path.relative_to(ROOT)}: no English page behind it")
     return problems
 
