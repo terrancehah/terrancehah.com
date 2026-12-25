@@ -13,6 +13,9 @@ import { ODDITIES } from './onecraft-oddities.js';
 const INK = 0x1b140f;
 const PAPER = 0xf1e6cf;
 const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+// The player's "Screen shake" setting.
+let shakeOn = true;
+export function setShake(on) { shakeOn = !!on; }
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 const ease = (t) => 1 - Math.pow(1 - clamp(t, 0, 1), 2);
 const easeIn = (t) => clamp(t, 0, 1) ** 2;
@@ -535,9 +538,10 @@ export class Stage {
 		this.container = null;
 		this.last = performance.now();
 		this.timeScale = 1;
+		this.rate = 1; // the player's own speed for the arena: 2 is fast
 		this.ro = new ResizeObserver(() => this.resize());
 		const loop = (now) => {
-			const dt = Math.min(0.05, (now - this.last) / 1000);
+			const dt = Math.min(0.05, (now - this.last) / 1000) * this.rate;
 			this.last = now;
 			if (this.view && this.container && !document.hidden) {
 				this.view.update(dt * this.timeScale, dt);
@@ -7072,8 +7076,8 @@ export class ArenaView {
 		// it only ever moves along the view direction, never up or sideways.)
 		const pk = 1 - this.punch * 0.12;
 		this.shake = Math.max(0, this.shake - (this.rawDt ?? dt));
-		const sx = this.shake ? (Math.random() - 0.5) * this.shake * this.shakeBias[0] : 0;
-		const sy = this.shake ? (Math.random() - 0.5) * this.shake * this.shakeBias[1] : 0;
+		const sx = this.shake && shakeOn ? (Math.random() - 0.5) * this.shake * this.shakeBias[0] : 0;
+		const sy = this.shake && shakeOn ? (Math.random() - 0.5) * this.shake * this.shakeBias[1] : 0;
 		if (!this.shake) this.shakeBias = [1, 1];
 		this.roll *= Math.max(0, 1 - dt * 6);
 		// Intro: swoop in from high and wide. KO: orbit the winner.
@@ -7221,7 +7225,7 @@ export class ArenaView {
 			sk.t += this.rawDt || dt;
 			const f = 1 - sk.t / sk.dur;
 			if (f <= 0) this.stompShake = null;
-			else { sty = (Math.sin(sk.t * 70) * 0.8 + (Math.random() - 0.5) * 0.4) * sk.amp * f * f; stx = (Math.random() - 0.5) * 0.3 * sk.amp * f * f; }
+			else if (shakeOn) { sty = (Math.sin(sk.t * 70) * 0.8 + (Math.random() - 0.5) * 0.4) * sk.amp * f * f; stx = (Math.random() - 0.5) * 0.3 * sk.amp * f * f; }
 		}
 		this.camera.position.x += sx + stx;
 		this.camera.position.y += sy + sty;
@@ -8242,7 +8246,7 @@ export class QuenchView {
 		}
 		// Camera: a slow drift, a jolt on the splash.
 		this.shake = Math.max(0, this.shake - dt * 3);
-		const j = this.shake * 0.03;
+		const j = shakeOn ? this.shake * 0.03 : 0;
 		this.camera.position.set(Math.sin(this.t * 0.3) * 0.12 + (Math.random() - 0.5) * j, this.look.y + 0.45 + (Math.random() - 0.5) * j, this.dist || 4);
 		this.camera.lookAt(this.look);
 	}
@@ -8887,7 +8891,7 @@ export class HallView {
 		const lean = lerp(w0, w1, k);
 		const look = base.look.map((v, j) => lerp(v, sheet.getComponent(j), lean));
 		// A small shake on the eureka.
-		const shake = t > 4.2 && t < 4.6 ? (1 - (t - 4.2) / 0.4) * 0.03 * calm : 0;
+		const shake = shakeOn && t > 4.2 && t < 4.6 ? (1 - (t - 4.2) / 0.4) * 0.03 * calm : 0;
 		pos[0] += (Math.random() - 0.5) * shake;
 		pos[1] += (Math.random() - 0.5) * shake;
 		this.readShot = { pos, look, width: lerp(s0, s1, k), focus: 'smith', still: true };

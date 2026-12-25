@@ -13,7 +13,7 @@ const FAM = {
 	ui: () => `"Shantell Sans", ${getLang() === 'zh' ? `"OneCraft ZH Text", ${CJK}, ` : ''}sans-serif`,
 };
 
-const C = { paper: '#F1E6CF', sheet: '#F8F0DE', ink: '#1B140F', red: '#C8442A', blue: '#2F4BA0', muted: '#5E5245' };
+const C = { paper: '#F1E6CF', sheet: '#F8F0DE', ink: '#1B140F', red: '#B53A22', blue: '#2F4BA0', muted: '#5E5245' };
 
 function tracePath(ctx, outline, ox, oy, s) {
 	ctx.beginPath();
@@ -318,7 +318,7 @@ export async function drawCard(weapon, snapshot, { result = null } = {}) {
 		seal(ctx, W - 210, 770, 110, trait.colour, nm.trait(weapon.trait), '');
 		const grade = weapon.oddity ? 'unique' : RARITY[weapon.rarity] ? weapon.rarity : 'common';
 		const label = nm.rarity(grade);
-		const ink = { common: '#77736d', rare: '#2f4ba0', legendary: '#6b3fa0', unique: '#b07a12' }[grade];
+		const ink = { common: '#67635d', rare: '#2f4ba0', legendary: '#6b3fa0', unique: '#8a5f0c' }[grade];
 		if (grade === 'unique') {
 			// Bigger, and glowing gold.
 			ctx.save();
@@ -363,9 +363,12 @@ export async function drawCard(weapon, snapshot, { result = null } = {}) {
 	ctx.font = `40px ${FAM.note()}`;
 	ctx.fillStyle = C.red;
 	kit.forEach((k, i) => ctx.fillText(k, 600, 1062 + i * 44));
-	ctx.font = `600 40px ${FAM.ui()}`;
-	ctx.fillStyle = C.ink;
-	ctx.fillText(t('card.record', { w: weapon.wins || 0, l: weapon.losses || 0 }), 600, 1062 + kit.length * 44 + 10);
+	// Practice fights aren't counted here, so a 0 – 0 line would only mislead: leave it off.
+	if ((weapon.wins || 0) + (weapon.losses || 0) > 0) {
+		ctx.font = `600 40px ${FAM.ui()}`;
+		ctx.fillStyle = C.ink;
+		ctx.fillText(t('card.record', { w: weapon.wins || 0, l: weapon.losses || 0 }), 600, 1062 + kit.length * 44 + 10);
+	}
 	// No Victory/Defeated stamp: the card is the weapon's, and its record says the rest.
 
 	ctx.font = `24px ${FAM.ui()}`;

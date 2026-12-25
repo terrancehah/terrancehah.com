@@ -2,11 +2,13 @@
 // Sounds are free packs (see onecraft-sounds/CREDITS.txt), mono AAC, and
 // load only when a scene that uses them opens. Browsers keep audio silent
 // until the player first taps, so the context starts on the first gesture.
-// The mute choice is remembered.
+// The mute choices and the two volumes are remembered.
 
 const BASE = new URL('./onecraft-sounds/', import.meta.url);
 const MUTE_KEY = 'oneCraft.muted'; // sound effects (and the crowd)
 const MUSIC_MUTE_KEY = 'oneCraft.musicMuted';
+const SOUND_VOL_KEY = 'oneCraft.soundVolume';
+const MUSIC_VOL_KEY = 'oneCraft.musicVolume';
 
 // Groups: a name plays one of its files at random, a little detuned, so
 // repeats don't sound mechanical.
@@ -56,7 +58,18 @@ const buffers = new Map(); // file → AudioBuffer, or a Promise while loading
 const loops = new Map(); // name → { src, gain }
 let muted = false;
 let musicMuted = false;
-try { muted = localStorage.getItem(MUTE_KEY) === '1'; musicMuted = localStorage.getItem(MUSIC_MUTE_KEY) === '1'; } catch { /* private mode */ }
+let soundVol = 1, musicVol = 1; // 0..1
+const isVolume = (v) => typeof v === 'number' && v >= 0 && v <= 1;
+// A missing or blank key means full volume (Number() would read it as 0).
+const savedVolume = (key) => {
+	const text = localStorage.getItem(key);
+	const v = text?.trim() ? Number(text) : 1;
+	return isVolume(v) ? v : 1;
+};
+try {
+	muted = localStorage.getItem(MUTE_KEY) === '1'; musicMuted = localStorage.getItem(MUSIC_MUTE_KEY) === '1';
+	soundVol = savedVolume(SOUND_VOL_KEY); musicVol = savedVolume(MUSIC_VOL_KEY);
+} catch { /* private mode */ }
 const listeners = new Set(), musicListeners = new Set();
 
 function context() {
@@ -65,11 +78,11 @@ function context() {
 	if (!AC) return null;
 	ctx = new AC();
 	master = ctx.createGain();
-	master.gain.value = muted ? 0 : 1;
+	master.gain.value = muted ? 0 : soundVol;
 	master.connect(ctx.destination);
 	// Music has its own channel, so it can be muted apart from the effects.
 	musicBus = ctx.createGain();
-	musicBus.gain.value = musicMuted ? 0 : 1;
+	musicBus.gain.value = musicMuted ? 0 : musicVol;
 	musicBus.connect(ctx.destination);
 	return ctx;
 }
@@ -175,15 +188,34 @@ export function music(name, { volume = 0.22 } = {}) {
 	if (name) loop(name, { volume, fade: 1.6, bus: 'music' });
 }
 
+// Move a channel to a new level without a click.
+function ramp(channel, value) {
+	if (!channel || !ctx) return;
+	channel.gain.cancelScheduledValues(ctx.currentTime);
+	channel.gain.setTargetAtTime(value, ctx.currentTime, 0.05);
+}
+
+export function soundVolume() { return soundVol; }
+export function setSoundVolume(v) {
+	if (!isVolume(v)) return;
+	soundVol = v;
+	try { localStorage.setItem(SOUND_VOL_KEY, String(v)); } catch { /* private mode */ }
+	ramp(master, muted ? 0 : soundVol);
+}
+export function musicVolume() { return musicVol; }
+export function setMusicVolume(v) {
+	if (!isVolume(v)) return;
+	musicVol = v;
+	try { localStorage.setItem(MUSIC_VOL_KEY, String(v)); } catch { /* private mode */ }
+	ramp(musicBus, musicMuted ? 0 : musicVol);
+}
+
 export function isMuted() { return muted; }
 
 export function setMuted(on) {
 	muted = !!on;
 	try { localStorage.setItem(MUTE_KEY, muted ? '1' : '0'); } catch { /* private mode */ }
-	if (master && ctx) {
-		master.gain.cancelScheduledValues(ctx.currentTime);
-		master.gain.setTargetAtTime(muted ? 0 : 1, ctx.currentTime, 0.05);
-	}
+	ramp(master, muted ? 0 : soundVol);
 	for (const fn of listeners) fn(muted);
 }
 
@@ -193,10 +225,7 @@ export function isMusicMuted() { return musicMuted; }
 export function setMusicMuted(on) {
 	musicMuted = !!on;
 	try { localStorage.setItem(MUSIC_MUTE_KEY, musicMuted ? '1' : '0'); } catch { /* private mode */ }
-	if (musicBus && ctx) {
-		musicBus.gain.cancelScheduledValues(ctx.currentTime);
-		musicBus.gain.setTargetAtTime(musicMuted ? 0 : 1, ctx.currentTime, 0.05);
-	}
+	ramp(musicBus, musicMuted ? 0 : musicVol);
 	for (const fn of musicListeners) fn(musicMuted);
 }
 export function onMusicMuteChange(fn) { musicListeners.add(fn); fn(musicMuted); }

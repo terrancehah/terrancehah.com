@@ -53,7 +53,7 @@
 					<p class="no-webgl" data-bind="hall-fallback" data-i18n="fallback.hall" hidden>3D isn't available here, but you can still forge.</p>
 				</div>
 				<div class="home-actions">
-					<button class="btn btn-primary btn-big" data-action="draw" data-i18n="home.draw">Draw a weapon</button>
+					<button class="btn btn-primary btn-big" data-action="home-draw" data-i18n="home.draw">Draw a weapon</button>
 				</div>
 			</section>
 
@@ -151,8 +151,8 @@
 					<p class="part-tip" data-bind="part-tip" role="status" hidden></p>
 					<p class="no-webgl" data-bind="forge-fallback" data-i18n="fallback.forge" hidden>3D isn't available on this device, but your weapon still works.</p>
 				</div>
-				<!-- Parts are picked by tapping the weapon; these stay for keyboards and screen readers. -->
-				<div class="part-picker until-focus" role="group" aria-label="Part" data-i18n-aria="part.group">
+				<!-- Parts: pick a tab here, or tap the weapon itself. -->
+				<div class="part-picker" role="group" aria-label="Part" data-i18n-aria="part.group">
 					<button class="chip part-chip" data-part="head" aria-pressed="true"><span data-i18n="part.head">Head</span><small data-i18n="job.head">power & crit</small></button>
 					<button class="chip part-chip" data-part="haft" aria-pressed="false"><span data-i18n="part.haft">Haft</span><small data-i18n="job.haft">durability & block</small></button>
 					<button class="chip part-chip" data-part="grip" aria-pressed="false"><span data-i18n="part.grip">Grip</span><small data-i18n="job.grip">speed & magic</small></button>
@@ -189,8 +189,8 @@
 						<button class="power-badge" data-action="power-badge" data-bind="power-badge" hidden></button>
 						<p class="no-webgl" data-bind="quench-fallback" data-i18n="fallback.quench" hidden>3D isn't available here, but you can still quench.</p>
 					</div>
-					<article class="liquid-card ink-box" data-bind="liquid-card" aria-live="polite"></article>
 					<div class="liquids" data-bind="liquids" role="radiogroup" aria-label="Quench liquid" data-i18n-aria="quench.liquids"></div>
+					<article class="liquid-card ink-box" data-bind="liquid-card" aria-live="polite"></article>
 					<article class="power-card ink-box" data-bind="trait-card" aria-live="polite" hidden></article>
 					<details class="quench-help">
 						<summary data-i18n="quench.helpTitle">How quenching works</summary>
@@ -210,6 +210,7 @@
 
 				<div class="screen-actions">
 					<button class="btn" data-action="step-back" data-i18n="nav.back">← Back</button>
+					<button class="btn quench-go" data-action="quench-go" data-bind="quench-go" hidden></button>
 					<button class="btn btn-primary" data-action="step-next" data-bind="step-next" disabled>Next →</button>
 				</div>
 			</section>
@@ -231,7 +232,7 @@
 				<label class="name-field" data-bind="name-field">
 					<span class="eyebrow" data-i18n="show.nameIt">Name it</span>
 					<span class="name-row">
-						<input type="text" maxlength="32" data-bind="name" autocomplete="off" />
+						<input type="text" maxlength="24" data-bind="name" autocomplete="off" />
 						<button class="btn btn-small dice" data-action="dice" aria-label="Random name" data-i18n-aria="show.dice">⚄</button>
 					</span>
 				</label>
@@ -243,14 +244,14 @@
 					<summary data-i18n="show.everything">Everything this weapon does</summary>
 					<div data-bind="kit-details"></div>
 				</details>
+				<button class="link-btn melt-link" data-action="melt" data-bind="showcase-melt" data-i18n="show.melt" hidden>Melt this weapon</button>
 				<div class="screen-actions" data-bind="showcase-new">
 					<button class="btn" data-action="save" data-i18n="show.save">Save</button>
 					<button class="btn btn-primary" data-action="save-fight" data-i18n="show.toArena">To the arena →</button>
 				</div>
 				<div class="screen-actions inspect-actions" data-bind="showcase-inspect" hidden>
-					<button class="btn btn-danger" data-action="melt"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c2.5 3.2 5 6 5 9.2A5 5 0 0 1 7 12.2C7 9 9.5 6.2 12 3z"/><path d="M9.5 13.5c0 1.6 1.1 2.7 2.5 2.7"/><path d="M5 20h14"/></svg><span data-i18n="show.melt">Melt</span></button>
 					<button class="btn" data-action="inspect-share"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3"/><path d="M8 7l4-4 4 4"/><path d="M5 11v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8"/></svg><span data-i18n="show.share">Share</span></button>
-					<button class="btn btn-go" data-action="inspect-duel"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4l11 11"/><path d="M20 4L9 15"/><path d="M13 17l4 4M7 21l4-4"/><path d="M15 15l2 2M9 15l-2 2"/></svg><span data-bind="showcase-duel-label" data-i18n="show.duel">Duel</span></button>
+					<button class="btn btn-go" data-action="inspect-duel"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4l11 11"/><path d="M20 4L9 15"/><path d="M13 17l4 4M7 21l4-4"/><path d="M15 15l2 2M9 15l-2 2"/></svg><span data-i18n="show.duel">Duel</span></button>
 				</div>
 			</section>
 
@@ -279,7 +280,7 @@
 					<div class="hp ink-box" data-side="0">
 						<span class="hp-who" data-bind="hp-who-0"></span>
 						<span class="hp-name" data-bind="hp-name-0"></span>
-						<span class="hp-bar"><i data-bind="hp-0"></i></span>
+						<span class="hp-bar"><i data-bind="hp-0"></i><b class="hp-num" data-bind="hp-num-0"></b></span>
 						<span class="wear" data-bind="wear-0" data-state="ok" title="Weapon durability" data-i18n-title="arena.wear"><svg class="wear-icon" viewBox="0 0 32 32" aria-hidden="true"><path class="wear-blade" d="M16 2l5 5-1 15h-8L11 7z"/><path class="wear-guard" d="M7 22h18M16 22v8"/><path class="wear-crack" d="M16 5l-2 6 3 3-2 5"/></svg><span class="wear-pips" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></span>
 						<span class="fx-row" data-bind="fx-0" aria-hidden="true"></span>
 						<span class="hp-status visually-hidden" data-bind="status-0" aria-live="off"></span>
@@ -288,7 +289,7 @@
 					<div class="hp ink-box" data-side="1">
 						<span class="hp-who" data-bind="hp-who-1"></span>
 						<span class="hp-name" data-bind="hp-name-1"></span>
-						<span class="hp-bar"><i data-bind="hp-1"></i></span>
+						<span class="hp-bar"><i data-bind="hp-1"></i><b class="hp-num" data-bind="hp-num-1"></b></span>
 						<span class="wear" data-bind="wear-1" data-state="ok" title="Weapon durability" data-i18n-title="arena.wear"><svg class="wear-icon" viewBox="0 0 32 32" aria-hidden="true"><path class="wear-blade" d="M16 2l5 5-1 15h-8L11 7z"/><path class="wear-guard" d="M7 22h18M16 22v8"/><path class="wear-crack" d="M16 5l-2 6 3 3-2 5"/></svg><span class="wear-pips" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></span>
 						<span class="fx-row" data-bind="fx-1" aria-hidden="true"></span>
 						<span class="hp-status visually-hidden" data-bind="status-1" aria-live="off"></span>
@@ -299,6 +300,7 @@
 					<div class="bursts" data-bind="bursts" aria-hidden="true"></div>
 					<div class="crowd" data-bind="crowd" aria-hidden="true"></div>
 					<div class="countdown" data-bind="countdown" aria-live="assertive"></div>
+					<div class="fight-btns"><button class="btn fight-btn" data-action="fight-speed" data-bind="fight-speed" aria-pressed="false">1×</button><button class="btn fight-btn" data-action="skip-fight" aria-label="Skip to result" data-i18n-aria="arena.skip"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6l7 6-7 6z"/><path d="M12 6l7 6-7 6z"/><path d="M19.5 6h1v12h-1z"/></svg></button></div>
 				</div>
 				<ol class="fight-log" data-bind="log" aria-live="polite" aria-label="Fight log" data-i18n-aria="arena.logAria"></ol>
 				<span class="arena-kit" data-bind="arena-kit" hidden></span>
@@ -357,7 +359,6 @@
 				</div>
 				-->
 				<div data-bind="duels-practice">
-					<p class="screen-sub" data-i18n="duels.sub2">Pick a challenger and size up what they carry.</p>
 					<!-- The weapon you fight with: a card that swaps it in the armory. -->
 					<div class="ink-box duel-card" data-bind="duel-card" data-action="swap-duel-weapon" role="button" tabindex="0" hidden></div>
 					<p class="online-msg duel-msg" data-bind="duel-msg" role="status" hidden></p>
@@ -371,7 +372,10 @@
 			<section class="screen screen-smith" data-screen="smith" aria-labelledby="smith-title" hidden>
 				<header class="screen-header">
 					<h2 class="screen-title" id="smith-title" data-i18n="smith.title">The Smith</h2>
-					<button class="btn btn-small mute-btn lang-btn" data-action="lang" aria-label="Switch to Chinese" lang="zh">中</button>
+					<div class="header-btns">
+						<button class="btn btn-small mute-btn settings-btn" data-action="settings" aria-label="Settings" data-i18n-aria="settings.title"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="7"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9L7 7M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/></svg></button>
+						<button class="btn btn-small mute-btn lang-btn" data-action="lang" aria-label="Switch to Chinese" lang="zh">中</button>
+					</div>
 				</header>
 				<!-- Your record, in the same stat tiles as the weapon page. -->
 				<section class="smith-section" aria-labelledby="smith-record-title">
@@ -483,11 +487,19 @@
 			</div>
 		</dialog>
 
+		<dialog class="ink-box settings-modal" data-bind="settings" aria-labelledby="settings-title">
+			<form method="dialog"><button class="btn btn-small modal-close" aria-label="Close" data-i18n-aria="common.close">✕</button></form>
+			<h2 class="screen-title" id="settings-title" data-i18n="settings.title">Settings</h2>
+			<label class="setting-row"><span data-i18n="settings.sound">Sound effects</span><input type="range" min="0" max="100" step="5" data-bind="set-sound" /></label>
+			<label class="setting-row"><span data-i18n="settings.music">Music</span><input type="range" min="0" max="100" step="5" data-bind="set-music" /></label>
+			<label class="setting-row"><span data-i18n="settings.shake">Screen shake</span><input type="checkbox" data-bind="set-shake" /></label>
+		</dialog>
+
 		<dialog class="ink-box confirm" data-bind="confirm">
 			<form method="dialog">
 				<p class="confirm-text" data-bind="confirm-text"></p>
 				<div class="btn-row">
-					<button class="btn" value="cancel" data-i18n="confirm.keep">Keep it</button>
+					<button class="btn" value="cancel" data-bind="confirm-cancel" data-i18n="confirm.keep">Keep it</button>
 					<button class="btn btn-danger" value="ok" data-bind="confirm-ok" data-i18n="confirm.melt">Melt it down</button>
 				</div>
 			</form>
