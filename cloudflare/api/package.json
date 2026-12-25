@@ -2,7 +2,11 @@
 	"name": "terrancehah-api",
 	"private": true,
 	"type": "module",
+	"engines": {
+		"node": "24.x"
+	},
 	"scripts": {
+		"test": "node --test",
 		"check": "wrangler deploy --dry-run",
 		"deploy": "wrangler deploy"
 	},

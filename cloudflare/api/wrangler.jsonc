@@ -3,6 +3,8 @@
 	"name": "terrancehah-api",
 	"main": "worker.js",
 	"compatibility_date": "2026-12-24",
+	// The usage limit (usage-limit.js) must work before anything is deployed.
+	"build": { "command": "node --test" },
 	// Reached only through the website Worker's service binding.
 	"workers_dev": false,
 	"preview_urls": false,

@@ -36,7 +36,8 @@ it through the Worker or from R2.
 - [x] Workers Paid plan ($5 a month; containers are not on the free plan)
 - [x] GitHub connected (Workers Builds); the container image builds there
 - [x] API deployed with its secrets, and bound to the website Worker
-- [ ] Garmin sign-in with two-factor, and a coach plan, confirmed on Cloudflare
+- [x] Garmin sign-in and Pacey's pages confirmed on the live domain
+- [ ] Garmin sign-in with two-factor confirmed on Cloudflare
 - [x] Biwa ride app taken off the site (`projects/biwa-ride/AGENTS.md`)
 - [x] Domain switched, and the website deployed on every push to `main`
 - [x] Pacey data moved to its own Upstash database, 92 of 92 entries equal. The API
@@ -70,6 +71,36 @@ cd cloudflare/site && npm ci && npm run deploy
 Do not switch the domain before step 4. While API calls pass through to Vercel,
 all visitors probably share one rate limit there.
 
+## Staying inside the $5 plan
+
+Use beyond what the plan includes is billed. Three limits prevent that:
+
+| What | Limit | Set in |
+|---|---|---|
+| Container (memory, processor, disk) | 90% of what is included, in any 31 days | `cloudflare/api/usage-limit.js` |
+| Workers requests and processor time | $0.01 beyond the plan | Dashboard: Billing > Spend limits |
+| Durable Objects | $0.01 beyond the plan | Dashboard: Billing > Spend limits |
+
+Cloudflare has no spending limit for containers, so the API Worker counts for
+itself and refuses to start the container at the limit. Memory is what runs out
+first: 25 GiB-hours a month, which is 45 hours awake at 512 MiB. That is why the
+container sleeps 3 minutes after the last request, and why unknown API paths are
+refused without waking it. At the limit the API answers 429 with a message that
+Pacey shows, the static pages keep working, and use resumes as old days drop out.
+Each time the container sleeps, its log line says how much of the limit is used.
+
+Cloudflare's own two limits react late, so they can be passed by a little. Not
+limited, because the site is nowhere near them: build minutes (6,000 a month
+included), log volume (50 GB) and D1. OpenAI bills separately.
+
+After changing `INSTANCE` in `worker.js` or Cloudflare's prices, check `LIMITS`.
+
+## Analytics
+
+- **Visitors:** dashboard > Web Analytics > terrancehah.com. Cloudflare adds the
+  script by itself; it started with the domain switch.
+- **Use and cost:** dashboard > Billing > Billable usage.
+
 ## Switching the domain
 
 DNS is already on Cloudflare, and its certificate covers the apex and `www`.
@@ -97,6 +128,4 @@ custom domain without asking when it runs in a build.
   Vercel would lose what runners saved since then.
 - A Neon Postgres integration is still installed. Nothing in this repo uses it,
   but find out what does.
-- Remove the `/_vercel/insights/script.js` tags; Cloudflare Web Analytics is
-  already set up for the domain.
 - Keep the Google verification and DKIM records in DNS.

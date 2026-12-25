@@ -242,10 +242,9 @@ node tests/article-reading.test.js        # progress math, mocked DOM
 
 ## Analytics
 
-Vercel Web Analytics (`/_vercel/insights/script.js`, `window.va`) remains.
-Vercel Speed Insights (`/_vercel/speed-insights/`) was removed from all
-tracked HTML. No Vercel dashboard or remote configuration was changed —
-this is code-only.
+Cloudflare Web Analytics counts visits. Cloudflare adds its script to every page
+of the live domain, so the HTML holds no analytics tags; do not add any. See
+`docs/cloudflare-migration.md`.
 
 ## Remaining exceptions
 

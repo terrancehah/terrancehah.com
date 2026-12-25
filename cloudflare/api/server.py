@@ -16,6 +16,7 @@ import io
 import json
 import os
 import sys
+import time
 from concurrent.futures import ThreadPoolExecutor
 from contextvars import ContextVar
 from pathlib import Path
@@ -248,6 +249,10 @@ async def app(scope, receive, send):
     if scope["type"] != "http":
         return
     for message in await respond(scope, receive):
+        if message["type"] == "http.response.start":
+            # For worker.js, which counts it and removes it.
+            cpu = f"{time.process_time():.3f}".encode()
+            message = {**message, "headers": [*message["headers"], (b"x-cpu-seconds", cpu)]}
         await send(message)
 
 
