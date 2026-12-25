@@ -9,6 +9,7 @@ consumers):
   * nav contains exactly the four destinations with the correct
     aria-current ("page" on index pages, "location" on detail pages)
   * no presentation utility classes remain on nav anchors
+  * one language switch, linking to the page's Chinese twin
   * every social link has a >=44px hook (.site-social-link) with a
     .site-social-icon img and no old w-8/contacts classes
   * the page resolves the shared header stylesheet (direct
@@ -38,6 +39,7 @@ class HeaderParser(HTMLParser):
         self.nav_anchors = []      # [(attrs_dict, text)]
         self.social_links = []     # [attrs_dict]
         self.social_imgs = []      # [attrs_dict]
+        self.lang_switches = []    # [attrs_dict]
         self._cur_a = None         # anchor being accumulated
         self._in_nav = False
         self._in_socials = False
@@ -53,7 +55,9 @@ class HeaderParser(HTMLParser):
         if "site-social-links" in cls:
             self._in_socials = True
         self.stack.append(cls)
-        if tag == "a" and (self._in_nav or self._in_socials):
+        if tag == "a" and "data-site-lang" in dict(attrs):
+            self.lang_switches.append(dict(attrs))
+        elif tag == "a" and (self._in_nav or self._in_socials):
             self._cur_a = [dict(attrs), ""]
         if tag == "img" and self._in_socials:
             self.social_imgs.append(dict(attrs))
@@ -79,7 +83,7 @@ class HeaderParser(HTMLParser):
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 os.chdir(REPO)
 
-SKIP_DIRS = {"node_modules", ".archive", ".vercel", ".git", "pacey", "biwa-ride"}
+SKIP_DIRS = {"zh", "node_modules", ".archive", ".vercel", ".git", "pacey", "biwa-ride"}
 FAILS = []
 
 
@@ -175,6 +179,11 @@ for p in sorted(consumers()):
     for i in hp.social_imgs:
         if "site-social-icon" not in i.get("class", ""):
             FAILS.append(f"{p}: social img without .site-social-icon")
+
+    # language switch: one, on every page that has a Chinese twin (app pages
+    # carry their own)
+    if "data-app" not in s and [a.get("class") for a in hp.lang_switches] != ["site-lang-switch"]:
+        FAILS.append(f"{p}: needs exactly one .site-lang-switch")
 
     # stylesheet coverage: direct link, or styles/style.css (imports it)
     direct = "/styles/site-header.css" in s

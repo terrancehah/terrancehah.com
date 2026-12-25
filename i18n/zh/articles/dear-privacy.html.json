@@ -1,0 +1,22 @@
+{
+  "Privacy and security": "隐私与安全",
+  "What Google Analytics actually collects about visitors, why internet privacy is about more than passwords, and why I don't use it on my website.": "Google Analytics 到底收集了访客的哪些数据？网络隐私为什么不只是密码的事？说说我的看法，以及我的网站为什么不用它。",
+  "Dear Privacy | Terrance Hah": "亲爱的隐私 | Terrance Hah",
+  "written on <time1>25 May 2021</time1>": "写于 <time1>2021年5月25日</time1>",
+  "In this article, I share my view on internet privacy, and why I don't use Google Analytics on my personal website.": "这篇聊聊我对网络隐私的看法，还有我的个人网站为什么不用 Google Analytics。",
+  "When It comes to internet privacy, most people express concern about their passwords, user IDs, or credit card numbers. It is actually much more than those. Before we dive deeper into this topic, I would like to help you understand more about Google Analytics, a tool that helps website owners analyse their visitors' data.": "一说到网络隐私，大多数人担心的是密码、账号或者信用卡号。其实远不止这些。往下讲之前，先说说 Google Analytics，它是帮网站主人分析访客数据的工具。",
+  "<a1>Google Analytics</a1> is one of the most popular analytic tools available on the web, and it is free. In short, it helps website owners to gather and analyse data of the visitors.": "<a1>Google Analytics</a1> 是网上用得最多的分析工具之一，而且免费。简单说，它帮网站主人收集和分析访客的数据。",
+  "Google Analytics Introduction": "Google Analytics 的介绍页面",
+  "Data such as IP address, the URL of the page, and a unique identifier (it helps Google to identify whether if you are you, without asking if you are you) are sent to Google. In return, website owners gain insights over their website traffic (the geographic regions of the visitors and type of devices being used) and user activity (page views and link clicks).": "IP 地址、你打开的网址，还有一串独一无二的识别码（Google 靠它就知道你是不是你，连问都不用问），都会传给 Google。作为交换，网站主人能看到网站的流量情况（访客来自哪些地区、用什么设备）和访客的行为（看了哪些页面、点了哪些链接）。",
+  "Google Analytics Home interface": "Google Analytics 的首页界面",
+  "Google Analytic Home, where website owners can view insight of website's key aspects": "Google Analytics 首页，网站主人可以在这里看到网站的几项关键数据",
+  "However, it is not the website owners who need to worry. Instead, it is the website users/website visitors who should be. When a website uses Google Analytics to help analyses data, Google tracks the website visitors by storing cookies on their computers. If you have not heard of cookies, it is a tool that helps Google \"remember\" what a user has done on previous pages / interactions with the website.": "不过，该担心的不是网站主人，而是我们这些上网的人。网站一用 Google Analytics 分析数据，Google 就会在访客的电脑里存下 cookie，跟踪他们。没听过 cookie 的话，它就是个帮 Google “记事”的小工具：你之前看过哪些页面、在网站上做过什么，Google 都能“记住”。",
+  "Google Privacy Terms": "Google 隐私权和条款页面",
+  "Screenshot of <a1>Google Privacy & Terms</a1>, which states the use of cookies to better personalize ads you see": "<a1>Google 隐私权和条款</a1>的截图，里面写明会用 cookie 来投放更对你胃口的广告",
+  "Google makes good use of the data they have, to study your behaviour, and target advertising on you better. And more than half of all websites on the web use Google Analytics. So now, it is understandable why Google Analytics is free for website owners.": "Google 很会利用手上的数据，研究你的行为，再把广告更准地推到你面前。而全世界一半以上的网站都在用 Google Analytics。这下就明白了，它为什么对网站主人免费。",
+  "I do not use Google Analytics on my website. Instead, I use <a1>Plausible Analytics</a1> as my website analytic tool. Plausible Analytics is a privacy-driven analytic tool, and it does not store cookies on your computer. Your data and privacy are protected.": "我的网站不用 Google Analytics，用的是 <a1>Plausible Analytics</a1>。它把隐私放在第一位，不会在你的电脑里存 cookie。你的数据和隐私都有保障。",
+  "Plausible Analytics interface": "Plausible Analytics 的界面",
+  "Plausible Analytics which I am using right now": "我现在用的 Plausible Analytics",
+  "I pay to use Plausible Analytics, so you don't have to pay with your data and privacy.": "我花钱用 Plausible Analytics，你就不用拿自己的数据和隐私来付账。",
+  "I deeply believe that everyone should be informed on how our data will be processed. When the service is free, it is mostly possible that WE ARE THE PRODUCT. It is undeniable that companies can monetise our data when we least notice it. We all can do more to protect ourselves, but it have to start with us.": "我一直觉得，每个人都应该知道自己的数据会怎么处理。一项服务要是免费，那多半我们自己就是商品。不得不承认，公司完全可以趁我们最不留意的时候，拿我们的数据去赚钱。想保护好自己，能做的还有很多，但总得先从自己做起。"
+}

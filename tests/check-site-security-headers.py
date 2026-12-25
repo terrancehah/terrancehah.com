@@ -42,7 +42,7 @@ for key in set(committed) | set(config):
 BASE = {"X-Content-Type-Options": "nosniff", "Referrer-Policy": "strict-origin-when-cross-origin",
         "X-Frame-Options": "SAMEORIGIN"}
 PACEY = ["/pacey", "/pacey/", "/pacey/index.html", "/pacey/app", "/pacey/app/", "/pacey/app.html",
-         "/pacey/demo", "/pacey/demo/"]
+         "/pacey/demo", "/pacey/demo/", "/zh/pacey", "/zh/pacey/", "/zh/pacey/index.html"]
 for path in PACEY + ["/", "/articles", "/playground/onecraft", "/api/metrics"]:
     for key, value in BASE.items():
         check(headers_for(path).get(key) == value, f"{path}: {key} should be {value}")
@@ -51,7 +51,7 @@ for path in PACEY:
     check("Content-Security-Policy" in got, f"{path}: no Content-Security-Policy")
     check(got.get("Permissions-Policy") == "camera=(), microphone=(), geolocation=(), payment=()",
           f"{path}: Permissions-Policy")
-for path in ["/", "/articles", "/projects/biwa-ride/", "/playground/onecraft"]:
+for path in ["/", "/articles", "/projects/biwa-ride/", "/playground/onecraft", "/zh/articles"]:
     check("Content-Security-Policy" not in headers_for(path), f"{path}: the Pacey policy leaked here")
 for path in ["/api/check-session", "/pacey/api/check-session", "/projects/pacey/api/metrics"]:
     check(headers_for(path).get("Cache-Control") == "no-store", f"{path}: not no-store")
@@ -113,7 +113,8 @@ def scan_js(text, path):
         scan(local(ref, path))
     # Any other address written as a string is something the script reaches
     # for. Links out of the page are written in markup, not here.
-    for url in re.findall(r"""["'`](https://[^"'`\s<>]+)""", text):
+    # A link inside a sentence (href=\"…\" in pacey-zh.js) is followed, not fetched.
+    for url in re.findall(r"""(?<!href=\\)["'`](https://[^"'`\s<>]+)""", text):
         if urlsplit(url).netloc not in ("cdn.jsdelivr.net", "terrancehah.com"):
             need("connect-src", url, path.name)
 
@@ -155,7 +156,7 @@ def scan(path):
         scan_css(body, path)
 
 
-for page in ["pacey/app.html", "pacey/index.html"]:
+for page in ["pacey/app.html", "pacey/index.html", "zh/pacey/index.html"]:
     scan(ROOT / page)
 for path in (ROOT / "pacey").rglob("*"):
     if path.suffix in (".js", ".css"):

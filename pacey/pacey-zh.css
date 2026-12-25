@@ -1,0 +1,141 @@
+@import url("https://fonts.googleapis.com/css2?family=Long+Cang&display=swap");
+/* =====================================================================
+   PACEY — CHINESE TYPE
+   ---------------------------------------------------------------------
+   Loaded only when Pacey is shown in Chinese, by the app and the landing
+   page. It loads before the other sheets, so every rule starts at
+   :root:lang(zh) to outweigh them.
+
+   Long Cang is the coach's hand for headings and short labels of about
+   20px and up. Everything smaller uses the device's Chinese sans, which
+   stays readable at 13px.
+   ===================================================================== */
+
+/* The Latin faces come first so numbers and English words keep Pacey's
+   hand, but they also hold “ ” — and …, which Chinese sets full-width.
+   This face supplies only those, from the device's own Chinese font. */
+@font-face {
+    font-family: 'Pacey Zh Marks';
+    src: local('PingFangSC-Regular'), local('PingFang SC Regular'),
+        local('HiraginoSansGB-W3'), local('MicrosoftYaHei'), local('Microsoft YaHei'),
+        local('NotoSansSC-Regular'), local('NotoSansCJKsc-Regular'), local('Noto Sans CJK SC Regular');
+    unicode-range: U+2014, U+201C-201D, U+2026;
+}
+
+:root:lang(zh) {
+    --font-caveat: 'Pacey Zh Marks', 'Caveat', 'Long Cang', 'Kaiti SC', 'KaiTi', cursive;
+    --font-fuzzy: 'Pacey Zh Marks', 'Fuzzy Bubbles', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif;
+}
+
+/* Charts name their faces in pinboard-theme.css; canvas text is small, so it
+   takes the sans. */
+html:root:lang(zh):has(#pacey-dashboard-screen:not([hidden])) {
+    --pacey-chart-heading-font: var(--font-fuzzy);
+    --pacey-chart-body-font: var(--font-fuzzy);
+}
+
+/* Heading-face labels drawn under about 18px: the brush is too thin there. */
+:root:lang(zh) :is(
+    .pacey-tab-label,
+    .pacey-overall-insight-focus-label,
+    .pacey-route-date,
+    .pacey-ruler-ref-label,
+    .pacey-ruler-gap,
+    .pacey-ruler-axis-label
+) {
+    --font-caveat: var(--font-fuzzy);
+}
+/* The tab labels are 17px because Caveat runs small. The sans does not. */
+:root:lang(zh):has(#pacey-dashboard-screen) .pacey-tabbar .pacey-tab-item .pacey-tab-label {
+    font-size: var(--pacey-text-caption);
+}
+
+/* Capitals, tracking and italics are Latin habits. Capitals would also turn
+   the km inside a Chinese label into KM. !important because the rules being
+   undone carry ids. */
+:root:lang(zh) body * {
+    letter-spacing: normal !important;
+    text-transform: none !important;
+    font-style: normal !important;
+}
+
+/* Full-height characters need more air between lines than Latin text. The id
+   in the first :is() only lifts the weight above the per-page rules. */
+:root:lang(zh) :is(#pacey-content, .pacey-main) :is(
+    .pacey-auth-subtitle,
+    .pacey-auth-footer,
+    .pacey-mfa-hint,
+    .pacey-hint,
+    .pacey-onboard-subtitle,
+    .pacey-onboard-desc,
+    .pacey-race-result-summary,
+    .pacey-demo-cta-text,
+    .pacey-no-goal-text,
+    .pacey-goal-suggestions-intro,
+    .pacey-goal-suggestion-why-text,
+    .pacey-radar-insight,
+    .pacey-trend-note,
+    .pacey-overall-insight-summary,
+    .pacey-overall-insight-takeaway-note,
+    .pacey-overall-insight-focus-text,
+    .pacey-pillar-summary,
+    .pacey-pillar-note,
+    .pacey-activity-insight-text,
+    .pacey-plan-insight,
+    .pacey-plan-trajectory-why,
+    .pacey-course-drop-sub,
+    .pacey-course-insight-text,
+    .pacey-course-map-modal-hint,
+    .pacey-metric-popup-explanation,
+    .pacey-dimension-explainer-desc,
+    .pacey-score-tier-desc,
+    .pacey-sheet-insight,
+    .pacey-sheet-description,
+    .pacey-past-race-recap,
+    .pacey-goal-change-lead,
+    .pacey-goal-change-note,
+    .pacey-a2hs-subtitle,
+    .pacey-a2hs-step-text,
+    .pacey-a2hs-note
+) {
+    line-height: 1.7;
+}
+
+/* Chinese may break between any two characters, which splits words in short
+   text. Titles, labels and buttons break at spaces and punctuation instead,
+   and inside a word only when nothing else fits. */
+:root:lang(zh) :is(
+    h1, h2, h3, h4, button, label,
+    .pacey-btn,
+    .pacey-eyebrow,
+    .pacey-countdown-label,
+    .pacey-distance-slider-labels,
+    .pacey-race-detail-label,
+    .pacey-settings-field-label,
+    .pacey-overall-insight-verdict,
+    .pacey-overall-insight-takeaway-name,
+    .pacey-pillar-name,
+    .pacey-run-tag,
+    #pacey-plan-race-meta
+) {
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+}
+:root:lang(zh) :is(
+    .pacey-cal-date-dow,
+    .pacey-nav-label,
+    .pacey-tab-label,
+    .pacey-duration-label,
+    .pacey-settings-field-label,
+    .pacey-score-tier-range
+) {
+    white-space: nowrap;
+}
+
+/* Words the stylesheet writes itself (pacey.css). */
+:root:lang(zh) .pacey-collapse-toggle::before {
+    content: "展开";
+}
+:root:lang(zh) .pacey-collapse-trigger[aria-expanded="true"] .pacey-collapse-toggle::before {
+    content: "收起";
+}

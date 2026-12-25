@@ -12,6 +12,7 @@ const path = require("path");
 const vm = require("vm");
 const test = require("node:test");
 const assert = require("assert");
+const ENGLISH = require("./pacey-in-english");
 
 const SRC = fs.readFileSync(path.join(__dirname, "..", "pacey", "pacey.js"), "utf8");
 
@@ -33,6 +34,7 @@ function page({ saved = null, replies = [], ...overrides } = {}) {
 	const log = [];
 	const shown = [];
 	const context = vm.createContext({
+		...ENGLISH,
 		console: { warn() {}, error() {} },
 		window: { __demoMode: false },
 		log,
@@ -78,6 +80,7 @@ const settle = () => new Promise((resolve) => setImmediate(resolve));
 test("the time shown is the runner's own, for new and old stamps", () => {
 	const el = {};
 	const context = vm.createContext({
+		...ENGLISH,
 		Date,
 		readinessUpdatedEl: el,
 		demoClockNow: () => new Date("2026-12-25T00:20:00+08:00"),
@@ -156,6 +159,7 @@ test("checks work again after a failed Refresh", async () => {
 test("two Garmin fetches at once share one, and the hourly one checks readiness", async () => {
 	const log = [];
 	const context = vm.createContext({
+		...ENGLISH,
 		Date, log,
 		console: { warn() {} },
 		window: { __demoMode: false },

@@ -12,9 +12,14 @@ const searchOptions = byId('search-options');
 const cards = new Map();
 const languageUrl = new URL(location.href);
 const requestedLanguage = languageUrl.searchParams.get('lang');
+let siteLanguage;
 let savedLanguage;
-try { savedLanguage = localStorage.getItem('edtech-canvas-language'); } catch {}
-const chinese = (requestedLanguage ?? savedLanguage) === 'zh-Hans';
+try {
+  // The whole site's choice, shared with js/site-lang.js, comes first.
+  siteLanguage = localStorage.getItem('site-lang');
+  savedLanguage = localStorage.getItem('edtech-canvas-language');
+} catch {}
+const chinese = siteLanguage ? siteLanguage === 'zh' : (requestedLanguage ?? savedLanguage) === 'zh-Hans';
 let ui;
 const languageSwitch = byId('canvas-language');
 const currentLanguage = chinese ? 'zh-Hans' : 'en';
@@ -48,10 +53,15 @@ languageSwitch.addEventListener('click', async event => {
     );
     await slide.finished.catch(() => {});
   }
-  try { localStorage.setItem('edtech-canvas-language', next); } catch {}
+  try {
+    localStorage.setItem('edtech-canvas-language', next);
+    localStorage.setItem('site-lang', next === 'zh-Hans' ? 'zh' : 'en');
+  } catch {}
   const destination = new URL(location.href);
   destination.searchParams.set('lang', next);
-  location.assign(destination);
+  // Reload rather than follow the address: it may already hold this language.
+  history.replaceState(history.state, '', destination);
+  location.reload();
 });
 const pointers = new Map();
 const motion = matchMedia('(prefers-reduced-motion: reduce)');

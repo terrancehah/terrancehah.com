@@ -7,6 +7,7 @@
 - [Home](https://terrancehah.com/): Who Terrance is, his hikes (Mount Kinabalu, the TNBYY camphike), coding and education.
 - Elsewhere: [GitHub](https://github.com/terrancehah), [LinkedIn](https://www.linkedin.com/in/terrancehah/), [X](https://x.com/terrance_hah), [Instagram](https://instagram.com/terrancehah/), [Facebook](https://facebook.com/terrancehah/)
 - [RSS feed](https://terrancehah.com/feed.xml): All articles, newest first.
+- [简体中文](https://terrancehah.com/zh): Every page below on terrancehah.com also has a Simplified Chinese version at the same path under /zh, for example https://terrancehah.com/zh/articles.
 
 ## Articles
 

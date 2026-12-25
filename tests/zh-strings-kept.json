@@ -1,0 +1,42 @@
+{
+  "same": [
+    "Pacey",
+    "Garmin",
+    "Garmin Connect",
+    "Terrance",
+    "terrancehah.com",
+    "km",
+    "bpm",
+    "ms",
+    "GPX",
+    "ml/kg/min",
+    "%",
+    "/100",
+    "{name} — {score}/10",
+    "mi",
+    "you@email.com",
+    "5K",
+    "10K",
+    "On iPhone / iPad",
+    "HIIT",
+    "Facebook",
+    "Instagram",
+    "LinkedIn",
+    "GitHub",
+    "Twincity Marathon 2027",
+    "English"
+  ],
+  "notShown": [
+    "Feature",
+    "Bearer",
+    "Raleway",
+    "Lato",
+    "Race Pace Long",
+    "Tempo Long",
+    "Warmup",
+    "Long run, km at goal pace",
+    "Long km",
+    "Your recent quality work ( /km) is where the plan expects it, and your long runs sit at a sustainable aerobic shape — keep the block moving.",
+    "Saved race"
+  ]
+}

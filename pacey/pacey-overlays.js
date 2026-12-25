@@ -4,6 +4,7 @@
 (function () {
     'use strict';
 
+    const tr = window.tr || ((text) => text);
     const PHONE = window.matchMedia('(max-width: 48rem)');
     const REDUCED = window.matchMedia('(prefers-reduced-motion: reduce)');
     // These stay un-hidden while closing (or always), so their class is the truth
@@ -392,8 +393,8 @@
         run();
     }
 
-    window.addEventListener('offline', () => toast("You're offline. Some things won't load.", { tone: 'error' }));
-    window.addEventListener('online', () => toast('Back online.', { tone: 'success' }));
+    window.addEventListener('offline', () => toast(tr("You're offline. Some things won't load."), { tone: 'error' }));
+    window.addEventListener('online', () => toast(tr('Back online.'), { tone: 'success' }));
 
     window.PaceyOverlays = { toast };
 })();

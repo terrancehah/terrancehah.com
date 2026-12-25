@@ -4,13 +4,201 @@
 // intentionally not wired up yet.
 
 document.addEventListener("DOMContentLoaded", function () {
+	// Chinese wording, keyed by the English. js/site-lang.js loads first, in the
+	// <head>; without it the English shows.
+	const siteLang = window.siteLang;
+	if (siteLang) {
+		siteLang.add({
+			// Notes above the results
+			"This is a layout preview. AI analysis is not connected yet — the summary and each element below show where the observations will appear.":
+				"这只是版面预览，AI 分析还没接上。总评和各项观察以后会显示在下面这些位置。",
+			"Sample output to show the intended layout. Observations and measurements are illustrative only — real AI analysis is not connected yet.":
+				"这是一份示例，用来展示报告的样子。里面的观察和数据都是举例，还没接上真正的 AI 分析。",
+			"Analysing your running form — this may take up to 30 seconds…":
+				"正在分析你的跑姿，最多大约 30 秒…",
+			"Analysis complete. Observations are based on the photos you uploaded.":
+				"分析完成。以下观察都来自你上传的照片。",
+
+			// The six areas, their statuses and the overall summary
+			"Head & Neck Alignment": "头颈位置",
+			"Overall Posture & Torso Lean": "整体姿态与躯干前倾",
+			"Arm Swing Mechanics": "摆臂动作",
+			"Hip Extension at Toe-Off": "蹬离时伸髋",
+			"Knee Drive in Swing Phase": "摆动期提膝",
+			"Foot Strike & Overstriding": "着地方式与步幅过大",
+			"Foot Strike Pattern": "着地方式",
+			"{name} illustration": "{name}示意图",
+			Good: "良好",
+			Fair: "一般",
+			"Needs attention": "需要注意",
+			"{n} Good": "{n} 项良好",
+			"{n} Fair": "{n} 项一般",
+			"{n} Needs attention": "{n} 项需要注意",
+			"Overall posture": "总评",
+			"A short summary of your running posture will appear here once analysis runs.":
+				"分析完成后，这里会显示一段简短的跑姿总评。",
+			"Observations for this element will appear here once analysis runs.":
+				"分析完成后，这里会显示这一项的观察。",
+			"Observation pending analysis.": "等待分析。",
+
+			// Demo report
+			"Running posture is generally upright with good hip extension and compact arm swing. The clearest opportunity is foot strike — the foot lands ahead of the hips on every step, which creates a small braking effect that reduces efficiency. Head position is slightly forward of neutral, but overall whole-body alignment is a positive foundation to build on.":
+				"整体跑姿挺拔，伸髋充分，摆臂也紧凑。最值得改的是着地：每一步脚都落在髋部前方，等于轻轻踩了一下刹车，跑起来不够省力。头的位置稍微靠前，不过整体身姿不错，底子很好。",
+			"The head sits slightly forward of the shoulders, producing a small degree of forward head posture. This is common in recreational runners and adds subtle strain to the neck and upper back — especially noticeable over longer distances.":
+				"头稍微探到肩膀前面，有一点前伸。这在业余跑者里很常见，会给脖子和上背增加一点负担，距离越长越明显。",
+			"Head carriage": "头部位置",
+			"Slightly forward": "稍微前伸",
+			"The chin is a little ahead of the collar line. Drawing the chin back slightly and relaxing the jaw would help realign the head over the shoulders.":
+				"下巴比领口靠前一点。下巴微微收回，下颌放松，头就能回到肩膀正上方。",
+			"Gaze direction": "视线方向",
+			"Roughly level": "基本平视",
+			"Eyes appear directed forward and level — correct. Avoid the habit of looking down at the ground ahead of the feet.":
+				"看起来是平视前方，这样是对的。别养成低头盯着脚前地面的习惯。",
+			"Posture is generally upright and controlled. There is a small, consistent forward lean that originates from the ankles rather than the waist — the more efficient pattern for generating forward momentum without collapsing the torso.":
+				"身体挺直，控制得稳。一直有一点前倾，而且是从脚踝开始倾，不是弯腰。这样更省力，既能带出向前的势头，躯干也不会塌。",
+			"Trunk lean": "躯干前倾",
+			"Slight & controlled": "轻微、稳定",
+			"The lean originates at the ankle, keeping the torso elongated rather than bent at the waist.":
+				"前倾从脚踝开始，躯干保持舒展，没有弯腰。",
+			"Torso stability": "躯干稳定",
+			Stable: "稳定",
+			"Minimal side-to-side sway is visible across the frames — a positive sign for stride efficiency.":
+				"几张照片里几乎看不到左右晃动，对跑步效率是好事。",
+			"The arms swing compactly with elbows held at roughly 90°. There is minimal crossing of the body’s midline, and the backward arm drive at push-off is well-timed with the leg — a good counterbalancing pattern that keeps the torso relaxed.":
+				"摆臂紧凑，手肘大约弯成 90°，手几乎没有越过身体中线。蹬地时手臂向后摆，和腿配合得很准，上下身互相平衡，躯干也能放松。",
+			"Elbow angle": "手肘角度",
+			"Near 90°": "接近 90°",
+			"Elbows remain bent and held close to the body — the correct range for efficient forward propulsion.":
+				"手肘一直弯着，贴近身体，这个幅度有利于向前推进。",
+			"Midline crossing": "越过中线",
+			Minimal: "几乎没有",
+			"Arms swing predominantly forward and back with very little horizontal crossing, helping prevent unnecessary torso rotation.":
+				"手臂基本是前后摆，很少横着摆到身前，躯干也就少了不必要的扭转。",
+			"At push-off, the trailing hip opens well behind the torso, showing the glutes are contributing effectively to propulsion. This is one of the most important drivers of running economy and is well-executed here.":
+				"蹬地时，后侧的髋向后打得很开，说明臀部发上了力。这是影响跑步经济性最重要的动作之一，这里做得很好。",
+			"Hip opening": "髋部打开",
+			"Strong extension": "伸展充分",
+			"The trailing thigh clears past vertical at toe-off, showing the hip is fully engaged and driving through at push-off.":
+				"蹬离时后侧大腿已经摆过垂直线，说明髋部充分发力，把蹬地做完整了。",
+			"Ankle drive": "脚踝发力",
+			Present: "可见",
+			"Some ankle extension is visible at toe-off, adding to the propulsive force generated at each step.":
+				"蹬离时能看到脚踝有伸展，每一步的推进力又多了一点。",
+			"Knee drive is active and the thigh reaches a useful height during the recovery swing. The heel is drawn up compactly after toe-off, keeping the swing leg fast and reducing the effort needed to bring it forward.":
+				"提膝积极，摆动时大腿抬得够高。蹬离后脚跟收得紧，腿摆得快，往前带也更省力。",
+			"Thigh lift": "抬大腿",
+			"Active drive": "积极",
+			"The knee lifts forward to a good height — enough to allow stride length to develop without reaching forward at landing.":
+				"膝盖向前提得够高，步幅自然能打开，落地时不用刻意把脚往前伸。",
+			"Heel recovery": "脚跟回收",
+			Compact: "紧凑",
+			"The heel rises quickly toward the buttocks on the way through, reducing swing-leg inertia and speeding up the stride cycle.":
+				"腿往前摆时，脚跟很快收向臀部，摆动腿更轻快，换步也更快。",
+			"The lead foot contacts the ground noticeably ahead of the body’s centre of mass, with the knee fairly extended at impact. This pattern — often called overstriding — creates a braking force at each step and increases stress on the knee and hip.":
+				"前脚的落点明显在身体重心前面，着地时膝盖也比较直。这就是常说的“步幅过大”，每一步都像在刹车，膝和髋受的力也更大。",
+			"Landing position": "落点",
+			"Ahead of hips": "在髋部前方",
+			"The foot contacts the ground in front of the centre of mass rather than beneath the hips — the primary sign of overstriding.":
+				"脚落在重心前面，而不是髋部下方，这是步幅过大最主要的表现。",
+			"Foot strike type": "着地方式",
+			"Heel-first contact": "脚跟先着地",
+			"Contact appears heel-first with the toes lifted, which amplifies the braking force felt through the lower limb at each impact.":
+				"看起来是脚跟先着地、脚尖翘起，每次落地时腿上的刹车感会更强。",
+
+			// Loading prompts
+			"Examining your running form…": "正在看你的跑姿…",
+			"Analysing foot strike and cadence patterns…": "正在检查着地和步频…",
+			"Reviewing upper body and arm mechanics…": "正在看上半身和摆臂…",
+			"Checking hip extension and knee drive…": "正在看伸髋和提膝…",
+			"Compiling your personalised report…": "正在整理你的报告…",
+			"Analysing…": "正在分析…",
+
+			// Photos
+			"Close image viewer": "关闭图片",
+			"Submitted running photo {n}": "已提交的跑步照片 {n}",
+			"Photo {n} of {total}": "第 {n} 张，共 {total} 张",
+			"Selected running photo {n}": "已选的跑步照片 {n}",
+			"Remove photo {n}": "移除第 {n} 张照片",
+			"No photos selected": "还没选照片",
+			"{n} photo selected": "已选 {n} 张照片",
+			"{n} photos selected": "已选 {n} 张照片",
+			"{n} photo selected — fill in your profile above to continue":
+				"已选 {n} 张照片，请先填好上面的跑步资料",
+			"{n} photos selected — fill in your profile above to continue":
+				"已选 {n} 张照片，请先填好上面的跑步资料",
+
+			// Profile recap
+			"Your details": "你的资料",
+			"No profile details added — fill in “Your running profile” above to tailor the analysis.":
+				"还没填个人资料。填好上面的“你的跑步资料”，分析会更贴合你。",
+			Height: "身高",
+			Weight: "体重",
+			Age: "年龄",
+			"{n} yrs": "{n} 岁",
+			Gender: "性别",
+			Female: "女",
+			Male: "男",
+			Other: "其他",
+			Experience: "跑步经验",
+			Beginner: "新手",
+			Intermediate: "中级",
+			Advanced: "高级",
+			"Monthly volume": "月跑量",
+			Pace: "配速",
+			Goal: "目标",
+			"General fitness": "保持健康",
+			"Run faster": "跑得更快",
+			"Train for a race": "备赛",
+			"Return from injury": "伤后恢复",
+			"Improve form": "改善跑姿",
+
+			// Errors: ours, then the ones api/analyse.py returns, then what
+			// each browser calls a lost connection
+			"Analysis failed: {reason} Please try again.": "没能完成分析。{reason}",
+			"Analysis failed (HTTP {status}).":
+				"服务器返回错误（HTTP {status}），请重试。",
+			"Send the photos as a multipart upload.":
+				"照片上传的格式不对，请刷新页面重试。",
+			"Photos together must fit in a 4 MiB upload.":
+				"所有照片加起来不能超过 4 MB，请减少张数或换小一点的照片。",
+			"Invalid upload length.": "上传的数据不完整，请重试。",
+			"Upload one to four photos.": "请上传一到四张照片。",
+			"Invalid runner profile.": "跑步资料有误，请检查后重试。",
+			"Choose a photo file.": "请选择照片文件。",
+			"Each photo must be 3 MiB or smaller.":
+				"每张照片不能超过 3 MB，请换小一点的照片。",
+			"Choose a valid, still JPG, PNG or WebP photo of up to 16 megapixels.":
+				"请选择 JPG、PNG 或 WebP 格式的静态照片，不超过 1600 万像素。",
+			"Invalid upload or runner profile.":
+				"上传的照片或跑步资料有误，请检查后重试。",
+			"Analysis is temporarily unavailable.": "分析服务暂时用不了，请稍后再试。",
+			"Today's analysis limit has been reached. Try again after midnight UTC.":
+				"今天的分析次数已经用完，请在 UTC 零点（北京时间早上 8 点）之后再来。",
+			"The analysis service could not complete this request.":
+				"分析服务没能处理这次请求，请重试。",
+			"Failed to fetch": "网络没有连上，请检查后重试。",
+			"Load failed": "网络没有连上，请检查后重试。",
+			"NetworkError when attempting to fetch resource.":
+				"网络没有连上，请检查后重试。",
+		});
+	}
+	const tr =
+		window.tr ||
+		function (text, values) {
+			return text.replace(/\{(\w+)\}/g, function (all, name) {
+				return values[name];
+			});
+		};
+
 	// Base path for the four gait-phase illustrations (saved by the user).
 	const PHASE_IMG = "/resources/projects/running-posture-analyser/";
 
-	const DEFAULT_NOTE =
-		"This is a layout preview. AI analysis is not connected yet \u2014 the summary and each element below show where the observations will appear.";
-	const DEMO_NOTE =
-		"Sample output to show the intended layout. Observations and measurements are illustrative only \u2014 real AI analysis is not connected yet.";
+	const DEFAULT_NOTE = tr(
+		"This is a layout preview. AI analysis is not connected yet \u2014 the summary and each element below show where the observations will appear.",
+	);
+	const DEMO_NOTE = tr(
+		"Sample output to show the intended layout. Observations and measurements are illustrative only \u2014 real AI analysis is not connected yet.",
+	);
 
 	// Whole-stride summary shown above the individual element cards.
 	const overall = {
@@ -130,6 +318,18 @@ document.addEventListener("DOMContentLoaded", function () {
 		},
 	];
 
+	// Element names stay English here and are translated where they are shown,
+	// because the API's results use the same English names.
+	overall.demo = tr(overall.demo);
+	elements.forEach(function (element) {
+		element.demo = tr(element.demo);
+		element.insights.forEach(function (insight) {
+			insight.title = tr(insight.title);
+			insight.chip = tr(insight.chip);
+			insight.text = tr(insight.text);
+		});
+	});
+
 	// Cache DOM references used across the handlers.
 	const fileInput = document.getElementById("rpa-file-input");
 	const dropzone = document.getElementById("rpa-dropzone");
@@ -166,7 +366,9 @@ document.addEventListener("DOMContentLoaded", function () {
 		"Reviewing upper body and arm mechanics…",
 		"Checking hip extension and knee drive…",
 		"Compiling your personalised report…",
-	];
+	].map(function (prompt) {
+		return tr(prompt);
+	});
 
 	let loaderInterval = null;
 
@@ -202,7 +404,7 @@ document.addEventListener("DOMContentLoaded", function () {
 	var imgViewerClose = document.createElement("button");
 	imgViewerClose.className = "rpa-img-viewer-close";
 	imgViewerClose.innerHTML = "&times;";
-	imgViewerClose.setAttribute("aria-label", "Close image viewer");
+	imgViewerClose.setAttribute("aria-label", tr("Close image viewer"));
 	imgViewerClose.setAttribute("type", "button");
 
 	imgViewerOverlay.appendChild(imgViewerImg);
@@ -251,12 +453,15 @@ document.addEventListener("DOMContentLoaded", function () {
 			item.className = "rpa-photo-strip-item";
 			var img = document.createElement("img");
 			img.src = url;
-			img.alt = "Submitted running photo " + (i + 1);
+			img.alt = tr("Submitted running photo {n}", { n: i + 1 });
 			// Open image viewer when the thumbnail is clicked.
 			img.addEventListener("click", function () {
 				openImageViewer(
 					url,
-					"Photo " + (i + 1) + " of " + photoUrls.length,
+					tr("Photo {n} of {total}", {
+						n: i + 1,
+						total: photoUrls.length,
+					}),
 				);
 			});
 			item.appendChild(img);
@@ -292,15 +497,19 @@ document.addEventListener("DOMContentLoaded", function () {
 		const readyToAnalyse = count > 0 && profileOk;
 
 		if (count === 0) {
-			fileCount.textContent = "No photos selected";
+			fileCount.textContent = tr("No photos selected");
 		} else if (!profileOk) {
-			fileCount.textContent =
-				count +
-				(count === 1 ? " photo" : " photos") +
-				" selected — fill in your profile above to continue";
+			fileCount.textContent = tr(
+				count === 1
+					? "{n} photo selected — fill in your profile above to continue"
+					: "{n} photos selected — fill in your profile above to continue",
+				{ n: count },
+			);
 		} else {
-			fileCount.textContent =
-				count + (count === 1 ? " photo selected" : " photos selected");
+			fileCount.textContent = tr(
+				count === 1 ? "{n} photo selected" : "{n} photos selected",
+				{ n: count },
+			);
 		}
 
 		analyseBtn.disabled = !readyToAnalyse;
@@ -317,7 +526,7 @@ document.addEventListener("DOMContentLoaded", function () {
 			item.className = "rpa-preview-item";
 
 			const img = document.createElement("img");
-			img.alt = "Selected running photo " + (index + 1);
+			img.alt = tr("Selected running photo {n}", { n: index + 1 });
 			// Object URLs avoid reading the whole file into a data string.
 			img.src = URL.createObjectURL(file);
 			// Free the object URL once the browser has loaded the image.
@@ -328,7 +537,10 @@ document.addEventListener("DOMContentLoaded", function () {
 			const removeBtn = document.createElement("button");
 			removeBtn.type = "button";
 			removeBtn.className = "rpa-preview-remove";
-			removeBtn.setAttribute("aria-label", "Remove photo " + (index + 1));
+			removeBtn.setAttribute(
+				"aria-label",
+				tr("Remove photo {n}", { n: index + 1 }),
+			);
 			removeBtn.innerHTML = "&times;";
 			removeBtn.addEventListener("click", function () {
 				selectedFiles.splice(index, 1);
@@ -358,9 +570,13 @@ document.addEventListener("DOMContentLoaded", function () {
 			: "rpa-overall-summary rpa-pending";
 		const summaryText =
 			text ||
-			"A short summary of your running posture will appear here once analysis runs.";
+			tr(
+				"A short summary of your running posture will appear here once analysis runs.",
+			);
 		overallEl.innerHTML =
-			'<p class="rpa-overall-label">Overall posture</p>' +
+			'<p class="rpa-overall-label">' +
+			tr("Overall posture") +
+			"</p>" +
 			'<p class="' +
 			summaryClass +
 			'">' +
@@ -370,9 +586,9 @@ document.addEventListener("DOMContentLoaded", function () {
 
 	// Status labels and their CSS modifier suffixes.
 	const STATUS_LABELS = {
-		good: "Good",
-		fair: "Fair",
-		attention: "Needs attention",
+		good: tr("Good"),
+		fair: tr("Fair"),
+		attention: tr("Needs attention"),
 	};
 
 	// Render element cards from a data array.
@@ -405,7 +621,7 @@ document.addEventListener("DOMContentLoaded", function () {
 						: "";
 				const insightText = showBadges
 					? insight.text || ""
-					: "Observation pending analysis.";
+					: tr("Observation pending analysis.");
 				insightRows +=
 					'<li class="rpa-insight-row">' +
 					'<div class="rpa-insight-head">' +
@@ -429,7 +645,9 @@ document.addEventListener("DOMContentLoaded", function () {
 				: "rpa-phase-observation rpa-pending";
 			const obsDisplay =
 				obsText ||
-				"Observations for this element will appear here once analysis runs.";
+				tr(
+					"Observations for this element will appear here once analysis runs.",
+				);
 
 			// Status badge only when we have real data to show.
 			const statusHtml =
@@ -448,8 +666,8 @@ document.addEventListener("DOMContentLoaded", function () {
 						PHASE_IMG +
 						element.image +
 						'" alt="' +
-						element.name +
-						' illustration" loading="lazy"></div>'
+						tr("{name} illustration", { name: tr(element.name) }) +
+						'" loading="lazy"></div>'
 					: "";
 
 			panel.innerHTML =
@@ -457,7 +675,7 @@ document.addEventListener("DOMContentLoaded", function () {
 				'<div class="rpa-phase-panel-body">' +
 				'<div class="rpa-element-header">' +
 				'<h4 class="rpa-phase-name">' +
-				element.name +
+				tr(element.name) +
 				"</h4>" +
 				statusHtml +
 				"</div>" +
@@ -531,15 +749,15 @@ document.addEventListener("DOMContentLoaded", function () {
 			});
 		}
 		if (p.age) {
-			items.push({ label: "Age", value: p.age + " yrs" });
+			items.push({ label: "Age", value: tr("{n} yrs", { n: p.age }) });
 		}
 		if (p.gender) {
-			items.push({ label: "Gender", value: capitalize(p.gender) });
+			items.push({ label: "Gender", value: tr(capitalize(p.gender)) });
 		}
 		if (p.experience) {
 			items.push({
 				label: "Experience",
-				value: capitalize(p.experience),
+				value: tr(capitalize(p.experience)),
 			});
 		}
 		if (p.monthlyVolume && p.monthlyVolume.value) {
@@ -555,7 +773,7 @@ document.addEventListener("DOMContentLoaded", function () {
 			});
 		}
 		if (p.goal) {
-			let goalText = GOAL_LABELS[p.goal] || p.goal;
+			let goalText = tr(GOAL_LABELS[p.goal] || p.goal);
 			if (p.goal === "race" && p.raceDistance) {
 				goalText +=
 					" (" +
@@ -577,7 +795,11 @@ document.addEventListener("DOMContentLoaded", function () {
 
 		if (items.length === 0) {
 			profileRecap.innerHTML =
-				'<p class="rpa-recap-empty">No profile details added \u2014 fill in “Your running profile” above to tailor the analysis.</p>';
+				'<p class="rpa-recap-empty">' +
+				tr(
+					"No profile details added \u2014 fill in “Your running profile” above to tailor the analysis.",
+				) +
+				"</p>";
 			return;
 		}
 
@@ -585,13 +807,15 @@ document.addEventListener("DOMContentLoaded", function () {
 		items.forEach(function (item) {
 			chips +=
 				'<span class="rpa-recap-chip"><span class="rpa-recap-key">' +
-				item.label +
+				tr(item.label) +
 				"</span>" +
 				item.value +
 				"</span>";
 		});
 		profileRecap.innerHTML =
-			'<p class="rpa-recap-label">Your details</p>' +
+			'<p class="rpa-recap-label">' +
+			tr("Your details") +
+			"</p>" +
 			'<div class="rpa-recap-chips">' +
 			chips +
 			"</div>";
@@ -612,20 +836,17 @@ document.addEventListener("DOMContentLoaded", function () {
 		scoreSummary.innerHTML =
 			'<span class="rpa-score-item rpa-score-good">' +
 			'<span class="rpa-score-dot"></span>' +
-			counts.good +
-			" Good" +
+			tr("{n} Good", { n: counts.good }) +
 			"</span>" +
 			'<span class="rpa-score-sep">&middot;</span>' +
 			'<span class="rpa-score-item rpa-score-fair">' +
 			'<span class="rpa-score-dot"></span>' +
-			counts.fair +
-			" Fair" +
+			tr("{n} Fair", { n: counts.fair }) +
 			"</span>" +
 			'<span class="rpa-score-sep">&middot;</span>' +
 			'<span class="rpa-score-item rpa-score-attention">' +
 			'<span class="rpa-score-dot"></span>' +
-			counts.attention +
-			" Needs attention" +
+			tr("{n} Needs attention", { n: counts.attention }) +
 			"</span>";
 		scoreSummary.hidden = false;
 	}
@@ -821,8 +1042,9 @@ document.addEventListener("DOMContentLoaded", function () {
 
 		// Show the template dashboard layout so results section is already visible.
 		demoBadge.hidden = true;
-		resultsNote.textContent =
-			"Analysing your running form — this may take up to 30 seconds…";
+		resultsNote.textContent = tr(
+			"Analysing your running form — this may take up to 30 seconds…",
+		);
 		renderResults("template");
 		resultsSection.hidden = false;
 		resultsSection.scrollIntoView({ behavior: "smooth" });
@@ -833,7 +1055,7 @@ document.addEventListener("DOMContentLoaded", function () {
 		// Mark the button while the request is in flight.
 		var originalLabel = analyseBtn.textContent;
 		analyseBtn.disabled = true;
-		analyseBtn.textContent = "Analysing…";
+		analyseBtn.textContent = tr("Analysing…");
 
 		// Build a multipart form from the captured files.
 		var formData = new FormData();
@@ -841,6 +1063,10 @@ document.addEventListener("DOMContentLoaded", function () {
 			formData.append("images", file);
 		});
 		formData.append("profile", JSON.stringify(runnerProfile));
+		// Asks for the report in Chinese; leaving it out means English.
+		if (siteLang && siteLang.isZh) {
+			formData.append("lang", "zh");
+		}
 
 		try {
 			var response = await fetch(
@@ -857,19 +1083,24 @@ document.addEventListener("DOMContentLoaded", function () {
 				});
 				throw new Error(
 					errBody.error ||
-						"Analysis failed (HTTP " + response.status + ").",
+						tr("Analysis failed (HTTP {status}).", {
+							status: response.status,
+						}),
 				);
 			}
 
 			var aiData = await response.json();
-			resultsNote.textContent =
-				"Analysis complete. Observations are based on the photos you uploaded.";
+			resultsNote.textContent = tr(
+				"Analysis complete. Observations are based on the photos you uploaded.",
+			);
 			renderResults("ai", aiData);
 			// Show the submitted photos in the results section.
 			renderPhotoStrip(photoUrls);
 		} catch (err) {
-			resultsNote.textContent =
-				"Analysis failed: " + err.message + " Please try again.";
+			resultsNote.textContent = tr(
+				"Analysis failed: {reason} Please try again.",
+				{ reason: tr(err.message) },
+			);
 			// On error: restore files and unlock the dropzone so the user can retry.
 			selectedFiles = filesToSend;
 			dropzone.classList.remove("is-locked");

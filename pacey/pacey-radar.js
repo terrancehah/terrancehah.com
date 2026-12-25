@@ -11,6 +11,8 @@
 window.PaceyRadar = (function () {
     'use strict';
 
+    var tr = window.tr || function (text) { return text; };
+
     /* Six fitness areas the AI reports on. Plain-English names chosen for
        readability over jargon ('Aerobic Endurance', not 'VO2 Max'). */
     var DIMENSIONS = [
@@ -28,6 +30,9 @@ window.PaceyRadar = (function () {
        mobile. Returns an array of strings for Chart.js multi-line
        rendering. */
     function splitLabel(label) {
+        // Chinese has no spaces: break before 与 ("and")
+        var andIdx = label.indexOf('与');
+        if (andIdx > 0) return [label.slice(0, andIdx), label.slice(andIdx)];
         // Labels with a slash: break at the slash
         if (label.includes(' / ')) {
             var parts = label.split(' / ');
@@ -141,7 +146,7 @@ window.PaceyRadar = (function () {
                             align: 'center',
                             // Break labels into two lines to save horizontal
                             // space and allow a larger radar polygon
-                            callback: function (label) { return splitLabel(label); },
+                            callback: function (label) { return splitLabel(tr(label)); },
                         },
                         // Darker grid/angle lines for better web visibility — theme-aware
                         grid: { color: 'rgba(69, 123, 157, 0.25)' },

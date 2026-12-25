@@ -1,0 +1,41 @@
+/* Chinese pages only. Added by scripts/build-zh-pages.py.
+   Lato and Raleway stacks end in sans-serif, which is already the right
+   Chinese face on every system (PingFang, YaHei, Noto Sans). Only the serif
+   and the handwriting need a Chinese partner; the Latin face stays first so
+   names and numbers look as they do in English. */
+:root:lang(zh) {
+	--site-font-prose: "Baskervville", "Noto Serif SC", "Songti SC", "SimSun", serif;
+	--site-font-hand: "Caveat", "Long Cang", "Kaiti SC", "KaiTi", cursive;
+	--site-leading-body: 1.9;
+	--site-leading-heading: 1.4;
+}
+
+/* Chinese has no italic: a slanted glyph is a distorted one. */
+:root:lang(zh) :is(em, i, cite, blockquote, .italic) {
+	font-style: normal;
+}
+
+:root:lang(zh) body {
+	line-break: strict;
+	text-autospace: normal;
+	text-spacing-trim: trim-start;
+}
+
+/* Letter-spacing and capitals tuned for Latin pull Chinese apart. */
+:root:lang(zh) :is(h1, h2, h3, h4) {
+	letter-spacing: normal;
+	text-wrap: balance;
+	word-break: auto-phrase;
+}
+
+/* The greeting breaks after its comma on a phone, not inside a word. */
+:root:lang(zh) .hero-title {
+	word-break: keep-all;
+}
+
+/* Set directly in homepage.css, with its own Latin fallback. */
+:root:lang(zh) .pull-quote-text {
+	font-family: var(--site-font-prose);
+	letter-spacing: normal;
+	line-height: 1.6;
+}

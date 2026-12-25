@@ -33,7 +33,7 @@ os.chdir(REPO)
 
 OUT_ROOT = "resources/optimized"
 MANIFEST = os.path.join(OUT_ROOT, "manifest.json")
-SKIP_DIRS = {"node_modules", ".archive", ".vercel", ".git", "pacey",
+SKIP_DIRS = {"zh", "node_modules", ".archive", ".vercel", ".git", "pacey",
              "biwa-ride", ".venv", "venv", "dist"}
 LADDER = (640, 1280, 1920)          # longest-edge targets
 MIN_BYTES = 250 * 1024              # candidates: >=250KB or edge>1920

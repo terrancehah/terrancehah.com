@@ -127,3 +127,40 @@ body.home-page {
 	outline-offset: 2px;
 	border-radius: 4px;
 }
+
+/* Language switch: a plain text link beside the social icons, since each
+   language has its own address. Its label is the other language's name. */
+.site-lang-switch {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 44px;
+	min-height: 44px;
+	flex: none;
+	padding: 0 0.25rem;
+	border-radius: var(--site-control-radius);
+	font-family: var(--site-font-nav);
+	font-size: 0.9375rem;
+	font-weight: 600;
+	color: var(--site-nav-ink);
+	text-decoration: none;
+	white-space: nowrap;
+	transition: background-color 0.2s ease;
+}
+
+.site-lang-switch:hover,
+.site-lang-switch:focus-visible {
+	background-color: var(--site-nav-hover);
+}
+
+.site-lang-switch:focus-visible {
+	outline: 2px solid var(--site-nav-ink);
+	outline-offset: 2px;
+}
+
+/* Five icons and the switch in one row still fit a 320px screen. */
+@media (max-width: 400px) {
+	.site-social-links {
+		gap: 0.125rem;
+	}
+}

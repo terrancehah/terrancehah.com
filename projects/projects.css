@@ -158,7 +158,7 @@
 }
 
 .project-hero-description {
-    font-family: 'Baskervville', 'Baskerville', serif;
+    font-family: var(--site-font-prose);
     font-weight: 400;
     font-size: var(--site-text-body);
     color: rgba(255, 255, 255, 0.95);
@@ -363,7 +363,7 @@
 }
 
 .project-card-description {
-    font-family: 'Baskervville', 'Baskerville', serif;
+    font-family: var(--site-font-prose);
     font-weight: 400;
     font-size: var(--site-text-summary);
     color: #295234;

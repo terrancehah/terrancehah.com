@@ -14,6 +14,7 @@ const path = require("path");
 const vm = require("vm");
 const test = require("node:test");
 const assert = require("assert");
+const ENGLISH = require("./pacey-in-english");
 
 const APP = fs.readFileSync(path.join(__dirname, "..", "pacey", "pacey.js"), "utf8");
 
@@ -29,7 +30,7 @@ const workout = { type: "Tempo", title: "Goal-pace endurance", distance_km: 7, t
 
 function app(activities = [], { loaded = true, offset = 20, synced = false } = {}) {
 	const context = vm.createContext({
-		Date, Math,
+		...ENGLISH, Date, Math,
 		demoClockNow: () => new Date("2026-12-25T09:00:00+08:00"),
 		fullActivitiesLoaded: activities,
 		activitiesLoaded: loaded,
@@ -46,7 +47,7 @@ function app(activities = [], { loaded = true, offset = 20, synced = false } = {
 		pencilRingHtml: () => "",
 	});
 	vm.runInContext(["parseDate", "localDateKey", "isTrailActivity", "trailKmOn", "runsKnownOn", "dayLineHtml",
-		"formatWorkoutTitle", "planKm", "renderHistoryCard", "renderPlanCard", "renderDayRow"].map(fn).join("\n"), context);
+		"formatWorkoutTitle", "workoutTypeName", "planKm", "renderHistoryCard", "renderPlanCard", "renderDayRow"].map(fn).join("\n"), context);
 	return context;
 }
 

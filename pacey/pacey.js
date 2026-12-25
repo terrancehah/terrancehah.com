@@ -243,7 +243,7 @@ document.addEventListener('DOMContentLoaded', function () {
     const LOADING_STROKES = LOADING_MESSAGES.map((_, i) => `/pacey/assets/loading/loading-${i + 1}.svg`);
     // Warm the cache for the first phrase so the overlay paints immediately;
     // the rest load as the phrases rotate.
-    fetch(LOADING_STROKES[0]).catch(() => { /* offline — the fallback covers it */ });
+    if (!siteLang.isZh) fetch(LOADING_STROKES[0]).catch(() => { /* offline — the fallback covers it */ });
 
     let loadingMsgTimer = null;   // timeout chain, not an interval
     let loadingRunToken = 0;      // bumped to stop a running chain
@@ -253,6 +253,7 @@ document.addEventListener('DOMContentLoaded', function () {
     // Cached per src — the markup is cached too, since it gets injected inline.
     const strokeSources = new Map();
     async function strokeSource(src) {
+        if (siteLang.isZh) return { markup: '', secs: 4 }; // the drawings are English
         if (strokeSources.has(src)) return strokeSources.get(src);
         let entry = { markup: '', secs: 4 };
         try {
@@ -270,7 +271,7 @@ document.addEventListener('DOMContentLoaded', function () {
     // restarts the stroke animation from the start, even for the same file.
     function setOverlayStroke(entry, msgIndex) {
         if (!overlayStroke) return;
-        const label = LOADING_MESSAGES[msgIndex].replace('…', '');
+        const label = tr(LOADING_MESSAGES[msgIndex]).replace('…', '');
         const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         if (entry.markup && !reducedMotion) {
             overlayStroke.innerHTML = entry.markup;
@@ -482,7 +483,7 @@ document.addEventListener('DOMContentLoaded', function () {
             headerEl.classList.toggle('pacey-header-collapsed', isCollapsed);
         }
         // Update title
-        sidebarToggle.title = isCollapsed ? 'Expand sidebar' : 'Collapse sidebar';
+        sidebarToggle.title = isCollapsed ? tr('Expand sidebar') : tr('Collapse sidebar');
         // Reposition the sidebar nav indicator after the collapse/expand
         // transition completes — the nav items change width so the indicator
         // needs to follow. Disable the ready class during the layout change
@@ -509,10 +510,10 @@ document.addEventListener('DOMContentLoaded', function () {
         // Browser and installed-app chrome follows the page: --pacey-plain-bg.
         const themeMeta = document.querySelector('meta[name="theme-color"]');
         if (themeMeta) themeMeta.content = theme === 'dark' ? '#0f1317' : '#f2f3f5';
-        themeToggle.title = theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode';
+        themeToggle.title = theme === 'dark' ? tr('Switch to light mode') : tr('Switch to dark mode');
         // Update the label to show the current mode name
         const labelEl = $('#pacey-theme-label');
-        if (labelEl) labelEl.textContent = theme === 'dark' ? 'Dark' : 'Light';
+        if (labelEl) labelEl.textContent = theme === 'dark' ? tr('Dark') : tr('Light');
     }
 
     // Shared toggle handler — flips theme and re-renders charts
@@ -1285,7 +1286,7 @@ document.addEventListener('DOMContentLoaded', function () {
             // Build in API response format (matching /race-goal/activities endpoint)
             activities.push({
                 id: 20000000 + i,
-                name: names[i],
+                name: tr(names[i]),
                 type: t.type,
                 start_time: d.toISOString().replace('T', ' ').slice(0, 19),
                 distance: parseFloat(dist.toFixed(2)),        // km
@@ -1310,7 +1311,7 @@ document.addEventListener('DOMContentLoaded', function () {
             const paceMs = 1000 / t.pace;
             activities.push({
                 id: 21000000 + k,
-                name: t.name,
+                name: tr(t.name),
                 type: 'trail_running',
                 start_time: mockTrailDate(t).toISOString().replace('T', ' ').slice(0, 19),
                 distance: t.dist,
@@ -1509,7 +1510,7 @@ document.addEventListener('DOMContentLoaded', function () {
     function startDemoMode({ persist = true } = {}) {
         sessionToken = 'demo';
         demoEphemeral = !persist;
-        displayName = 'Demo Runner';
+        displayName = tr('Demo Runner');
         raceGoal = {
             race_name: 'Twincity Marathon 2027',
             purpose: 'Half Marathon',
@@ -1577,7 +1578,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const step = $('#pacey-mfa-step');
         if (step) step.hidden = false;
         setLoginFieldsLocked(true);
-        setLoginButtonLabel('Verify code');
+        setLoginButtonLabel(tr('Verify code'));
         const code = $('#pacey-mfa-code');
         if (code) code.focus();
     }
@@ -1590,7 +1591,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const code = $('#pacey-mfa-code');
         if (code) code.value = '';
         setLoginFieldsLocked(false);
-        setLoginButtonLabel('Connect Garmin');
+        setLoginButtonLabel(tr('Connect Garmin'));
     }
 
     loginForm.addEventListener('submit', async (e) => {
@@ -1623,7 +1624,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     const wasInMfa = !!mfaToken;
                     showMfaStep(data.mfa_token, email);
                     if (wasInMfa) {
-                        authError.textContent = data.error || 'That code did not work.';
+                        authError.textContent = coach(data.error) || tr('That code did not work.');
                         authError.hidden = false;
                     }
                     return;
@@ -1634,8 +1635,8 @@ document.addEventListener('DOMContentLoaded', function () {
                 // its copy is used as-is.
                 const msg = [data.error, data.detail]
                     .filter(s => typeof s === 'string' && s.trim())
-                    .join(' ');
-                authError.textContent = msg || 'Could not sign in. Please try again.';
+                    .map(s => coach(s)).join(siteLang.isZh ? '' : ' ');
+                authError.textContent = msg || tr('Could not sign in. Please try again.');
                 authError.hidden = false;
                 return;
             }
@@ -1729,7 +1730,7 @@ document.addEventListener('DOMContentLoaded', function () {
         } catch (err) {
             // User-facing copy stays plain — the dev hint (which local server
             // to start) is logged to the console instead of shown to visitors.
-            authError.textContent = 'Could not reach Garmin. Please try again in a moment.';
+            authError.textContent = tr('Could not reach Garmin. Please try again in a moment.');
             console.warn('Login request failed. Is the local server running? (bash start-dev.sh)', err);
             authError.hidden = false;
         } finally {
@@ -1820,7 +1821,7 @@ document.addEventListener('DOMContentLoaded', function () {
         try {
             const resp = await apiCall('POST', 'onboarding', body, true);
             const data = await resp.json();
-            if (!resp.ok) { window.PaceyOverlays?.toast(data.error || 'Failed to save race goal.', { tone: 'error' }); return; }
+            if (!resp.ok) { window.PaceyOverlays?.toast(coach(data.error) || tr('Failed to save race goal.'), { tone: 'error' }); return; }
             raceGoal = data.goal;
             if (!demoEphemeral) localStorage.setItem('pacey_race_goal', JSON.stringify(raceGoal));
             // Saving a real goal leaves no-goal mode on this device — the
@@ -1833,7 +1834,7 @@ document.addEventListener('DOMContentLoaded', function () {
             await clearCourse();
             // Proceed to Step 3 — latest race result (current fitness)
             showScreen(onboardFitnessScreen);
-        } catch (err) { window.PaceyOverlays?.toast('Network error. Please try again.', { tone: 'error' }); }
+        } catch (err) { window.PaceyOverlays?.toast(tr('Network error. Please try again.'), { tone: 'error' }); }
         finally { setButtonLoading(onboardBtn, false); }
     });
 
@@ -1883,8 +1884,8 @@ document.addEventListener('DOMContentLoaded', function () {
         const time = formatRaceTime(totalSec);
         const km = RACE_TYPE_KM[type];
         el.textContent = km
-            ? `You completed your latest race of ${type} in ${time}, which converts to ${formatPacePerKm(totalSec, km)} pace.`
-            : `You completed your latest race of ${type} in ${time}.`;
+            ? tr('You completed your latest race of {race} in {time}, which converts to {pace} pace.', { race: tr(type), time, pace: formatPacePerKm(totalSec, km) })
+            : tr('You completed your latest race of {race} in {time}.', { race: tr(type), time });
         el.hidden = false;
     }
 
@@ -1924,7 +1925,7 @@ document.addEventListener('DOMContentLoaded', function () {
         try {
             const resp = await apiCall('POST', 'onboarding', body, true);
             const data = await resp.json();
-            if (!resp.ok) { window.PaceyOverlays?.toast(data.error || 'Failed to save race goal.', { tone: 'error' }); return; }
+            if (!resp.ok) { window.PaceyOverlays?.toast(coach(data.error) || tr('Failed to save race goal.'), { tone: 'error' }); return; }
             raceGoal = data.goal;
             if (!demoEphemeral) localStorage.setItem('pacey_race_goal', JSON.stringify(raceGoal));
             setGoalMode('race');
@@ -1932,7 +1933,7 @@ document.addEventListener('DOMContentLoaded', function () {
             onboardingReturnSnapshot = null;
             // Proceed to Step 4 — planning preferences
             showScreen(onboardPlanScreen);
-        } catch (err) { window.PaceyOverlays?.toast('Network error. Please try again.', { tone: 'error' }); }
+        } catch (err) { window.PaceyOverlays?.toast(tr('Network error. Please try again.'), { tone: 'error' }); }
         finally { setButtonLoading(onboardFitnessBtn, false); }
     });
 
@@ -2025,7 +2026,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!avatarEl) return;
         if (profileImageUrl) {
             // Try loading the profile image; on error, fall back to initials
-            avatarEl.innerHTML = `<img src="${escapeHtml(profileImageUrl)}" alt="${escapeHtml(displayName || 'Runner')}" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'"/><span class="pacey-avatar-initials" style="display:none">${escapeHtml(getInitials(displayName))}</span>`;
+            avatarEl.innerHTML = `<img src="${escapeHtml(profileImageUrl)}" alt="${escapeHtml(displayName || tr('Runner'))}" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'"/><span class="pacey-avatar-initials" style="display:none">${escapeHtml(getInitials(displayName))}</span>`;
         } else {
             // No profile image — show initials (or runner icon in demo mode)
             const initials = getInitials(displayName);
@@ -2051,7 +2052,7 @@ document.addEventListener('DOMContentLoaded', function () {
     function showDashboard(forceAIRefresh = false) {
         showScreen(dashboardScreen);
         // Show full display name in sidebar (not just first name)
-        greetingEl.textContent = displayName || 'Runner';
+        greetingEl.textContent = displayName || tr('Runner');
         // Update avatar with profile image or initials fallback
         updateAvatar();
         // Show demo banner only in demo mode
@@ -2139,7 +2140,7 @@ document.addEventListener('DOMContentLoaded', function () {
     function goalDistanceLabel(goal) {
         const km = goalDistanceKm(goal);
         if (km > 0) return `${Math.round(km * 10) / 10} km`;
-        return goal.distance || goal.purpose || '';
+        return tr(goal.distance || goal.purpose || '');
     }
 
     // The sidebar and the settings panel name the race by its TYPE ("Half
@@ -2149,7 +2150,7 @@ document.addEventListener('DOMContentLoaded', function () {
     // the distance the runner actually entered instead of showing the word.
     function goalTypeLabel(goal) {
         const type = goal.purpose;
-        if (type && type !== 'Custom') return type;
+        if (type && type !== 'Custom') return tr(type);
         return goalDistanceLabel(goal) || '';
     }
 
@@ -2315,20 +2316,20 @@ document.addEventListener('DOMContentLoaded', function () {
         const facts = [];
         if (goal.race_date) {
             facts.push({
-                label: 'Date',
+                label: tr('Date'),
                 value: new Date(goal.race_date + 'T00:00:00')
-                    .toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
+                    .toLocaleDateString(siteLang.locale, { month: 'short', day: 'numeric', year: 'numeric' }),
             });
         }
         const distance = goalDistanceLabel(goal);
-        if (distance) facts.push({ label: 'Distance', value: distance });
+        if (distance) facts.push({ label: tr('Distance'), value: distance });
         // The target time and the target pace are separate figures to a runner —
         // one is the goal, the other is what it demands per kilometre — so they
         // get their own labels rather than sharing one row.
         if (goal.time_target) {
-            facts.push({ label: 'Target time', value: goal.time_target });
+            facts.push({ label: tr('Target time'), value: goal.time_target });
             const pace = goalPacePerKm(goal);
-            if (pace) facts.push({ label: 'Target pace', value: `${pace} /km` });
+            if (pace) facts.push({ label: tr('Target pace'), value: `${pace} /km` });
         }
         return facts;
     }
@@ -2341,11 +2342,11 @@ document.addEventListener('DOMContentLoaded', function () {
         const r = state.raceResult || {};
         const finishSec = Math.round((r.duration_min || 0) * 60);
         const stats = [];
-        if (finishSec) stats.push({ label: 'Finish time', value: formatFinishTime(finishSec) });
+        if (finishSec) stats.push({ label: tr('Finish time'), value: formatFinishTime(finishSec) });
         const pace = paceFromMs(r.avg_pace_ms);
-        if (pace) stats.push({ label: 'Average pace', value: `${pace} /km` });
-        if (r.avg_hr) stats.push({ label: 'Average HR', value: `${r.avg_hr} bpm` });
-        if (r.elevation_gain) stats.push({ label: 'Elevation gain', value: `${Math.round(r.elevation_gain)} m` });
+        if (pace) stats.push({ label: tr('Average pace'), value: `${pace} /km` });
+        if (r.avg_hr) stats.push({ label: tr('Average HR'), value: `${r.avg_hr} bpm` });
+        if (r.elevation_gain) stats.push({ label: tr('Elevation gain'), value: `${Math.round(r.elevation_gain)} m` });
         return stats;
     }
 
@@ -2366,9 +2367,9 @@ document.addEventListener('DOMContentLoaded', function () {
         const d = Math.abs(state.deltaSeconds);
         if (state.achieved) {
             // Exactly on the target has no margin to state.
-            return d === 0 ? 'Goal achieved' : `Goal achieved — ${formatFinishTime(d)} under target`;
+            return d === 0 ? tr('Goal achieved') : tr('Goal achieved — {time} under target', { time: formatFinishTime(d) });
         }
-        return d < 60 ? 'Just over target' : `Missed target by ${formatFinishTime(d)}`;
+        return d < 60 ? tr('Just over target') : tr('Missed target by {time}', { time: formatFinishTime(d) });
     }
 
     // The one action an archived race's recap offers inside the card: the
@@ -2383,7 +2384,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const hasReadiness = !!((snapshot.data || {}).dimensions || []).length;
         if (!hasReadiness || idx === -1) return '';
         return `<div class="pacey-race-recap-actions">
-            <button class="pacey-btn pacey-btn-secondary pacey-btn-inline" type="button" data-recap-action="review-readiness" data-past-race-index="${idx}">Review race readiness</button>
+            <button class="pacey-btn pacey-btn-secondary pacey-btn-inline" type="button" data-recap-action="review-readiness" data-past-race-index="${idx}">${tr('Review race readiness')}</button>
         </div>`;
     }
 
@@ -2401,22 +2402,22 @@ document.addEventListener('DOMContentLoaded', function () {
                 // plainly. There is no run to point at and nothing to link:
                 // history can no longer be rewritten.
                 return `
-                    <p class="pacey-race-recap-question">No race result saved</p>
-                    <p class="pacey-race-recap-note">This race was archived without a linked finish, so there is no result to compare against the goal.</p>
+                    <p class="pacey-race-recap-question">${tr('No race result saved')}</p>
+                    <p class="pacey-race-recap-note">${tr('This race was archived without a linked finish, so there is no result to compare against the goal.')}</p>
                     ${historicalRecapActions(goal)}
                 `;
             }
             return `
-                <p class="pacey-race-recap-question">Did you run the race?</p>
-                <p class="pacey-race-recap-note">We couldn't find a run on race day that matches your goal distance.</p>
-                <button class="pacey-btn pacey-btn-primary pacey-btn-inline pacey-race-recap-link-btn" type="button" data-recap-action="link">Link your race</button>
+                <p class="pacey-race-recap-question">${tr('Did you run the race?')}</p>
+                <p class="pacey-race-recap-note">${tr("We couldn't find a run on race day that matches your goal distance.")}</p>
+                <button class="pacey-btn pacey-btn-primary pacey-btn-inline pacey-race-recap-link-btn" type="button" data-recap-action="link">${tr('Link your race')}</button>
                 <div class="pacey-race-recap-actions">
-                    <button class="pacey-btn pacey-btn-secondary pacey-btn-inline" type="button" data-recap-action="explore">Explore my next goal</button>
+                    <button class="pacey-btn pacey-btn-secondary pacey-btn-inline" type="button" data-recap-action="explore">${tr('Explore my next goal')}</button>
                 </div>
                 <!-- Opting out gets its own quiet row below the actions —
                      it is a preference, not a choice among them. -->
                 <div class="pacey-race-recap-no-goal">
-                    <button class="pacey-btn pacey-btn-ghost" type="button" data-recap-action="no-goal">Run without a goal</button>
+                    <button class="pacey-btn pacey-btn-ghost" type="button" data-recap-action="no-goal">${tr('Run without a goal')}</button>
                 </div>
                 <p class="pacey-race-recap-nogoal-error" hidden></p>
             `;
@@ -2446,8 +2447,8 @@ document.addEventListener('DOMContentLoaded', function () {
         const histProse = historical ? ((goal.race_recap || {}).text || '').trim() : '';
         const readBlock = historical
             ? `<div class="pacey-race-recap-prose">${histProse
-                ? escapeHtml(histProse)
-                : `<span class="pacey-race-recap-unavailable">${escapeHtml(RACE_RECAP_UNAVAILABLE)}</span>`}</div>`
+                ? escapeHtml(coach(histProse))
+                : `<span class="pacey-race-recap-unavailable">${escapeHtml(tr(RACE_RECAP_UNAVAILABLE))}</span>`}</div>`
             : `<div class="pacey-race-recap-prose" data-recap-prose>
                     ${skeletonCopy(500)}
                 </div>`;
@@ -2461,7 +2462,7 @@ document.addEventListener('DOMContentLoaded', function () {
         return `
             <div class="pacey-race-recap-top">
                 <div class="pacey-race-recap-id">
-                    <span class="pacey-race-recap-name">${escapeHtml(goal.race_name || goalTypeLabel(goal) || 'Your race')}</span>
+                    <span class="pacey-race-recap-name">${escapeHtml(goal.race_name || goalTypeLabel(goal) || tr('Your race'))}</span>
                     ${verdict ? `<span class="pacey-race-recap-verdict${state.achieved ? ' is-achieved' : ''}">${escapeHtml(verdict)}</span>` : ''}
                 </div>
                 <!-- The course preview is moved in here from the goal card by
@@ -2473,14 +2474,14 @@ document.addEventListener('DOMContentLoaded', function () {
                  what was set against what was run. Each is its own panel, so
                  eight figures read as two answers rather than one list. -->
             <div class="pacey-race-recap-figures">
-                ${group('The goal', raceGoalFacts(goal))}
-                ${group('The result', raceRecapStats(state))}
+                ${group(tr('The goal'), raceGoalFacts(goal))}
+                ${group(tr('The result'), raceRecapStats(state))}
             </div>
             <!-- The coach's read closes the recap: it is the only prose here, and
                  it reads as the last word rather than as an introduction. For a
                  live race it is filled by loadRaceRecapProse(). -->
             <div class="pacey-race-recap-read">
-                <span class="pacey-race-recap-group-label">The coach's read</span>
+                <span class="pacey-race-recap-group-label">${tr("The coach's read")}</span>
                 ${readBlock}
             </div>
             ${historical ? historicalRecapActions(goal) : `
@@ -2488,19 +2489,19 @@ document.addEventListener('DOMContentLoaded', function () {
                 <!-- The six-area analysis gives way to the recap post-race, so
                      this keeps it reachable: it opens the readiness that stood
                      before the race, frozen on the goal on race day. -->
-                <button class="pacey-btn pacey-btn-secondary pacey-btn-inline" type="button" data-recap-action="review-readiness">Review race readiness</button>
+                <button class="pacey-btn pacey-btn-secondary pacey-btn-inline" type="button" data-recap-action="review-readiness">${tr('Review race readiness')}</button>
                 <!-- Distance options for what comes next — the same sheet the
                      no-goal note opens. Choosing one only ever prefills the
                      standalone goal dialog; it never saves or removes this
                      race. -->
-                <button class="pacey-btn pacey-btn-secondary pacey-btn-inline" type="button" data-recap-action="explore">Explore my next goal</button>
-                <button class="pacey-btn pacey-btn-secondary pacey-btn-inline" type="button" data-recap-action="new-goal">Set a new goal</button>
+                <button class="pacey-btn pacey-btn-secondary pacey-btn-inline" type="button" data-recap-action="explore">${tr('Explore my next goal')}</button>
+                <button class="pacey-btn pacey-btn-secondary pacey-btn-inline" type="button" data-recap-action="new-goal">${tr('Set a new goal')}</button>
             </div>
             <!-- Opting out entirely is an offer too — completed races,
                  this one included, stay filed in Past races. It gets its
                  own quiet row below the choices, not a seat among them. -->
             <div class="pacey-race-recap-no-goal">
-                <button class="pacey-btn pacey-btn-ghost" type="button" data-recap-action="no-goal">Run without a goal</button>
+                <button class="pacey-btn pacey-btn-ghost" type="button" data-recap-action="no-goal">${tr('Run without a goal')}</button>
             </div>
             <p class="pacey-race-recap-nogoal-error" hidden></p>
             `}
@@ -2533,7 +2534,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const goalRow = $('#pacey-goal-row');
         if (goalRow) goalRow.hidden = post;
         const goalTitle = $('#pacey-goal-section-title');
-        if (goalTitle) goalTitle.textContent = post ? 'Race Recap' : 'Race Goal & Readiness';
+        if (goalTitle) goalTitle.textContent = post ? tr('Race Recap') : tr('Race Goal & Readiness');
         const overviewRecap = $('#pacey-overview-recap');
         if (overviewRecap) {
             overviewRecap.innerHTML = recapHtml;
@@ -2588,7 +2589,7 @@ document.addEventListener('DOMContentLoaded', function () {
             // preview was sitting inside the recap this page just had, bring
             // it home first — the innerHTML swap below would destroy it.
             placeGoalMapNote(false);
-            if (readinessTitle) readinessTitle.textContent = 'Recap';
+            if (readinessTitle) readinessTitle.textContent = tr('Recap');
             // The sub describes the six-area read, which an archived race does
             // not carry — it steps aside entirely rather than repeat itself.
             if (readinessSub) readinessSub.hidden = true;
@@ -2608,7 +2609,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 const backBtn = $('#pacey-readiness-back-btn');
                 if (backBtn) {
                     backBtn.hidden = noGoal;
-                    backBtn.textContent = post ? 'Back to current recap' : 'Back to current readiness';
+                    backBtn.textContent = post ? tr('Back to current recap') : tr('Back to current readiness');
                 }
                 const exploreBtn = $('#pacey-readiness-explore-goal');
                 if (exploreBtn) exploreBtn.hidden = !noGoal;
@@ -2619,7 +2620,7 @@ document.addEventListener('DOMContentLoaded', function () {
         }
         if (archiveActions) archiveActions.hidden = true;
 
-        if (readinessTitle) readinessTitle.textContent = post ? 'Recap' : 'Race Readiness';
+        if (readinessTitle) readinessTitle.textContent = post ? tr('Recap') : tr('Race Readiness');
         // Legibility refresh: the sub text under the title is gone (too much
         // copy), so the element stays empty and hidden instead of being refilled.
         if (readinessSub) readinessSub.hidden = true;
@@ -2654,9 +2655,9 @@ document.addEventListener('DOMContentLoaded', function () {
         // Both glyphs are stroked sketchyicons shapes on the same 24-unit grid,
         // so they share the nav's weight rule and swap cleanly.
         const navLabel = $('#pacey-nav-readiness-label');
-        if (navLabel) navLabel.textContent = recap ? 'Recap' : 'Readiness';
+        if (navLabel) navLabel.textContent = recap ? tr('Recap') : tr('Readiness');
         const tabLabel = $('#pacey-tab-readiness-label');
-        if (tabLabel) tabLabel.textContent = recap ? 'Recap' : 'Readiness';
+        if (tabLabel) tabLabel.textContent = recap ? tr('Recap') : tr('Readiness');
         ['#pacey-nav-readiness-icon', '#pacey-tab-readiness-icon'].forEach((sel) => {
             const use = document.querySelector(`${sel} use`);
             if (use) use.setAttribute('href', recap ? '#pacey-icon-recap' : '#pacey-icon-readiness');
@@ -2728,7 +2729,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const overviewRecap = $('#pacey-overview-recap');
         if (overviewRecap && noGoal) overviewRecap.hidden = true;
         const goalSectionTitle = $('#pacey-goal-section-title');
-        if (goalSectionTitle && noGoal) goalSectionTitle.textContent = 'Your running';
+        if (goalSectionTitle && noGoal) goalSectionTitle.textContent = tr('Your running');
         // The course belongs to a race — with no goal there is nothing to
         // map, and the section stays out of the way entirely.
         const courseSection = $('#pacey-course-section');
@@ -2757,7 +2758,7 @@ document.addEventListener('DOMContentLoaded', function () {
             showRadarSkeleton(false);
             if (sidebarGoalEl) sidebarGoalEl.textContent = '';
             const settingsGoal = $('#pacey-settings-profile-goal');
-            if (settingsGoal) settingsGoal.textContent = 'No race goal';
+            if (settingsGoal) settingsGoal.textContent = tr('No race goal');
         }
         // The goal-shaped controls go with the goal: the sidebar's goal row
         // (empty text + edit pencil) and, inside settings, both the edit
@@ -2843,13 +2844,13 @@ document.addEventListener('DOMContentLoaded', function () {
                     acceptedReference = data.pace_reference || null;
                     saved = true;
                 } else if (errorEl) {
-                    errorEl.textContent = data.error || 'Could not save that choice. Please try again.';
+                    errorEl.textContent = coach(data.error) || tr('Could not save that choice. Please try again.');
                     errorEl.hidden = false;
                 }
             }
         } catch (err) {
             if (errorEl) {
-                errorEl.textContent = 'Network error. Please try again.';
+                errorEl.textContent = tr('Network error. Please try again.');
                 errorEl.hidden = false;
             }
         }
@@ -2938,15 +2939,15 @@ document.addEventListener('DOMContentLoaded', function () {
                 : '';
             const targetBlock = hasTime
                 ? `<span class="pacey-goal-suggestion-time">${escapeHtml(s.target_time)}</span>${paceLine}`
-                : `<span class="pacey-goal-suggestion-need">${escapeHtml(s.source_label || 'More running data needed for an estimate.')}</span>`;
+                : `<span class="pacey-goal-suggestion-need">${escapeHtml(coach(s.source_label) || tr('More running data needed for an estimate.'))}</span>`;
             const sourceLine = (hasTime && s.source_label)
-                ? `<span class="pacey-goal-suggestion-source">${escapeHtml(s.source_label)}</span>` : '';
+                ? `<span class="pacey-goal-suggestion-source">${escapeHtml(coach(s.source_label))}</span>` : '';
             return `
             <div class="pacey-goal-suggestion">
                 <button class="pacey-goal-suggestion-toggle" type="button" aria-expanded="false" aria-controls="pacey-goal-suggestion-detail-${i}" data-suggestion-index="${i}">
                     <span class="pacey-goal-suggestion-main">
-                        <span class="pacey-goal-suggestion-distance">${escapeHtml(s.purpose || '')} · ${escapeHtml(String(s.distance_km))} km</span>
-                        <span class="pacey-goal-suggestion-title">${escapeHtml(s.title || '')}</span>
+                        <span class="pacey-goal-suggestion-distance">${escapeHtml(tr(s.purpose || ''))} · ${escapeHtml(String(s.distance_km))} km</span>
+                        <span class="pacey-goal-suggestion-title">${escapeHtml(tr(s.title || ''))}</span>
                     </span>
                     <span class="pacey-goal-suggestion-target">${targetBlock}</span>
                     ${sourceLine}
@@ -2956,9 +2957,9 @@ document.addEventListener('DOMContentLoaded', function () {
                     <div class="pacey-disclosure-inner">
                         <div class="pacey-goal-suggestion-detail-inner">
                             <div class="pacey-goal-suggestion-why" id="pacey-goal-suggestion-why-${i}" data-explain-state="pending" aria-live="polite">
-                                <div class="pacey-ai-insight-loading" role="status" aria-label="Generating coach perspective"><span class="pacey-goal-suggestion-why-label">${skeletonWord(18)}</span><p class="pacey-goal-suggestion-why-text">${skeletonCopy(160)}</p></div>
+                                <div class="pacey-ai-insight-loading" role="status" aria-label="${tr('Generating coach perspective')}"><span class="pacey-goal-suggestion-why-label">${skeletonWord(18)}</span><p class="pacey-goal-suggestion-why-text">${skeletonCopy(160)}</p></div>
                             </div>
-                            <button class="pacey-btn pacey-btn-secondary pacey-btn-inline pacey-goal-suggestion-use" type="button" data-use-suggestion="${i}">${hasTime ? 'Use this starting goal' : 'Use this distance'}</button>
+                            <button class="pacey-btn pacey-btn-secondary pacey-btn-inline pacey-goal-suggestion-use" type="button" data-use-suggestion="${i}">${hasTime ? tr('Use this starting goal') : tr('Use this distance')}</button>
                         </div>
                     </div>
                 </div>
@@ -2992,7 +2993,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!option || !slot) return;
         option.explanation = text;
         slot.setAttribute('data-explain-state', 'ready');
-        slot.innerHTML = `<span class="pacey-goal-suggestion-why-label">Coach&rsquo;s perspective</span><p class="pacey-goal-suggestion-why-text">${escapeHtml(text)}</p>`;
+        slot.innerHTML = `<span class="pacey-goal-suggestion-why-label">${tr('Coach&rsquo;s perspective')}</span><p class="pacey-goal-suggestion-why-text">${escapeHtml(coach(text))}</p>`;
     }
 
     // One slot's honest note — when the prose cannot be had (demo, no key,
@@ -3002,8 +3003,8 @@ document.addEventListener('DOMContentLoaded', function () {
         const slot = $(`#pacey-goal-suggestion-why-${i}`);
         if (slot) {
             slot.setAttribute('data-explain-state', 'unavailable');
-            slot.innerHTML = '<p class="pacey-goal-suggestion-why-unavailable">The coach&rsquo;s perspective isn&rsquo;t available for this option.</p>';
-            if (message) slot.firstElementChild.textContent = message;
+            slot.innerHTML = `<p class="pacey-goal-suggestion-why-unavailable">${tr('The coach&rsquo;s perspective isn&rsquo;t available for this option.')}</p>`;
+            if (message) slot.firstElementChild.textContent = coach(message);
         }
     }
 
@@ -3023,6 +3024,8 @@ document.addEventListener('DOMContentLoaded', function () {
             if (req !== goalSuggestionsReq || !box || box.hidden) return;
             if (resp.ok && data.explanation_status === 'available'
                     && Array.isArray(data.suggestions)) {
+                await coachReady(data.suggestions.map(opt => opt && opt.explanation).filter(Boolean));
+                if (req !== goalSuggestionsReq || box.hidden) return;
                 const byPurpose = {};
                 data.suggestions.forEach((opt) => {
                     if (opt && typeof opt.explanation === 'string' && opt.explanation.trim()) {
@@ -3063,7 +3066,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const status = $('#pacey-goal-suggestions-status');
         if (listEl) listEl.innerHTML = '';
         if (status) {
-            status.innerHTML = `${escapeHtml(message)} <button class="pacey-btn pacey-btn-secondary pacey-btn-inline pacey-goal-suggestions-retry" type="button">Retry</button>`;
+            status.innerHTML = `${escapeHtml(message)} <button class="pacey-btn pacey-btn-secondary pacey-btn-inline pacey-goal-suggestions-retry" type="button">${tr('Retry')}</button>`;
             status.hidden = false;
         }
     }
@@ -3093,7 +3096,7 @@ document.addEventListener('DOMContentLoaded', function () {
             // wins; never paint stale options over a changed dashboard.
             if (req !== goalSuggestionsReq || box.hidden) return;
             if (!resp.ok || !Array.isArray(data.suggestions)) {
-                showGoalSuggestionsError(data.error || 'Could not load suggestions.');
+                showGoalSuggestionsError(coach(data.error) || tr('Could not load suggestions.'));
                 return;
             }
             goalSuggestionsData = data.suggestions;
@@ -3107,7 +3110,7 @@ document.addEventListener('DOMContentLoaded', function () {
             loadGoalExplanations(req);
         } catch (err) {
             if (req !== goalSuggestionsReq || box.hidden) return;
-            showGoalSuggestionsError('Network error. Please try again.');
+            showGoalSuggestionsError(tr('Network error. Please try again.'));
         }
     }
 
@@ -3230,7 +3233,10 @@ document.addEventListener('DOMContentLoaded', function () {
         const targets = $$('[data-recap-prose]');
         if (!targets.length) return;
 
-        const setText = (text) => targets.forEach(el => { el.textContent = text; });
+        const setText = async (text) => {
+            await coachReady([text]);
+            targets.forEach(el => { el.textContent = coach(text); });
+        };
 
         // The server keeps the paragraph on the goal, so a second device already
         // has it: check-session hands the goal over with the recap attached. This
@@ -3273,8 +3279,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 return;
             }
             writeRaceRecapCache(state, data.recap);
-            setText(data.recap);
-            targets.forEach(fadeInContent);
+            setText(data.recap).then(() => targets.forEach(fadeInContent));
             // The server stored this paragraph on the goal; mirror it locally so
             // a re-render — a theme change, a page switch — reads it without a
             // second call, and so it survives a reload.
@@ -3355,7 +3360,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
         if (window.__demoMode) return;
         if (!await pushRaceResult()) {
-            window.PaceyOverlays?.toast("Your result isn't saved to your account yet. Pacey will try again.", { tone: 'error' });
+            window.PaceyOverlays?.toast(tr("Your result isn't saved to your account yet. Pacey will try again."), { tone: 'error' });
         }
     }
 
@@ -3420,18 +3425,18 @@ document.addEventListener('DOMContentLoaded', function () {
         const candidates = raceLinkCandidates(raceGoal);
 
         if (!candidates.length) {
-            list.innerHTML = '<p class="pacey-link-race-empty">No runs from that week are loaded. Upload the GPX below, or open Activities and load more first.</p>';
+            list.innerHTML = `<p class="pacey-link-race-empty">${tr('No runs from that week are loaded. Upload the GPX below, or open Activities and load more first.')}</p>`;
         } else {
             list.innerHTML = candidates.map(a => {
                 const km = parseFloat(a.distance) || 0;
                 // Flagged, not filtered — the runner decides, but the goal
                 // distance is the likeliest one so it should not need hunting for.
                 const near = goalKm > 0 && Math.abs(km - goalKm) <= goalKm * RACE_DISTANCE_TOLERANCE;
-                const date = a.start_time ? parseDate(a.start_time).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '—';
+                const date = a.start_time ? parseDate(a.start_time).toLocaleDateString(siteLang.locale, { month: 'short', day: 'numeric' }) : '—';
                 return `
                     <button class="pacey-link-race-item${near ? ' is-near' : ''}" type="button" data-link-index="${fullActivitiesLoaded.indexOf(a)}">
                         <span class="pacey-link-race-item-date">${escapeHtml(date)}</span>
-                        <span class="pacey-link-race-item-name">${escapeHtml(a.name || 'Run')}</span>
+                        <span class="pacey-link-race-item-name">${escapeHtml(a.name || tr('Run'))}</span>
                         <span class="pacey-link-race-item-meta">${km ? `${Math.round(km * 10) / 10} km` : '—'} · ${formatDuration(a.duration)}</span>
                     </button>`;
             }).join('');
@@ -3464,18 +3469,18 @@ document.addEventListener('DOMContentLoaded', function () {
         if (linkRacePending) return;
         if (!file || !window.PaceyCourse) return;
         if (file.size > COURSE_MAX_BYTES) {
-            setStatus('That file is too large to read.');
+            setStatus(tr('That file is too large to read.'));
             return;
         }
 
         // Lock the dialog before the async parse/save starts — a second file
         // pick or candidate click would race this write.
         setLinkRacePending(true);
-        setStatus('Reading the file…');
+        setStatus(tr('Reading the file…'));
         try {
             const parsed = PaceyCourse.parseGpx(await file.text());
             if (!parsed.points || parsed.points.length < 2) {
-                setStatus('That file has no track points we can read.');
+                setStatus(tr('That file has no track points we can read.'));
                 return;
             }
             // computeCourse takes the point list, not the parse result.
@@ -3487,7 +3492,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 ? (endMs - startMs) / 60000
                 : 0;
             if (!durationMin) {
-                setStatus('That file has no timestamps, so we cannot read a finish time from it.');
+                setStatus(tr('That file has no timestamps, so we cannot read a finish time from it.'));
                 return;
             }
 
@@ -3505,7 +3510,7 @@ document.addEventListener('DOMContentLoaded', function () {
             });
             closeLinkRaceModal();
         } catch (err) {
-            setStatus('We could not read that file.');
+            setStatus(tr('We could not read that file.'));
         } finally {
             setLinkRacePending(false);
         }
@@ -3558,7 +3563,7 @@ document.addEventListener('DOMContentLoaded', function () {
         // is parsed as local midnight instead, matching the rest of the app.
         const d = String(iso).length === 10 ? new Date(`${iso}T00:00:00`) : serverTime(iso);
         if (isNaN(d.getTime())) return '';
-        return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+        return d.toLocaleDateString(siteLang.locale, { month: 'short', day: 'numeric' });
     }
 
     // A radar chart built for the modal, kept out of radarCharts so a page
@@ -3597,7 +3602,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (pillarsEl) { pillarsEl.hidden = false; pillarsEl.innerHTML = pillarInsightsHtml(review.data.dimensions || []); }
         // The intro line carries the analysis date when we have one.
         const dateStr = formatReviewDate(review.generatedAt);
-        if (whenEl) whenEl.textContent = dateStr ? `, analysed ${dateStr}` : '';
+        if (whenEl) whenEl.textContent = dateStr ? tr(', analysed {date}', { date: dateStr }) : '';
 
         modal.hidden = false;
 
@@ -3753,19 +3758,19 @@ document.addEventListener('DOMContentLoaded', function () {
         // "View recap" points the readiness page at this archive entry;
         // "Review readiness" opens its stored six-area snapshot in place.
         const actions = [
-            `<button class="pacey-btn pacey-btn-secondary pacey-btn-inline pacey-past-race-view-recap" type="button" data-past-race-view="${index}">View recap</button>`,
-            hasReadiness ? `<button class="pacey-btn pacey-btn-secondary pacey-btn-inline pacey-past-race-review" type="button" data-past-race-index="${index}">Review readiness</button>` : '',
+            `<button class="pacey-btn pacey-btn-secondary pacey-btn-inline pacey-past-race-view-recap" type="button" data-past-race-view="${index}">${tr('View recap')}</button>`,
+            hasReadiness ? `<button class="pacey-btn pacey-btn-secondary pacey-btn-inline pacey-past-race-review" type="button" data-past-race-index="${index}">${tr('Review readiness')}</button>` : '',
         ].filter(Boolean).join('');
         return `
             <article class="pacey-past-race">
                 <button class="pacey-past-race-head" type="button" data-past-race-toggle aria-expanded="false" aria-controls="${panelId}">
-                    <span class="pacey-past-race-name">${escapeHtml(goal.race_name || goal.purpose || 'Race')}</span>
+                    <span class="pacey-past-race-name">${escapeHtml(goal.race_name || tr(goal.purpose || 'Race'))}</span>
                     ${meta ? `<span class="pacey-past-race-meta">${escapeHtml(meta)}</span>` : ''}
                     <svg class="pacey-past-race-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
                 </button>
                 <div class="pacey-past-race-panel" id="${panelId}" inert aria-hidden="true">
                     <div class="pacey-past-race-panel-inner">
-                        ${recap ? `<p class="pacey-past-race-recap">${escapeHtml(recap)}</p>` : ''}
+                        ${recap ? `<p class="pacey-past-race-recap">${escapeHtml(coach(recap))}</p>` : ''}
                         <div class="pacey-past-race-actions">${actions}</div>
                     </div>
                 </div>
@@ -3917,7 +3922,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     setLinkRacePending(true);
                     const status = $('#pacey-link-race-status');
                     if (status) {
-                        status.textContent = 'Linking your run…';
+                        status.textContent = tr('Linking your run…');
                         status.hidden = false;
                     }
                     try {
@@ -4075,7 +4080,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
         $('#pacey-race-detail-name').textContent = goal.race_name || '—';
         $('#pacey-race-detail-date').textContent = goal.race_date
-            ? new Date(goal.race_date + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+            ? new Date(goal.race_date + 'T00:00:00').toLocaleDateString(siteLang.locale, { month: 'short', day: 'numeric', year: 'numeric' })
             : '—';
         $('#pacey-race-detail-distance').textContent = goalDistanceLabel(goal) || '—';
         $('#pacey-race-detail-pace').textContent = pace ? `${pace} /km` : '—';
@@ -4092,7 +4097,7 @@ document.addEventListener('DOMContentLoaded', function () {
         // the race is done — the recap replaces it — so the countdown only ever
         // needs to count forward.
         let countdownValue = '--';
-        let countdownLabel = 'days to go';
+        let countdownLabel = tr('days to go');
         if (goal.race_date) {
             const raceDate = new Date(goal.race_date + 'T00:00:00');
             const today = demoClockNow();
@@ -4100,7 +4105,7 @@ document.addEventListener('DOMContentLoaded', function () {
             const diffMs = raceDate - today;
             const diffDays = Math.round(diffMs / (1000 * 60 * 60 * 24));
             countdownValue = diffDays;
-            countdownLabel = diffDays === 1 ? 'day to go' : 'days to go';
+            countdownLabel = diffDays === 1 ? tr('day to go') : tr('days to go');
         }
 
         // Derive target pace from race distance + time target
@@ -4111,11 +4116,11 @@ document.addEventListener('DOMContentLoaded', function () {
         // Race name is shown first (if set) as a full-width row, then the
         // remaining stats fill the 2-column grid: 1-2-2 layout
         const stats = [
-            ...(goal.race_name ? [{ label: 'Race Name', value: goal.race_name, unit: '', fullWidth: true }] : []),
-            { label: 'Distance', value: goalDistanceLabel(goal) || '--', unit: '' },
-            { label: 'Race Date', value: goal.race_date ? new Date(goal.race_date + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '--', unit: '' },
-            { label: 'Target Time', value: goal.time_target || '--', unit: '' },
-            { label: 'Target Pace', value: targetPace, unit: targetPace === '--' ? '' : '/km' },
+            ...(goal.race_name ? [{ label: tr('Race Name'), value: goal.race_name, unit: '', fullWidth: true }] : []),
+            { label: tr('Distance'), value: goalDistanceLabel(goal) || '--', unit: '' },
+            { label: tr('Race Date'), value: goal.race_date ? new Date(goal.race_date + 'T00:00:00').toLocaleDateString(siteLang.locale, { month: 'short', day: 'numeric', year: 'numeric' }) : '--', unit: '' },
+            { label: tr('Target Time'), value: goal.time_target || '--', unit: '' },
+            { label: tr('Target Pace'), value: targetPace, unit: targetPace === '--' ? '' : '/km' },
         ];
 
         grid.innerHTML = stats.map(s => `
@@ -4263,9 +4268,9 @@ document.addEventListener('DOMContentLoaded', function () {
      * better, so neither is used.
      */
     function courseDisplayName() {
-        if (window.__demoMode && courseRecord?.meta.demoEdition === 2026) return 'Twincity Half Marathon · 2026 course';
+        if (window.__demoMode && courseRecord?.meta.demoEdition === 2026) return tr('Twincity Half Marathon · 2026 course');
         if (raceGoal && raceGoal.race_name) return raceGoal.race_name;
-        return 'Race course';
+        return tr('Race course');
     }
 
     /** Name + one-line summary. Split out so the goal can re-title a course
@@ -4276,8 +4281,8 @@ document.addEventListener('DOMContentLoaded', function () {
         el.name.textContent = courseDisplayName();
         const bits = [`${courseRecord.stats.distanceKm.toFixed(2)} km`];
         bits.push(courseRecord.meta.hasElevation
-            ? `${Math.round(courseRecord.stats.gainM)} m gain`
-            : 'no elevation data');
+            ? tr('{n} m gain', { n: Math.round(courseRecord.stats.gainM) })
+            : tr('no elevation data'));
         el.meta.textContent = bits.join(' · ');
     }
 
@@ -4321,17 +4326,17 @@ document.addEventListener('DOMContentLoaded', function () {
     function renderCourseStats(rec) {
         const el = courseEls();
         const s = rec.stats;
-        const tiles = [{ label: 'Distance', value: s.distanceKm.toFixed(2), unit: 'km' }];
+        const tiles = [{ label: tr('Distance'), value: s.distanceKm.toFixed(2), unit: 'km' }];
 
         if (rec.meta.hasElevation) {
             const cap = (w) => w ? w.charAt(0).toUpperCase() + w.slice(1) : '--';
-            tiles.push({ label: 'Elevation gain', value: Math.round(s.gainM).toLocaleString(), unit: 'm' });
-            tiles.push({ label: 'Elevation loss', value: Math.round(s.lossM).toLocaleString(), unit: 'm' });
-            tiles.push({ label: 'High point', value: Math.round(s.maxEleM).toLocaleString(), unit: 'm' });
-            tiles.push({ label: 'Low point', value: Math.round(s.minEleM).toLocaleString(), unit: 'm' });
-            tiles.push({ label: 'Avg grade', value: s.avgGradePct.toFixed(1), unit: '%' });
-            tiles.push({ label: 'Max grade', value: s.maxGradePct.toFixed(1), unit: '%' });
-            tiles.push({ label: 'Terrain', value: cap(s.difficulty), unit: '' });
+            tiles.push({ label: tr('Elevation gain'), value: Math.round(s.gainM).toLocaleString(), unit: 'm' });
+            tiles.push({ label: tr('Elevation loss'), value: Math.round(s.lossM).toLocaleString(), unit: 'm' });
+            tiles.push({ label: tr('High point'), value: Math.round(s.maxEleM).toLocaleString(), unit: 'm' });
+            tiles.push({ label: tr('Low point'), value: Math.round(s.minEleM).toLocaleString(), unit: 'm' });
+            tiles.push({ label: tr('Avg grade'), value: s.avgGradePct.toFixed(1), unit: '%' });
+            tiles.push({ label: tr('Max grade'), value: s.maxGradePct.toFixed(1), unit: '%' });
+            tiles.push({ label: tr('Terrain'), value: tr(cap(s.difficulty)), unit: '' });
         }
 
         el.stats.innerHTML = tiles.map(t => `
@@ -4500,7 +4505,7 @@ document.addEventListener('DOMContentLoaded', function () {
     function makeCourseDistanceMarkerElement(km) {
         const marker = document.createElement('div');
         marker.className = 'pacey-course-distance-marker';
-        marker.setAttribute('aria-label', `${km} kilometre mark`);
+        marker.setAttribute('aria-label', tr('{n} kilometre mark', { n: km }));
         // Alternate the note's angle slightly so repeated markers feel written
         // onto the map rather than stamped from one rigid component.
         marker.style.setProperty('--pacey-distance-note-tilt', km % 10 === 0 ? '2deg' : '-3deg');
@@ -5310,7 +5315,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
         // Already have the read for this exact course.
         if (courseInsight && courseInsight.fingerprint === fingerprint) {
-            el.insightText.textContent = courseInsight.text;
+            el.insightText.textContent = window.__demoMode ? courseInsight.text : coach(courseInsight.text);
             el.insightText.hidden = false;
             el.insightLoading.hidden = true;
             return;
@@ -5319,8 +5324,8 @@ document.addEventListener('DOMContentLoaded', function () {
         if (window.__demoMode) {
             const distance = rec.stats.distanceKm.toFixed(1);
             const text = rec.meta.hasElevation
-                ? `The mapped route covers ${distance} km with ${rec.stats.gainM} m of climbing. Allow your pace to ease on the climbs.`
-                : `The mapped route covers ${distance} km. This file has no elevation profile.`;
+                ? tr('The mapped route covers {km} km with {m} m of climbing. Allow your pace to ease on the climbs.', { km: distance, m: rec.stats.gainM })
+                : tr('The mapped route covers {km} km. This file has no elevation profile.', { km: distance });
             courseInsight = { text, fingerprint };
             el.insightText.textContent = text;
             el.insightText.hidden = false;
@@ -5363,13 +5368,14 @@ document.addEventListener('DOMContentLoaded', function () {
                 course: rec,
             });
             const data = await resp.json();
+            if (resp.ok && data && data.insight) await coachReady([data.insight]);
             // The card may have been cleared or replaced mid-flight — adopt
             // the response only while the course it was read for is still the
             // one on screen, or a slow reply for a dropped course would
             // overwrite the insight cache the next render trusts.
             if (resp.ok && data && data.insight && courseRecord === rec) {
                 courseInsight = { text: data.insight, fingerprint };
-                el.insightText.textContent = data.insight;
+                el.insightText.textContent = coach(data.insight);
                 el.insightText.hidden = false;
                 el.insightLoading.hidden = true;
                 return;
@@ -5379,7 +5385,7 @@ document.addEventListener('DOMContentLoaded', function () {
             const limited = limitMessage(resp, data);
             if (limited && courseRecord === rec) {
                 courseInsight = { text: limited, fingerprint };
-                el.insightText.textContent = limited;
+                el.insightText.textContent = coach(limited);
                 el.insightText.hidden = false;
                 el.insightLoading.hidden = true;
                 return;
@@ -5406,15 +5412,15 @@ document.addEventListener('DOMContentLoaded', function () {
         const el = courseEls();
         if (!file) return;
         if (!/\.gpx$/i.test(file.name)) {
-            showCourseError('That is not a .gpx file. Export your course as GPX and try again.');
+            showCourseError(tr('That is not a .gpx file. Export your course as GPX and try again.'));
             return;
         }
         if (file.size > COURSE_MAX_BYTES) {
-            showCourseError('That file is larger than 15 MB. Try exporting a simplified course.');
+            showCourseError(tr('That file is larger than 15 MB. Try exporting a simplified course.'));
             return;
         }
         if (!window.PaceyCourse) {
-            showCourseError('The course reader did not load. Please refresh the page.');
+            showCourseError(tr('The course reader did not load. Please refresh the page.'));
             return;
         }
 
@@ -5431,7 +5437,7 @@ document.addEventListener('DOMContentLoaded', function () {
             persistCourseLocal();
             saveCourseRemote();
         } catch (err) {
-            showCourseError(err && err.message ? err.message : 'Could not read that GPX file.');
+            showCourseError(tr(err && err.message ? err.message : 'Could not read that GPX file.'));
         } finally {
             el.card.classList.remove('is-busy');
         }
@@ -5562,7 +5568,7 @@ document.addEventListener('DOMContentLoaded', function () {
             renderCourseRecord();
         } catch (error) {
             if (window.__demoMode && raceGoal === demoGoal && !courseRecord) {
-                showCourseError('The sample course could not be loaded.');
+                showCourseError(tr('The sample course could not be loaded.'));
             }
         }
     }
@@ -5648,7 +5654,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (el.map) {
             el.map.setAttribute('role', 'button');
             el.map.setAttribute('tabindex', '0');
-            el.map.setAttribute('aria-label', 'Open the full-screen race course map');
+            el.map.setAttribute('aria-label', tr('Open the full-screen race course map'));
             el.map.addEventListener('click', openCourseMapModal);
             el.map.addEventListener('keydown', (e) => {
                 if (e.key === 'Enter' || e.key === ' ') {
@@ -5663,7 +5669,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (el.goalMapNote) {
             el.goalMapNote.setAttribute('role', 'button');
             el.goalMapNote.setAttribute('tabindex', '0');
-            el.goalMapNote.setAttribute('aria-label', 'Go to the race course');
+            el.goalMapNote.setAttribute('aria-label', tr('Go to the race course'));
             // The map credit is its own control inside the note.
             const onMapCredit = (e) => !!e.target.closest('.maplibregl-ctrl');
             el.goalMapNote.addEventListener('click', (e) => {
@@ -5842,7 +5848,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 const loadMoreBtn = $('#pacey-load-more-activities');
                 if (loadMoreBtn) {
                     loadMoreBtn.hidden = activitiesOffset == null;
-                    loadMoreBtn.textContent = 'Load more';
+                    loadMoreBtn.textContent = tr('Load more');
                 }
                 // A post-race Plan page opened before this fetch drew empty —
                 // repaint it now that the runs are in.
@@ -5861,11 +5867,11 @@ document.addEventListener('DOMContentLoaded', function () {
         // again in a few minutes, not an hour.
         lastDataFetchTime = loaded ? Date.now() : dataRetryTime();
         if (signedOut) {
-            showDataLoadNote('Garmin needs you to sign in again.', 'Sign in', openLoginModal);
+            showDataLoadNote(tr('Garmin needs you to sign in again.'), tr('Sign in'), openLoginModal);
         } else if (!loaded) {
             showDataLoadNote(cachedMetrics.data
-                ? "Couldn't update from Garmin. Some numbers are from your last visit."
-                : "Couldn't load your Garmin data.", 'Try again', () => loadAllData());
+                ? tr("Couldn't update from Garmin. Some numbers are from your last visit.")
+                : tr("Couldn't load your Garmin data."), tr('Try again'), () => loadAllData());
         }
 
         // Render the mileage chart now that the overlay is gone — its bars
@@ -5897,7 +5903,7 @@ document.addEventListener('DOMContentLoaded', function () {
         isLoadingMore = true;
         const loadMoreBtn = $('#pacey-load-more-activities');
         if (loadMoreBtn) {
-            loadMoreBtn.textContent = 'Loading…';
+            loadMoreBtn.textContent = tr('Loading…');
             loadMoreBtn.disabled = true;
         }
         try {
@@ -5922,7 +5928,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 // Continue from the Garmin cursor even if this batch contained only excluded activities.
                 if (loadMoreBtn) {
                     loadMoreBtn.hidden = activitiesOffset == null;
-                    loadMoreBtn.textContent = 'Load more';
+                    loadMoreBtn.textContent = tr('Load more');
                     loadMoreBtn.disabled = false;
                 }
             } else {
@@ -5930,9 +5936,9 @@ document.addEventListener('DOMContentLoaded', function () {
             }
         } catch (err) {
             console.error('Load more activities error:', err);
-            window.PaceyOverlays?.toast("Couldn't load more activities. Please try again.", { tone: 'error' });
+            window.PaceyOverlays?.toast(tr("Couldn't load more activities. Please try again."), { tone: 'error' });
             if (loadMoreBtn) {
-                loadMoreBtn.textContent = 'Load more';
+                loadMoreBtn.textContent = tr('Load more');
                 loadMoreBtn.disabled = false;
             }
         }
@@ -6167,12 +6173,12 @@ document.addEventListener('DOMContentLoaded', function () {
     function garminSyncLabel(m) {
         const synced = m.synced_at ? new Date(m.synced_at) : null;
         if (synced && !isNaN(synced.getTime())) {
-            const timeStr = synced.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
-            return `Last Garmin sync: ${relativeDayLabel(synced)}, ${timeStr}`;
+            const timeStr = synced.toLocaleTimeString(siteLang.locale, { hour: 'numeric', minute: '2-digit' });
+            return tr('Last Garmin sync: {day}, {time}', { day: relativeDayLabel(synced), time: timeStr });
         }
         if (m.metrics_date) {
             const dataDate = new Date(m.metrics_date + 'T00:00:00');
-            if (!isNaN(dataDate.getTime())) return `Last Garmin sync: ${relativeDayLabel(dataDate)}`;
+            if (!isNaN(dataDate.getTime())) return tr('Last Garmin sync: {day}', { day: relativeDayLabel(dataDate) });
         }
         return '';
     }
@@ -6185,9 +6191,9 @@ document.addEventListener('DOMContentLoaded', function () {
         that.setHours(0, 0, 0, 0);
         const yesterday = new Date(today);
         yesterday.setDate(yesterday.getDate() - 1);
-        if (that.getTime() === today.getTime()) return 'today';
-        if (that.getTime() === yesterday.getTime()) return 'yesterday';
-        return that.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+        if (that.getTime() === today.getTime()) return tr('today');
+        if (that.getTime() === yesterday.getTime()) return tr('yesterday');
+        return that.toLocaleDateString(siteLang.locale, { month: 'short', day: 'numeric' });
     }
 
     function renderMetrics(m) {
@@ -6217,15 +6223,15 @@ document.addEventListener('DOMContentLoaded', function () {
         // button on mobile (max-width: 30rem), and always visible on
         // larger screens.
         const tiles = [
-            { label: 'Readiness', value: m.training_readiness_score || '--', unit: m.training_readiness_level ? m.training_readiness_level.charAt(0) + m.training_readiness_level.slice(1).toLowerCase() : '' },
+            { label: 'Readiness', value: m.training_readiness_score || '--', unit: m.training_readiness_level ? metricZoneName('Readiness', m.training_readiness_level.charAt(0) + m.training_readiness_level.slice(1).toLowerCase()) : '' },
             { label: 'Sleep', value: m.sleep_score || '--', unit: '/100' },
-            { label: 'Recovery', value: m.recovery_time_hrs || '--', unit: 'hrs' },
+            { label: 'Recovery', value: m.recovery_time_hrs || '--', unit: tr('hrs') },
             { label: 'Body Battery', value: m.body_battery || '--', unit: '%' },
             { label: 'VO₂max', value: m.vo2max || '--', unit: 'ml/kg/min' },
             { label: 'HRV', value: m.hrv_last_night_avg || '--', unit: 'ms' },
             { label: 'Resting HR', value: m.resting_hr || '--', unit: 'bpm' },
             { label: 'Stress', value: m.stress_level || '--', unit: '/100' },
-            { label: 'Fitness Age', value: m.fitness_age || '--', unit: 'years' },
+            { label: 'Fitness Age', value: m.fitness_age || '--', unit: tr('years') },
         ];
         // Number of primary vitals shown on mobile before the Show More button
         const MOBILE_PRIMARY_VITALS = 4;
@@ -6244,7 +6250,7 @@ document.addEventListener('DOMContentLoaded', function () {
             return `
             <div class="pacey-metric-tile" data-metric-label="${t.label}"
                  role="button" tabindex="0" aria-haspopup="dialog"
-                 aria-label="${displayLabel}: ${escapeHtml(t.value)}${t.unit ? ' ' + escapeHtml(t.unit) : ''}. Select for details.">
+                 aria-label="${tr('{metric}: {value}. Select for details.', { metric: displayLabel, value: escapeHtml(t.value) + (t.unit ? ' ' + escapeHtml(t.unit) : '') })}">
                 ${METRIC_PEG_SVG}
                 <div class="pacey-metric-top">
                     <span class="pacey-metric-icon">${METRIC_ICONS[t.label] || ''}</span>
@@ -6283,11 +6289,11 @@ document.addEventListener('DOMContentLoaded', function () {
             metricsGrid.classList.remove('pacey-metrics-grid--expanded');
             vitalsToggle.setAttribute('aria-expanded', 'false');
             const toggleLabel = vitalsToggle.querySelector('.pacey-vitals-toggle-label');
-            if (toggleLabel) toggleLabel.textContent = 'More vitals';
+            if (toggleLabel) toggleLabel.textContent = tr('More vitals');
             vitalsToggle.onclick = () => {
                 const expanded = metricsGrid.classList.toggle('pacey-metrics-grid--expanded');
                 vitalsToggle.setAttribute('aria-expanded', expanded ? 'true' : 'false');
-                if (toggleLabel) toggleLabel.textContent = expanded ? 'Fewer vitals' : 'More vitals';
+                if (toggleLabel) toggleLabel.textContent = expanded ? tr('Fewer vitals') : tr('More vitals');
                 syncVitalsDisclosure();
             };
         }
@@ -6861,7 +6867,20 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function metricDisplayLabel(label) {
-        return label === 'Readiness' ? 'Training readiness' : label;
+        if (siteLang.isZh && label === 'Recovery') return tr('Recovery time');
+        return tr(label === 'Readiness' ? 'Training readiness' : label);
+    }
+
+    // A zone's name as shown. In Chinese a few need a word that fits the
+    // metric: a "High" resting heart rate zone is the fittest one, and "Poor"
+    // sits below "Low" on the readiness and HRV scales.
+    function metricZoneName(metric, zone) {
+        if (siteLang.isZh) {
+            if (metric === 'Resting HR' && zone === 'High') return tr('Excellent');
+            if (metric === 'Recovery' && zone === 'Moderate') return tr('Medium');
+            if (zone === 'Poor' && (metric === 'Readiness' || metric === 'HRV')) return tr('Very low');
+        }
+        return tr(zone);
     }
 
     let metricPopupSourceTile = null;
@@ -6926,7 +6945,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const zoneLegend = zones.map(z => `
             <div class="pacey-gauge-legend-item${activeZone && activeZone.label === z.label ? ' pacey-gauge-legend-item--active' : ''}">
                 <span class="pacey-gauge-legend-dot" style="background:${z.color}"></span>
-                <span class="pacey-gauge-legend-text">${z.label}</span>
+                <span class="pacey-gauge-legend-text">${metricZoneName(label, z.label)}</span>
             </div>
         `).join('');
 
@@ -6946,7 +6965,7 @@ document.addEventListener('DOMContentLoaded', function () {
             </div>
             <div class="pacey-gauge-scale">
                 <span class="pacey-gauge-scale-min">${meta.min}</span>
-                <span class="pacey-gauge-scale-max">${meta.max} ${meta.unit}</span>
+                <span class="pacey-gauge-scale-max">${meta.max} ${tr(meta.unit)}</span>
             </div>
         `;
 
@@ -6958,14 +6977,14 @@ document.addEventListener('DOMContentLoaded', function () {
             </div>
             <div class="pacey-metric-popup-value-row">
                 <span class="pacey-metric-popup-value">${currentValue !== null ? currentValue : '--'}</span>
-                <span class="pacey-metric-popup-unit">${meta.unit}</span>
-                ${activeZone ? `<span class="pacey-metric-popup-zone" style="background:${activeZone.color}">${activeZone.label}</span>` : ''}
+                <span class="pacey-metric-popup-unit">${tr(meta.unit)}</span>
+                ${activeZone ? `<span class="pacey-metric-popup-zone" style="background:${activeZone.color}">${metricZoneName(label, activeZone.label)}</span>` : ''}
             </div>
             <div class="pacey-gauge-section">
                 ${gaugeBar}
                 <div class="pacey-gauge-legend">${zoneLegend}</div>
             </div>
-            <p class="pacey-metric-popup-explanation">${meta.explanation}</p>
+            <p class="pacey-metric-popup-explanation">${tr(meta.explanation)}</p>
         `;
 
         // Store the element that triggered this popup so we can return
@@ -7183,25 +7202,32 @@ document.addEventListener('DOMContentLoaded', function () {
         const avg = (list) => list.reduce((sum, w) => sum + w.total, 0) / list.length;
         // Trail km never enter the road average or its change; they are named
         // beside it ("35 km road, plus 9 km trail") only when there were any.
-        const roadTrail = (list, average = true) => {
+        const roadTrail = (road, list, average = true) => {
             const trail = list.reduce((sum, w) => sum + (w.trail || 0), 0) / (average ? list.length : 1);
-            return Math.round(trail) > 0 ? ` road, plus ${Math.round(trail)} km trail` : '';
+            return Math.round(trail) > 0
+                ? tr('{km} km road, plus {trail} km trail', { km: Math.round(road), trail: Math.round(trail) })
+                : tr('{km} km', { km: Math.round(road) });
         };
         const parts = [];
         if (full.length >= 8) {
             const recent = avg(full.slice(-4));
             const before = avg(full.slice(-8, -4));
             const p = before > 0 ? Math.round(((recent - before) / before) * 100) : 0;
-            const change = before <= 0 || Math.abs(p) < 5
-                ? 'about the same as the 4 before'
-                : `${p > 0 ? 'up' : 'down'} ${Math.abs(p)}% on the 4 before`;
-            parts.push(`Last 4 weeks averaged ${Math.round(recent)} km${roadTrail(full.slice(-4))}, ${change}.`);
+            const values = { distance: roadTrail(recent, full.slice(-4)), pct: Math.abs(p) };
+            parts.push(before <= 0 || Math.abs(p) < 5
+                ? tr('Last 4 weeks averaged {distance}, about the same as the 4 before.', values)
+                : p > 0
+                    ? tr('Last 4 weeks averaged {distance}, up {pct}% on the 4 before.', values)
+                    : tr('Last 4 weeks averaged {distance}, down {pct}% on the 4 before.', values));
         } else if (full.length) {
             const n = Math.min(4, full.length);
-            parts.push(`Last ${n} week${n !== 1 ? 's' : ''} averaged ${Math.round(avg(full.slice(-n)))} km${roadTrail(full.slice(-n))}.`);
+            const distance = roadTrail(avg(full.slice(-n)), full.slice(-n));
+            parts.push(n === 1
+                ? tr('Last {n} week averaged {distance}.', { n, distance })
+                : tr('Last {n} weeks averaged {distance}.', { n, distance }));
         }
-        if (inProgress) parts.push(`This week so far: ${Math.round(last.total)} km${roadTrail([last], false)}.`);
-        note.textContent = parts.join(' ');
+        if (inProgress) parts.push(tr('This week so far: {distance}.', { distance: roadTrail(last.total, [last], false) }));
+        note.textContent = parts.join(siteLang.isZh ? '' : ' ');
     }
 
     function renderMileageChart(weekData) {
@@ -7241,7 +7267,7 @@ document.addEventListener('DOMContentLoaded', function () {
         // Single-row labels: month names only (no W1-W12)
         // Show one label per month — first occurrence of each month
         const monthLabels = weeks.map(w => {
-            return w.date.toLocaleDateString('en-US', { month: 'short' });
+            return w.date.toLocaleDateString(siteLang.locale, { month: 'short' });
         });
 
         // Deduplicate: keep only the first week of each month, blank out the rest
@@ -7280,7 +7306,7 @@ document.addEventListener('DOMContentLoaded', function () {
             data: {
                 labels: monthLabels,
                 datasets: [{
-                    label: 'Road',
+                    label: tr('Road'),
                     data: values,
                     stack: 'km',
                     // Single color for all bars regardless of value
@@ -7290,7 +7316,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     borderRadius: 4,
                     hoverBackgroundColor: 'rgba(69, 123, 157, 0.85)',
                 }, {
-                    label: 'Trail',
+                    label: tr('Trail'),
                     data: trailValues,
                     stack: 'km',
                     backgroundColor: trailRgba(0.28),
@@ -7370,16 +7396,18 @@ document.addEventListener('DOMContentLoaded', function () {
                                 const weekStart = weeks[i].date;
                                 const weekEnd = new Date(weekStart);
                                 weekEnd.setDate(weekEnd.getDate() + 6);
-                                const startStr = weekStart.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-                                const endStr = weekEnd.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+                                const startStr = weekStart.toLocaleDateString(siteLang.locale, { month: 'short', day: 'numeric' });
+                                const endStr = weekEnd.toLocaleDateString(siteLang.locale, { month: 'short', day: 'numeric' });
                                 return `${startStr} – ${endStr}`;
                             },
                             // Show mileage + run count in tooltip, with trail
                             // km on their own line when the week had any
                             label: (ctx) => {
                                 const w = weeks[ctx.dataIndex];
-                                if (ctx.datasetIndex === 1) return `${ctx.raw} km trail`;
-                                return `${ctx.raw} km${hasTrail ? ' road' : ''} · ${w.runs} run${w.runs !== 1 ? 's' : ''}`;
+                                if (ctx.datasetIndex === 1) return tr('{km} km trail', { km: ctx.raw });
+                                const values = { km: ctx.raw, n: w.runs };
+                                if (hasTrail) return w.runs === 1 ? tr('{km} km road · {n} run', values) : tr('{km} km road · {n} runs', values);
+                                return w.runs === 1 ? tr('{km} km · {n} run', values) : tr('{km} km · {n} runs', values);
                             },
                         }
                     }
@@ -7523,7 +7551,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const today = now.getDate();
 
         // Update card title
-        const monthName = now.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+        const monthName = now.toLocaleDateString(siteLang.locale, { month: 'long', year: 'numeric' });
         const cardTitle = calendarEl.closest('.pacey-chart-card')?.querySelector('.pacey-card-title');
         if (cardTitle) cardTitle.textContent = monthName;
 
@@ -7539,7 +7567,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 const day = d.getDate();
                 const tag = a.run_tag || 'Run';
                 (dayRuns[day] = dayRuns[day] || []).push({
-                    name: a.name || 'Run',
+                    name: a.name || tr('Run'),
                     tag,
                     distance: a.distance || 0,
                     pace: a.avg_pace ? formatPace(a.avg_pace) : '--',
@@ -7549,7 +7577,7 @@ document.addEventListener('DOMContentLoaded', function () {
         });
 
         // Header row
-        const dayNames = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+        const dayNames = siteLang.isZh ? ['日', '一', '二', '三', '四', '五', '六'] : ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
         let html = '<div class="pacey-calendar-header">';
         dayNames.forEach(d => { html += `<span>${d}</span>`; });
         html += '</div><div class="pacey-calendar-grid">';
@@ -7604,10 +7632,15 @@ document.addEventListener('DOMContentLoaded', function () {
             const activeDays = Object.keys(dayRuns).length;
             const runCount = Object.values(dayRuns).reduce((n, runs) => n + runs.length, 0);
             const km = Object.values(dayRuns).flat().reduce((sum, r) => sum + (Number(r.distance) || 0), 0);
-            const sofar = `${today} day${today !== 1 ? 's' : ''}`;
-            calendarNote.textContent = activeDays
-                ? `Ran on ${activeDays} of ${sofar} so far this month: ${runCount} run${runCount !== 1 ? 's' : ''}, ${Math.round(km)} km.`
-                : `No runs yet this month.`;
+            const values = { active: activeDays, days: today, n: runCount, km: Math.round(km) };
+            calendarNote.textContent = !activeDays ? tr('No runs yet this month.')
+                : today === 1
+                    ? runCount === 1
+                        ? tr('Ran on {active} of {days} day so far this month: {n} run, {km} km.', values)
+                        : tr('Ran on {active} of {days} day so far this month: {n} runs, {km} km.', values)
+                    : runCount === 1
+                        ? tr('Ran on {active} of {days} days so far this month: {n} run, {km} km.', values)
+                        : tr('Ran on {active} of {days} days so far this month: {n} runs, {km} km.', values);
         }
 
         // Wire click handlers on dots that have runs — show a tooltip
@@ -7656,9 +7689,11 @@ document.addEventListener('DOMContentLoaded', function () {
             });
         }
 
-        const monthShort = monthName.split(' ')[0];
+        const dateLabel = siteLang.isZh
+            ? `${monthName.replace(/^\d+年/, '')}${day}日`
+            : `${monthName.split(' ')[0]} ${day}`;
         calendarTooltipEl.innerHTML = `
-            <div class="pacey-calendar-tooltip-date">${monthShort} ${day}</div>
+            <div class="pacey-calendar-tooltip-date">${dateLabel}</div>
             ${runs.map(r => {
                 const color = RUN_TAG_COLOR[r.tag] || RUN_TAG_COLOR['Easy'];
                 const meta = `${r.distance} km · ${r.pace}/km${r.hr ? ' · ' + r.hr + ' bpm' : ''}`;
@@ -7695,17 +7730,15 @@ document.addEventListener('DOMContentLoaded', function () {
     // showMonthHeader: when true, renders the month name header above each group;
     //   false on the overview so the 5 activities appear as a flat list
     function buildActivityListHtml(activities, showMonthTotal = false, showMonthHeader = true) {
-        if (!activities.length) return '<p class="pacey-metric-label">No activities found.</p>';
+        if (!activities.length) return `<p class="pacey-metric-label">${tr('No activities found.')}</p>`;
 
         // Group activities by month (YYYY-MM key) preserving original order
         const groups = [];
-        const monthNames = ['January', 'February', 'March', 'April', 'May', 'June',
-            'July', 'August', 'September', 'October', 'November', 'December'];
         activities.forEach((a, idx) => {
             const d = a.start_time ? parseDate(a.start_time) : null;
             const key = d ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}` : 'unknown';
             if (!groups.length || groups[groups.length - 1].key !== key) {
-                groups.push({ key, month: d ? monthNames[d.getMonth()] : 'Unknown', year: d ? d.getFullYear() : '', activities: [], totalKm: 0, trailKm: 0 });
+                groups.push({ key, month: d ? d.toLocaleDateString(siteLang.locale, { month: 'long', year: 'numeric' }) : tr('Unknown'), activities: [], totalKm: 0, trailKm: 0 });
             }
             const group = groups[groups.length - 1];
             group.activities.push({ activity: a, originalIndex: idx });
@@ -7719,8 +7752,8 @@ document.addEventListener('DOMContentLoaded', function () {
         // Month headers + totals only shown on the full activities page.
         return groups.map(group => `
             ${showMonthHeader ? `<div class="pacey-activity-month-header">
-                <span class="pacey-activity-month-name">${group.month} ${group.year}</span>
-                ${showMonthTotal ? `<span class="pacey-activity-month-total">${group.totalKm || !group.trailKm ? `${Math.round(group.totalKm)} km${group.trailKm ? `, plus ${Math.round(group.trailKm)} km trail` : ''}` : `${Math.round(group.trailKm)} km trail`}</span>` : ''}
+                <span class="pacey-activity-month-name">${group.month}</span>
+                ${showMonthTotal ? `<span class="pacey-activity-month-total">${group.totalKm || !group.trailKm ? (group.trailKm ? tr('{km} km, plus {trail} km trail', { km: Math.round(group.totalKm), trail: Math.round(group.trailKm) }) : `${Math.round(group.totalKm)} km`) : tr('{km} km trail', { km: Math.round(group.trailKm) })}</span>` : ''}
             </div>` : ''}
             ${group.activities.map(({ activity, originalIndex }) => buildActivityItem(activity, originalIndex)).join('')}
         `).join('');
@@ -7731,8 +7764,8 @@ document.addEventListener('DOMContentLoaded', function () {
         // runs. Trail runs are listed too; the charts still use isRunningActivity.
         const runningOnly = activities.filter(isListedActivity);
         if (!runningOnly.length) {
-            activitiesList.innerHTML = '<p class="pacey-metric-label">No recent activities found.</p>';
-            if (activitiesFull) activitiesFull.innerHTML = '<p class="pacey-metric-label">No activities found.</p>';
+            activitiesList.innerHTML = `<p class="pacey-metric-label">${tr('No recent activities found.')}</p>`;
+            if (activitiesFull) activitiesFull.innerHTML = `<p class="pacey-metric-label">${tr('No activities found.')}</p>`;
             return;
         }
 
@@ -7876,7 +7909,7 @@ document.addEventListener('DOMContentLoaded', function () {
             'Tempo Long': 'Long tempo', 'Speedwork': 'Intervals',
             'Race Pace': 'Race pace', 'Warmup': 'Warm-up',
         };
-        return names[tag] || tag || 'Run';
+        return tr(names[tag] || tag || 'Run');
     }
 
     const RUN_TAG_CLASS = {
@@ -7974,7 +8007,7 @@ document.addEventListener('DOMContentLoaded', function () {
         // the API without re-querying the DOM (the rendered row keeps only the
         // figures it displays).
         if (a.id != null) activityById.set(String(a.id), a);
-        const date = a.start_time ? parseDate(a.start_time).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '--';
+        const date = a.start_time ? parseDate(a.start_time).toLocaleDateString(siteLang.locale, { month: 'short', day: 'numeric' }) : '--';
         const pace = a.avg_pace ? formatPace(a.avg_pace) : '--';
         const hr = a.avg_hr ? `${a.avg_hr} bpm` : '--';
         const iconSvg = getActivityIcon(a.type);
@@ -7991,14 +8024,15 @@ document.addEventListener('DOMContentLoaded', function () {
 
         const activityId = a.id != null ? String(a.id) : '';
         const href = /^\d+$/.test(activityId) ? '#activities/' + activityId : '#activities';
-        const description = `${escapeHtml(a.name)} on ${date}, ${a.distance} km at ${pace} per km.`;
+        const name = escapeHtml(a.name);
+        const described = { name, date, km: a.distance, pace };
         const header = preview
-            ? `<a class="pacey-activity-header" href="${href}" aria-label="${description} View in Activities.">`
-            : `<div class="pacey-activity-header" role="button" tabindex="0" aria-expanded="false" aria-label="${description} Select to expand details.">`;
+            ? `<a class="pacey-activity-header" href="${href}" aria-label="${tr('{name} on {date}, {km} km at {pace} per km. View in Activities.', described)}">`
+            : `<div class="pacey-activity-header" role="button" tabindex="0" aria-expanded="false" aria-label="${tr('{name} on {date}, {km} km at {pace} per km. Select to expand details.', described)}">`;
         const summary = `
                     <div class="pacey-activity-summary">
                         <div class="pacey-activity-icon">${iconSvg}</div>
-                        <span class="pacey-activity-name">${escapeHtml(a.name)}</span>
+                        <span class="pacey-activity-name">${name}</span>
                         <span class="pacey-activity-date">${date}</span>
                         <span class="pacey-run-tag ${runTag.className}">${escapeHtml(runTag.label)}</span>
                     </div>
@@ -8009,15 +8043,15 @@ document.addEventListener('DOMContentLoaded', function () {
                         </div>
                         <div class="pacey-activity-stat">
                             <span class="pacey-activity-stat-value">${pace}</span>
-                            <span class="pacey-activity-stat-label">/km pace</span>
+                            <span class="pacey-activity-stat-label">${tr('/km pace')}</span>
                         </div>
                         <div class="pacey-activity-stat">
                             <span class="pacey-activity-stat-value">${hr}</span>
-                            <span class="pacey-activity-stat-label">avg HR</span>
+                            <span class="pacey-activity-stat-label">${tr('avg HR')}</span>
                         </div>
                         <div class="pacey-activity-stat">
                             <span class="pacey-activity-stat-value">${ascent}</span>
-                            <span class="pacey-activity-stat-label">ascent</span>
+                            <span class="pacey-activity-stat-label">${tr('ascent')}</span>
                         </div>
                     </div>
                     <svg class="pacey-activity-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="${preview ? '9 6 15 12 9 18' : '6 9 12 15 18 9'}"/></svg>`;
@@ -8029,27 +8063,27 @@ document.addEventListener('DOMContentLoaded', function () {
                     <div class="pacey-activity-detail-inner">
                     <div class="pacey-activity-detail-grid">
                         <div class="pacey-activity-detail-item">
-                            <span class="pacey-activity-detail-label">Duration</span>
+                            <span class="pacey-activity-detail-label">${tr('Duration')}</span>
                             <span class="pacey-activity-detail-value">${formatDuration(a.duration)}</span>
                         </div>
                         <div class="pacey-activity-detail-item">
-                            <span class="pacey-activity-detail-label">Elapsed</span>
+                            <span class="pacey-activity-detail-label">${tr('Elapsed')}</span>
                             <span class="pacey-activity-detail-value">${elapsed}</span>
                         </div>
                         <div class="pacey-activity-detail-item">
-                            <span class="pacey-activity-detail-label">Calories</span>
+                            <span class="pacey-activity-detail-label">${tr('Calories')}</span>
                             <span class="pacey-activity-detail-value">${a.calories || '--'}</span>
                         </div>
                         <div class="pacey-activity-detail-item">
-                            <span class="pacey-activity-detail-label">Max HR</span>
+                            <span class="pacey-activity-detail-label">${tr('Max HR')}</span>
                             <span class="pacey-activity-detail-value">${a.max_hr ? a.max_hr + ' bpm' : '--'}</span>
                         </div>
                         <div class="pacey-activity-detail-item">
-                            <span class="pacey-activity-detail-label">Cadence</span>
+                            <span class="pacey-activity-detail-label">${tr('Cadence')}</span>
                             <span class="pacey-activity-detail-value">${cadence}</span>
                         </div>
                         <div class="pacey-activity-detail-item">
-                            <span class="pacey-activity-detail-label">Ascent</span>
+                            <span class="pacey-activity-detail-label">${tr('Ascent')}</span>
                             <span class="pacey-activity-detail-value">${ascent}</span>
                         </div>
                     </div>
@@ -8079,13 +8113,13 @@ document.addEventListener('DOMContentLoaded', function () {
         const id = a.id != null ? String(a.id) : '';
         const entry = activityInsights.get(id);
         if (!entry) {
-            return `<button class="pacey-btn pacey-btn-secondary pacey-activity-insight-btn" type="button" data-activity-insight="${id}">Coach's insight</button>`;
+            return `<button class="pacey-btn pacey-btn-secondary pacey-activity-insight-btn" type="button" data-activity-insight="${id}">${tr("Coach's insight")}</button>`;
         }
         if (entry.status === 'loading') return activityInsightSkeletonHtml(a);
         if (entry.status === 'error') {
-            return `<p class="pacey-activity-insight-error">${escapeHtml(entry.message || 'Could not write your insight right now. Try again later.')}</p>`;
+            return `<p class="pacey-activity-insight-error">${escapeHtml(entry.message ? coach(entry.message) : tr('Could not write your insight right now. Try again later.'))}</p>`;
         }
-        return `<p class="pacey-activity-insight-text">${escapeHtml(entry.text)}</p>`;
+        return `<p class="pacey-activity-insight-text">${escapeHtml(window.__demoMode ? entry.text : coach(entry.text))}</p>`;
     }
 
     // The read's own paragraph with bars for words, so the block does not jump
@@ -8119,6 +8153,7 @@ document.addEventListener('DOMContentLoaded', function () {
         try {
             const resp = await apiCall('POST', 'activities', { activity });
             const data = await resp.json();
+            if (resp.ok && data.insight) await coachReady([data.insight]);
             activityInsights.set(key, resp.ok && data.insight
                 ? { status: 'ok', text: data.insight }
                 : { status: 'error', message: limitMessage(resp, data) });
@@ -8151,11 +8186,12 @@ document.addEventListener('DOMContentLoaded', function () {
     // mock runs carry no laps to read.
     function getMockActivityInsight(a) {
         const pace = a.avg_pace ? formatPace(a.avg_pace) : '--';
-        return `${a.name} — ${a.distance} km at ${pace}/km, and it held together from start to finish rather than drifting late. `
+        return tr('{name} — {km} km at {pace}/km, and it held together from start to finish rather than drifting late. '
             + 'Sessions like this are the ones that quietly build the race: you are teaching your legs to hold a steady effort for longer, '
             + 'which is exactly what the half marathon asks for in its closing kilometres. '
-            + `The number worth noticing is your average heart rate of ${a.avg_hr || '--'} bpm — low for the pace you were running, `
-            + 'which says the aerobic work is landing and this pace is getting cheaper to hold.';
+            + 'The number worth noticing is your average heart rate of {hr} bpm — low for the pace you were running, '
+            + 'which says the aerobic work is landing and this pace is getting cheaper to hold.',
+            { name: a.name, km: a.distance, pace, hr: a.avg_hr || '--' });
     }
 
     function formatPace(speedMs) {
@@ -8170,7 +8206,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!minutes) return '--';
         const hrs = Math.floor(minutes / 60);
         const mins = Math.floor(minutes % 60);
-        return hrs > 0 ? `${hrs}h ${mins}m` : `${mins}m`;
+        return hrs > 0 ? tr('{hrs}h {mins}m', { hrs, mins }) : tr('{mins}m', { mins });
     }
 
     function escapeHtml(str) {
@@ -8375,10 +8411,10 @@ document.addEventListener('DOMContentLoaded', function () {
         let baselineLabel = [];
         if (raceGoalPaceMs > 0) {
             baselineSecPerKm = 1000 / raceGoalPaceMs;
-            baselineLabel = ['Race'];
+            baselineLabel = [tr('Race')];
         } else if (paceReference && Number.isFinite(paceReference.pace_ms) && paceReference.pace_ms > 0) {
             baselineSecPerKm = 1000 / paceReference.pace_ms;
-            baselineLabel = ['Last', 'race'];
+            baselineLabel = tr('Last race').split(' ');
         } else {
             const runSecs = runs
                 .filter(a => Number.isFinite(a.avg_pace) && a.avg_pace > 0)
@@ -8391,7 +8427,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 baselineSecPerKm = runSecs.length % 2
                     ? runSecs[mid]
                     : (runSecs[mid - 1] + runSecs[mid]) / 2;
-                baselineLabel = ['Usual', 'pace'];
+                baselineLabel = tr('Usual pace').split(' ');
             }
         }
         // No baseline at all — no goal, no finished race, no usable paces —
@@ -8467,14 +8503,14 @@ document.addEventListener('DOMContentLoaded', function () {
 
         // Update the card title to reflect the number of activities analysed
         const paceTitleEl = canvas.closest('.pacey-chart-card')?.querySelector('.pacey-card-title');
-        if (paceTitleEl) paceTitleEl.textContent = `Pace Breakdown, last ${runs.length} runs`;
+        if (paceTitleEl) paceTitleEl.textContent = tr('Pace Breakdown, last {n} runs', { n: runs.length });
 
         paceDistChart = new Chart(canvas, {
             type: 'bar',
             data: {
                 labels: buckets.map(b => b.label),
                 datasets: [{
-                    label: 'Total Distance (km)',
+                    label: tr('Total Distance (km)'),
                     data: distances,
                     backgroundColor: barColors,
                     borderColor: barColors.map(c => c.replace('0.8', '1')),
@@ -8508,19 +8544,21 @@ document.addEventListener('DOMContentLoaded', function () {
                             title: (items) => [].concat(bucketData[items[0].dataIndex].label).join(' ').replace('– ', '–'),
                             label: (ctx) => {
                                 const b = bucketData[ctx.dataIndex];
-                                return `${ctx.raw} km · ${b.count} run${b.count !== 1 ? 's' : ''}`;
+                                return b.count === 1
+                                    ? tr('{km} km · {n} run', { km: ctx.raw, n: b.count })
+                                    : tr('{km} km · {n} runs', { km: ctx.raw, n: b.count });
                             }
                         }
                     }
                 },
                 scales: {
                     x: {
-                        title: { display: true, text: 'Pace (min/km)', font: { family: chartFonts.heading, size: 13 }, color: chartMuted },
+                        title: { display: true, text: tr('Pace (min/km)'), font: { family: chartFonts.heading, size: 13 }, color: chartMuted },
                         ticks: { font: { family: chartFonts.heading, size: 13 }, color: chartMuted }
                     },
                     y: {
                         beginAtZero: true,
-                        title: { display: true, text: 'Total Distance (km)', font: { family: chartFonts.heading, size: 13 }, color: chartMuted },
+                        title: { display: true, text: tr('Total Distance (km)'), font: { family: chartFonts.heading, size: 13 }, color: chartMuted },
                         ticks: { font: { family: chartFonts.heading, size: 13 }, color: chartMuted, callback: v => Math.round(v) },
                         grid: { color: chartGridColor }
                     }
@@ -8600,7 +8638,7 @@ document.addEventListener('DOMContentLoaded', function () {
             type: 'scatter',
             data: {
                 datasets: [{
-                    label: 'Runs',
+                    label: tr('Runs'),
                     data: scatterData,
                     pointBackgroundColor: pointColors,
                     pointBorderColor: pointBorders,
@@ -8637,9 +8675,9 @@ document.addEventListener('DOMContentLoaded', function () {
                             label: (ctx) => {
                                 const p = scatterData[ctx.dataIndex];
                                 const paceStr = `${Math.floor(p.x)}:${String(Math.round((p.x % 1) * 60)).padStart(2, '0')}/km`;
-                                const dateStr = p.date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+                                const dateStr = p.date.toLocaleDateString(siteLang.locale, { month: 'short', day: 'numeric' });
                                 return [
-                                    p.name || 'Run',
+                                    p.name || tr('Run'),
                                     `${paceStr} · ${p.y} bpm · ${p.distance}km · ${dateStr}`,
                                 ];
                             }
@@ -8652,14 +8690,14 @@ document.addEventListener('DOMContentLoaded', function () {
                         // directional hints at each end. Chart.js renders
                         // the title array as stacked lines, and align:
                         // 'center' keeps it centered under the axis.
-                        title: { display: true, text: 'Pace (min/km)', font: { family: chartFonts.heading, size: 13 }, color: chartMuted },
+                        title: { display: true, text: tr('Pace (min/km)'), font: { family: chartFonts.heading, size: 13 }, color: chartMuted },
                         ticks: { font: { family: chartFonts.heading, size: 13 }, color: chartMuted },
                         grid: { color: chartGridColor },
                         // Reverse so faster paces (lower min/km) are on the left
                         reverse: true,
                     },
                     y: {
-                        title: { display: true, text: 'Avg Heart Rate (bpm)', font: { family: chartFonts.heading, size: 13 }, color: chartMuted },
+                        title: { display: true, text: tr('Avg Heart Rate (bpm)'), font: { family: chartFonts.heading, size: 13 }, color: chartMuted },
                         ticks: { font: { family: chartFonts.heading, size: 13 }, color: chartMuted },
                         grid: { color: chartGridColor }
                     }
@@ -8732,7 +8770,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function trendDayLabel(iso) {
         const d = new Date(`${iso}T00:00:00`);
-        return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+        return d.toLocaleDateString(siteLang.locale, { month: 'short', day: 'numeric' });
     }
 
     function renderBodyTrends(trends) {
@@ -8786,7 +8824,7 @@ document.addEventListener('DOMContentLoaded', function () {
             legend.innerHTML = series.map(s => `
                 <li class="pacey-trend-legend-item" style="--pacey-trend-color: ${s.color}">
                     <span class="pacey-trend-legend-swatch" aria-hidden="true"></span>
-                    <span class="pacey-trend-legend-label">${s.label}</span>
+                    <span class="pacey-trend-legend-label">${tr(s.label)}</span>
                     <span class="pacey-trend-legend-value">${Math.round(s.latest)}${s.unit ? ` ${s.unit}` : ''}</span>
                 </li>`).join('');
         }
@@ -8798,14 +8836,20 @@ document.addEventListener('DOMContentLoaded', function () {
                 const diff = s.recentAvg - s.avg;
                 if (s.key === 'resting_hr') {
                     const bpm = Math.round(Math.abs(diff));
-                    return bpm < 1 ? 'resting HR steady' : `resting HR ${bpm} bpm ${diff < 0 ? 'lower' : 'higher'}`;
+                    if (bpm < 1) return tr('resting HR steady');
+                    return diff < 0 ? tr('resting HR {bpm} bpm lower', { bpm }) : tr('resting HR {bpm} bpm higher', { bpm });
                 }
                 const p = Math.round((diff / s.avg) * 100);
-                if (Math.abs(p) < 3) return `${s.label === 'HRV' ? 'HRV' : 'sleep'} about normal`;
-                return `${s.label === 'HRV' ? 'HRV' : 'sleep'} ${p > 0 ? 'up' : 'down'} ${Math.abs(p)}%`;
+                const pct = Math.abs(p);
+                if (s.label === 'HRV') {
+                    if (pct < 3) return tr('HRV about normal');
+                    return p > 0 ? tr('HRV up {pct}%', { pct }) : tr('HRV down {pct}%', { pct });
+                }
+                if (pct < 3) return tr('sleep about normal');
+                return p > 0 ? tr('sleep up {pct}%', { pct }) : tr('sleep down {pct}%', { pct });
             };
             note.textContent = series.length
-                ? `Last 7 days vs normal: ${series.map(phrase).join(', ')}.`
+                ? tr('Last 7 days vs normal: {list}.', { list: series.map(phrase).join(siteLang.isZh ? '，' : ', ') })
                 : '';
         }
 
@@ -8818,7 +8862,7 @@ document.addEventListener('DOMContentLoaded', function () {
             data: {
                 labels: allDays.map(trendDayLabel),
                 datasets: series.map(s => ({
-                    label: s.label,
+                    label: tr(s.label),
                     data: s.smooth,
                     borderColor: s.color,
                     backgroundColor: s.color,
@@ -8844,7 +8888,7 @@ document.addEventListener('DOMContentLoaded', function () {
                             const s = series[ctx.datasetIndex];
                             const v = s.raw[ctx.dataIndex];
                             if (v == null) return null;
-                            return `${s.label}: ${Math.round(v)}${s.unit ? ` ${s.unit}` : ''}`;
+                            return `${tr(s.label)}: ${Math.round(v)}${s.unit ? ` ${s.unit}` : ''}`;
                         },
                     }),
                 },
@@ -8860,7 +8904,7 @@ document.addEventListener('DOMContentLoaded', function () {
                             font: { family: c.fonts.heading, size: 13 },
                             color: c.muted,
                             stepSize: yMax,
-                            callback: (v) => (v === 0 ? 'normal' : v > 0 ? 'better' : 'worse'),
+                            callback: (v) => (v === 0 ? tr('normal') : v > 0 ? tr('better') : tr('worse')),
                         },
                         // Only the "normal" line gets a rule, drawn stronger
                         grid: {
@@ -8889,13 +8933,13 @@ document.addEventListener('DOMContentLoaded', function () {
             const latest = s.pairs[s.pairs.length - 1][1];
             const delta = latest - first;
             const step = s.decimals ? 0.1 : 1;
-            const trend = Math.abs(delta) < step ? 'steady'
-                : `${delta > 0 ? '▲' : '▼'} ${fmt(Math.abs(delta), s.decimals)} in 60 days`;
+            const trend = Math.abs(delta) < step ? tr('steady')
+                : tr('{change} in 60 days', { change: `${delta > 0 ? '▲' : '▼'} ${fmt(Math.abs(delta), s.decimals)}` });
             const cls = Math.abs(delta) < step ? '' : delta > 0 ? ' is-up' : ' is-down';
             return `
                 <div class="pacey-fitness-row">
                     <div class="pacey-fitness-head">
-                        <span class="pacey-fitness-label">${s.label}</span>
+                        <span class="pacey-fitness-label">${tr(s.label)}</span>
                         <span class="pacey-fitness-value">${fmt(latest, s.decimals)}</span>
                         <span class="pacey-fitness-delta${cls}">${trend}</span>
                     </div>
@@ -8914,11 +8958,11 @@ document.addEventListener('DOMContentLoaded', function () {
             const up = dirs.filter(d => d > 0).length;
             const down = dirs.filter(d => d < 0).length;
             let text = '';
-            if (rows.length && up === rows.length) text = 'Both climbing over 60 days. Your aerobic base is building.';
-            else if (rows.length === 1 && up) text = 'Climbing over 60 days. Your aerobic base is building.';
-            else if (down && !up) text = 'Drifting down over 60 days. Worth checking recovery and easy volume.';
-            else if (up && down) text = 'Mixed over 60 days: one is climbing while the other slips.';
-            else text = 'Holding steady over 60 days. Fitness is being maintained.';
+            if (rows.length && up === rows.length) text = tr('Both climbing over 60 days. Your aerobic base is building.');
+            else if (rows.length === 1 && up) text = tr('Climbing over 60 days. Your aerobic base is building.');
+            else if (down && !up) text = tr('Drifting down over 60 days. Worth checking recovery and easy volume.');
+            else if (up && down) text = tr('Mixed over 60 days: one is climbing while the other slips.');
+            else text = tr('Holding steady over 60 days. Fitness is being maintained.');
             note.textContent = text;
         }
 
@@ -8956,7 +9000,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     plugins: {
                         legend: { display: false },
                         tooltip: bodyTrendTooltip(c, {
-                            label: (ctx) => `${s.label}: ${fmt(ctx.parsed.y, s.decimals)}`,
+                            label: (ctx) => `${tr(s.label)}: ${fmt(ctx.parsed.y, s.decimals)}`,
                         }),
                     },
                     scales: {
@@ -9037,7 +9081,7 @@ document.addEventListener('DOMContentLoaded', function () {
             document.body.appendChild(tooltipEl);
         }
 
-        const dimName = RADAR_DIMENSIONS[dimIndex] || 'Unknown';
+        const dimName = tr(RADAR_DIMENSIONS[dimIndex] || 'Unknown');
         // Read the score from the chart's own dataset, not the global —
         // radarValues10 holds the live analysis, which is stale or empty
         // when this tooltip is opened from the readiness-review modal.
@@ -9047,7 +9091,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
         tooltipEl.innerHTML = `
             <a class="pacey-radar-tooltip-link" href="#" data-pillar-index="${dimIndex}">
-                ${escapeHtml(dimName)}${window.__demoMode && chart.canvas.closest('#pacey-page-overview') ? ' · View details' : ''}
+                ${escapeHtml(dimName)}${window.__demoMode && chart.canvas.closest('#pacey-page-overview') ? ` · ${tr('View details')}` : ''}
             </a>
             <span class="pacey-radar-tooltip-score">${escapeHtml(score)}/10</span>
         `;
@@ -9129,12 +9173,12 @@ document.addEventListener('DOMContentLoaded', function () {
         if (tooltip.body) {
             const dp = tooltip.dataPoints[0];
             const dimIndex = dp.dataIndex;
-            const dimName = RADAR_DIMENSIONS[dimIndex] || dp.label || 'Unknown';
+            const dimName = tr(RADAR_DIMENSIONS[dimIndex] || dp.label || 'Unknown');
             const score = dp.raw;
 
             tooltipEl.innerHTML = `
                 <a class="pacey-radar-tooltip-link" href="#readiness" data-pillar-index="${dimIndex}">
-                    ${escapeHtml(dimName)}${window.__demoMode && chart.canvas.closest('#pacey-page-overview') ? ' · View details' : ''}
+                    ${escapeHtml(dimName)}${window.__demoMode && chart.canvas.closest('#pacey-page-overview') ? ` · ${tr('View details')}` : ''}
                 </a>
                 <span class="pacey-radar-tooltip-score">${escapeHtml(score)}/10</span>
             `;
@@ -9259,7 +9303,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const reduceMotion = window.matchMedia
             && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         const chart = window.PaceyRadar.create(canvas, {
-            labels: RADAR_DIMENSIONS,
+            labels: RADAR_DIMENSIONS.map(name => tr(name)),
             values: values10,
             animate: !reduceMotion,
             headingFont: chartFonts.heading,
@@ -9453,11 +9497,11 @@ document.addEventListener('DOMContentLoaded', function () {
         yesterday.setDate(yesterday.getDate() - 1);
         const isToday = that.getTime() === today.getTime();
         const isYesterday = that.getTime() === yesterday.getTime();
-        const timeStr = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
-        const dateStr = isToday ? 'today'
-            : isYesterday ? 'yesterday'
-            : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-        readinessUpdatedEl.textContent = `Last updated: ${dateStr}, ${timeStr}`;
+        const timeStr = d.toLocaleTimeString(siteLang.locale, { hour: 'numeric', minute: '2-digit' });
+        const dateStr = isToday ? tr('today')
+            : isYesterday ? tr('yesterday')
+            : d.toLocaleDateString(siteLang.locale, { month: 'short', day: 'numeric' });
+        readinessUpdatedEl.textContent = tr('Last updated: {day}, {time}', { day: dateStr, time: timeStr });
         readinessUpdatedEl.hidden = false;
     }
 
@@ -9480,13 +9524,13 @@ document.addEventListener('DOMContentLoaded', function () {
     // A failed load offers its own way back. A rate limit does not: trying
     // again cannot help, and the server's message already says when it can.
     function showLoadError(el, message, retry, limited) {
-        el.textContent = limited || message;
+        el.textContent = limited ? coach(limited) : message;
         el.hidden = false;
         if (limited || !retry) return;
         const button = document.createElement('button');
         button.type = 'button';
         button.className = 'pacey-btn pacey-btn-secondary pacey-btn-inline pacey-load-retry';
-        button.textContent = 'Try again';
+        button.textContent = tr('Try again');
         button.addEventListener('click', retry, { once: true });
         el.appendChild(button);
     }
@@ -9523,6 +9567,16 @@ document.addEventListener('DOMContentLoaded', function () {
         return ((data && data.dimensions) || []).filter(d => d && d.summary).length >= 6;
     }
 
+    // Every coach sentence the readiness cards show, for coachReady().
+    function readinessTexts(data) {
+        const overall = normalizeOverallInsight(data && data.overall, data || {});
+        const firstSentence = String(overall.topGap.note).match(/^\s*(.+?[.!?])(?:\s|$)/);
+        return [overall.verdict, overall.summary, overall.topStrength.label, overall.topStrength.note,
+            overall.topGap.label, overall.topGap.note, firstSentence && firstSentence[1], overall.focus,
+            ...((data && data.dimensions) || []).flatMap(d => [d.summary, d.strengths, d.gaps]),
+        ].filter(Boolean);
+    }
+
     let readinessLoading = false;   // a visible load is under way
     let readinessCheck = 0;         // bumped to drop an older background check
 
@@ -9539,6 +9593,7 @@ document.addEventListener('DOMContentLoaded', function () {
         try {
             const resp = await apiCall('GET', 'ai-radar');
             const data = await resp.json();
+            if (siteLang.isZh && resp.ok) await coachReady(readinessTexts(data));
             if (check !== readinessCheck || owner !== getAICacheKey()) return;
             if (!resp.ok || !isCompleteReadiness(data)) return;
             const shown = readAICache();
@@ -9622,12 +9677,13 @@ document.addEventListener('DOMContentLoaded', function () {
                     if (overallInsightSkeleton) overallInsightSkeleton.hidden = true;
                     setReadinessFailed(true);
                 }
-                summaryErrors.forEach(el => showLoadError(el, 'Failed to load insights.',
+                summaryErrors.forEach(el => showLoadError(el, tr('Failed to load insights.'),
                     () => loadAISummary(forceRefresh, syncGarmin), limited));
                 pillarsContents.forEach(el => el.hidden = !keep);
                 refreshAnalysisBtn.hidden = window.__demoMode;
                 return;
             }
+            if (siteLang.isZh) await coachReady(readinessTexts(data));
             // Cache complete responses only — a truncated payload (one
             // pillar) would otherwise stick in localStorage for 24 hours.
             if (isCompleteReadiness(data)) writeAICache(data);
@@ -9643,7 +9699,7 @@ document.addEventListener('DOMContentLoaded', function () {
             showRadarSkeleton(false);
             if (overallInsightSkeleton) overallInsightSkeleton.hidden = true;
             setReadinessFailed(true);
-            summaryErrors.forEach(el => showLoadError(el, 'Network error. Check your connection.',
+            summaryErrors.forEach(el => showLoadError(el, tr('Network error. Check your connection.'),
                 () => loadAISummary(forceRefresh, syncGarmin)));
             pillarsContents.forEach(el => el.hidden = true);
             refreshAnalysisBtn.hidden = window.__demoMode;
@@ -9817,7 +9873,7 @@ document.addEventListener('DOMContentLoaded', function () {
             const mileageLabels = Array.from({ length: 12 }, (_, i) => {
                 const d = demoClockNow();
                 d.setDate(d.getDate() - (11 - i) * 7);
-                return d.toLocaleDateString('en-US', { month: 'short' });
+                return d.toLocaleDateString(siteLang.locale, { month: 'short' });
             });
             // Deduplicate month labels like the real chart does
             const seen = new Set();
@@ -9864,7 +9920,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (paceCanvas) {
             if (paceDistChart) { paceDistChart.destroy(); paceDistChart = null; }
             // Drawn see-through: they only hold the room the real labels need
-            const paceLabels = ['<4:45', ['4:45–', '5:15'], ['5:15–', '5:45', 'Race'], ['5:45–', '6:15'], '>6:15'];
+            const paceLabels = ['<4:45', ['4:45–', '5:15'], ['5:15–', '5:45', tr('Race')], ['5:45–', '6:15'], '>6:15'];
             const paceData = Array.from({ length: 5 }, () => Math.random() * 30 + 2);
             const barColors = [
                 'rgba(196, 75, 75, 0.35)', 'rgba(204, 182, 42, 0.35)',
@@ -9889,8 +9945,8 @@ document.addEventListener('DOMContentLoaded', function () {
                     animation: false,
                     plugins: { legend: { display: false }, tooltip: { enabled: false } },
                     scales: {
-                        x: { title: axisTitle('Pace (min/km)'), ticks: { font: axisFont, color: 'transparent' } },
-                        y: { beginAtZero: true, max: 40, title: axisTitle('Total Distance (km)'), ticks: { font: axisFont, color: 'transparent' }, grid: { color: chartGridColor } }
+                        x: { title: axisTitle(tr('Pace (min/km)')), ticks: { font: axisFont, color: 'transparent' } },
+                        y: { beginAtZero: true, max: 40, title: axisTitle(tr('Total Distance (km)')), ticks: { font: axisFont, color: 'transparent' }, grid: { color: chartGridColor } }
                     }
                 }
             });
@@ -9930,14 +9986,14 @@ document.addEventListener('DOMContentLoaded', function () {
                     plugins: { legend: { display: false }, tooltip: { enabled: false } },
                     scales: {
                         x: {
-                            title: axisTitle('Pace (min/km)'),
+                            title: axisTitle(tr('Pace (min/km)')),
                             ticks: { font: axisFont, color: chartMuted },
                             grid: { color: chartGridColor },
                             reverse: true,
                             min: 4, max: 7,
                         },
                         y: {
-                            title: axisTitle('Avg Heart Rate (bpm)'),
+                            title: axisTitle(tr('Avg Heart Rate (bpm)')),
                             ticks: { font: axisFont, color: chartMuted },
                             grid: { color: chartGridColor },
                             min: 100, max: 180,
@@ -9999,7 +10055,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (legend) legend.innerHTML = RECOVERY_SERIES.map(s => `
                 <li class="pacey-trend-legend-item" style="--pacey-trend-color: var(${s.token}, ${s.fallback})">
                     <span class="pacey-trend-legend-swatch" aria-hidden="true"></span>
-                    <span class="pacey-trend-legend-label">${s.label}</span>
+                    <span class="pacey-trend-legend-label">${tr(s.label)}</span>
                     <span class="pacey-trend-legend-value">${skeletonWord(s.unit ? 5 : 2)}</span>
                 </li>`).join('');
         const recoveryNote = document.getElementById('pacey-recovery-note');
@@ -10032,7 +10088,7 @@ document.addEventListener('DOMContentLoaded', function () {
             rowsHost.innerHTML = FITNESS_SERIES.map(s => `
                 <div class="pacey-fitness-row">
                     <div class="pacey-fitness-head">
-                        <span class="pacey-fitness-label">${s.label}</span>
+                        <span class="pacey-fitness-label">${tr(s.label)}</span>
                         <span class="pacey-fitness-value">${skeletonWord(4)}</span>
                         <span class="pacey-fitness-delta">${skeletonWord(s.decimals ? 10 : 15)}</span>
                     </div>
@@ -10159,11 +10215,11 @@ document.addEventListener('DOMContentLoaded', function () {
             <div class="pacey-pillar-card pacey-pillar-card--skeleton${extraClass}" aria-hidden="true">
                 <div class="pacey-pillar-header">
                     <span class="pacey-pillar-dot" style="background:${RADAR_COLORS[i] || RADAR_COLORS[0]}"></span>
-                    <span class="pacey-pillar-name">${name}</span>
+                    <span class="pacey-pillar-name">${tr(name)}</span>
                     <span class="pacey-pillar-score">${skeletonWord(3)}</span>
                 </div>
-                ${i === 0 ? '<p class="pacey-pencil-note pacey-skeleton-filler">Work on this first</p>' : ''}
-                <p class="pacey-pillar-summary">${skeletonCopy(demoDims && demoDims[i] ? demoDims[i].summary : 190)}</p>
+                ${i === 0 ? `<p class="pacey-pencil-note pacey-skeleton-filler">${tr('Work on this first')}</p>` : ''}
+                <p class="pacey-pillar-summary">${skeletonCopy(demoDims && demoDims[i] ? coach(demoDims[i].summary) : 190)}</p>
                 <span class="${action}">${skeletonWord(11)}</span>
             </div>`;
         const overviewHtml = RADAR_DIMENSIONS.map((name, i) =>
@@ -10205,10 +10261,10 @@ document.addEventListener('DOMContentLoaded', function () {
         const firstSentence = note.match(/^(.+?[.!?])(?:\s|$)/);
         const focus = typeof data.focus === 'string' ? data.focus.trim() : '';
         const text = firstSentence
-            ? firstSentence[1].trim()
+            ? coach(firstSentence[1].trim())
             : label
-                ? `Focus next on ${label}.`
-                : focus;
+                ? tr('Focus next on {label}.', { label: coach(label) })
+                : coach(focus);
         if (!text) {
             overviewRadarInsightEl.textContent = '';
             overviewRadarInsightEl.hidden = true;
@@ -10309,7 +10365,7 @@ document.addEventListener('DOMContentLoaded', function () {
     function overallInsightSkeletonHtml() {
         const demo = window.__demoMode ? getMockOverallInsight() : null;
         const size = demo
-            ? { summary: demo.summary, strength: demo.topStrength.note, gap: demo.topGap.note, focus: demo.focus }
+            ? { summary: coach(demo.summary), strength: coach(demo.topStrength.note), gap: coach(demo.topGap.note), focus: coach(demo.focus) }
             : { summary: 380, strength: 230, gap: 230, focus: 230 };
         const takeaway = (kind, label, chars) => `
                 <div class="pacey-overall-insight-takeaway pacey-overall-insight-takeaway--${kind}">
@@ -10324,15 +10380,15 @@ document.addEventListener('DOMContentLoaded', function () {
             </div>
             <p class="pacey-overall-insight-summary">${skeletonCopy(size.summary)}</p>
             <div class="pacey-overall-insight-takeaways">
-                ${takeaway('strength', 'Top strength', size.strength)}
-                ${takeaway('gap', 'Biggest gap', size.gap)}
+                ${takeaway('strength', tr('Top strength'), size.strength)}
+                ${takeaway('gap', tr('Biggest gap'), size.gap)}
             </div>
             <div class="pacey-overall-insight-focus">
-                <span class="pacey-overall-insight-focus-label">What to focus on next</span>
+                <span class="pacey-overall-insight-focus-label">${tr('What to focus on next')}</span>
                 <p class="pacey-overall-insight-focus-text">${skeletonCopy(size.focus)}</p>
             </div>
             ${demo ? '' : `<span class="pacey-insight-more pacey-skeleton-row">${skeletonWord(4)}</span>`}
-            <span class="pacey-overall-insight-cta pacey-skeleton-solid">See race readiness<svg viewBox="0 0 24 24" aria-hidden="true"></svg></span>`;
+            <span class="pacey-overall-insight-cta pacey-skeleton-solid">${tr('See race readiness')}<svg viewBox="0 0 24 24" aria-hidden="true"></svg></span>`;
     }
 
     // The Big Picture card — verdict, summary, top strength/gap and focus.
@@ -10361,31 +10417,31 @@ document.addEventListener('DOMContentLoaded', function () {
 
         return `
             <div class="pacey-overall-insight-header">
-                <div class="pacey-overall-insight-verdict">${escapeHtml(data.verdict)}</div>
+                <div class="pacey-overall-insight-verdict">${escapeHtml(coach(data.verdict))}</div>
                 <div class="pacey-overall-insight-score" style="color: ${scoreColor};">${escapeHtml(data.score)}<span class="pacey-overall-insight-score-max">/10</span></div>
             </div>
-            <p class="pacey-overall-insight-summary">${escapeHtml(data.summary)}</p>
+            <p class="pacey-overall-insight-summary">${escapeHtml(coach(data.summary))}</p>
             <div class="pacey-overall-insight-takeaways">
                 <div class="pacey-overall-insight-takeaway pacey-overall-insight-takeaway--strength">
-                    <span class="pacey-overall-insight-takeaway-label">Top strength</span>
-                    <span class="pacey-overall-insight-takeaway-name">${escapeHtml(strength.label)}</span>
-                    <p class="pacey-overall-insight-takeaway-note">${escapeHtml(strength.note)}</p>
+                    <span class="pacey-overall-insight-takeaway-label">${tr('Top strength')}</span>
+                    <span class="pacey-overall-insight-takeaway-name">${escapeHtml(coach(strength.label))}</span>
+                    <p class="pacey-overall-insight-takeaway-note">${escapeHtml(coach(strength.note))}</p>
                 </div>
                 <div class="pacey-overall-insight-takeaway pacey-overall-insight-takeaway--gap">
-                    <span class="pacey-overall-insight-takeaway-label">Biggest gap</span>
-                    <span class="pacey-overall-insight-takeaway-name">${escapeHtml(gap.label)}</span>
-                    <p class="pacey-overall-insight-takeaway-note">${escapeHtml(gap.note)}</p>
+                    <span class="pacey-overall-insight-takeaway-label">${tr('Biggest gap')}</span>
+                    <span class="pacey-overall-insight-takeaway-name">${escapeHtml(coach(gap.label))}</span>
+                    <p class="pacey-overall-insight-takeaway-note">${escapeHtml(coach(gap.note))}</p>
                 </div>
             </div>
             <div class="pacey-overall-insight-focus">
-                <span class="pacey-overall-insight-focus-label">What to focus on next</span>
-                <p class="pacey-overall-insight-focus-text">${escapeHtml(data.focus)}</p>
+                <span class="pacey-overall-insight-focus-label">${tr('What to focus on next')}</span>
+                <p class="pacey-overall-insight-focus-text">${escapeHtml(coach(data.focus))}</p>
             </div>
-            ${isLong ? `<button type="button" class="pacey-insight-more" aria-expanded="false" data-insight-more>More</button>` : ''}
+            ${isLong ? `<button type="button" class="pacey-insight-more" aria-expanded="false" data-insight-more>${tr('More')}</button>` : ''}
             ${includeCta ? `
             <!-- CTA — takes the runner to the full race-readiness chart page -->
             <a class="pacey-overall-insight-cta" href="#readiness">
-                See race readiness
+                ${tr('See race readiness')}
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
             </a>` : ''}
         `;
@@ -10552,7 +10608,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // The note under the circled score, with its arrow pointing up at it.
     function pencilNoteHtml(key) {
-        return `<p class="pacey-pencil-note">Work on this first<svg class="pacey-pencil pacey-pencil--arrow" data-pencil="${key}" viewBox="0 0 30 26" aria-hidden="true" focusable="false"><path pathLength="100" d="M2 21 C 13 23, 22 17, 23 4 L 16 11 M 23 4 L 28 12" style="stroke-width:2.6"/></svg></p>`;
+        return `<p class="pacey-pencil-note">${tr('Work on this first')}<svg class="pacey-pencil pacey-pencil--arrow" data-pencil="${key}" viewBox="0 0 30 26" aria-hidden="true" focusable="false"><path pathLength="100" d="M2 21 C 13 23, 22 17, 23 4 L 16 11 M 23 4 L 28 12" style="stroke-width:2.6"/></svg></p>`;
     }
 
     // Score colour — one six-band scale shared by both pages, so a score reads
@@ -10575,25 +10631,25 @@ document.addEventListener('DOMContentLoaded', function () {
             <div class="pacey-pillar-card" data-pillar-index="${i}">
                 <div class="pacey-pillar-header">
                     <span class="pacey-pillar-dot" style="background:${RADAR_COLORS[i] || RADAR_COLORS[0]}"></span>
-                    <span class="pacey-pillar-name">${escapeHtml(d.name)}</span>
+                    <span class="pacey-pillar-name">${escapeHtml(tr(d.name))}</span>
                     <span class="pacey-pillar-score${i === markedIndex ? ' pacey-pillar-score--marked' : ''}" style="color:${pillarScoreColor(d.score)}">${escapeHtml(d.score)}<span class="pacey-pillar-score-max">/10</span>${i === markedIndex ? pencilRingHtml('gap-ring-readiness') : ''}</span>
                 </div>
                 ${i === markedIndex ? pencilNoteHtml('gap-arrow-readiness') : ''}
-                <p class="pacey-pillar-summary">${escapeHtml(d.summary || d.strengths || '')}</p>
+                <p class="pacey-pillar-summary">${escapeHtml(coach(d.summary || d.strengths || ''))}</p>
                 <button type="button" class="pacey-pillar-details-toggle" aria-expanded="false" data-pillar-details-toggle>
-                    <span class="pacey-pillar-details-toggle-label">View details</span>
+                    <span class="pacey-pillar-details-toggle-label">${tr('View details')}</span>
                     <svg class="pacey-pillar-details-toggle-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
                 </button>
                 <div class="pacey-pillar-details pacey-disclosure" inert aria-hidden="true">
                     <div class="pacey-disclosure-inner">
                         <div class="pacey-pillar-details-body">
                             <div class="pacey-pillar-section pacey-pillar-section--strengths">
-                                <span class="pacey-pillar-section-label pacey-pillar-section-label--strengths">Strengths</span>
-                                <p class="pacey-pillar-note">${escapeHtml(d.strengths || '')}</p>
+                                <span class="pacey-pillar-section-label pacey-pillar-section-label--strengths">${tr('Strengths')}</span>
+                                <p class="pacey-pillar-note">${escapeHtml(coach(d.strengths || ''))}</p>
                             </div>
                             <div class="pacey-pillar-section pacey-pillar-section--gaps">
-                                <span class="pacey-pillar-section-label pacey-pillar-section-label--gaps">Gaps</span>
-                                <p class="pacey-pillar-note">${escapeHtml(d.gaps || '')}</p>
+                                <span class="pacey-pillar-section-label pacey-pillar-section-label--gaps">${tr('Gaps')}</span>
+                                <p class="pacey-pillar-note">${escapeHtml(coach(d.gaps || ''))}</p>
                             </div>
                         </div>
                     </div>
@@ -10614,7 +10670,7 @@ document.addEventListener('DOMContentLoaded', function () {
             toggle.setAttribute('aria-expanded', String(open));
             setDisclosureExpanded(details, open, toggle);
             const label = toggle.querySelector('.pacey-pillar-details-toggle-label');
-            if (label) label.textContent = open ? 'Hide details' : 'View details';
+            if (label) label.textContent = tr(open ? 'Hide details' : 'View details');
             return;
         }
         const more = e.target.closest('[data-insight-more]');
@@ -10623,7 +10679,7 @@ document.addEventListener('DOMContentLoaded', function () {
             const open = !root.classList.contains('is-insight-expanded');
             animateHeight(root, () => root.classList.toggle('is-insight-expanded', open));
             more.setAttribute('aria-expanded', String(open));
-            more.textContent = open ? 'Less' : 'More';
+            more.textContent = tr(open ? 'Less' : 'More');
         }
     });
 
@@ -10646,12 +10702,12 @@ document.addEventListener('DOMContentLoaded', function () {
             dots = document.createElement('div');
             dots.className = 'pacey-pillar-dots';
             dots.setAttribute('role', 'group');
-            dots.setAttribute('aria-label', 'Areas of fitness — jump to one');
+            dots.setAttribute('aria-label', tr('Areas of fitness — jump to one'));
             grid.insertAdjacentElement('afterend', dots);
         }
         dots.innerHTML = cards.map((card, i) => {
             const name = card.querySelector('.pacey-pillar-name');
-            const label = name ? name.textContent.trim() : `Area ${i + 1}`;
+            const label = name ? name.textContent.trim() : tr('Area {n}', { n: i + 1 });
             return `<button type="button" class="pacey-pillar-dot-btn"`
                 + ` aria-label="${escapeHtml(label)}" data-pillar-go="${i}"></button>`;
         }).join('');
@@ -10723,12 +10779,12 @@ document.addEventListener('DOMContentLoaded', function () {
             <div class="pacey-pillar-card pacey-pillar-card--summary" data-pillar-index="${i}">
                 <div class="pacey-pillar-header">
                     <span class="pacey-pillar-dot" style="background:${RADAR_COLORS[i] || RADAR_COLORS[0]}"></span>
-                    <span class="pacey-pillar-name">${escapeHtml(d.name)}</span>
+                    <span class="pacey-pillar-name">${escapeHtml(tr(d.name))}</span>
                     <span class="pacey-pillar-score${i === markedIndex ? ' pacey-pillar-score--marked' : ''}" style="color:${scoreColor}">${escapeHtml(d.score)}<span class="pacey-pillar-score-max">/10</span>${i === markedIndex ? pencilRingHtml('gap-ring-overview') : ''}</span>
                 </div>
                 ${i === markedIndex ? pencilNoteHtml('gap-arrow-overview') : ''}
-                <p class="pacey-pillar-summary">${escapeHtml(d.summary || '')}</p>
-                <span class="pacey-pillar-view-details">View details →</span>
+                <p class="pacey-pillar-summary">${escapeHtml(coach(d.summary || ''))}</p>
+                <span class="pacey-pillar-view-details">${tr('View details →')}</span>
             </div>
         `;
         }).join('');
@@ -10877,17 +10933,17 @@ document.addEventListener('DOMContentLoaded', function () {
         // exists beside a live goal — on a create there is nothing to opt out
         // of that the close button doesn't already do.
         const setting = mode !== 'edit';
-        const title = setting ? 'Set a race goal' : 'Edit race goal';
+        const title = tr(setting ? 'Set a race goal' : 'Edit race goal');
         editGoalPopup.setAttribute('aria-label', title);
         const titleEl = editGoalPopup.querySelector('.pacey-edit-goal-title');
         if (titleEl) titleEl.textContent = title;
         // The X is the only dismissal — its name follows the dialog's mode
         // so a screen reader hears what is actually being closed.
-        const closeLabel = setting ? 'Close goal dialog' : 'Close edit goal dialog';
+        const closeLabel = tr(setting ? 'Close goal dialog' : 'Close edit goal dialog');
         editGoalClose.setAttribute('aria-label', closeLabel);
         editGoalClose.title = closeLabel;
         const btnText = editGoalBtn && editGoalBtn.querySelector('.pacey-btn-text');
-        if (btnText) btnText.textContent = setting ? 'Set goal' : 'Save changes';
+        if (btnText) btnText.textContent = tr(setting ? 'Set goal' : 'Save changes');
         const nogoalBtn = $('#pacey-edit-goal-nogoal');
         if (nogoalBtn) nogoalBtn.hidden = !(mode === 'edit' && !!raceGoal);
         const nogoalErr = $('#pacey-edit-goal-nogoal-error');
@@ -11021,7 +11077,7 @@ document.addEventListener('DOMContentLoaded', function () {
             } else {
                 const resp = await apiCall('POST', 'onboarding', body, true);
                 const data = await resp.json();
-                if (!resp.ok) { window.PaceyOverlays?.toast(data.error || 'Failed to save race goal.', { tone: 'error' }); return; }
+                if (!resp.ok) { window.PaceyOverlays?.toast(coach(data.error) || tr('Failed to save race goal.'), { tone: 'error' }); return; }
                 raceGoal = data.goal;
             }
             // An ephemeral demo's goal save stays in memory — it never
@@ -11079,8 +11135,8 @@ document.addEventListener('DOMContentLoaded', function () {
             setEditGoalSavePending(false);
             setButtonLoading(editGoalBtn, false);
             closeEditGoalPopup();
-            window.PaceyOverlays?.toast('Goal saved.', { tone: 'success' });
-        } catch (err) { window.PaceyOverlays?.toast('Network error. Please try again.', { tone: 'error' }); }
+            window.PaceyOverlays?.toast(tr('Goal saved.'), { tone: 'success' });
+        } catch (err) { window.PaceyOverlays?.toast(tr('Network error. Please try again.'), { tone: 'error' }); }
         finally {
             setEditGoalSavePending(false);
             setButtonLoading(editGoalBtn, false);
@@ -11169,20 +11225,20 @@ document.addEventListener('DOMContentLoaded', function () {
 
         // Build the summary rows — only show fields that have values
         const rows = [];
-        if (goal.race_name) rows.push(['Race', goal.race_name]);
-        if (goal.distance) rows.push(['Distance', goalDistanceLabel(goal)]);
-        if (goal.time_target) rows.push(['Time target', goal.time_target]);
-        if (goal.race_date) rows.push(['Race date', goal.race_date]);
+        if (goal.race_name) rows.push([tr('Race'), goal.race_name]);
+        if (goal.distance) rows.push([tr('Distance'), goalDistanceLabel(goal)]);
+        if (goal.time_target) rows.push([tr('Time target'), goal.time_target]);
+        if (goal.race_date) rows.push([tr('Race date'), goal.race_date]);
         if (goal.weekly_mileage) {
-            rows.push(['Weekly mileage', `${goal.weekly_mileage} ${goal.mileage_unit || 'km'}`]);
+            rows.push([tr('Weekly mileage'), `${goal.weekly_mileage} ${goal.mileage_unit || 'km'}`]);
         }
         if (goal.saved_at) {
             // Show when the goal was last saved — helps the user decide if
             // it's still relevant
-            const savedDate = serverTime(goal.saved_at).toLocaleDateString('en-US', {
+            const savedDate = serverTime(goal.saved_at).toLocaleDateString(siteLang.locale, {
                 month: 'short', day: 'numeric', year: 'numeric'
             });
-            rows.push(['Last updated', savedDate]);
+            rows.push([tr('Last updated'), savedDate]);
         }
 
         goalReminderSummary.innerHTML = rows.map(([label, value]) => `
@@ -11287,7 +11343,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (raceDay <= localDateIso()) return null;
         if (!(coachPlanData || readCoachCache())) return null;
         return {
-            name: raceGoal.race_name || goalTypeLabel(raceGoal) || 'your race',
+            name: raceGoal.race_name || goalTypeLabel(raceGoal) || tr('your race'),
             date: formatReviewDate(raceDay),
             // Workouts already pushed to Garmin are not ours to remove, so the
             // prompt says so only when some exist.
@@ -11302,11 +11358,13 @@ document.addEventListener('DOMContentLoaded', function () {
         goalChangeConfirmAction = onConfirm;
         if (goalChangeBody) {
             goalChangeBody.innerHTML = `
-                <p class="pacey-goal-change-lead">You're still training toward <strong>${escapeHtml(warning.name)}</strong>${warning.date ? ` on ${escapeHtml(warning.date)}` : ''}.</p>
+                <p class="pacey-goal-change-lead">${warning.date
+                    ? tr("You're still training toward <strong>{race}</strong> on {date}.", { race: escapeHtml(warning.name), date: escapeHtml(warning.date) })
+                    : tr("You're still training toward <strong>{race}</strong>.", { race: escapeHtml(warning.name) })}</p>
                 ${toNoGoal
-                    ? '<p class="pacey-goal-change-note">Running without a goal discards the plan built for that race. Completed races stay in Past races.</p>'
-                    : '<p class="pacey-goal-change-note">Changing your goal discards the plan built for that race and rebuilds it for the new one.</p>'}
-                ${warning.synced ? '<p class="pacey-goal-change-note">Workouts you have already sent to Garmin stay on your watch — remove them there if you do not want them.</p>' : ''}
+                    ? `<p class="pacey-goal-change-note">${tr('Running without a goal discards the plan built for that race. Completed races stay in Past races.')}</p>`
+                    : `<p class="pacey-goal-change-note">${tr('Changing your goal discards the plan built for that race and rebuilds it for the new one.')}</p>`}
+                ${warning.synced ? `<p class="pacey-goal-change-note">${tr('Workouts you have already sent to Garmin stay on your watch — remove them there if you do not want them.')}</p>` : ''}
             `;
         }
         goalChangeConfirm.hidden = false;
@@ -11381,17 +11439,17 @@ document.addEventListener('DOMContentLoaded', function () {
             }
             loadSettingsAccount();
             // Real session — show disconnect button
-            settingsLogoutBtn.textContent = 'Disconnect Garmin';
+            settingsLogoutBtn.textContent = tr('Disconnect Garmin');
             settingsLogoutBtn.className = 'pacey-btn pacey-btn-danger';
         } else {
             settingsAccountToken = '';
             // Demo mode — show placeholder + connect button. Assign a
             // realistic Garmin device (Forerunner 165) rather than a
             // "Demo Device" label so the settings read naturally.
-            $('#pacey-settings-name').textContent = 'Demo Runner';
+            $('#pacey-settings-name').textContent = tr('Demo Runner');
             $('#pacey-settings-email').textContent = 'demo@example.com';
             $('#pacey-settings-device').textContent = 'Forerunner 165';
-            settingsLogoutBtn.textContent = 'Connect Garmin';
+            settingsLogoutBtn.textContent = tr('Connect Garmin');
             settingsLogoutBtn.className = 'pacey-btn pacey-btn-primary';
         }
 
@@ -11404,7 +11462,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (settingsAvatar) {
             // Copy the same avatar content as the sidebar
             if (profileImageUrl) {
-                settingsAvatar.innerHTML = `<img src="${escapeHtml(profileImageUrl)}" alt="${escapeHtml(displayName || 'Runner')}" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'"/><span class="pacey-avatar-initials" style="display:none">${escapeHtml(getInitials(displayName))}</span>`;
+                settingsAvatar.innerHTML = `<img src="${escapeHtml(profileImageUrl)}" alt="${escapeHtml(tr(displayName || 'Runner'))}" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'"/><span class="pacey-avatar-initials" style="display:none">${escapeHtml(getInitials(displayName))}</span>`;
             } else {
                 const initials = getInitials(displayName);
                 if (initials && !window.__demoMode) {
@@ -11416,14 +11474,14 @@ document.addEventListener('DOMContentLoaded', function () {
             }
         }
         if (settingsProfileName) {
-            settingsProfileName.textContent = displayName || 'Demo Runner';
+            settingsProfileName.textContent = tr(displayName || 'Demo Runner');
         }
         if (settingsProfileGoal && raceGoal) {
             settingsProfileGoal.textContent = `${goalTypeLabel(raceGoal)} — ${raceGoal.time_target}`;
         } else if (settingsProfileGoal) {
             // Explicit no-goal still says so plainly — an empty goal line
             // would read as a load failure rather than a choice.
-            settingsProfileGoal.textContent = isNoGoalMode() ? 'No race goal' : '';
+            settingsProfileGoal.textContent = isNoGoalMode() ? tr('No race goal') : '';
         }
 
         // Focus management: store the triggering element and move focus
@@ -11558,7 +11616,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (a2hsPlatformAndroid) a2hsPlatformAndroid.hidden = known ? !android : false;
         if (a2hsNote) {
             if (isInAppBrowser()) {
-                a2hsNote.textContent = 'Looks like you are in an in-app browser. Open this page in Safari (iPhone) or Chrome (Android) first — the "Add to Home Screen" option only appears there.';
+                a2hsNote.textContent = tr('Looks like you are in an in-app browser. Open this page in Safari (iPhone) or Chrome (Android) first — the "Add to Home Screen" option only appears there.');
                 a2hsNote.hidden = false;
             } else {
                 a2hsNote.hidden = true;
@@ -11769,7 +11827,7 @@ document.addEventListener('DOMContentLoaded', function () {
         setModalControlsDisabled(deleteDataConfirm, false);
         setButtonLoading(deleteDataProceed, false);
         if (failure) {
-            deleteDataError.textContent = failure;
+            deleteDataError.textContent = coach(failure);
             deleteDataError.hidden = false;
             deleteDataKeep.focus();
         } else {
@@ -11845,7 +11903,7 @@ document.addEventListener('DOMContentLoaded', function () {
             'pacey_profile_image_url', 'pacey_goal_mode', 'pacey_pace_reference',
             'pacey_race_recap_v1', 'pacey_race_history_v1', 'pacey_course_v1',
             'pacey_metrics_cache_v3', 'pacey_mileage_cache_v3',
-            'pacey_ai_radar_cache_v3', 'pacey_coach_plan_cache_v5', 'pacey_coach_prefs',
+            'pacey_ai_radar_cache_v3', 'pacey_coach_plan_cache_v5', 'pacey_coach_prefs', 'pacey_coach_zh',
         ].forEach(key => localStorage.removeItem(key));
     }
 
@@ -12067,6 +12125,11 @@ document.addEventListener('DOMContentLoaded', function () {
     const planShowMoreBtn = $('#pacey-plan-show-more');
 
     const WORKOUT_TYPES = ['Easy', 'Recovery', 'Long Run', 'Tempo', 'Intervals', 'Speedwork'];
+
+    // 'Recovery' alone is also a Garmin metric with its own Chinese name.
+    function workoutTypeName(type) {
+        return tr(siteLang.isZh && type === 'Recovery' ? 'Recovery run' : type);
+    }
 
     // Suggested workouts reuse the run-tag colour scheme, but saturated
     const WORKOUT_TAG_CLASS = {
@@ -12572,6 +12635,8 @@ document.addEventListener('DOMContentLoaded', function () {
             'Race': 'Executes the goal pace plan you have trained for',
         }[type] || 'Keeps your fitness moving forward';
 
+        // Chinese sentences follow each other without a space.
+        const gap = siteLang.isZh ? '' : ' ';
         // Week position + phase at THIS date (same math as the live path).
         let placementText = '';
         const plan = coachPlanData && coachPlanData.plan ? coachPlanData.plan : null;
@@ -12582,20 +12647,20 @@ document.addEventListener('DOMContentLoaded', function () {
             if (dayDiff >= 0) {
                 const weekIndex = Math.floor(dayDiff / 7) + 1;
                 const totalWeeks = Math.max(1, Math.ceil((plan.total_plan_days || 1) / 7));
-                placementText += ` This is week ${weekIndex} of ${totalWeeks} of the block`;
+                placementText += gap + tr('This is week {week} of {total} of the block', { week: weekIndex, total: totalWeeks });
             }
         }
         if (plan && plan.race_date) {
             const raceDate = parseDate(plan.race_date + 'T00:00:00');
             const daysLeft = Math.round((raceDate - d) / 86400000);
             const phase = mockPhase(daysLeft, plan.phase_boundaries);
-            placementText += ` — ${phase} phase, ${daysLeft} days before race day.`;
+            placementText += gap + tr('— {phase} phase, {days} days before race day.', { phase: tr(phase), days: daysLeft });
             // Race week mirrors the backend's "arrive fresh" guidance.
             if (daysLeft >= 0 && daysLeft <= 7) {
-                placementText += ' Race week — the only job is arriving at the line fresh.';
+                placementText += gap + tr('Race week — the only job is arriving at the line fresh.');
             }
         } else if (placementText) {
-            placementText += '.';
+            placementText += siteLang.isZh ? '。' : '.';
         }
 
         // Previous planned session — mirrors the live context payload.
@@ -12605,7 +12670,8 @@ document.addEventListener('DOMContentLoaded', function () {
             for (let i = idx - 1; i >= 0; i--) {
                 const pd = plan.days[i];
                 if (pd && pd.workout) {
-                    prevText = ` It follows the planned ${pd.workout.type.toLowerCase()}${pd.workout.distance_km ? ' (' + pd.workout.distance_km + ' km)' : ''}.`;
+                    const prev = { type: workoutTypeName(pd.workout.type).toLowerCase(), km: pd.workout.distance_km };
+                    prevText = gap + (prev.km ? tr('It follows the planned {type} ({km} km).', prev) : tr('It follows the planned {type}.', prev));
                     break;
                 }
             }
@@ -12627,9 +12693,12 @@ document.addEventListener('DOMContentLoaded', function () {
             const line = similar.map(s => {
                 const sec = s.avg_pace ? 1000 / s.avg_pace : null;
                 const pace = sec != null ? `${Math.floor(sec / 60)}:${String(Math.round(sec % 60)).padStart(2, '0')}/km` : '--';
-                return `${(s.start_time || '').slice(5, 10)}: ${s.distance} km @ ${pace}${s.avg_hr ? ', avg HR ' + s.avg_hr : ''}`;
-            }).join('; ');
-            similarText = ` Your recent similar run${similar.length > 1 ? 's' : ''}: ${line}.`;
+                const date = siteLang.isZh && s.start_time
+                    ? parseDate(s.start_time).toLocaleDateString(siteLang.locale, { month: 'short', day: 'numeric' })
+                    : (s.start_time || '').slice(5, 10);
+                return tr('{date}: {km} km @ {pace}', { date, km: s.distance, pace: siteLang.isZh ? pace.replace('/km', '') : pace }) + (s.avg_hr ? tr(', avg HR {hr}', { hr: s.avg_hr }) : '');
+            }).join(siteLang.isZh ? '；' : '; ');
+            similarText = gap + (similar.length > 1 ? tr('Your recent similar runs: {runs}.', { runs: line }) : tr('Your recent similar run: {runs}.', { runs: line }));
         }
 
         const effort = {
@@ -12642,7 +12711,8 @@ document.addEventListener('DOMContentLoaded', function () {
             'Race': 'hold your goal pace through halfway before pushing',
         }[type] || 'keep a steady, honest effort';
 
-        return `${purpose} — that is the session's job for race day.${placementText}${prevText}${similarText} Stay hydrated, and ${effort}.`;
+        return tr("{purpose} — that is the session's job for race day.", { purpose: tr(purpose) }) + placementText + prevText + similarText
+            + gap + tr('Stay hydrated, and {effort}.', { effort: tr(effort) });
     }
 
     function makeMockWorkout(type, zones, overrides) {
@@ -12791,7 +12861,7 @@ document.addEventListener('DOMContentLoaded', function () {
     // legible.
     function coachLoadingMarkup(text) {
         return `
-            <div class="pacey-coach-loading pacey-coach-loading--plan" role="status" aria-label="Building your plan">
+            <div class="pacey-coach-loading pacey-coach-loading--plan" role="status" aria-label="${tr('Building your plan')}">
                 <div class="pacey-plan-skeleton-border">
                     <div class="pacey-plan-skeleton-glow"></div>
                 </div>
@@ -12846,9 +12916,9 @@ document.addEventListener('DOMContentLoaded', function () {
         const title = note.querySelector('.pacey-cal-pending-title');
         if (coachPendingFailed) {
             note.classList.add('pacey-cal-pending-note--failed');
-            if (title) title.textContent = coachPendingLabel || "Couldn't build your plan";
+            if (title) title.textContent = coachPendingLabel || tr("Couldn't build your plan");
             if (progress) {
-                showLoadError(progress, 'Check your connection.', coachRetry, coachLimitMessage);
+                showLoadError(progress, tr('Check your connection.'), coachRetry, coachLimitMessage);
                 // The veil is decoration until it holds a button.
                 note.parentElement.removeAttribute('aria-hidden');
             }
@@ -12927,11 +12997,11 @@ document.addEventListener('DOMContentLoaded', function () {
         // fallback) there is no block to outline, so the loading box stays.
         const provisional = provisionalPlanData();
         if (provisional) {
-            coachPendingLabel = 'Preparing your weeks…';
+            coachPendingLabel = tr('Preparing your weeks…');
             renderCoachCalendar(provisional, { pending: true });
         } else {
             coachPendingLabel = null;
-            coachCalendarEl.innerHTML = coachLoadingMarkup('Preparing your weeks…');
+            coachCalendarEl.innerHTML = coachLoadingMarkup(tr('Preparing your weeks…'));
         }
 
         // An explicit rebuild replaces the whole block. Drop the local copy
@@ -13008,7 +13078,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     // of surfacing implementation details to the runner.
                     console.warn('Coach plan request failed:', data.error || resp.status);
                     const limited = limitMessage(resp, data);
-                    showLoadError(coachErrorEl, 'Failed to build your plan.', coachRetry, limited);
+                    showLoadError(coachErrorEl, tr('Failed to build your plan.'), coachRetry, coach(limited));
                     coachCalendarEl.innerHTML = '';
                     if (limited && previousPlan) restoreCoachPlan(previousPlan);
                     return;
@@ -13069,7 +13139,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 // so far — not which requests are in flight, so it never
                 // claims progress that has not happened yet. (Each request is
                 // one calendar week; only the first can be partial.)
-                if (i > 0) setCoachPendingLabel(`${i - failedWeeks} of ${weekStarts.length} weeks ready`);
+                if (i > 0) setCoachPendingLabel(tr('{ready} of {total} weeks ready', { ready: i - failedWeeks, total: weekStarts.length }));
                 const results = await Promise.all(batch.map(ws => fetchWeek(ws)));
                 // Superseded while this batch was in flight — leave the page
                 // and the cache to the build that replaced this one.
@@ -13137,7 +13207,7 @@ document.addEventListener('DOMContentLoaded', function () {
             // section, whose note now says the build stopped — the past
             // weeks and any weeks that did land stay readable.
             console.warn('Coach plan build failed:', err);
-            coachLimitMessage = err.limitMessage || '';
+            coachLimitMessage = coach(err.limitMessage || '');
             // Nothing of the rebuild landed — show the plan that was there.
             if (coachLimitMessage && !renderedAny && previousPlan) {
                 restoreCoachPlan(previousPlan);
@@ -13156,14 +13226,14 @@ document.addEventListener('DOMContentLoaded', function () {
                 && coachCalendarEl.querySelector('.pacey-cal-pending-note');
             if (pendingNote) {
                 coachPendingFailed = true;
-                coachPendingLabel = renderedAny ? "Some weeks didn't load" : "Couldn't build your plan";
+                coachPendingLabel = tr(renderedAny ? "Some weeks didn't load" : "Couldn't build your plan");
                 updateCoachPendingNote();
             } else {
                 coachPendingLabel = null;
                 if (!renderedAny) coachCalendarEl.innerHTML = '';
-                showLoadError(coachErrorEl, renderedAny
+                showLoadError(coachErrorEl, tr(renderedAny
                     ? 'Some weeks didn\'t load.'
-                    : 'Failed to build your plan.', coachRetry, coachLimitMessage);
+                    : 'Failed to build your plan.'), coachRetry, coachLimitMessage);
             }
         } finally {
             // Only the current build owns the in-flight flag — a superseded
@@ -13452,10 +13522,13 @@ document.addEventListener('DOMContentLoaded', function () {
             const weekOffset = Math.round((weekStartDate - planStartMonday) / dayMs / 7);
             const inSyncWindow = week[0].date === currentWeekMondayKey;
             const weekNumber = weekOffset + 1;
-            const weekLabel = weekNumber >= 1 ? `Week ${weekNumber}` : 'History';
+            const weekLabel = weekNumber >= 1 ? tr('Week {n}', { n: weekNumber }) : tr('History');
             const weekEndDate = new Date(weekStartDate);
             weekEndDate.setDate(weekStartDate.getDate() + 6);
-            const rangeLabel = `${weekStartDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} – ${weekEndDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`;
+            // 12月14日–20日: Chinese leaves the month out of the second date.
+            const rangeLabel = siteLang.isZh
+                ? `${weekStartDate.toLocaleDateString(siteLang.locale, { month: 'short', day: 'numeric' })}–${weekEndDate.toLocaleDateString(siteLang.locale, { ...(weekEndDate.getMonth() === weekStartDate.getMonth() ? {} : { month: 'short' }), day: 'numeric' })}`
+                : `${weekStartDate.toLocaleDateString(siteLang.locale, { month: 'short', day: 'numeric' })} – ${weekEndDate.toLocaleDateString(siteLang.locale, { month: 'short', day: 'numeric' })}`;
             const daysLeft = raceDateObj ? Math.round((raceDateObj - weekStartDate) / dayMs) : null;
             const phaseLabel = daysLeft != null ? phaseForDaysLeft(daysLeft, plan.phase_boundaries) : null;
             // Sendable: today/future, non-rest, with a workout, and not
@@ -13493,10 +13566,10 @@ document.addEventListener('DOMContentLoaded', function () {
                 }
             });
             const weekSummary = weekPending && !weekRuns
-                ? 'Planning…'
+                ? tr('Planning…')
                 : (weekRuns
-                    ? `${weekRuns} ${weekRuns === 1 ? 'run' : 'runs'}${weekKm > 0 ? ` · ${Math.round(weekKm)} km` : ''}`
-                    : (week[6].date < todayKey ? 'No road runs' : 'Rest week'));
+                    ? `${weekRuns === 1 ? tr('{n} run', { n: weekRuns }) : tr('{n} runs', { n: weekRuns })}${weekKm > 0 ? ` · ${Math.round(weekKm)} km` : ''}`
+                    : tr(week[6].date < todayKey ? 'No road runs' : 'Rest week'));
             const weekBodyId = `pacey-cal-week-body-${weekKey}`;
             return `
                 <div class="pacey-cal-week-block${weekPending ? ' pacey-cal-week-block--pending' : ''}" data-week-start="${weekKey}">
@@ -13504,7 +13577,7 @@ document.addEventListener('DOMContentLoaded', function () {
                             aria-expanded="${weekOpen ? 'true' : 'false'}" aria-controls="${weekBodyId}">
                         <span class="pacey-cal-week-head-main">
                             <span class="pacey-cal-week-title">${weekLabel}</span>
-                            ${phaseLabel ? `<span class="pacey-cal-week-phase">${phaseLabel}</span>` : ''}
+                            ${phaseLabel ? `<span class="pacey-cal-week-phase">${tr(phaseLabel)}</span>` : ''}
                         </span>
                         <span class="pacey-cal-week-head-sub">
                             <span class="pacey-cal-week-range">${rangeLabel}</span>
@@ -13517,8 +13590,8 @@ document.addEventListener('DOMContentLoaded', function () {
                     ${week.map(day => renderDayRow(day)).join('')}
                     ${showButton ? `
                     <div class="pacey-cal-week-send">
-                        <button type="button" class="pacey-btn pacey-btn-primary pacey-cal-week-send-btn" data-week-start="${week[0].date}" title="Sync this week's workouts to Garmin">
-                            <span class="pacey-btn-text">Sync to Garmin</span>
+                        <button type="button" class="pacey-btn pacey-btn-primary pacey-cal-week-send-btn" data-week-start="${week[0].date}" title="${tr("Sync this week's workouts to Garmin")}">
+                            <span class="pacey-btn-text">${tr('Sync to Garmin')}</span>
                             <span class="pacey-btn-spinner" hidden></span>
                         </button>
                         <span class="pacey-coach-schedule-status" hidden></span>
@@ -13543,15 +13616,15 @@ document.addEventListener('DOMContentLoaded', function () {
             const pastRuns = historyWeeks.flatMap(week => week.flatMap(day => day.history));
             const pastKm = pastRuns.reduce((sum, r) => sum + (Number(r.distance) || 0), 0);
             const summary = [
-                `${historyWeeks.length} earlier ${historyWeeks.length === 1 ? 'week' : 'weeks'}`,
-                `${pastRuns.length} ${pastRuns.length === 1 ? 'run' : 'runs'}`,
+                historyWeeks.length === 1 ? tr('{n} earlier week', { n: historyWeeks.length }) : tr('{n} earlier weeks', { n: historyWeeks.length }),
+                pastRuns.length === 1 ? tr('{n} run', { n: pastRuns.length }) : tr('{n} runs', { n: pastRuns.length }),
                 `${Math.round(pastKm)} km`,
             ].join(' · ');
             historyHtml = `
                 <button class="pacey-cal-history-toggle" id="pacey-cal-history-toggle" type="button"
                         aria-expanded="${planHistoryOpen ? 'true' : 'false'}" aria-controls="pacey-cal-history-body">
                     <span class="pacey-cal-history-summary">${summary}</span>
-                    <span class="pacey-cal-history-action">${planHistoryOpen ? 'Hide' : 'Show'}
+                    <span class="pacey-cal-history-action">${tr(planHistoryOpen ? 'Hide' : 'Show')}
                         <svg class="pacey-cal-history-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
                     </span>
                 </button>
@@ -13564,7 +13637,7 @@ document.addEventListener('DOMContentLoaded', function () {
         coachCalendarEl.innerHTML = historyHtml + planWeeks.map(renderWeekBlock).join('') + (pending && coachPendingLabel !== null ? `
                 <div class="pacey-cal-pending-veil" aria-hidden="true">
                     <div class="pacey-cal-pending-note">
-                        <span class="pacey-cal-pending-title">Building your plan</span>
+                        <span class="pacey-cal-pending-title">${tr('Building your plan')}</span>
                         <span class="pacey-cal-pending-progress"></span>
                     </div>
                 </div>` : '');
@@ -13593,7 +13666,7 @@ document.addEventListener('DOMContentLoaded', function () {
             // Older weeks only make sense once the folded history is open.
             planHasOlderHistory = hasOlder;
             planShowMoreBtn.hidden = !hasOlder || !planHistoryOpen;
-            planShowMoreBtn.textContent = 'Show more';
+            planShowMoreBtn.textContent = tr('Show more');
             planShowMoreBtn.disabled = false;
         }
     }
@@ -13660,18 +13733,18 @@ document.addEventListener('DOMContentLoaded', function () {
         if (postRace.isPostRace) {
             if (planRouteEl) planRouteEl.hidden = true;
             if (planRaceSkeletonEl) planRaceSkeletonEl.hidden = true;
-            planRaceNameEl.textContent = (raceGoal && raceGoal.race_name) || 'Your race';
+            planRaceNameEl.textContent = (raceGoal && raceGoal.race_name) || tr('Your race');
             planRaceMetaEl.textContent = [
                 raceGoal ? goalDistanceLabel(raceGoal) : '',
                 raceGoal && raceGoal.race_date
-                    ? new Date(raceGoal.race_date + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+                    ? new Date(raceGoal.race_date + 'T00:00:00').toLocaleDateString(siteLang.locale, { month: 'short', day: 'numeric' })
                     : '',
                 // While the activity lookup is in flight the card says so;
                 // a landed lookup with no match states that plainly rather
                 // than implying a finish the data doesn't have.
                 postRace.detected
-                    ? `${formatFinishTime((postRace.raceResult.duration_min || 0) * 60)} finish`
-                    : (postRace.pending ? 'Checking for a race result' : 'No race result linked'),
+                    ? tr('{time} finish', { time: formatFinishTime((postRace.raceResult.duration_min || 0) * 60) })
+                    : tr(postRace.pending ? 'Checking for a race result' : 'No race result linked'),
                 raceVerdict(postRace),
             ].filter(Boolean).join(' · ');
             // The drawer showed the paces the block was built around, and the
@@ -13699,24 +13772,24 @@ document.addEventListener('DOMContentLoaded', function () {
             return;
         }
         const fitness = plan.fitness || {};
-        planRaceNameEl.textContent = raceGoal.race_name || 'Your goal race';
+        planRaceNameEl.textContent = raceGoal.race_name || tr('Your goal race');
         const phaseLabel = String(plan.race_phase || 'build').replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
         const raceDateLabel = raceGoal.race_date
-            ? new Date(raceGoal.race_date + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+            ? new Date(raceGoal.race_date + 'T00:00:00').toLocaleDateString(siteLang.locale, { month: 'short', day: 'numeric' })
             : '';
         // The countdown leads the meta line as the card's one big number
         // (the way race apps put "weeks to your A race" first); distance,
         // goal pace and date follow as supporting detail.
         const countdown = daysToRace === 0
-            ? '<span class="pacey-plan-race-countdown">Race day</span>'
-            : `<span class="pacey-plan-race-countdown">${daysToRace} ${daysToRace === 1 ? 'day' : 'days'}</span> to go`;
-        const distanceAtPace = [
-            goalDistanceLabel(raceGoal),
-            fitness.goal_pace ? `at ${fitness.goal_pace}/km` : '',
-        ].filter(Boolean).join(' ');
+            ? `<span class="pacey-plan-race-countdown">${tr('Race day')}</span>`
+            : tr('{days} to go', { days: `<span class="pacey-plan-race-countdown">${daysToRace === 1 ? tr('{n} day', { n: daysToRace }) : tr('{n} days', { n: daysToRace })}</span>` });
+        const goalDistance = goalDistanceLabel(raceGoal);
+        const distanceAtPace = !fitness.goal_pace ? goalDistance
+            : goalDistance ? tr('{distance} at {pace}/km', { distance: goalDistance, pace: fitness.goal_pace })
+            : tr('at {pace}/km', { pace: fitness.goal_pace });
         planRaceMetaEl.innerHTML = [
             countdown,
-            escapeHtml(`${phaseLabel} phase`),
+            escapeHtml(tr(phaseLabel + ' phase')),
             escapeHtml(distanceAtPace),
             escapeHtml(raceDateLabel),
         ].filter(Boolean).join(' · ');
@@ -13774,7 +13847,11 @@ document.addEventListener('DOMContentLoaded', function () {
         const taperStart = offset(b.taper_days);
         const sharpenStart = offset(b.taper_days + b.sharpen_days);
         const specStart = offset(b.taper_days + b.sharpen_days + (b.specificity_days || 0));
-        const short = (d) => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+        const short = (d) => d.toLocaleDateString(siteLang.locale, { month: 'short', day: 'numeric' });
+        // On the sketch itself Chinese dates are plain numbers (1/10), and sit a
+        // little lower, because its characters are wider and taller.
+        const mark = (d) => (siteLang.isZh ? d.toLocaleDateString(siteLang.locale, { month: 'numeric', day: 'numeric' }) : short(d));
+        const dateDrop = siteLang.isZh ? 17 : 14;
         const checkpoints = [
             { name: 'specificity', date: specStart, show: (b.specificity_days || 0) > 0 },
             { name: 'sharpen', date: sharpenStart, show: b.sharpen_days > 0 },
@@ -13812,13 +13889,13 @@ document.addEventListener('DOMContentLoaded', function () {
             // Flip a label above when it would land on "you're here".
             const above = i % 2 === 0 || Math.abs(p.x - here.x) < 56;
             const passed = c.date <= today;
-            const ly = above ? p.y - 26 : p.y + 28;
+            const ly = above ? p.y - 12 - dateDrop : p.y + 28;
             return `
                 <g class="pacey-route-checkpoint${passed ? ' is-passed' : ''}">
                     <line class="pacey-route-tick" x1="${p.x.toFixed(1)}" y1="${p.y.toFixed(1)}" x2="${p.x.toFixed(1)}" y2="${(above ? p.y - 10 : p.y + 10).toFixed(1)}"/>
                     <circle class="pacey-route-ring" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="4.5"/>
-                    <text class="pacey-route-label" x="${clampX(p.x).toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="middle">${c.name}</text>
-                    <text class="pacey-route-date" x="${clampX(p.x).toFixed(1)}" y="${(ly + 14).toFixed(1)}" text-anchor="middle">${short(c.date)}</text>
+                    <text class="pacey-route-label" x="${clampX(p.x).toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="middle">${tr(c.name)}</text>
+                    <text class="pacey-route-date" x="${clampX(p.x).toFixed(1)}" y="${(ly + dateDrop).toFixed(1)}" text-anchor="middle">${mark(c.date)}</text>
                 </g>`;
         }).join('');
 
@@ -13829,13 +13906,16 @@ document.addEventListener('DOMContentLoaded', function () {
             const nextMark = checkpoints.find(c => c.date > today);
             const phaseName = String(phaseNow || 'build').replace(/_/g, ' ');
             planBlockSubEl.textContent = [
-                `${phaseName.charAt(0).toUpperCase()}${phaseName.slice(1)} phase`,
-                nextMark ? `${nextMark.name} starts ${short(nextMark.date)}` : `race ${short(race)}`,
+                tr(phaseName.charAt(0).toUpperCase() + phaseName.slice(1) + ' phase'),
+                nextMark ? tr('{phase} starts {date}', { phase: tr(nextMark.name), date: short(nextMark.date) }) : tr('race {date}', { date: short(race) }),
             ].join(' · ');
         }
         planRouteEl.innerHTML = `
             <svg class="pacey-route-svg" viewBox="0 0 ${W} ${H}" role="img"
-                 aria-label="${escapeHtml(`You are in the ${phaseNow} phase, ${plan.days_to_race != null ? plan.days_to_race : Math.round((race - today) / dayMs)} days to race.${checkpoints.map(c => ` ${c.name} starts ${short(c.date)}.`).join('')}`)}">
+                 aria-label="${escapeHtml([
+                    tr('You are in the {phase} phase, {n} days to race.', { phase: tr(phaseNow), n: plan.days_to_race != null ? plan.days_to_race : Math.round((race - today) / dayMs) }),
+                    ...checkpoints.map(c => tr('{phase} starts {date}.', { phase: tr(c.name), date: short(c.date) })),
+                ].join(siteLang.isZh ? '' : ' '))}">
                 <defs>
                     <filter id="${filterId}" x="-5%" y="-20%" width="110%" height="140%">
                         <feTurbulence type="fractalNoise" baseFrequency="0.04" numOctaves="2" seed="3"/>
@@ -13846,13 +13926,13 @@ document.addEventListener('DOMContentLoaded', function () {
                     <path class="pacey-route-ahead" d="${pathFor(fToday, 1)}"/>
                     <path class="pacey-route-walked" d="${pathFor(0, fToday)}"/>
                 </g>
-                <text class="pacey-route-date pacey-route-date--start" x="${x0}" y="${(pt(0).y - 10).toFixed(1)}">2 wks ago</text>
+                <text class="pacey-route-date pacey-route-date--start" x="${x0}" y="${(pt(0).y - 10).toFixed(1)}">${tr('2 wks ago')}</text>
                 ${marks}
                 <g class="pacey-route-finish" transform="translate(${end.x.toFixed(1)} ${end.y.toFixed(1)})">
                     <line class="pacey-route-pole" x1="0" y1="0" x2="0" y2="-24"/>
                     <path class="pacey-route-flag" d="M0 -24 L15 -20 L0 -15 Z"/>
-                    <text class="pacey-route-label" x="2" y="19" text-anchor="middle">race</text>
-                    <text class="pacey-route-date" x="2" y="33" text-anchor="middle">${short(race)}</text>
+                    <text class="pacey-route-label" x="2" y="19" text-anchor="middle">${tr('race')}</text>
+                    <text class="pacey-route-date" x="2" y="${19 + dateDrop}" text-anchor="middle">${mark(race)}</text>
                 </g>
                 <g class="pacey-route-here">
                     <g filter="url(#${filterId})">
@@ -13860,7 +13940,7 @@ document.addEventListener('DOMContentLoaded', function () {
                                  transform="rotate(-12 ${here.x.toFixed(1)} ${here.y.toFixed(1)})"/>
                     </g>
                     <circle class="pacey-route-here-dot" cx="${here.x.toFixed(1)}" cy="${here.y.toFixed(1)}" r="3.2"/>
-                    <text class="pacey-route-here-label" x="${clampX(here.x).toFixed(1)}" y="${(here.y + 32).toFixed(1)}" text-anchor="middle">you're here</text>
+                    <text class="pacey-route-here-label" x="${clampX(here.x).toFixed(1)}" y="${(here.y + 32).toFixed(1)}" text-anchor="middle">${tr("you're here")}</text>
                 </g>
             </svg>`;
         planRouteEl.hidden = false;
@@ -13879,7 +13959,7 @@ document.addEventListener('DOMContentLoaded', function () {
             || (fitness.current_easy_pace ? `≈${fitness.current_easy_pace}` : '--');
         const fastLabel = fitness.current_quality_range
             || (fitness.current_quality_pace ? `≈${fitness.current_quality_pace}` : '--');
-        planFitnessSummaryEl.textContent = `Long ${easyLabel} · Speed ${fastLabel} · Goal ${fitness.goal_pace || '--'}`;
+        planFitnessSummaryEl.textContent = tr('Long {long} · Speed {speed} · Goal {goal}', { long: easyLabel, speed: fastLabel, goal: fitness.goal_pace || '--' });
         // The ruler says the same thing as the summary line, drawn; the text
         // summary stays only as the fallback when the ruler can't be drawn.
         const rulerDrawn = renderPaceRuler(fitness);
@@ -13892,13 +13972,13 @@ document.addEventListener('DOMContentLoaded', function () {
         const fastRuns = (fitness.current_quality_runs || []).length;
         const longFrom = fitness.long_run_min_km;
         planPaceEasyNoteEl.textContent = easyRuns
-            ? (longFrom ? `Your recent runs of ${longFrom} km or more, at any pace.`
-                : 'No long runs yet, so these are your easy runs.')
-            : 'No recent easy runs — goal-based reference only.';
+            ? (longFrom ? tr('Your recent runs of {km} km or more, at any pace.', { km: longFrom })
+                : tr('No long runs yet, so these are your easy runs.'))
+            : tr('No recent easy runs — goal-based reference only.');
         planPaceEasyNoteEl.hidden = false;
         planPaceFastNoteEl.textContent = fastRuns
-            ? (longFrom ? `Your recent faster runs under ${longFrom} km.` : 'Your recent faster runs.')
-            : 'No recent speedwork yet.';
+            ? (longFrom ? tr('Your recent faster runs under {km} km.', { km: longFrom }) : tr('Your recent faster runs.'))
+            : tr('No recent speedwork yet.');
         planPaceFastNoteEl.hidden = false;
         planFitnessEl.hidden = false;
     }
@@ -13981,18 +14061,18 @@ document.addEventListener('DOMContentLoaded', function () {
             const refRight = rx > W / 2;
             const diff = r.median != null ? Math.round(r.median - r.ref) : null;
             let gap = '';
-            if (diff != null) gap = diff > 2 ? `${diff}s to go` : diff >= -2 ? 'on the mark' : `${-diff}s quicker`;
+            if (diff != null) gap = diff > 2 ? tr('{n}s to go', { n: diff }) : diff >= -2 ? tr('on the mark') : tr('{n}s quicker', { n: -diff });
             const gapBehind = diff != null && diff > r.behindAt;
             // The gap sits beside the band on whichever side has room.
             const gapAtFastEnd = xe + 8 < W - 70;
             return `
-                <text class="pacey-ruler-row-label" x="${x0 - 10}" y="${y - 24}">${r.label}</text>
+                <text class="pacey-ruler-row-label" x="${x0 - 10}" y="${y - 24}">${tr(r.label)}</text>
                 <g filter="url(#pacey-ruler-rough)">
                     <rect class="pacey-ruler-band" x="${f1(xs)}" y="${y - 7}" width="${f1(Math.max(6, xe - xs))}" height="14" rx="6"/>
                     ${hatch.length ? `<path class="pacey-ruler-hatch" d="${hatch.join(' ')}"/>` : ''}
                 </g>
                 <line class="pacey-ruler-ref" x1="${f1(rx)}" y1="${y - 13}" x2="${f1(rx)}" y2="${y + 13}"/>
-                <text class="pacey-ruler-ref-label" x="${f1(rx + (refRight ? -4 : 4))}" y="${y + 28}" text-anchor="${refRight ? 'end' : 'start'}">${r.refName} ${secToPaceStr(r.ref)}</text>
+                <text class="pacey-ruler-ref-label" x="${f1(rx + (refRight ? -4 : 4))}" y="${y + 28}" text-anchor="${refRight ? 'end' : 'start'}">${tr(r.refName)} ${secToPaceStr(r.ref)}</text>
                 ${gap ? `<text class="pacey-ruler-gap${gapBehind ? ' pacey-ruler-gap--behind' : ''}" x="${f1(gapAtFastEnd ? Math.max(xe, rx) + 8 : xs - 8)}" y="${y + 5}" text-anchor="${gapAtFastEnd ? 'start' : 'end'}">${gap}</text>` : ''}`;
         }).join('');
 
@@ -14006,8 +14086,9 @@ document.addEventListener('DOMContentLoaded', function () {
             if (major) ticks += `<text class="pacey-ruler-axis-label" x="${f1(x(sec))}" y="${axisY + 16}" text-anchor="middle">${secToPaceStr(sec)}</text>`;
         }
         const gx = x(goal);
-        const aria = `Long runs ${secToPaceStr(longRange[0])} to ${secToPaceStr(longRange[1])} per km against a ${secToPaceStr(base)} aerobic base. `
-            + `Speed work ${secToPaceStr(fastRange[0])} to ${secToPaceStr(fastRange[1])} per km against a ${secToPaceStr(tempo)} goal tempo. Goal pace ${secToPaceStr(goal)}.`;
+        const aria = tr('Long runs {from} to {to} per km against a {base} aerobic base.', { from: secToPaceStr(longRange[0]), to: secToPaceStr(longRange[1]), base: secToPaceStr(base) })
+            + (siteLang.isZh ? '' : ' ')
+            + tr('Speed work {from} to {to} per km against a {tempo} goal tempo. Goal pace {goal}.', { from: secToPaceStr(fastRange[0]), to: secToPaceStr(fastRange[1]), tempo: secToPaceStr(tempo), goal: secToPaceStr(goal) });
 
         planRulerEl.innerHTML = `
             <svg class="pacey-ruler-svg" viewBox="0 0 ${W} 204" role="img" aria-label="${escapeHtml(aria)}">
@@ -14024,8 +14105,8 @@ document.addEventListener('DOMContentLoaded', function () {
                     <line x1="0" y1="0" x2="0" y2="-20"/>
                     <path d="M0 -20 L12 -16 L0 -12 Z"/>
                 </g>
-                <text class="pacey-ruler-axis-label" x="${x0 - 4}" y="${axisY + 30}">← slower</text>
-                <text class="pacey-ruler-axis-label" x="${x1 + 4}" y="${axisY + 30}" text-anchor="end">faster →</text>
+                <text class="pacey-ruler-axis-label" x="${x0 - 4}" y="${axisY + 30}">${tr('← slower')}</text>
+                <text class="pacey-ruler-axis-label" x="${x1 + 4}" y="${axisY + 30}" text-anchor="end">${tr('faster →')}</text>
             </svg>`;
         planRulerEl.hidden = false;
         return true;
@@ -14050,14 +14131,14 @@ document.addEventListener('DOMContentLoaded', function () {
             const parts = d.date.split('-').map(Number);
             const dateObj = new Date(parts[0], parts[1] - 1, parts[2]);
             const when = d.date === todayKey
-                ? 'Today'
-                : dateObj.toLocaleDateString('en-US', { weekday: 'short' });
-            const dayLabel = dateObj.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+                ? tr('Today')
+                : dateObj.toLocaleDateString(siteLang.locale, { weekday: 'short' });
+            const dayLabel = dateObj.toLocaleDateString(siteLang.locale, { month: 'short', day: 'numeric' });
             const tagClass = WORKOUT_TAG_CLASS[w.type] || 'pacey-run-tag--easy';
             const pace = w.target_pace_min_per_km || '--';
             return `
                 <button class="pacey-plan-next-item" type="button" data-date="${escapeHtml(d.date)}"
-                        aria-label="${escapeHtml(`${when} ${dayLabel}: ${formatWorkoutTitle(w.title || w.type)}. Show in calendar`)}">
+                        aria-label="${escapeHtml(tr('{day} {date}: {workout}. Show in calendar', { day: when, date: dayLabel, workout: formatWorkoutTitle(w.title || w.type) }))}">
                     <span class="pacey-plan-next-when">
                         <span class="pacey-plan-next-dow">${when}</span>
                         <span class="pacey-plan-next-date">${dayLabel}</span>
@@ -14066,7 +14147,7 @@ document.addEventListener('DOMContentLoaded', function () {
                         <span class="pacey-cal-card-body">
                             <span class="pacey-cal-card-title-row">
                                 <span class="pacey-cal-card-title">${escapeHtml(formatWorkoutTitle(w.title || w.type))}</span>
-                                <span class="pacey-run-tag ${tagClass}">${escapeHtml(w.type)}</span>
+                                <span class="pacey-run-tag ${tagClass}">${escapeHtml(workoutTypeName(w.type))}</span>
                             </span>
                             <span class="pacey-cal-card-row">
                                 <span class="pacey-cal-card-meta">${w.distance_km ? `${escapeHtml(planKm(w.distance_km))} km · ` : ''}${escapeHtml(pace)}/km</span>
@@ -14076,8 +14157,8 @@ document.addEventListener('DOMContentLoaded', function () {
                 </button>`;
         }).join('');
         planNextEl.innerHTML = `
-            <span class="pacey-plan-next-title">Up next</span>
-            ${todayRest ? '<span class="pacey-plan-next-sub">Today is a rest day.</span>' : ''}
+            <span class="pacey-plan-next-title">${tr('Up next')}</span>
+            ${todayRest ? `<span class="pacey-plan-next-sub">${tr('Today is a rest day.')}</span>` : ''}
             <div class="pacey-plan-next-list">${slips}</div>`;
         planNextEl.hidden = false;
     }
@@ -14136,7 +14217,7 @@ document.addEventListener('DOMContentLoaded', function () {
             toggle.setAttribute('aria-expanded', planHistoryOpen ? 'true' : 'false');
             setDisclosureExpanded($('#pacey-cal-history-body'), planHistoryOpen, toggle);
             const action = toggle.querySelector('.pacey-cal-history-action');
-            if (action && action.firstChild) action.firstChild.textContent = planHistoryOpen ? 'Hide ' : 'Show ';
+            if (action && action.firstChild) action.firstChild.textContent = `${tr(planHistoryOpen ? 'Hide' : 'Show')} `;
             // Re-gate Show more without re-rendering the calendar (a
             // re-render would cut the opening transition short).
             if (planShowMoreBtn) planShowMoreBtn.hidden = !planHasOlderHistory || !planHistoryOpen;
@@ -14153,7 +14234,7 @@ document.addEventListener('DOMContentLoaded', function () {
     function buildFitnessRunRows(runs) {
         return runs.map(r => {
             const date = r.date
-                ? new Date(r.date + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+                ? new Date(r.date + 'T00:00:00').toLocaleDateString(siteLang.locale, { month: 'short', day: 'numeric' })
                 : '--';
             const pace = r.avg_pace ? formatPace(r.avg_pace) : '--';
             const dist = r.distance != null ? `${r.distance} km` : '';
@@ -14161,9 +14242,9 @@ document.addEventListener('DOMContentLoaded', function () {
             return `
                 <li>
                     <button class="pacey-plan-fitness-run" type="button" data-activity-id="${escapeHtml(String(id))}"
-                            aria-label="View ${escapeHtml(r.name || 'Run')} in activities">
+                            aria-label="${tr('View {name} in activities', { name: escapeHtml(tr(r.name || 'Run')) })}">
                         <span class="pacey-plan-fitness-run-date">${date}</span>
-                        <span class="pacey-plan-fitness-run-name">${escapeHtml(r.name || 'Run')}</span>
+                        <span class="pacey-plan-fitness-run-name">${escapeHtml(tr(r.name || 'Run'))}</span>
                         <span class="pacey-plan-fitness-run-meta">${escapeHtml(dist)}${dist ? ' · ' : ''}${pace}/km</span>
                         <svg class="pacey-plan-fitness-run-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="9 6 15 12 9 18"/></svg>
                     </button>
@@ -14228,7 +14309,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 const expanded = el.dataset.expanded === 'true';
                 el.dataset.expanded = expanded ? 'false' : 'true';
                 animateHeight(el, () => el.classList.toggle('is-clamped', expanded));
-                btn.textContent = expanded ? 'More' : 'Less';
+                btn.textContent = tr(expanded ? 'More' : 'Less');
                 btn.setAttribute('aria-expanded', expanded ? 'false' : 'true');
             });
             el.insertAdjacentElement('afterend', btn);
@@ -14242,7 +14323,7 @@ document.addEventListener('DOMContentLoaded', function () {
         }
         btn.hidden = el.dataset.overflows !== 'true';
         const expanded = el.dataset.expanded === 'true';
-        btn.textContent = expanded ? 'Less' : 'More';
+        btn.textContent = tr(expanded ? 'Less' : 'More');
         btn.setAttribute('aria-expanded', expanded ? 'true' : 'false');
     }
     window.addEventListener('resize', syncTrajectoryWhyClamp);
@@ -14269,11 +14350,11 @@ document.addEventListener('DOMContentLoaded', function () {
         const labels = { on_track: 'On track', behind: 'Behind plan', ahead: 'Ahead of plan', mixed: 'Not proven' };
         if (planRaceStampEl) {
             planRaceStampEl.className = `pacey-plan-race-stamp pacey-plan-race-stamp--${t.status}`;
-            planRaceStampEl.textContent = labels[t.status] || 'On track';
+            planRaceStampEl.textContent = tr(labels[t.status] || 'On track');
             planRaceStampEl.hidden = false;
         }
         if (planTrajectoryWhyEl) {
-            planTrajectoryWhyEl.textContent = t.note || '';
+            planTrajectoryWhyEl.textContent = coach(t.note || '');
             planTrajectoryWhyEl.hidden = !t.note;
             // New text starts clamped; the More button only appears if it
             // actually overflows three lines.
@@ -14288,8 +14369,8 @@ document.addEventListener('DOMContentLoaded', function () {
         const canRebuild = !!t.rebuild;
         planTrajectoryEl.className = `pacey-plan-trajectory pacey-plan-trajectory--${t.status}`;
         planTrajectoryEl.innerHTML = `
-            <span class="pacey-plan-trajectory-note">Your paces have moved since this block was built.</span>
-            ${canRebuild ? '<button class="pacey-btn pacey-btn-secondary pacey-btn-inline pacey-plan-trajectory-rebuild" type="button">Rebuild remaining block</button>' : ''}
+            <span class="pacey-plan-trajectory-note">${tr('Your paces have moved since this block was built.')}</span>
+            ${canRebuild ? `<button class="pacey-btn pacey-btn-secondary pacey-btn-inline pacey-plan-trajectory-rebuild" type="button">${tr('Rebuild remaining block')}</button>` : ''}
         `;
         planTrajectoryEl.hidden = false;
     }
@@ -14313,7 +14394,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (lastInsightPlanStart === plan.plan_start) return;
         lastInsightPlanStart = plan.plan_start;
         if (window.__demoMode) {
-            planInsightEl.textContent = 'Your recent long runs sit right at the shape this goal needs — this week keeps the engine ticking with easy miles and one quality touch.';
+            planInsightEl.textContent = tr('Your recent long runs sit right at the shape this goal needs — this week keeps the engine ticking with easy miles and one quality touch.');
             planInsightEl.hidden = false;
             return;
         }
@@ -14335,7 +14416,8 @@ document.addEventListener('DOMContentLoaded', function () {
             const resp = await apiCall('POST', 'coach-plan', { action: 'insight', kind: 'plan', context });
             const data = await resp.json();
             if (resp.ok && data.insight) {
-                planInsightEl.textContent = data.insight;
+                await coachReady([data.insight]);
+                planInsightEl.textContent = coach(data.insight);
                 fadeInContent(planInsightEl);
             } else {
                 planInsightEl.hidden = true;
@@ -14349,8 +14431,8 @@ document.addEventListener('DOMContentLoaded', function () {
         // Date label derived from the string directly to avoid timezone shifts
         const parts = day.date.split('-').map(Number);
         const dayNum = parts[2];
-        const dow = new Date(parts[0], parts[1] - 1, parts[2]).toLocaleDateString('en-US', { weekday: 'short' });
-        const monthShort = new Date(parts[0], parts[1] - 1, 1).toLocaleDateString('en-US', { month: 'short' });
+        const dow = new Date(parts[0], parts[1] - 1, parts[2]).toLocaleDateString(siteLang.locale, { weekday: 'short' });
+        const monthShort = new Date(parts[0], parts[1] - 1, 1).toLocaleDateString(siteLang.locale, { month: 'short' });
         const todayKey = localDateKey(demoClockNow());
         const isPast = day.date < todayKey;
         const isToday = day.date === todayKey;
@@ -14364,8 +14446,8 @@ document.addEventListener('DOMContentLoaded', function () {
         const settled = isPast && runsKnownOn(day.date);
         const hasWorkout = !!day.plan && !day.plan.is_rest && !!day.plan.workout;
         // Trail runs stay out of the plan history, but their day was no rest day.
-        const line = trailKm > 0 ? `Trail run · ${planKm(trailKm)} km`
-            : !ran && !hasWorkout && !day.pending && (day.plan || settled) ? 'Rest' : '';
+        const line = trailKm > 0 ? `${tr('Trail run')} · ${planKm(trailKm)} km`
+            : !ran && !hasWorkout && !day.pending && (day.plan || settled) ? tr('Rest') : '';
         if (line) cards.push(dayLineHtml(line));
         if (hasWorkout && !(isPast && ran)) cards.push(renderPlanCard(day.plan, settled));
         // A day still waiting for its workout gets a blank slip the size of a
@@ -14375,7 +14457,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 <div class="pacey-cal-card-body">
                     <div class="pacey-cal-card-title-row">
                         <span class="pacey-cal-card-title">${skeletonWord(11)}</span>
-                        <span class="pacey-run-tag pacey-skeleton-solid">Easy</span>
+                        <span class="pacey-run-tag pacey-skeleton-solid">${tr('Easy')}</span>
                     </div>
                     <div class="pacey-cal-card-row"><span class="pacey-cal-card-meta">${skeletonWord(15)}</span></div>
                 </div>
@@ -14433,14 +14515,14 @@ document.addEventListener('DOMContentLoaded', function () {
             <div class="pacey-cal-card pacey-cal-card--past">
                 <div class="pacey-cal-card-body">
                     <div class="pacey-cal-card-title-row">
-                        <span class="pacey-cal-card-title">${escapeHtml(r.name || 'Run')}</span>
+                        <span class="pacey-cal-card-title">${escapeHtml(tr(r.name || 'Run'))}</span>
                         <span class="pacey-run-tag ${tagClass}">${escapeHtml(runTagName(r.run_tag))}</span>
                     </div>
                     <div class="pacey-cal-card-row">
                         <span class="pacey-cal-card-meta">${r.distance} km · ${pace}/km</span>
                     </div>
                 </div>
-                <svg class="pacey-pencil pacey-cal-done" viewBox="0 0 26 24" role="img" aria-label="Done" focusable="false"><path pathLength="100" d="M3 13 C 6 15, 8 18, 10 21 C 13 13, 18 7, 24 2"/></svg>
+                <svg class="pacey-pencil pacey-cal-done" viewBox="0 0 26 24" role="img" aria-label="${tr('Done')}" focusable="false"><path pathLength="100" d="M3 13 C 6 15, 8 18, 10 21 C 13 13, 18 7, 24 2"/></svg>
             </div>
         `;
     }
@@ -14450,6 +14532,7 @@ document.addEventListener('DOMContentLoaded', function () {
     // ("6 x 400m") untouched. Already-capitalised words are left alone.
     function formatWorkoutTitle(title) {
         if (!title) return title;
+        if (siteLang.isZh) return coach(title === 'Recovery' ? 'Recovery run' : title);
         return title.replace(/\b[a-z][a-z']*/g, (word) => (
             word === 'x' ? word : word[0].toUpperCase() + word.slice(1)
         ));
@@ -14475,30 +14558,30 @@ document.addEventListener('DOMContentLoaded', function () {
             return `
                 <div class="pacey-cal-card pacey-cal-card--editing">
                     <div class="pacey-cal-card-top">
-                        <span class="pacey-run-tag ${tagClass}">${escapeHtml(w.type)}</span>
-                        ${synced ? '<span class="pacey-plan-scheduled-badge">Synced</span>' : ''}
+                        <span class="pacey-run-tag ${tagClass}">${escapeHtml(workoutTypeName(w.type))}</span>
+                        ${synced ? `<span class="pacey-plan-scheduled-badge">${tr('Synced')}</span>` : ''}
                     </div>
                     <div class="pacey-plan-controls">
                         <label class="pacey-plan-control">
-                            <span class="pacey-plan-control-label">Type</span>
+                            <span class="pacey-plan-control-label">${tr('Type')}</span>
                             <select data-field="type" data-date="${d.date}">
-                                ${WORKOUT_TYPES.map(t => `<option ${t === w.type ? 'selected' : ''}>${t}</option>`).join('')}
+                                ${WORKOUT_TYPES.map(t => `<option value="${t}" ${t === w.type ? 'selected' : ''}>${workoutTypeName(t)}</option>`).join('')}
                             </select>
                         </label>
                         <label class="pacey-plan-control">
-                            <span class="pacey-plan-control-label">Distance (km)</span>
+                            <span class="pacey-plan-control-label">${tr('Distance (km)')}</span>
                             <input type="number" data-field="distance_km" data-date="${d.date}" value="${escapeHtml(w.distance_km == null ? '' : planKm(w.distance_km))}" min="0" step="0.5">
                         </label>
                         <label class="pacey-plan-control">
-                            <span class="pacey-plan-control-label">Duration (min)</span>
+                            <span class="pacey-plan-control-label">${tr('Duration (min)')}</span>
                             <input type="number" data-field="duration_min" data-date="${d.date}" value="${escapeHtml(w.duration_min)}" min="0" step="5">
                         </label>
                     </div>
-                    <p class="pacey-cal-card-pace">Target pace: ${escapeHtml(pace)}/km</p>
-                    <p class="pacey-cal-card-desc">${escapeHtml(w.description || '')}</p>
+                    <p class="pacey-cal-card-pace">${tr('Target pace: {pace}/km', { pace: escapeHtml(pace) })}</p>
+                    <p class="pacey-cal-card-desc">${escapeHtml(coach(w.description || ''))}</p>
                     <div class="pacey-cal-card-actions">
-                        <button class="pacey-cal-save-btn" type="button" data-action="save" data-date="${d.date}">Done</button>
-                        <button class="pacey-cal-rest-toggle" type="button" data-action="mark-rest" data-date="${d.date}">Rest day</button>
+                        <button class="pacey-cal-save-btn" type="button" data-action="save" data-date="${d.date}">${tr('Done')}</button>
+                        <button class="pacey-cal-rest-toggle" type="button" data-action="mark-rest" data-date="${d.date}">${tr('Rest day')}</button>
                     </div>
                 </div>
             `;
@@ -14506,15 +14589,15 @@ document.addEventListener('DOMContentLoaded', function () {
 
         return `
             <div class="pacey-cal-card pacey-cal-card--suggested ${missed ? 'pacey-cal-card--missed' : synced ? 'pacey-cal-card--scheduled' : ''}" draggable="true" role="button" tabindex="0" data-action="view" data-date="${d.date}">
-                <span class="pacey-drag-handle" title="Drag to rearrange" aria-hidden="true">
+                <span class="pacey-drag-handle" title="${tr('Drag to rearrange')}" aria-hidden="true">
                     <svg width="12" height="16" viewBox="0 0 12 16" fill="currentColor"><circle cx="4" cy="2" r="1.5"/><circle cx="8" cy="2" r="1.5"/><circle cx="4" cy="8" r="1.5"/><circle cx="8" cy="8" r="1.5"/><circle cx="4" cy="14" r="1.5"/><circle cx="8" cy="14" r="1.5"/></svg>
                 </span>
                 <div class="pacey-cal-card-body">
                     <div class="pacey-cal-card-title-row">
                         <span class="pacey-cal-card-title">${escapeHtml(formatWorkoutTitle(w.title || w.type))}</span>
-                        <span class="pacey-run-tag ${tagClass}">${escapeHtml(w.type)}</span>
-                        ${missed ? '<span class="pacey-cal-missed-label">Missed</span>'
-                            : synced ? '<span class="pacey-plan-scheduled-badge">Synced</span>' : ''}
+                        <span class="pacey-run-tag ${tagClass}">${escapeHtml(workoutTypeName(w.type))}</span>
+                        ${missed ? `<span class="pacey-cal-missed-label">${tr('Missed')}</span>`
+                            : synced ? `<span class="pacey-plan-scheduled-badge">${tr('Synced')}</span>` : ''}
                     </div>
                     <div class="pacey-cal-card-row">
                         <span class="pacey-cal-card-meta">${w.distance_km ? `${escapeHtml(planKm(w.distance_km))} km · ` : ''}${escapeHtml(pace)}/km</span>
@@ -14730,13 +14813,13 @@ document.addEventListener('DOMContentLoaded', function () {
         const sourceDay = plan.days.find(x => x.date === sourceDate);
         const targetDay = plan.days.find(x => x.date === targetDate);
         if (!sourceDay || !targetDay || !sourceDay.workout) return;
-        if (coachGenerating) { toast('Your plan is still loading. Try again once every week is in.'); return; }
-        if (planMoveSaving) { toast('Still saving your last move. Try again in a moment.'); return; }
+        if (coachGenerating) { toast(tr('Your plan is still loading. Try again once every week is in.')); return; }
+        if (planMoveSaving) { toast(tr('Still saving your last move. Try again in a moment.')); return; }
         if ([sourceDay, targetDay].some(d => d.workout && d.workout.type === 'Race')) {
-            toast("Race day can't be moved.");
+            toast(tr("Race day can't be moved."));
             return;
         }
-        if (targetDate < localDateKey(demoClockNow())) { toast("That day has already passed."); return; }
+        if (targetDate < localDateKey(demoClockNow())) { toast(tr("That day has already passed.")); return; }
 
         // Swap the workout and rest state between the two days
         const swap = () => {
@@ -14767,7 +14850,7 @@ document.addEventListener('DOMContentLoaded', function () {
             console.warn('Workout move failed:', err);
             swap();
             repaint();
-            toast("Couldn't save that move, so the workout is back where it was.");
+            toast(tr("Couldn't save that move, so the workout is back where it was."));
         } finally {
             planMoveSaving = false;
         }
@@ -14841,7 +14924,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const w = day.workout;
         const pace = w.target_pace_min_per_km || '--';
         const tagClass = WORKOUT_TAG_CLASS[w.type] || 'pacey-run-tag--easy';
-        const sheetDate = parseDate(dateKey + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+        const sheetDate = parseDate(dateKey + 'T00:00:00').toLocaleDateString(siteLang.locale, { weekday: 'short', month: 'short', day: 'numeric' });
 
         // Build a numbered procedure: top-level steps get a step number, steps
         // inside a repeat group are indented beneath the "Repeat N×" marker.
@@ -14852,11 +14935,11 @@ document.addEventListener('DOMContentLoaded', function () {
         const stepsHtml = steps.map(s => {
             const paceHtml = s.pace ? `<span class="pacey-sheet-step-pace">${escapeHtml(s.pace)}/km</span>` : '';
             if (s.level === 1) {
-                return `<div class="pacey-sheet-step pacey-sheet-step--sub"><span class="pacey-sheet-step-type">↳ ${escapeHtml(s.type || 'Run')}</span><span class="pacey-sheet-step-detail">${escapeHtml(s.detail || '')}</span>${paceHtml}</div>`;
+                return `<div class="pacey-sheet-step pacey-sheet-step--sub"><span class="pacey-sheet-step-type">↳ ${escapeHtml(tr(s.type || 'Run'))}</span><span class="pacey-sheet-step-detail">${escapeHtml(coach(s.detail || ''))}</span>${paceHtml}</div>`;
             }
             stepNum += 1;
             const isRepeat = s.type === 'Repeat';
-            return `<div class="pacey-sheet-step ${isRepeat ? 'pacey-sheet-step--repeat' : ''}"><span class="pacey-sheet-step-num">${stepNum}</span><span class="pacey-sheet-step-type">${escapeHtml(s.type || 'Run')}</span><span class="pacey-sheet-step-detail">${escapeHtml(s.detail || '')}</span>${paceHtml}</div>`;
+            return `<div class="pacey-sheet-step ${isRepeat ? 'pacey-sheet-step--repeat' : ''}"><span class="pacey-sheet-step-num">${stepNum}</span><span class="pacey-sheet-step-type">${escapeHtml(tr(s.type || 'Run'))}</span><span class="pacey-sheet-step-detail">${escapeHtml(coach(s.detail || ''))}</span>${paceHtml}</div>`;
         }).join('');
 
         // Workout description — the short 1-2 sentence intent summary that
@@ -14864,8 +14947,8 @@ document.addEventListener('DOMContentLoaded', function () {
         // the AI coach insight so the runner sees the session purpose first.
         const descriptionHtml = w.description ? `
             <div class="pacey-sheet-section">
-                <span class="pacey-sheet-section-title">Description</span>
-                <p class="pacey-sheet-description">${escapeHtml(w.description)}</p>
+                <span class="pacey-sheet-section-title">${tr('Description')}</span>
+                <p class="pacey-sheet-description">${escapeHtml(coach(w.description))}</p>
             </div>` : '';
 
         // Coach insight is lazy: the full-block plan carries no insight text,
@@ -14873,26 +14956,26 @@ document.addEventListener('DOMContentLoaded', function () {
         // /api/coach-plan (action "insight") (canned text in demo mode).
         const insightHtml = `
             <div class="pacey-sheet-section" id="pacey-sheet-insight-slot">
-                <span class="pacey-sheet-section-title">Coach insight</span>
+                <span class="pacey-sheet-section-title">${tr('Coach insight')}</span>
                 ${w.insight
-                    ? `<p class="pacey-sheet-insight">${escapeHtml(w.insight)}</p>`
+                    ? `<p class="pacey-sheet-insight">${escapeHtml(coach(w.insight))}</p>`
                     : `<p class="pacey-sheet-insight pacey-sheet-insight--loading pacey-ai-insight-loading">${skeletonCopy(window.__demoMode ? mockInsight(dateKey, w) : 300)}</p>`}
             </div>`;
 
         workoutSheetBody.innerHTML = `
             <div class="pacey-sheet-header">
                 <h3 class="pacey-sheet-title">${escapeHtml(formatWorkoutTitle(w.title || w.type))}</h3>
-                <span class="pacey-run-tag ${tagClass}">${escapeHtml(w.type)}</span>
+                <span class="pacey-run-tag ${tagClass}">${escapeHtml(workoutTypeName(w.type))}</span>
             </div>
             <div class="pacey-sheet-meta">
                 ${w.distance_km ? `<span class="pacey-sheet-meta-item"><strong>${escapeHtml(planKm(w.distance_km))}</strong> km</span>` : ''}
-                ${w.duration_min ? `<span class="pacey-sheet-meta-item"><strong>${escapeHtml(w.duration_min)}</strong> min</span>` : ''}
+                ${w.duration_min ? `<span class="pacey-sheet-meta-item">${tr('{n} min', { n: `<strong>${escapeHtml(w.duration_min)}</strong>` })}</span>` : ''}
                 <span class="pacey-sheet-meta-item"><strong>${escapeHtml(pace)}</strong>/km</span>
                 <span class="pacey-sheet-meta-item">${sheetDate}</span>
             </div>
             ${descriptionHtml}
             ${insightHtml}
-            ${stepsHtml ? `<div class="pacey-sheet-section"><span class="pacey-sheet-section-title">Workout breakdown</span><div class="pacey-sheet-steps">${stepsHtml}</div></div>` : ''}
+            ${stepsHtml ? `<div class="pacey-sheet-section"><span class="pacey-sheet-section-title">${tr('Workout breakdown')}</span><div class="pacey-sheet-steps">${stepsHtml}</div></div>` : ''}
         `;
         cancelSheetHide();
         workoutSheet.hidden = false;
@@ -14960,9 +15043,10 @@ document.addEventListener('DOMContentLoaded', function () {
             const data = await resp.json();
             if (!resp.ok) {
                 w.insight = '';
-                renderSheetInsight(w, limitMessage(resp, data));
+                renderSheetInsight(w, coach(limitMessage(resp, data)));
                 return;
             }
+            await coachReady([data.insight]);
             w.insight = data.insight;
         } catch (err) {
             w.insight = '';
@@ -14977,9 +15061,9 @@ document.addEventListener('DOMContentLoaded', function () {
         const wasLoading = !!slot.querySelector('.pacey-sheet-insight--loading');
         if (wasLoading) fadeInContent(slot);
         if (w.insight) {
-            slot.innerHTML = `<span class="pacey-sheet-section-title">Coach insight</span><p class="pacey-sheet-insight">${escapeHtml(w.insight)}</p>`;
+            slot.innerHTML = `<span class="pacey-sheet-section-title">${tr('Coach insight')}</span><p class="pacey-sheet-insight">${escapeHtml(coach(w.insight))}</p>`;
         } else {
-            slot.innerHTML = '<span class="pacey-sheet-section-title">Coach insight</span><p class="pacey-sheet-insight pacey-sheet-insight--error">' + escapeHtml(message || 'Could not write your insight right now. Try again later.') + '</p>';
+            slot.innerHTML = `<span class="pacey-sheet-section-title">${tr('Coach insight')}</span><p class="pacey-sheet-insight pacey-sheet-insight--error">` + escapeHtml(message || tr('Could not write your insight right now. Try again later.')) + '</p>';
         }
     }
 
@@ -15057,7 +15141,7 @@ document.addEventListener('DOMContentLoaded', function () {
         coachPrefs = prefs;
         writeCoachPrefs(prefs);
         closePlanPrefsModal();
-        window.PaceyOverlays?.toast('Preferences saved.', { tone: 'success' });
+        window.PaceyOverlays?.toast(tr('Preferences saved.'), { tone: 'success' });
         generateCoachPlan(prefs, true);
     });
 
@@ -15100,7 +15184,7 @@ document.addEventListener('DOMContentLoaded', function () {
         };
 
         if (!days.length && !emptied.length) {
-            statusEl.textContent = 'Nothing to send for this week.';
+            statusEl.textContent = tr('Nothing to send for this week.');
             statusEl.classList.remove('pacey-coach-schedule-status--error');
             statusEl.hidden = false;
             return;
@@ -15134,7 +15218,7 @@ document.addEventListener('DOMContentLoaded', function () {
             const data = await resp.json();
             if (!resp.ok) {
                 console.warn('Schedule request failed:', data.error || resp.status);
-                setStatus(limitMessage(resp, data) || 'Could not send workouts to Garmin. Please try again.');
+                setStatus(coach(limitMessage(resp, data)) || tr('Could not send workouts to Garmin. Please try again.'));
             } else {
                 // The server's persisted receipts are canonical — reloads and
                 // other devices read the same "Synced" badges from them.
@@ -15146,13 +15230,17 @@ document.addEventListener('DOMContentLoaded', function () {
                 }
                 const leftCount = (data.not_removed || []).length;
                 if (leftCount) {
-                    window.PaceyOverlays?.toast(`${leftCount} old workout${leftCount !== 1 ? 's are' : ' is'} still on your Garmin calendar. Delete ${leftCount !== 1 ? 'them' : 'it'} in Garmin Connect.`, { tone: 'error', duration: 8000 });
+                    window.PaceyOverlays?.toast(leftCount !== 1
+                        ? tr('{n} old workouts are still on your Garmin calendar. Delete them in Garmin Connect.', { n: leftCount })
+                        : tr('{n} old workout is still on your Garmin calendar. Delete it in Garmin Connect.', { n: leftCount }), { tone: 'error', duration: 8000 });
                 }
                 const errorCount = (data.errors || []).length;
                 if (errorCount) {
                     // Leave the button up so the runner can retry; a re-render
                     // here would wipe this message.
-                    setStatus(`${errorCount} workout${errorCount !== 1 ? 's' : ''} could not be sent. Please try again.`);
+                    setStatus(errorCount !== 1
+                        ? tr('{n} workouts could not be sent. Please try again.', { n: errorCount })
+                        : tr('{n} workout could not be sent. Please try again.', { n: errorCount }));
                 } else {
                     // Silent success — the "Synced" badges on the cards are the
                     // feedback, and the week's button disappears.
@@ -15161,7 +15249,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 }
             }
         } catch (err) {
-            setStatus('Network error. Please try again.');
+            setStatus(tr('Network error. Please try again.'));
         } finally {
             setSyncing(false);
         }
@@ -15337,7 +15425,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 localStorage.setItem('pacey_display_name', displayName);
                 localStorage.setItem('pacey_profile_image_url', profileImageUrl);
                 // Refresh avatar + greeting in case the data changed
-                greetingEl.textContent = displayName;
+                greetingEl.textContent = tr(displayName);
                 updateAvatar();
                 // The reference mirrors ahead of reconcile so an unchanged
                 // goal cannot skip a pace correction made on another device.

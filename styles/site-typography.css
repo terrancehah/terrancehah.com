@@ -29,6 +29,7 @@
        references: Lato headings, Baskervville prose, Raleway chrome. */
 	--site-font-heading: "Lato", sans-serif;
 	--site-font-prose: "Baskervville", "Baskerville", serif;
+	--site-font-hand: "Caveat", cursive;
 	--site-font-nav: "Raleway", sans-serif;
 	--site-weight-heading: 700;
 	--site-weight-subheading: 600;

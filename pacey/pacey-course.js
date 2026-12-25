@@ -36,6 +36,8 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
     'use strict';
 
+    const tr = (typeof window !== 'undefined' && window.tr) || ((text) => text);
+
     // --- Tunables ---------------------------------------------------------
     // Elevation noise band in metres. A rise only banks once it exceeds this,
     // and a fall resets the reference the same way. 2 m matches what the
@@ -139,12 +141,12 @@
      */
     function parseGpx(text) {
         if (typeof text !== 'string' || !text.trim()) {
-            throw new Error('Empty GPX file.');
+            throw new Error(tr('Empty GPX file.'));
         }
         // Reject non-GPX XML early with a clear message rather than returning
         // zero points and looking like an empty course.
         if (!/<gpx[\s>]/i.test(text)) {
-            throw new Error('That file does not look like a GPX track.');
+            throw new Error(tr('That file does not look like a GPX track.'));
         }
 
         let points = collectTag(text, 'trkpt');
@@ -158,7 +160,7 @@
             source = 'waypoints';
         }
         if (!points.length) {
-            throw new Error('No track points found in that GPX file.');
+            throw new Error(tr('No track points found in that GPX file.'));
         }
 
         const nameMatch = /<(?:[\w.-]+:)?name\b[^>]*>([\s\S]*?)<\/(?:[\w.-]+:)?name\s*>/i.exec(text);

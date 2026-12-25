@@ -73,7 +73,7 @@ def parse_blocks(css_text):
 # --- 1. no undefined --site-* references anywhere in site CSS -----------
 # dependency/build dirs are pruned up front so the walk never descends
 # into node_modules or the venvs
-PRUNE = {"node_modules", ".vercel", "pacey", "biwa", ".venv", "venv",
+PRUNE = {"zh", "node_modules", ".vercel", "pacey", "biwa", ".venv", "venv",
          ".git", "dist"}
 for root, dirs, files in os.walk("."):
     dirs[:] = [d for d in dirs if d not in PRUNE]
@@ -200,7 +200,7 @@ def reaches_typography(css_path, seen=None):
     return any(reaches_typography(i, seen) for i in sheet_imports(css_path))
 
 
-SKIP = {"node_modules", ".archive", ".vercel", ".git", "pacey",
+SKIP = {"zh", "node_modules", ".archive", ".vercel", ".git", "pacey",
         "biwa-ride", ".venv", "venv"}
 n = 0
 for root, dirs, files in os.walk("."):

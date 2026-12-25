@@ -10,6 +10,7 @@ const path = require("path");
 const vm = require("vm");
 const test = require("node:test");
 const assert = require("assert");
+const ENGLISH = require("./pacey-in-english");
 
 const SRC = fs.readFileSync(
 	path.join(__dirname, "..", "pacey", "pacey.js"),
@@ -25,7 +26,7 @@ function fn(name) {
 }
 
 function load(names, globals = {}, preamble = "") {
-	const context = vm.createContext(globals);
+	const context = vm.createContext({ ...ENGLISH, ...globals });
 	vm.runInContext(`${preamble}\n${names.map(fn).join("\n")}`, context);
 	return context;
 }

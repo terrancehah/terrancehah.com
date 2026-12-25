@@ -726,16 +726,8 @@
     border: 0.0625rem solid var(--pacey-border);
     border-radius: var(--pacey-radius-sm);
     background: var(--pacey-light);
-    color: var(--pacey-muted);
-    cursor: not-allowed;
-}
-
-.pacey-settings-field-hint {
-    display: block;
-    font-size: var(--pacey-text-label);
-    color: var(--pacey-muted);
-    margin-top: 0.15rem;
-    width: 100%;
+    color: var(--pacey-navy);
+    cursor: pointer;
 }
 
 .pacey-settings-popup-footer {
@@ -1560,7 +1552,6 @@
 /* --- Fields: labels in the handwriting face, values in ink ------------ */
 .pacey-settings-field-label { font-family: var(--font-fuzzy); color: var(--pinboard-muted); }
 .pacey-settings-field-value { color: var(--pinboard-ink); }
-.pacey-settings-field-hint { font-family: var(--font-fuzzy); color: var(--pinboard-muted); }
 .pacey-settings-select {
     background: var(--pinboard-paper-2);
     color: var(--pinboard-ink);

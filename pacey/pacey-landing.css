@@ -130,6 +130,27 @@
 	line-height: 1;
 }
 
+/* Language switch — takes the free space, so it and the theme toggle sit
+   together on the right. */
+.landing-lang-switch {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 44px;
+	min-height: 44px;
+	margin-inline-start: auto;
+	padding-inline: var(--pacey-space-sm);
+	color: var(--pacey-board-copy);
+	font-weight: 700;
+	text-decoration: none;
+	white-space: nowrap;
+}
+
+.landing-lang-switch:hover {
+	text-decoration: underline;
+	text-underline-offset: 0.25em;
+}
+
 /* Theme toggle — the shared .pacey-theme-toggle chip from
    pinboard-theme.css; the landing only sizes it for the header row.
    With the nav gone the row is brand-left / toggle-right everywhere. */
@@ -137,7 +158,6 @@
 	display: inline-flex;
 	width: 44px;
 	height: 44px;
-	margin-inline-start: auto;
 }
 
 /* Same status semantics as the app's toggles: the glyph is the mode
@@ -1319,6 +1339,30 @@
 		animation: none;
 		stroke-dashoffset: 0;
 	}
+}
+
+/* --- Chinese ------------------------------------------------------------
+   Characters fill the whole line box, so headings need more air and the
+   hero a size that keeps its title on one line on a phone. Headings may
+   break inside a phrase; pacey-zh.css, which loads after this sheet, keeps
+   whole phrases together. */
+:root:lang(zh) .landing-body {
+	line-height: 1.75;
+}
+
+:root:lang(zh) .landing-body :is(.landing-hero-title, .landing-section-title, .landing-question-toggle) {
+	line-height: 1.3;
+	word-break: normal;
+	word-break: auto-phrase;
+}
+
+:root:lang(zh) .landing-body .landing-hero-title {
+	font-size: clamp(2.2rem, 11vw, 4.25rem);
+}
+
+:root:lang(zh) .landing-board {
+	--pacey-chart-heading-font: var(--font-fuzzy);
+	--pacey-chart-body-font: var(--font-fuzzy);
 }
 
 /* --- Small screens ----------------------------------------------------- */

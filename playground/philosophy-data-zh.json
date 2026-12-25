@@ -151,7 +151,7 @@
   {
     "ideologyLabel": "柏拉图唯心主义",
     "category": "idealism",
-    "relatedLabel": "分界线",
+    "relatedLabel": "线喻",
     "relatedDescription": "柏拉图的图表显示四个认知层次，从纯粹的想象（eikasia）通过信念（pistis）和思考（dianoia）到对理念的纯粹理解（noesis）。更高的层次把握更真实和永久的对象。",
     "relatedCategory": "epistemology",
     "relation": "partOf"
@@ -408,7 +408,7 @@
   {
     "ideologyLabel": "实用主义",
     "category": "epistemology",
-    "relatedLabel": "实用主义格言",
+    "relatedLabel": "实用主义准则",
     "relatedDescription": "皮尔士的原则，认为概念的意义在于其可设想的实际效果。要澄清一个观念，考虑其真理会产生什么实际后果——这就是观念的全部意义。",
     "relatedCategory": "principle",
     "relation": "partOf"
@@ -416,7 +416,7 @@
   {
     "ideologyLabel": "实用主义",
     "category": "epistemology",
-    "relatedLabel": "易错论",
+    "relatedLabel": "可错论",
     "relatedDescription": "认为没有信念是绝对确定或不受修正的观点。所有知识主张都是暂时的，可能根据未来经验进行修正。我们对任何事情都可能出错。",
     "relatedCategory": "epistemology",
     "relation": "partOf"
@@ -569,7 +569,7 @@
     "ideologyLabel": "义务论",
     "category": "ethics",
     "relatedLabel": "目的王国",
-    "relatedDescription": "Kant's ideal moral community where all rational beings treat each other as ends-in-themselves, never as mere instruments. Each person has dignity (absolute worth) rather than mere price (relative worth).",
+    "relatedDescription": "康德设想的理想道德共同体：所有理性存在者都把彼此当作目的本身，绝不仅仅当作手段。人有尊严（绝对价值），而不只是有价格（相对价值）。",
     "relatedCategory": "principle",
     "relation": "partOf"
   },
@@ -1168,7 +1168,7 @@
   {
     "ideologyLabel": "经验主义",
     "category": "epistemology",
-    "relatedLabel": "Platonic Idealism",
+    "relatedLabel": "柏拉图唯心主义",
     "relatedCategory": "idealism",
     "relation": "opposes"
   },
@@ -1183,14 +1183,14 @@
   {
     "ideologyLabel": "唯物主义",
     "category": "metaphysics",
-    "relatedLabel": "Subjective Idealism",
+    "relatedLabel": "主观唯心主义",
     "relatedCategory": "idealism",
     "relation": "opposes"
   },
   {
     "ideologyLabel": "唯物主义",
     "category": "metaphysics",
-    "relatedLabel": "Absolute Idealism",
+    "relatedLabel": "绝对唯心主义",
     "relatedCategory": "idealism",
     "relation": "opposes"
   },
@@ -1245,10 +1245,10 @@
     "relation": "influencedBy"
   },
   {
-    "ideologyLabel": "德性伦理学",
-    "category": "ethics",
-    "relatedLabel": "Platonic Idealism",
-    "relatedCategory": "idealism",
+    "ideologyLabel": "怀疑主义",
+    "category": "epistemology",
+    "relatedLabel": "现象学",
+    "relatedCategory": "methodology",
     "relation": "influencedBy"
   },
   {
@@ -1294,18 +1294,18 @@
     "relation": "influencedBy"
   },
   {
-    "ideologyLabel": "实用主义",
-    "category": "epistemology",
-    "relatedLabel": "Transcendental Idealism",
-    "relatedCategory": "idealism",
-    "relation": "critiques"
+    "ideologyLabel": "佛教",
+    "category": "eastern",
+    "relatedLabel": "斯多葛主义",
+    "relatedCategory": "ethics",
+    "relation": "supports"
   },
   {
-    "ideologyLabel": "逻辑实证主义",
-    "category": "science",
-    "relatedLabel": "Transcendental Idealism",
-    "relatedCategory": "idealism",
-    "relation": "critiques"
+    "ideologyLabel": "实用主义",
+    "category": "epistemology",
+    "relatedLabel": "功利主义",
+    "relatedCategory": "ethics",
+    "relation": "supports"
   },
   {
     "ideologyLabel": "泛神论",
@@ -1331,8 +1331,8 @@
   {
     "ideologyLabel": "唯物主义",
     "category": "metaphysics",
-    "relatedLabel": "Dialectic",
-    "relatedDescription": "Marx adapted Hegel's dialectical method to material reality. Historical progress occurs through contradictions in economic systems—thesis (feudalism), antithesis (capitalism), synthesis (socialism). Material forces drive dialectical change.",
+    "relatedLabel": "辩证法",
+    "relatedDescription": "马克思将黑格尔的辩证法应用于物质现实。历史进步通过经济体系的矛盾而发展——正题（封建主义）、反题（资本主义）、合题（社会主义）。物质力量而非精神驱动辩证变化。",
     "relatedCategory": "method",
     "relation": "partOf"
   },
@@ -1390,10 +1390,10 @@
     "relation": "influencedBy"
   },
   {
-    "ideologyLabel": "存在主义",
-    "category": "existentialism",
-    "relatedLabel": "Subjective Idealism",
-    "relatedCategory": "idealism",
+    "ideologyLabel": "义务论",
+    "category": "ethics",
+    "relatedLabel": "理性主义",
+    "relatedCategory": "epistemology",
     "relation": "influencedBy"
   },
   {
@@ -1418,18 +1418,18 @@
     "relation": "critiques"
   },
   {
-    "ideologyLabel": "后现代主义",
-    "category": "contemporary",
-    "relatedLabel": "Materialism",
-    "relatedCategory": "metaphysics",
+    "ideologyLabel": "逻辑实证主义",
+    "category": "science",
+    "relatedLabel": "实用主义",
+    "relatedCategory": "epistemology",
     "relation": "critiques"
   },
   {
-    "ideologyLabel": "佛教",
-    "category": "eastern",
-    "relatedLabel": "Skepticism",
-    "relatedCategory": "epistemology",
-    "relation": "supports"
+    "ideologyLabel": "后现代主义",
+    "category": "contemporary",
+    "relatedLabel": "绝对唯心主义",
+    "relatedCategory": "idealism",
+    "relation": "critiques"
   },
   {
     "ideologyLabel": "一元论",
@@ -1446,18 +1446,18 @@
     "relation": "supports"
   },
   {
-    "ideologyLabel": "怀疑主义",
-    "category": "epistemology",
-    "relatedLabel": "Empiricism",
+    "ideologyLabel": "存在主义",
+    "category": "existentialism",
+    "relatedLabel": "理性主义",
     "relatedCategory": "epistemology",
-    "relation": "influencedBy"
+    "relation": "critiques"
   },
   {
-    "ideologyLabel": "义务论",
-    "category": "ethics",
-    "relatedLabel": "Utilitarianism",
-    "relatedCategory": "ethics",
-    "relation": "critiques"
+    "ideologyLabel": "唯物主义",
+    "category": "metaphysics",
+    "relatedLabel": "柏拉图唯心主义",
+    "relatedCategory": "idealism",
+    "relation": "opposes"
   },
   {
     "ideologyLabel": "荒诞主义",

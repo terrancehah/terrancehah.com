@@ -4,6 +4,15 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Explore how educators design, teach, assess, and use feedback in an interactive EdTech knowledge canvas.">
+  <script>
+    // No choice for the whole site yet: take it from ?lang= or this page's older
+    // setting, so the header, the footer and the canvas agree.
+    try {
+      const older = new URLSearchParams(location.search).get('lang') ?? localStorage.getItem('edtech-canvas-language');
+      if (older && !localStorage.getItem('site-lang')) localStorage.setItem('site-lang', older === 'zh-Hans' ? 'zh' : 'en');
+    } catch {}
+  </script>
+  <script src="/js/site-lang.js" data-app></script>
   <title>EdTech Knowledge Canvas | Terrance Hah</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -16,7 +25,7 @@
   <link href="/styles/site-motion.css" rel="stylesheet" />
   <link href="/styles/site-header.css" rel="stylesheet" />
   <link rel="stylesheet" href="edtech-knowledge-canvas.css?v=20261125-11">
-  <script defer src="edtech-knowledge-canvas.js?v=20261126-3"></script>
+  <script defer src="edtech-knowledge-canvas.js?v=20261225-1"></script>
   <script defer src="/js/footer.js"></script>
 </head>
 <body>

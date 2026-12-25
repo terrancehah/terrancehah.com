@@ -11,6 +11,7 @@ const path = require("path");
 const vm = require("vm");
 const test = require("node:test");
 const assert = require("assert");
+const ENGLISH = require("./pacey-in-english");
 
 const SRC = fs.readFileSync(
 	path.join(__dirname, "..", "pacey", "pacey.js"),
@@ -34,7 +35,7 @@ const PHOTO = `" onload="alert(1)`;
 const ONERROR = `onerror="this.style.display='none';this.nextElementSibling.style.display='flex'"`;
 
 function run(code, globals) {
-	const context = vm.createContext({ window: {}, ...globals });
+	const context = vm.createContext({ ...ENGLISH, window: {}, ...globals });
 	return vm.runInContext(`${HELPERS}\n${code}`, context);
 }
 

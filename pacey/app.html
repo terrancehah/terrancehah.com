@@ -21,6 +21,15 @@
             if (dark) document.querySelector('meta[name="theme-color"]').content = '#0f1317';
         })();
     </script>
+    <!-- Language before paint. The app keeps one address, so the saved choice
+         decides; the dictionary and Chinese faces load only when it is Chinese.
+         document.write keeps them ahead of everything that asks for a string. -->
+    <script src="/js/site-lang.js?v=20261225h" data-app></script>
+    <script>
+        if (siteLang.isZh) document.write(
+            '<script src="/pacey/pacey-zh.js?v=20261225g"><\/script>' +
+            '<link href="/pacey/pacey-zh.css?v=20261225g" rel="stylesheet">');
+    </script>
     <link rel="manifest" href="/pacey/manifest.webmanifest">
     <link href="/styles/output.css" rel="stylesheet">
     <!-- body is h-full, which needs a sized html. -->
@@ -157,7 +166,7 @@
     <link href="/pacey/pinboard-activities.css?v=20261224j" rel="stylesheet">
     <link href="/pacey/pinboard-readiness.css?v=20261224j" rel="stylesheet">
     <link href="/pacey/pinboard-plan.css?v=20261225d" rel="stylesheet">
-    <link href="/pacey/pinboard-overlays.css?v=20261224j" rel="stylesheet">
+    <link href="/pacey/pinboard-overlays.css?v=20261225h" rel="stylesheet">
     <link href="/pacey/pinboard-course.css?v=20261224j" rel="stylesheet">
     <!-- MapLibre GL — the race-course map. Raster/vector basemap tiles come
          from OpenFreeMap (free, no key); MapLibre renders and styles them. -->
@@ -504,9 +513,9 @@
                     <div class="pacey-field">
                         <label for="pacey-onboard-pref-intensity" class="pacey-label">Intensity <span class="pacey-required">*</span></label>
                         <select id="pacey-onboard-pref-intensity" class="pacey-input pacey-select" required>
-                            <option value="easy">Easy</option>
-                            <option value="moderate" selected>Moderate</option>
-                            <option value="hard">Hard</option>
+                            <option value="easy" data-tr="Easy effort">Easy</option>
+                            <option value="moderate" selected data-tr="Moderate effort">Moderate</option>
+                            <option value="hard" data-tr="Hard effort">Hard</option>
                         </select>
                     </div>
 
@@ -1458,10 +1467,11 @@
                     
                     <div class="pacey-settings-field">
                         <span class="pacey-settings-field-label">Language</span>
-                        <select class="pacey-settings-select" disabled>
-                            <option>English</option>
+                        <!-- js/site-lang.js sets the value and acts on a change -->
+                        <select class="pacey-settings-select" data-site-lang-select aria-label="Language" autocomplete="off">
+                            <option value="en" lang="en">English</option>
+                            <option value="zh" lang="zh-Hans">简体中文</option>
                         </select>
-                        <span class="pacey-settings-field-hint">More languages coming soon</span>
                     </div>
 
                     <!-- Permanent entry point for the "Add to Home Screen"
@@ -1763,9 +1773,9 @@
                     <label class="pacey-plan-pref-field">
                         <span class="pacey-plan-pref-label">Intensity</span>
                         <select id="pacey-pref-intensity" class="pacey-input pacey-select">
-                            <option value="easy">Easy</option>
-                            <option value="moderate" selected>Moderate</option>
-                            <option value="hard">Hard</option>
+                            <option value="easy" data-tr="Easy effort">Easy</option>
+                            <option value="moderate" selected data-tr="Moderate effort">Moderate</option>
+                            <option value="hard" data-tr="Hard effort">Hard</option>
                         </select>
                     </label>
                     <div class="pacey-plan-pref-field">
@@ -2116,12 +2126,13 @@
     <!-- Course analysis (GPX parsing + elevation filtering) must load before
          pacey.js, which reads the window.PaceyCourse global. Classic script,
          so defer preserves execution order. -->
-    <script defer src="/pacey/pacey-course.js"></script>
+    <script defer src="/pacey/pacey-i18n.js?v=20261225g"></script>
+    <script defer src="/pacey/pacey-course.js?v=20261225g"></script>
     <!-- Shared demo fixture + radar presentation — also used by the
          landing's sample previews, so the two surfaces can't drift -->
-    <script defer src="/pacey/pacey-sample.js?v=20261224j"></script>
-    <script defer src="/pacey/pacey-radar.js"></script>
-    <script defer src="/pacey/pacey-overlays.js?v=20261224j"></script>
-    <script defer src="/pacey/pacey.js?v=20261225d"></script>
+    <script defer src="/pacey/pacey-sample.js?v=20261225g"></script>
+    <script defer src="/pacey/pacey-radar.js?v=20261225g"></script>
+    <script defer src="/pacey/pacey-overlays.js?v=20261225g"></script>
+    <script defer src="/pacey/pacey.js?v=20261225g"></script>
 </body>
 </html>

@@ -81,7 +81,7 @@
 }
 
 .article-blockquote {
-	font-family: "Caveat", cursive;
+	font-family: var(--site-font-hand);
 	font-size: var(--site-text-quote);
 	text-align: center;
 	margin: 2.5rem auto;
@@ -606,7 +606,7 @@
 }
 
 .article-hero-description {
-	font-family: "Baskervville", "Baskerville", serif;
+	font-family: var(--site-font-prose);
 	font-weight: 400;
 	font-size: var(--site-text-body);
 	color: rgba(255, 255, 255, 0.95);
@@ -819,7 +819,7 @@
 }
 
 .article-card-description {
-	font-family: "Baskervville", "Baskerville", serif;
+	font-family: var(--site-font-prose);
 	font-weight: 400;
 	font-size: var(--site-text-summary);
 	color: #234960;

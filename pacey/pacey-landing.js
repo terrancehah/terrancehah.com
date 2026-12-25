@@ -12,6 +12,10 @@
 (function () {
     'use strict';
 
+    var tr = window.tr || function (text, values) {
+        return values ? text.replace(/\{(\w+)\}/g, function (all, name) { return values[name]; }) : text;
+    };
+
     /* ---- Theme toggle ---- */
     var toggle = document.getElementById('landing-theme-toggle');
     if (toggle) {
@@ -23,7 +27,7 @@
             var meta = document.querySelector('meta[name="theme-color"]');
             if (meta) meta.content = theme === 'dark' ? '#0f1317' : '#f2f3f5';
             try { localStorage.setItem('pacey_theme', theme); } catch (e) {}
-            var label = theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode';
+            var label = theme === 'dark' ? tr('Switch to light mode') : tr('Switch to dark mode');
             toggle.setAttribute('aria-label', label);
             toggle.title = label;
         };
@@ -36,7 +40,7 @@
         // Correct the label for whatever theme the head script applied —
         // the static markup can't know whether dark mode is active.
         var active = document.documentElement.getAttribute('data-theme') || 'light';
-        var label = active === 'dark' ? 'Switch to light mode' : 'Switch to dark mode';
+        var label = active === 'dark' ? tr('Switch to light mode') : tr('Switch to dark mode');
         toggle.setAttribute('aria-label', label);
         toggle.title = label;
     }
@@ -399,12 +403,12 @@
             var unit = tile.querySelector('.pacey-metric-unit');
             var icon = tile.querySelector('.pacey-metric-icon .pacey-icon');
             var use = icon && icon.querySelector('use');
-            if (label) label.textContent = m.label;
+            if (label) label.textContent = tr(siteLang.isZh && m.label === 'Recovery' ? 'Recovery time' : m.label);
             if (value) {
                 value.textContent = m.value;
                 value.style.color = 'var(--pacey-metric-zone-' + (m.colorToken || 'blue') + ')';
             }
-            if (unit) unit.textContent = m.unit;
+            if (unit) unit.textContent = tr(m.unit);
             if (use && m.icon) use.setAttribute('href', '#' + m.icon);
             if (icon) icon.classList.toggle('pacey-icon--stroke', !!m.stroke);
         });
@@ -426,17 +430,17 @@
             var tag = row.querySelector('.pacey-run-tag');
             var dow = row.querySelector('.pacey-cal-date-dow');
             var restLabel = row.querySelector('.pacey-cal-rest-label');
-            if (dow && day.day) dow.textContent = day.day;
+            if (dow && day.day) dow.textContent = tr(day.day);
             if (!card) return;
             if (day.rest) {
                 card.className = 'pacey-cal-card pacey-cal-card--rest';
-                if (restLabel) restLabel.textContent = day.title || 'Rest';
+                if (restLabel) restLabel.textContent = tr(day.title || 'Rest');
             } else {
                 card.className = 'pacey-cal-card pacey-cal-card--suggested';
-                if (title) title.textContent = day.title;
+                if (title) title.textContent = tr(day.title);
                 if (meta) meta.textContent = day.distance_km + ' km · ' + day.pace + '/km';
                 if (tag) {
-                    tag.textContent = day.type;
+                    tag.textContent = tr(day.type);
                     tag.className = 'pacey-run-tag ' + day.tagClass;
                 }
             }
@@ -498,7 +502,7 @@
             svg.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
             svg.setAttribute('preserveAspectRatio', 'none');
             svg.setAttribute('role', 'img');
-            svg.setAttribute('aria-label', 'Elevation profile across the course — 0 to ' + maxKm.toFixed(1) + ' km');
+            svg.setAttribute('aria-label', tr('Elevation profile across the course — 0 to {km} km', { km: maxKm.toFixed(1) }));
             svg.setAttribute('class', 'landing-course-chart');
 
             /* Faint chalk gridlines at low, mid and high elevation. */
@@ -893,7 +897,7 @@
             .catch(function () {
                 /* Quiet static fallback — the card's facts stand without
                    the drawings, and nothing keeps spinning. */
-                if (pending) pending.textContent = 'The route and profile could not be drawn here.';
+                if (pending) pending.textContent = tr('The route and profile could not be drawn here.');
             });
     })();
 
@@ -941,7 +945,7 @@
                 trendCharts.push(new Chart(mileageCanvas, {
                     type: 'bar',
                     data: {
-                        labels: trends.mileage.labels,
+                        labels: trends.mileage.labels.map(function (label) { return tr(label); }),
                         datasets: [{
                             // Display-rounded, same as the app's mileage chart
                             data: trends.mileage.kilometers.map(function (km) {
@@ -1016,7 +1020,7 @@
                                 lines.splice(0, 1, range[0] + '–', range[1]);
                             }
                             return lines.map(function (line) {
-                                return line === 'Race pace' ? 'Race' : line;
+                                return line === 'Race pace' ? tr('Race') : line;
                             });
                         }),
                         datasets: [{
@@ -1042,7 +1046,7 @@
                             x: {
                                 title: {
                                     display: true,
-                                    text: 'Pace (min/km)',
+                                    text: tr('Pace (min/km)'),
                                     font: { family: headingFont, size: 13 },
                                     color: muted,
                                 },
@@ -1128,13 +1132,14 @@
         var fallbackItems = radarFallback.querySelectorAll('li');
         sampleDimensions.forEach(function (dimension, index) {
             if (fallbackItems[index]) {
-                fallbackItems[index].textContent = dimension.name + ' — ' + dimension.score + '/10';
+                fallbackItems[index].textContent = tr('{name} — {score}/10', { name: tr(dimension.name), score: dimension.score });
             }
         });
-        radarCanvas.setAttribute('aria-label', 'Six areas of fitness for the Twincity Marathon 2027 half marathon goal: '
-            + sampleDimensions.map(function (dimension) {
-                return dimension.name + ' ' + dimension.score;
-            }).join(', ') + ', each out of 10.');
+        radarCanvas.setAttribute('aria-label', tr('Six areas of fitness for the Twincity Marathon 2027 half marathon goal: {scores}, each out of 10.', {
+            scores: sampleDimensions.map(function (dimension) {
+                return tr(dimension.name) + ' ' + dimension.score;
+            }).join(window.siteLang && window.siteLang.isZh ? '，' : ', '),
+        }));
         var reduceMotion = window.matchMedia
             ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
         var chart = null;

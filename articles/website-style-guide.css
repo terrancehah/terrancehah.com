@@ -110,13 +110,13 @@
 }
 
 .website-style-guide .style-guide-sample-baskervville {
-	font-family: "Baskervville", "Baskerville", serif;
+	font-family: var(--site-font-prose);
 	font-size: 1.125rem;
 	line-height: 1.6;
 }
 
 .website-style-guide .style-guide-sample-caveat {
-	font-family: "Caveat", cursive;
+	font-family: var(--site-font-hand);
 	font-size: 1.6rem;
 	color: #1d3557;
 }
@@ -278,7 +278,7 @@
 }
 
 .website-style-guide .style-guide-mini-card-desc {
-	font-family: "Baskervville", "Baskerville", serif;
+	font-family: var(--site-font-prose);
 	font-size: var(--site-text-summary);
 	color: #234960;
 	line-height: 1.5;
@@ -341,7 +341,7 @@
 }
 
 .website-style-guide .style-guide-board-heading {
-	font-family: "Caveat", cursive;
+	font-family: var(--site-font-hand);
 	font-weight: 700;
 	font-size: 1.75rem;
 	line-height: 1.15;
@@ -459,7 +459,7 @@
 }
 
 .website-style-guide .style-guide-rizz-heading {
-	font-family: "Caveat", cursive;
+	font-family: var(--site-font-hand);
 	font-weight: 700;
 	font-size: 1.9rem;
 	line-height: 1.1;

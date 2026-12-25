@@ -1,0 +1,16 @@
+{
+  "Learning and studying": "学习",
+  "The laptop, Codecademy course and VS Code setup I used while learning to code as a beginner, as a guide for other new programmers.": "自学编程的新手用什么设备和工具？分享我刚开始学编程时用的笔记本电脑、Codecademy 课程和 VS Code 编辑器，给同样刚入门的你参考。",
+  "My Learning Environment | Terrance Hah": "我的学习环境 | Terrance Hah",
+  "written on <time1>11 April 2021</time1>": "写于 <time1>2021年4月11日</time1>",
+  "Today, I'm going to share a little about my learning environment. This article should serve as a guide for future new learners, as I am going through the programming learning curve as a beginner.": "今天简单分享一下我的学习环境。我自己也是新手，编程还在一点点摸索，希望这篇能给以后入门的人做个参考。",
+  "Firstly, I am using an Acer laptop model E5-474G. It is a six-year-old laptop, which I had upgraded its hard drive to a SSD drive two years ago (one of my best decisions ever).": "先说电脑。我用的是 Acer 笔记本，型号 E5-474G，已经六年了。两年前我把硬盘换成了 SSD，这是我做过的最明智的决定之一。",
+  "I subscribed to a learning platform named '<a1>Codecademy</a1>', and the course I am currently in is 'Full-Stack Engineer'. I have been paying the fee monthly. Paying annually seems to be a better choice though, since it comes with a discount.": "学习平台我订阅了 <a1>Codecademy</a1>，目前在上的课程是“Full-Stack Engineer”（全栈工程师）。我一直是按月付费，不过按年付好像更划算，因为有折扣。",
+  "Codecademy course interface": "Codecademy 的课程界面",
+  "The course I am in currently": "我目前在上的课程",
+  "Most of the time, the course allows me to write online, directly on the interface that Codecademy provides. However, sometimes I do write on my editor when I encounter some projects that are much complex or sophisticated.": "大部分时候，可以直接在 Codecademy 提供的界面上写代码。不过遇到比较复杂的项目，我有时会改用自己的编辑器。",
+  "As for the editor, I am using Visual Studio Code under version 1.55.1 by the time I am writing this. I had also made some customisations on my editors, such as the theme, shortcut keys and feature integrations.": "编辑器用的是 Visual Studio Code，写这篇的时候是 1.55.1 版。我也按自己的习惯改了一些地方，比如主题、快捷键，还集成了一些功能。",
+  "Visual Studio Code interface": "Visual Studio Code 的版本信息窗口",
+  "Visual Studio Code and my PC versions": "Visual Studio Code 和我电脑系统的版本",
+  "That is all for my learning environment. I will keep this article updated if I have get my learning environment updated. Till next time!": "我的学习环境就是这样。以后有变动，我会回来更新这篇文章。下次见！"
+}

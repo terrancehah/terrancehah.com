@@ -30,7 +30,7 @@ import sys
 from html.parser import HTMLParser
 
 FAILS = []
-SKIP = {"node_modules", ".archive", ".vercel", ".git", "pacey",
+SKIP = {"zh", "node_modules", ".archive", ".vercel", ".git", "pacey",
         "biwa-ride", ".venv", "venv", "dist"}
 ROOT_PAGES = ["./index.html", "./articles.html", "./projects.html",
               "./playground.html"]

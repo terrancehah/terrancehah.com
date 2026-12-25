@@ -1765,6 +1765,66 @@ def _delete_persistent_coach_cache(email: str):
         _local_sessions.pop(key, None)
 
 
+# --- Chinese for the coach's sentences (Redis hash, keyed by email) ---
+#
+# The coach writes, scores and saves everything in English. A runner reading in
+# Chinese gets a second copy of each sentence from here, so nothing above ever
+# changes with the language. One hash per account, one field per sentence: the
+# field is a hash of the English, so an edited sentence simply misses. A field
+# also carries the version, so raising it asks for fresh Chinese while the key,
+# which account deletion removes, stays the same.
+
+COACH_ZH_PREFIX = "race:coach-zh:"
+COACH_ZH_VERSION = 1  # raise when the Chinese prompt or its checks change
+COACH_ZH_TTL = 90 * 24 * 60 * 60  # since the last new sentence
+# Many weeks of plans and reads. A full store starts again rather than growing.
+COACH_ZH_LIMIT = 1500
+
+
+def _coach_zh_field(text: str) -> str:
+    return hashlib.sha256(f"{COACH_ZH_VERSION}\n{text}".encode()).hexdigest()[:32]
+
+
+def _get_coach_zh(email: str, texts: list) -> dict:
+    """The saved Chinese for these English sentences, as {english: chinese}."""
+    if not email or not texts:
+        return {}
+    key = f"{COACH_ZH_PREFIX}{email}"
+    fields = [_coach_zh_field(t) for t in texts]
+    try:
+        if _redis:
+            values = _redis.hmget(key, *fields) or []
+        else:
+            saved = _local_sessions.get(key) or {}
+            values = [saved.get(f) for f in fields]
+    except Exception as e:
+        print(f"coach-zh read failed: {type(e).__name__}")
+        return {}
+    values = [v.decode() if isinstance(v, bytes) else v for v in values]
+    return {t: v for t, v in zip(texts, values) if v}
+
+
+def _save_coach_zh(email: str, pairs: dict):
+    """Remember the Chinese for some sentences. Best effort: a failed write only
+    means they are written again next time."""
+    if not email or not pairs:
+        return
+    key = f"{COACH_ZH_PREFIX}{email}"
+    values = {_coach_zh_field(en): zh for en, zh in pairs.items()}
+    try:
+        if _redis:
+            if (_redis.hlen(key) or 0) + len(values) > COACH_ZH_LIMIT:
+                _redis.delete(key)
+            _redis.hset(key, values=values)
+            _redis.expire(key, COACH_ZH_TTL)
+        else:
+            if len(_local_sessions.get(key) or {}) + len(values) > COACH_ZH_LIMIT:
+                _local_sessions.pop(key, None)
+            _local_sessions.setdefault(key, {}).update(values)
+    except Exception as e:
+        print(f"coach-zh save failed: {type(e).__name__}")
+
+
 # --- Persistent plan sync receipts (Redis, keyed by email) ---
 #
 # Successful Garmin schedule calls leave a receipt per workout date so the
@@ -2913,7 +2973,7 @@ def _phase_for_days_left(days_left, boundaries=None):
     return "build"
 
 
-async def _call_ai(prompt, api_key, account):
+async def _call_ai(prompt, api_key, account, effort="medium"):
     """One AI call returning parsed JSON (the chunk's days array).
 
     Raises RateLimitExceeded once `account` is over its daily cap.
@@ -2931,7 +2991,7 @@ async def _call_ai(prompt, api_key, account):
         # The model's reasoning counts toward this too, so a full week needs
         # the room or the JSON arrives cut off.
         max_completion_tokens=8192,
-        reasoning_effort="medium"
+        reasoning_effort=effort
     )
     content = response.choices[0].message.content if response.choices else None
     if not content:
@@ -3870,7 +3930,7 @@ _ACCOUNT_KEY_PREFIXES = (
     AI_CACHE_PREFIX, "race:ai-cache:", "race:ai-cache:v2:",
     COACH_CACHE_PREFIX, COACH_PREFS_PREFIX, PLAN_SYNC_PREFIX,
     FITNESS_CACHE_PREFIX, "race:fitness:",
-    COURSE_CACHE_PREFIX, COURSE_INSIGHT_PREFIX,
+    COURSE_CACHE_PREFIX, COURSE_INSIGHT_PREFIX, COACH_ZH_PREFIX,
     f"{GARMIN_CACHE_PREFIX}runner:",
 )
 

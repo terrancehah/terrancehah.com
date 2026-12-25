@@ -20,6 +20,24 @@
 (function () {
 	"use strict";
 
+	/* Chinese wording; js/site-lang.js loads first, in the <head>. Without
+	   it the English shows. */
+	if (window.siteLang) {
+		window.siteLang.add({
+			"Image viewer": "图片查看器",
+			"Close image viewer": "关闭图片",
+			"This image could not be loaded.": "图片没能加载出来。",
+			"Enlarge image: {alt}": "放大图片：{alt}",
+		});
+	}
+	var tr =
+		window.tr ||
+		function (text, values) {
+			return text.replace(/\{(\w+)\}/g, function (all, name) {
+				return values[name];
+			});
+		};
+
 	var IMAGE_SELECTOR = "img[data-gallery-image], img.cursor-pointer";
 
 	var CLOSE_ICON =
@@ -47,12 +65,12 @@
 			return;
 		}
 		dialog.className = "site-image-viewer";
-		dialog.setAttribute("aria-label", "Image viewer");
+		dialog.setAttribute("aria-label", tr("Image viewer"));
 
 		var closeButton = document.createElement("button");
 		closeButton.type = "button";
 		closeButton.className = "site-image-viewer-close";
-		closeButton.setAttribute("aria-label", "Close image viewer");
+		closeButton.setAttribute("aria-label", tr("Close image viewer"));
 		closeButton.insertAdjacentHTML("beforeend", CLOSE_ICON);
 
 		var content = document.createElement("div");
@@ -65,7 +83,7 @@
 		var status = document.createElement("p");
 		status.className = "site-image-viewer-status";
 		status.hidden = true;
-		status.textContent = "This image could not be loaded.";
+		status.textContent = tr("This image could not be loaded.");
 
 		var caption = document.createElement("p");
 		caption.className = "site-image-viewer-caption";
@@ -182,7 +200,7 @@
 					img.setAttribute("tabindex", "0");
 					img.setAttribute(
 						"aria-label",
-						"Enlarge image: " + (img.alt || ""),
+						tr("Enlarge image: {alt}", { alt: img.alt || "" }),
 					);
 					img.addEventListener("keydown", function (e) {
 						if (e.key === "Enter" || e.key === " ") {

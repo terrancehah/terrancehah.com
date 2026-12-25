@@ -6,16 +6,31 @@
 // Global variables
 let svg, simulation, link, node, nodeText, zoomBehavior;
 let fullGraphData = { nodes: [], links: [] };
-let currentLanguage = 'en'; // 'en' or 'zh'
+// The whole site's choice, from js/site-lang.js in the <head>
+const currentLanguage = siteLang.lang; // 'en' or 'zh'
 let currentFilter = 'all';
 let width, height;
 let eventListenersInitialized = false;
 let currentSelectedNode = null; // Track currently selected node
 
+// Chinese for text that has no data-zh in the HTML. site-lang.js swaps what is
+// already on the page; tr() is for text added later.
+siteLang.add({
+    'Philosophy Sphere - Interactive Ideology Explorer': '哲学星球：可以互动的思想地图',
+    'Loading philosophy sphere...': '正在加载哲学星球…',
+    'Reset View': '重置视图',
+    'Switch Language': '切换语言',
+    'Error loading data. Please refresh the page.': '数据没能加载出来，请刷新页面。',
+    'A philosophical school of thought.': '一个哲学流派。',
+    'No description available.': '暂无介绍。'
+});
+
 /**
  * Initialize the philosophy sphere visualization
  */
 function initPhilosophySphere() {
+    applyLanguage();
+
     // Get container dimensions
     const container = document.getElementById('graph-container');
     
@@ -88,7 +103,7 @@ function initPhilosophySphere() {
             console.error('Error loading philosophy data:', error);
             const loadingMessage = document.querySelector('.loading-message');
             if (loadingMessage) {
-                loadingMessage.textContent = 'Error loading data. Please refresh the page.';
+                loadingMessage.textContent = tr('Error loading data. Please refresh the page.');
                 loadingMessage.style.color = '#e74c3c';
             }
         });
@@ -115,7 +130,7 @@ function transformDataToGraph(data) {
                 id: item.ideologyLabel,
                 label: item.ideologyLabel,
                 group: 'ideology',
-                description: item.description || '<p>A philosophical school of thought.</p>',
+                description: item.description || `<p>${tr('A philosophical school of thought.')}</p>`,
                 philosopher: item.philosopher || '',
                 category: item.category
             });
@@ -473,7 +488,7 @@ function handleNodeClick(nodeData) {
             
             mobileNodeTitle.textContent = nodeData.label;
             mobileNodePhilosopher.textContent = nodeData.philosopher || '';
-            mobileNodeDescription.innerHTML = nodeData.description || '<p>No description available.</p>';
+            mobileNodeDescription.innerHTML = nodeData.description || `<p>${tr('No description available.')}</p>`;
             
             // Prevent body scrolling
             document.body.classList.add('modal-open');
@@ -509,7 +524,7 @@ function handleNodeClick(nodeData) {
         setTimeout(() => {
             nodeTitle.textContent = nodeData.label;
             nodePhilosopher.textContent = nodeData.philosopher || '';
-            nodeDescription.innerHTML = nodeData.description || '<p>No description available.</p>';
+            nodeDescription.innerHTML = nodeData.description || `<p>${tr('No description available.')}</p>`;
             
             nodeTitle.style.opacity = '1';
             nodePhilosopher.style.opacity = '1';
@@ -830,12 +845,16 @@ function setupEventListeners() {
 }
 
 /**
- * Toggle language between English and Chinese
+ * Switch the whole site between English and Chinese; this reloads the page
  */
 function toggleLanguage() {
-    // Switch language
-    currentLanguage = currentLanguage === 'en' ? 'zh' : 'en';
-    
+    siteLang.choose(currentLanguage === 'en' ? 'zh' : 'en');
+}
+
+/**
+ * Put the page's own text into the current language
+ */
+function applyLanguage() {
     // Update button text
     const langEn = document.querySelector('.lang-en');
     const langZh = document.querySelector('.lang-zh');
@@ -853,7 +872,7 @@ function toggleLanguage() {
     const searchInput = document.getElementById('search-input');
     if (searchInput) {
         searchInput.placeholder = currentLanguage === 'zh' 
-            ? '搜索哲学、概念或哲学家...' 
+            ? '搜索哲学流派、概念或哲学家…' 
             : 'Search philosophies, concepts, or philosophers...';
     }
     
@@ -866,67 +885,6 @@ function toggleLanguage() {
             element.textContent = element.getAttribute('data-en');
         }
     });
-    
-    // Clear autocomplete
-    const autocompleteList = document.getElementById('autocomplete-list');
-    if (autocompleteList) {
-        autocompleteList.classList.remove('show');
-    }
-    
-    // Load new language data and update graph without reloading everything
-    const dataFile = currentLanguage === 'zh' ? 'philosophy-data-zh.json' : 'philosophy-data.json';
-    fetch(dataFile)
-        .then(response => response.json())
-        .then(data => {
-            // Transform new language data
-            const newGraphData = transformDataToGraph(data);
-            
-            // Update nodes by matching with the same index position
-            // Both datasets now have exactly 192 entries in the same order
-            fullGraphData.nodes.forEach((node, index) => {
-                if (index < newGraphData.nodes.length) {
-                    const newNode = newGraphData.nodes[index];
-                    // Update text properties but keep position and physics data intact
-                    node.label = newNode.label;
-                    node.description = newNode.description;
-                    node.philosopher = newNode.philosopher || '';
-                }
-            });
-            
-            // Update visible node labels
-            d3.selectAll('.node-label')
-                .text(d => d.label);
-            
-            // Rebuild search index with new language
-            buildSearchIndex(fullGraphData.nodes);
-            
-            // If a node is currently selected, update the sidebar/modal with new language
-            if (currentSelectedNode) {
-                const infoSidebar = document.getElementById('info-sidebar');
-                const mobileModal = document.getElementById('mobile-modal');
-                
-                if (isMobile() && mobileModal && !mobileModal.classList.contains('hidden')) {
-                    // Update mobile modal
-                    const mobileNodeTitle = document.getElementById('mobile-node-title');
-                    const mobileNodePhilosopher = document.getElementById('mobile-node-philosopher');
-                    const mobileNodeDescription = document.getElementById('mobile-node-description');
-                    if (mobileNodeTitle) mobileNodeTitle.textContent = currentSelectedNode.label;
-                    if (mobileNodePhilosopher) mobileNodePhilosopher.textContent = currentSelectedNode.philosopher || '';
-                    if (mobileNodeDescription) mobileNodeDescription.innerHTML = currentSelectedNode.description || '<p>No description available.</p>';
-                } else if (!isMobile() && infoSidebar && !infoSidebar.classList.contains('hidden')) {
-                    // Update desktop sidebar
-                    const nodeTitle = document.getElementById('node-title');
-                    const nodePhilosopher = document.getElementById('node-philosopher');
-                    const nodeDescription = document.getElementById('node-description');
-                    if (nodeTitle) nodeTitle.textContent = currentSelectedNode.label;
-                    if (nodePhilosopher) nodePhilosopher.textContent = currentSelectedNode.philosopher || '';
-                    if (nodeDescription) nodeDescription.innerHTML = currentSelectedNode.description || '<p>No description available.</p>';
-                }
-            }
-        })
-        .catch(error => {
-            console.error('Error loading language data:', error);
-        });
 }
 
 /**

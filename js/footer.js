@@ -9,17 +9,20 @@ document.addEventListener('DOMContentLoaded', function() {
     // clean-URL '/articles' and deep paths all compare consistently.
     const normalizePath = function(href) {
         return new URL(href, location.href).pathname
+            .replace(/^\/zh(?=\/|$)/, '')
             .replace(/\/index\.html$/, '/')
             .replace(/\.html$/, '')
             .replace(/\/+$/, '') || '/';
     };
     const here = normalizePath(location.pathname);
 
+    // Chinese pages (and app pages showing Chinese) link to their /zh/ twins.
+    const zh = /^zh/i.test(document.documentElement.lang);
     const footerLinks = [
-        ['Home', '/'],
-        ['Articles', '/articles.html'],
-        ['Projects', '/projects.html'],
-        ['Playground', '/playground.html'],
+        [zh ? '首页' : 'Home', '/'],
+        [zh ? '文章' : 'Articles', '/articles.html'],
+        [zh ? '项目' : 'Projects', '/projects.html'],
+        [zh ? '游乐场' : 'Playground', '/playground.html'],
     ];
     // aria-current="page" on the exact destination; "location" when the
     // current URL merely sits under that section (e.g. an article page
@@ -34,17 +37,17 @@ document.addEventListener('DOMContentLoaded', function() {
         } else if (target !== '/' && here.startsWith(target + '/')) {
             current = ' aria-current="location"';
         }
-        return '<a href="' + href + '"' + current + '>' + label + '</a>';
+        return '<a href="' + (zh ? '/zh' : '') + href + '"' + current + '>' + label + '</a>';
     }).join('');
 
     // Constrained inner row: footer nav left, credit lines right on
     // desktop — stacked and left-aligned on narrow screens (CSS).
     footer.innerHTML =
         '<div class="site-footer-inner">' +
-            '<nav class="site-footer-nav" aria-label="Footer">' + items + '</nav>' +
+            '<nav class="site-footer-nav" aria-label="' + (zh ? '页脚导航' : 'Footer') + '">' + items + '</nav>' +
             '<div class="site-footer-meta">' +
                 '<p class="site-footer-credit">Copyright © ' + new Date().getFullYear() + ', Terrance Hah.</p>' +
-                '<p class="site-footer-notice">This site does not store cookies on your computer.</p>' +
+                '<p class="site-footer-notice">' + (zh ? '本站不会在你的电脑上存储 Cookie。' : 'This site does not store cookies on your computer.') + '</p>' +
             '</div>' +
         '</div>';
     document.body.appendChild(footer);
@@ -56,7 +59,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const backToTop = document.createElement('button');
     backToTop.type = 'button';
     backToTop.className = 'back-to-top';
-    backToTop.setAttribute('aria-label', 'Back to top');
+    backToTop.setAttribute('aria-label', zh ? '回到顶部' : 'Back to top');
     // Inline Lucide-style arrow-up-to-line icon — no dependency,
     // decorative only (aria-hidden), label lives on the button.
     backToTop.innerHTML =

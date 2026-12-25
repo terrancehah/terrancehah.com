@@ -928,6 +928,7 @@ body.craft {
 .liquid-power { font-size: var(--craft-fs-body); }
 .liquid-power b { color: #b8892a; font-family: var(--craft-font-ui); font-size: var(--craft-fs-sm); }
 .liquid[aria-checked='true'] { background: var(--craft-sel-tint); box-shadow: var(--craft-sel-ring); }
+:lang(zh) .liquid.is-last::after { content: '使用中'; }
 .liquid.is-last::after { content: 'in use'; grid-column: 1 / -1; font-size: 0.62rem; color: var(--craft-red); font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; }
 .liquid.is-last { outline: none; }
 .liquid[aria-checked='true'].is-last { box-shadow: var(--craft-sel-ring); }

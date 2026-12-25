@@ -115,6 +115,15 @@ Return ONLY valid JSON in exactly this structure. No markdown, no extra text:
 If an element cannot be assessed from the available images, note this briefly in the observation field."""
 
 
+# Added to the prompt when the page is Chinese. Names and statuses stay English:
+# running-posture-analyser.js matches on them and shows them in Chinese itself.
+CHINESE_OUTPUT = """
+
+LANGUAGE:
+Write "overall" and every "observation", "title", "chip" and "text" value in natural Simplified Chinese, not English. Write the way an experienced running coach in mainland China talks to a runner: short sentences, everyday running words (着地, 蹬地, 摆臂, 伸髋, 提膝, 步幅), addressing the runner as 你. Call forefoot / midfoot / heel strike 前脚掌着地 / 中足着地 / 脚跟着地, and overstriding 步幅过大. It must not read like a translation.
+Keep all JSON keys, every "name" value and every "status" value in English, exactly as given above."""
+
+
 MAX_BODY = 4 * 1024 * 1024
 MAX_FILE = 3 * 1024 * 1024
 MAX_PIXELS = 16_000_000
@@ -174,14 +183,17 @@ async def analyse_posture(request: Request):
 
     bounded = Request(request.scope, receive)
     try:
-        async with bounded.form(max_files=4, max_fields=1, max_part_size=8192) as form:
+        async with bounded.form(max_files=4, max_fields=2, max_part_size=8192) as form:
             images = form.getlist("images")
-            if not images or any(k not in ("images", "profile") for k in form):
+            if not images or any(k not in ("images", "profile", "lang") for k in form):
                 return error(400, "Upload one to four photos.")
             profile = json.loads(form.get("profile", "{}"))
             if not isinstance(profile, dict):
                 return error(400, "Invalid runner profile.")
             profile_text = build_profile_text(profile)
+            lang = form.get("lang")
+            if lang not in (None, "zh"):
+                return error(400, "Invalid upload or runner profile.")
             image_content = []
             for upload in images:
                 if not isinstance(upload, UploadFile):
@@ -204,6 +216,8 @@ async def analyse_posture(request: Request):
     except Exception:
         return error(503, "Analysis is temporarily unavailable.")
     prompt_text = build_posture_prompt(profile_text, len(image_content))
+    if lang == "zh":
+        prompt_text += CHINESE_OUTPUT
     user_content = [{"type": "text", "text": prompt_text}] + image_content
 
     try:
