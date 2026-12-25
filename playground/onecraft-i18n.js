@@ -357,6 +357,11 @@ const STRINGS = {
 	// ---- armory, duels, smith
 	'armory.empty': [null, '还一把都没锻呢。锻好的武器都挂在这儿。'],
 	'armory.hint': [null, '点一把武器，用 3D 细看。'],
+	'armory.sort': [null, '先看'],
+	'armory.sortNew': [null, '最新'],
+	'armory.sortRarity': [null, '最稀有'],
+	'armory.sortWins': [null, '赢得最多'],
+	'armory.sortType': [null, '按兵器'],
 	'armory.inspect': ['Inspect {name}', '细看「{name}」'],
 	'armory.noPower': ['No power', '没附加力量'],
 	'armory.w': ['{n}W', '{n}胜'],

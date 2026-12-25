@@ -3240,20 +3240,37 @@ let armoryFocus = null;
 // A weapon's ranked tally: the server's numbers when it has an entry (so the armory and the entry agree), else the local ranked fights it started.
 const recordOf = (w) => { const c = entryOf(w); return c ? { ...w, wins: c.wins || 0, losses: c.losses || 0 } : w; };
 let meAsked = false;
+// How the armory is ordered; ties stay newest first.
+const SORTS = {
+	new: () => 0,
+	rarity: (a, b) => gradeRank(b) - gradeRank(a) || (b.strength ?? 0) - (a.strength ?? 0),
+	wins: (a, b) => (b.wins || 0) - (a.wins || 0) || (a.losses || 0) - (b.losses || 0),
+	type: (a, b) => kindLabel(a).localeCompare(kindLabel(b), getLang()),
+};
+const gradeRank = (w) => ['common', 'rare', 'legendary', 'unique'].indexOf(rarityKey(w)); // no power: -1
+const armorySort = () => (Object.hasOwn(SORTS, store.data.armorySort ?? '') ? store.data.armorySort : 'new');
+const sortedArmory = () => [...store.data.weapons].reverse().map((w) => recordOf(w)).sort(SORTS[armorySort()]);
+$('armory-sort').addEventListener('change', (e) => {
+	store.data.armorySort = e.target.value;
+	store.save();
+	renderArmory();
+});
+
 function renderArmory() {
 	if (!meAsked && !rk.me && acct()?.key && !acct().recovery) {
 		meAsked = true;
 		onlineApi.me().then((me) => { rk.me = me; if (current === 'armory') renderArmory(); }).catch(() => { meAsked = false; });
 	}
 	const list = $('armory');
-	const weapons = [...store.data.weapons].reverse();
+	const weapons = sortedArmory();
+	$('armory-sort').value = armorySort();
+	$('armory-sort-row').hidden = weapons.length < 2;
 	$('armory-empty').hidden = weapons.length > 0;
 	$('armory-hint').hidden = weapons.length === 0 || pickingDuel;
 	$('armory-pick').hidden = !pickingDuel;
 	if (pickingDuel) $('armory-pick-text').textContent = pickSlot != null ? tx('armory.pickSlot', { n: pickSlot + 1 }) : tx('armory.pick');
 	list.innerHTML = '';
-	for (const w0 of weapons) {
-		const w = recordOf(w0);
+	for (const w of weapons) {
 		const li = document.createElement('li');
 		// A relic's card is framed in gold and its stamp glows.
 		li.className = `ink-box armory-item${w.oddity ? ' is-relic' : ''}`;

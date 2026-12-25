@@ -330,11 +330,22 @@
 					<button class="btn btn-small mute-btn lang-btn" data-action="lang" aria-label="Switch to Chinese" lang="zh">中</button>
 				</header>
 				<p class="screen-sub" data-bind="armory-empty" data-i18n="armory.empty">Nothing forged yet. Every weapon you save hangs here.</p>
-				<p class="screen-sub" data-bind="armory-hint" data-i18n="armory.hint" hidden>Tap a weapon to inspect it in 3D.</p>
 				<!-- Pick mode: reached from the duel card; a tap chooses the duel weapon. -->
 				<div class="ink-box pick-banner" data-bind="armory-pick" hidden>
 					<span data-bind="armory-pick-text" data-i18n="armory.pick">Pick a weapon for your duels</span>
 					<button class="btn btn-small" data-action="pick-cancel" data-i18n="armory.pickCancel">Cancel</button>
+				</div>
+				<div class="armory-bar">
+					<p class="screen-sub" data-bind="armory-hint" data-i18n="armory.hint" hidden>Tap a weapon to inspect it in 3D.</p>
+					<label class="armory-sort" data-bind="armory-sort-row" hidden>
+						<span data-i18n="armory.sort">Sort by</span>
+						<select data-bind="armory-sort">
+							<option value="new" data-i18n="armory.sortNew">Newest</option>
+							<option value="rarity" data-i18n="armory.sortRarity">Rarity</option>
+							<option value="wins" data-i18n="armory.sortWins">Most wins</option>
+							<option value="type" data-i18n="armory.sortType">Type</option>
+						</select>
+					</label>
 				</div>
 				<ul class="armory-grid" data-bind="armory"></ul>
 			</section>
