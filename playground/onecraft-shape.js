@@ -457,6 +457,107 @@ export function guessType(a) {
 	return [...ranked.filter((r) => r.type !== 'oddity'), ...ranked.filter((r) => r.type === 'oddity')];
 }
 
+// Where a bladed weapon cuts. side is the way its edge faces across the weapon
+// (+1 is +u, -1 is -u, 0 when both sides are sharp), and edges are the sharp
+// stretches of the outline, as {u, v} points: one, or two for a double edge.
+// Null for weapons with no edge. For drawing only: stats never read it.
+//   axe: the outer rim of the side its head sticks out.
+//   scythe: the inside of the curve, from the haft to the point.
+//   sword: the outside of a bend, else the side its point is on, else both.
+//   spear: both sides of the point.
+export function cuttingEdge(a, bands, type) {
+	if (!TYPES[type]?.blade) return null;
+	const pts = a.local, n = pts.length, at = (i) => pts[(i + n) % n];
+	let area = 0;
+	for (let i = 0; i < n; i++) area += at(i).u * at(i + 1).v - at(i + 1).u * at(i).v;
+	const turn = Math.sign(area) || 1;
+	// Which way the outline faces at each point (a unit vector out of the shape).
+	const out = pts.map((_, i) => {
+		const du = at(i + 2).u - at(i - 2).u, dv = at(i + 2).v - at(i - 2).v, l = Math.hypot(du, dv) || 1;
+		return { u: (turn * dv) / l, v: (-turn * du) / l };
+	});
+	// The handle's own line, carried on up through the head.
+	const binV = (b) => a.vMin + ((b + 0.5) / a.BINS) * a.L;
+	const g = Math.max(0, Math.min(a.BINS - 1, Math.floor(a.gripT * a.BINS)));
+	const top = a.headStartBin > g + 2 ? a.headStartBin - 1 : Math.min(a.BINS - 1, g + 2);
+	const lean = Math.max(-0.4, Math.min(0.4, (a.center[top] - a.center[g]) / Math.max(1, binV(top) - binV(g))));
+	const off = (q) => q.u - (a.center[g] + (q.v - binV(g)) * lean);
+	const seam = a.vMin + bands.headStart * a.L;
+	let head = pts.map((q) => partOf(a, bands, q.u, q.v) === 'head');
+	// A sickle or a guardless sword is blade almost from the hand up: with no
+	// widening to find, too little of it is "head".
+	const bare = a.headStartBin < 0 && !bands.lassos && !bands.headPath && (type === 'scythe' || type === 'sword');
+	if (bare) head = pts.map((q) => q.v > a.L * 0.12);
+	if (head.filter(Boolean).length < 8) head = pts.map((q) => q.v > Math.min(seam, a.far * 0.6));
+	const H = pts.filter((_, i) => head[i]);
+	const right = Math.max(...H.map(off)), left = -Math.min(...H.map(off));
+	const reach = Math.max(right, left), wide = right >= left ? 1 : -1;
+	// The longest unbroken stretch of outline that passes a test (short gaps,
+	// a nick or a wobble in the line, are bridged).
+	const stretch = (test) => {
+		const ok = pts.map((_, i) => head[i] && test(i));
+		const start = ok.findIndex((o, i) => !o && !ok[(i + 1) % n] && !ok[(i + 2) % n] && !ok[(i + 3) % n]);
+		if (start < 0) return null;
+		let best = null, run = null, gap = 0;
+		const len = (r) => { let l = 0; for (let i = r[0]; i < r[1]; i++) l += Math.hypot(at(i + 1).u - at(i).u, at(i + 1).v - at(i).v); return l; };
+		const close = () => { if (run && (!best || len(run) > len(best))) best = run; run = null; };
+		for (let k = 1; k <= n; k++) {
+			const i = start + k;
+			if (ok[i % n]) { if (run) run[1] = i; else run = [i, i]; gap = 0; } else if (run && ++gap > 3) close();
+		}
+		close();
+		if (!best || len(best) < a.L * 0.04) return null;
+		const path = [];
+		for (let i = best[0]; i <= best[1]; i++) path.push({ u: at(i).u, v: at(i).v });
+		return path[0].v <= path[path.length - 1].v ? path : path.reverse(); // hand end first
+	};
+	const facing = (side, k = 0.35) => (i) => out[i].u * side > k;
+	const give = (side, ...edges) => { const e = edges.filter(Boolean); return e.length ? { side: e.length > 1 ? 0 : side, edges: e } : null; };
+
+	if (type === 'axe') {
+		const rim = (side, r) => stretch((i) => off(pts[i]) * side > r * 0.55 && facing(side)(i));
+		// Two equal wings: a double axe.
+		if (Math.min(right, left) > reach * 0.75) return give(wide, rim(1, right), rim(-1, left));
+		return give(wide, rim(wide, reach));
+	}
+	if (type === 'scythe') {
+		// Does the handle run on to the top (a scythe), or is it all one curve
+		// (a sickle)? The free end of the blade differs: out to the side, or up.
+		const topV = Math.max(...H.map((q) => q.v));
+		let on = 0;
+		for (let k = 0; k < 10; k++) {
+			const v = seam + ((k + 0.5) / 10) * (topV * 0.85 - seam);
+			if (pointInPolygon({ x: a.center[g] + (v - binV(g)) * lean, y: v }, pts.map((q) => ({ x: q.u, y: q.v })))) on++;
+		}
+		const pole = on >= 7 && a.headStartBin >= 0;
+		const root = pole ? { u: a.center[g] + (topV - binV(g)) * lean, v: topV } : { u: a.center[top], v: binV(top) };
+		const point = H.reduce((m, q) => ((pole ? off(q) * wide > off(m) * wide : Math.hypot(q.u - root.u, q.v - root.v) > Math.hypot(m.u - root.u, m.v - root.v)) ? q : m));
+		const blade = H.filter((q) => !pole || off(q) * wide > a.shaftW);
+		const mid = blade.reduce((m, q) => ({ u: m.u + q.u / blade.length, v: m.v + q.v / blade.length }), { u: 0, v: 0 });
+		// From the blade toward the straight line between its ends: the inside.
+		let iu = (root.u + point.u) / 2 - mid.u, iv = (root.v + point.v) / 2 - mid.v;
+		if (pole) { iu = 0; iv = -1; } // it hangs: the inside is underneath
+		const l = Math.hypot(iu, iv) || 1;
+		const side = pole ? wide : Math.sign(iu) || 1;
+		return give(side, stretch((i) => (!pole || off(pts[i]) * wide > a.shaftW) && (out[i].u * iu + out[i].v * iv) / l > 0.25));
+	}
+	if (type === 'spear') return give(0, stretch(facing(1, 0.2)), stretch(facing(-1, 0.2)));
+	// Sword: how far the middle of the blade bows from the line between its ends.
+	const b0 = Math.min(a.BINS - 4, bare ? g + 3 : Math.max(g + 1, Math.floor(bands.headStart * a.BINS)) + (a.guard ? 3 : 0)), b1 = Math.max(b0 + 2, Math.floor(b0 + (a.BINS - b0) * 0.8));
+	let bow = 0;
+	for (let b = b0; b <= b1; b++) {
+		const d = a.center[b] - (a.center[b0] + ((a.center[b1] - a.center[b0]) * (b - b0)) / (b1 - b0));
+		if (Math.abs(d) > Math.abs(bow)) bow = d;
+	}
+	const mid = Math.floor((b0 + b1) / 2), slant = a.tip ? H.reduce((m, q) => (q.v > m.v ? q : m)).u - (a.center[mid] + (a.center[mid] - a.center[b0])) : 0;
+	const w = a.width[mid];
+	// A blade that swells toward its tip (a falchion, a machete) cuts with its
+	// belly: the side that swings out as it widens.
+	const swell = a.width[b1] - a.width[b0], belly = a.center[b1] - a.center[b0];
+	const side = swell > a.width[b0] * 0.4 && Math.abs(belly) > swell * 0.25 ? Math.sign(belly) : Math.abs(bow) > Math.max(a.L * 0.012, w * 0.12) ? Math.sign(bow) : Math.abs(slant) > w * 0.28 ? Math.sign(slant) : 0;
+	return side ? give(side, stretch(facing(side))) : give(0, stretch(facing(1)), stretch(facing(-1)));
+}
+
 // Physical stats from the outline. Sheet pixels → metres via pxPerM.
 export const DENSITY = { iron: 1, bronze: 1.05, gold: 1.4, obsidian: 0.8, bone: 0.6, wood: 0.45 };
 export const PX_PER_M = 360;

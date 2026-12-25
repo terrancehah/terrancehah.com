@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
-import { TYPES, analyse, smooth, partBands, partAt, partOf, seamLine, pointInPolygon, pxPerMFor, partRunAt, partDepthMul, sheetToLocal, BOW_STRING_WIDTH } from './onecraft-shape.js';
+import { TYPES, analyse, smooth, partBands, partAt, partOf, seamLine, cuttingEdge, pointInPolygon, pxPerMFor, partRunAt, partDepthMul, sheetToLocal, BOW_STRING_WIDTH } from './onecraft-shape.js';
 import { MATERIALS, TRAITS, WIELDERS } from './onecraft-rules.js';
 import { swordOutline } from './onecraft-presets.js';
 import { ODDITIES } from './onecraft-oddities.js';
@@ -449,6 +449,11 @@ export function buildWeapon(record) {
 		const side = Math.sign(tipU - a.center[bin]) || 1;
 		edgePath.push(new THREE.Vector3((a.center[bin] + (side * a.width[bin]) / 2) / P, (a.vMin + t * a.L) / P, 0));
 	}
+	// Where it cuts, in weapon space, and the way that edge faces (+1 / -1
+	// across the weapon, 0 for both or none). A relic's own marked edge wins.
+	const cut = cuttingEdge(a, bands, record.type);
+	const edges = edgePath.length ? [edgePath] : (cut?.edges || []).map((e) => e.map((q) => new THREE.Vector3(q.u / P, q.v / P, 0)));
+	const edgeSide = edgePath.length ? Math.sign(edgePath.reduce((m, q) => m + q.x, 0) / edgePath.length - a.center[Math.floor(bands.headStart * (a.BINS - 1))] / P) : cut?.side || 0;
 	paintParts(canvas, record.colours, bands, uvMap);
 	paintBevel();
 	paintPatches();
@@ -474,7 +479,7 @@ export function buildWeapon(record) {
 	if (haftGeo) group.add(inked(haftGeo, mat, ink));
 	for (const g of rodGeos) group.add(inked(g, mat, ink));
 	group.userData = {
-		analysis: a, bands, length: yMax - yMin, yMin, yMax, tipY, mat, P, swell, bowString, bowGrip, geos: [geo, haftGeo, ...rodGeos].filter(Boolean), edgePath,
+		analysis: a, bands, length: yMax - yMin, yMin, yMax, tipY, mat, P, swell, bowString, bowGrip, geos: [geo, haftGeo, ...rodGeos].filter(Boolean), edgePath, edges, edgeSide,
 		rarity: record.type === 'oddity' && record.trait ? 'legendary' : record.rarity || 'common',
 		// Local +Y is the axis; on the sheet the axis was (ax.x, ax.y) with y down.
 		sheetAngle: Math.atan2(-a.axis.x, -a.axis.y),
@@ -4194,7 +4199,7 @@ function segmentsMeet(p1, q1, p2, q2) {
 	let t = e > 1e-8 ? (b * s + f) / e : 0;
 	if (t < 0) { t = 0; s = clamp(-c / (a || 1), 0, 1); } else if (t > 1) { t = 1; s = clamp((b - c) / (a || 1), 0, 1); }
 	const c1 = p1.clone().addScaledVector(d1, s), c2 = p2.clone().addScaledVector(d2, t);
-	return { point: c1.clone().add(c2).multiplyScalar(0.5), gap: c1.distanceTo(c2), along1: d1.normalize(), along2: d2.normalize() };
+	return { point: c1.clone().add(c2).multiplyScalar(0.5), gap: c1.distanceTo(c2), on1: c1, along1: d1.normalize(), along2: d2.normalize() };
 }
 
 class ImpactFx {
@@ -5129,7 +5134,11 @@ export class ArenaView {
 			arrow.visible = false;
 			rig.group.add(cord, arrow);
 			rig.bowFx = { cord, arrow, twang: 0, was: 0 };
-		} else rig.wrist.add(this.weapons[i]);
+		} else {
+			// Every swing leads with the weapon's -x side: turn the edge that way.
+			this.weapons[i].rotation.y = this.weapons[i].userData.edgeSide > 0 ? Math.PI : 0;
+			rig.wrist.add(this.weapons[i]);
+		}
 		this.scene.remove(old);
 		disposeTree(old);
 		this.scene.add(rig.group);
@@ -6102,24 +6111,50 @@ export class ArenaView {
 		const s = this.state?.[side];
 		if (s && !reducedMotion()) s.recoilV += amount * 14;
 	}
-	// Where a blow lands: the point of the blade (grip side of 0.5 excluded)
-	// nearest the foe's body. A long spear can pass through the foe, so its
-	// very tip is metres behind where the cloth is struck.
+	// The point that draws the swoosh: the tip, or on a head that reaches out
+	// sideways (an axe, a scythe) the part of its edge farthest out.
+	sweepOf(side) {
+		const w = this.weapons[side], ud = w.userData;
+		ud.sweep ??= ud.edgeSide ? ud.edges.flat().reduce((m, q) => (Math.abs(q.x) > Math.abs(m.x) ? q : m)) : false;
+		if (!ud.sweep || Math.abs(ud.sweep.x) < ud.length * 0.12) return this.tipOf(side);
+		w.updateWorldMatrix(true, false);
+		return w.localToWorld(ud.sweep.clone());
+	}
+	// The weapon's cutting edges this frame, as short world-space segments.
+	// A weapon with no edge (a mace, a staff) gives its middle line instead.
+	edgeSegments(side, from = 0.35, to = 0.98) {
+		const w = this.weapons[side], segs = [];
+		w.updateWorldMatrix(true, false);
+		for (const e of w.userData.edges || []) {
+			const step = Math.max(1, Math.ceil((e.length - 1) / 10));
+			for (let i = 0; i < e.length - 1; i += step) segs.push([e[i], e[Math.min(e.length - 1, i + step)]].map((p) => w.localToWorld(p.clone())));
+		}
+		return segs.length ? segs : [[this.tipOf(side, from), this.tipOf(side, to)]];
+	}
+	// Where a blow lands: the point of the cutting edge nearest the foe's
+	// body. A long spear can pass through the foe, so its very tip is metres
+	// behind where the cloth is struck.
 	strikePoint(by, target) {
 		const body = this.warriors[target].position;
-		const p = this.tipOf(by, 0.5), q = this.tipOf(by, 1);
-		const spine = segmentsMeet(p, q, new THREE.Vector3(body.x, 0.3, body.z), new THREE.Vector3(body.x, 1.6, body.z));
-		return spine.gap < 1.2 ? spine.point.clone().lerp(q, 0.15) : q;
+		const lo = new THREE.Vector3(body.x, 0.3, body.z), hi = new THREE.Vector3(body.x, 1.6, body.z);
+		let best = null, end = null;
+		for (const [p, q] of this.edgeSegments(by, 0.5, 1)) {
+			const m = segmentsMeet(p, q, lo, hi);
+			if (!best || m.gap < best.gap) { best = m; end = q; }
+		}
+		// On the edge itself, at most a hand's width in toward the body.
+		if (this.weapons[by].userData.edges?.length) return best.on1.clone().lerp(best.point, Math.min(1, 0.12 / Math.max(best.gap / 2, 1e-3)));
+		return best.gap < 1.2 ? best.point.clone().lerp(end, 0.15) : end;
 	}
-	// Where the two weapons meet (their blades' nearest points).
+	// Where the two weapons meet (their edges' nearest points).
 	bladesMeet(a, b) {
-		const seg = (i) => {
-			return [this.tipOf(i, 0.35), this.tipOf(i, 0.98)];
-		};
-		const [p1, q1] = seg(a), [p2, q2] = seg(b);
-		const m = segmentsMeet(p1, q1, p2, q2);
+		let m = null, near = null;
+		for (const [p1, q1] of this.edgeSegments(a)) for (const [p2, q2] of this.edgeSegments(b)) {
+			const k = segmentsMeet(p1, q1, p2, q2);
+			if (!m || k.gap < m.gap) { m = k; near = [q1, p2, q2]; }
+		}
 		// Too far apart to touch (a long reach): meet in front of the guard.
-		if (m.gap > 0.6) m.point.copy(q1).lerp(p2.clone().lerp(q2, 0.6), 0.75);
+		if (m.gap > 0.6) m.point.copy(near[0]).lerp(near[1].clone().lerp(near[2], 0.6), 0.75);
 		return m;
 	}
 	// The ultimate's timeline, in seconds after the cut-in: rise, hang, dive,
@@ -6794,7 +6829,7 @@ export class ArenaView {
 				if (Math.abs(moved) > 0.004 && Math.random() < 0.15) this.fx.dust(fi.x);
 				const swinging = !over && (fi.phase === 'swing' || (fi.phase === 'windup' && t > 0.85));
 				const tip = this.tipOf(i), mid = this.tipOf(i, 0.45);
-				this.trails[i].push(tip, mid, swinging);
+				this.trails[i].push(this.sweepOf(i), mid, swinging);
 				if (swinging && this.colours[i] && Math.random() < 0.7) this.fx.shed(tip, this.colours[i]);
 				this.weaponTrail(i, tip, swinging, dt);
 				let tint = null, amount = 0;
@@ -6832,7 +6867,7 @@ export class ArenaView {
 				// The swoosh, and motes from a quenched weapon.
 				const swinging = fi.phase === 'swing' || (fi.phase === 'windup' && t > 0.85);
 				const tip = this.tipOf(i), mid = this.tipOf(i, 0.45);
-				this.trails[i].push(tip, mid, swinging);
+				this.trails[i].push(this.sweepOf(i), mid, swinging);
 				if (swinging && this.colours[i] && Math.random() < 0.7) this.fx.shed(tip, this.colours[i]);
 				this.weaponTrail(i, tip, swinging, dt);
 			} else this.trails[i].push(null, null, false);
@@ -8292,7 +8327,8 @@ export class HallView {
 		const anvil = smithyProp(p.anvil, 1.0, { axis: 'x', colour: 0x5c6168, ink: 0.014 });
 		anvil.position.set(-0.15, 0, 0.55);
 		anvil.rotation.y = 0.25;
-		this.anvilTop = new THREE.Vector3(-0.15, 0.47, 0.55);
+		this.anvilTop = new THREE.Vector3(-0.15, 0.472, 0.55);
+		this.strikeAt = new THREE.Vector3(-0.1, 0.5, 0.55); // where the hammer lands: the top of the work
 		// The slack tub just behind the smith, where he quenches; the barrel
 		// further along, where he dozes off.
 		const tub = smithyProp(p.barrel, 0.95);
@@ -8320,10 +8356,13 @@ export class HallView {
 			this.smith = new Rig('brute');
 			this.smith.dress({ parts: { Barbarian_Cape: ['#5C3F24', 0.8] } });
 			this.smith.group.position.set(0.75, 0, 0.55);
-			this.smith.group.rotation.y = Math.PI + 0.3;
+			this.smith.group.rotation.y = HallView.SPOTS.anvil.face;
 			this.scene.add(this.smith.group);
 			const hammer = buildWeapon({ outline: HAMMER_OUTLINE, grip: { x: 195, y: 540 }, type: 'blunt', colours: { head: 'iron', haft: 'oak', grip: 'oak' }, sheet: { w: 390, h: 620 } });
 			hammer.scale.setScalar(1.0);
+			// The corners of its iron head, for landing it on the work.
+			const { min, max } = new THREE.Box3().setFromObject(hammer);
+			this.hammerHead = [min.x, max.x].flatMap((x) => [max.y - 0.18, max.y].flatMap((y) => [min.z, max.z].map((z) => new THREE.Vector3(x, y, z))));
 			this.smith.wrist.add(hammer);
 			this.hammer = hammer;
 			// A left hand too, for carrying the work to the tub.
@@ -8368,6 +8407,15 @@ export class HallView {
 			w.userData.mat.emissive.set(0xff6a2a).multiplyScalar(0.35);
 			this.racks.add(lay);
 			this.onAnvil = lay;
+			// Resting on the anvil however thick it is; the hammer lands on its top.
+			lay.position.y += this.anvilTop.y - new THREE.Box3().setFromObject(lay).min.y;
+			lay.updateMatrixWorld(true);
+			const at = this.strikeAt, ray = new THREE.Raycaster();
+			at.y = this.anvilTop.y;
+			for (const [dx, dz] of [[0, 0], [0.08, 0], [-0.08, 0], [0, 0.06], [0, -0.06]]) {
+				ray.set(new THREE.Vector3(at.x + dx, 3, at.z + dz), new THREE.Vector3(0, -1, 0));
+				at.y = Math.max(at.y, ray.intersectObject(lay)[0]?.point.y ?? 0);
+			}
 			lay.userData.rest = { pos: lay.position.clone(), rot: lay.rotation.clone(), wy: w.position.y, k };
 			if (this.carrying) { this.carrying = false; this.carry(true); }
 		} catch (err) { console.warn('hall: anvil weapon', err); }
@@ -8426,10 +8474,13 @@ export class HallView {
 	// the barrel for a nap; a tap on the scene wakes him with a start.
 
 	static SPOTS = {
-		anvil: { at: [0.75, 0.55], face: Math.PI + 0.3 },
+		anvil: { at: [0.75, 0.55], face: Math.PI + 0.51 },
 		tub: { at: [0.38, -0.18], face: Math.atan2(0.42, 0.77) },
 		nap: { at: [1.78, 0.12], face: Math.atan2(-1, -0.35) },
 	};
+
+	// How far through the chop the hammer meets the work.
+	static BLOW = 0.56;
 
 	// Run steps on the rig. A step may carry move: a spot to walk or run to
 	// over its length, then turn to face that spot's way.
@@ -8467,7 +8518,7 @@ export class HallView {
 		const chop = this.smith.clips['1H_Melee_Attack_Chop'];
 		const cd = (chop?.duration || 1) / 0.85;
 		const n = 4 + Math.floor(Math.random() * 3);
-		const hits = (m) => Array.from({ length: m }, (_, k) => [(k + 0.48) / m, () => { this.spark(); this.onStrike?.(); }]);
+		const hits = (m) => Array.from({ length: m }, (_, k) => [(k + HallView.BLOW) / m, () => { this.spark(); this.sweat(3); this.onStrike?.(); }]);
 		const anvil = HallView.SPOTS.anvil;
 		this.rounds = (this.rounds || 0) + 1;
 		const a = Math.ceil(n / 2), b = n - a;
@@ -8490,7 +8541,7 @@ export class HallView {
 			{ clip: 'Idle', loop: true, dur: 1.1, cam: 'tub' },
 			{ clip: 'Walking_A', loop: true, move: 'anvil', dur: 1.3 },
 			{ clip: 'Interact', speed: 1.1, face: anvil.face, cues: [[0.5, () => this.carry(false, true)]] },
-			{ clip: 'Idle', loop: true, dur: 2.6, wipe: true, cues: [[0.62, () => this.sweat()]] },
+			{ clip: 'Idle', loop: true, dur: 2.6, wipe: true, cues: [0.2, 0.36, 0.52, 0.68].map((at) => [at, () => this.sweat(4)]) },
 		];
 		// Every few rounds, tired: off for a nap by the barrel.
 		const tired = this.rounds >= 2 + Math.floor(Math.random() * 2);
@@ -8684,7 +8735,7 @@ export class HallView {
 		if (reducedMotion()) { this.hit(); return; }
 		const chop = this.smith.clips['1H_Melee_Attack_Chop'], cd = (chop?.duration || 1) / 0.85;
 		const n = Math.ceil(cin.dur / cd) + 1;
-		const hits = Array.from({ length: n }, (_, k) => [(k + 0.48) / n, () => this.hit()]);
+		const hits = Array.from({ length: n }, (_, k) => [(k + HallView.BLOW) / n, () => this.hit()]);
 		this.routine([{ clip: '1H_Melee_Attack_Chop', loop: true, speed: 0.85, dur: n * cd, face: anvil.face, cues: hits }]);
 	}
 	hit() {
@@ -8879,18 +8930,23 @@ export class HallView {
 		}
 		for (let i = 0; i < 7; i++) this.puff(this.tubTop, 'steam', i * 0.07);
 	}
-	// Where to start a sprite: off the side of the brow, or above the hood.
+	// Where to start a sprite: above the hood.
 	headSpot(where) {
 		const b = this.headBox;
 		if (!this.headPt || !b) return this.bones?.head?.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0.5, 0)) || null;
-		const h = b.max.y - b.min.y, w = b.max.x - b.min.x;
-		if (where === 'brow') return this.headPt(b.max.x + w * 0.15, b.min.y + h * 0.6, b.max.z * 0.6);
 		const top = this.headPt(0, b.max.y, (b.min.z + b.max.z) / 2);
 		return top.add(new THREE.Vector3(0, where === 'alarm' ? 0.32 : 0.12, 0));
 	}
-	sweat() {
-		const at = this.headSpot('brow');
-		if (at) this.puff(at, 'drop');
+	// Drops of sweat, flung off both sides of his brow, one after another.
+	sweat(n = 1) {
+		const b = this.headBox;
+		if (!this.headPt || !b) return;
+		const h = b.max.y - b.min.y, mid = this.headPt(0, b.min.y + h * 0.6, 0);
+		for (let i = 0; i < n; i++) {
+			const at = this.headPt((i % 2 ? b.min.x : b.max.x) * 1.15, b.min.y + h * rand(0.5, 0.72), b.max.z * 0.6);
+			const v = at.clone().sub(mid).setY(0).normalize().multiplyScalar(rand(0.45, 0.8)).setY(rand(0.7, 1.2));
+			this.puff(at, 'drop', i * 0.09, v);
+		}
 	}
 	alarm() {
 		const at = this.headSpot('alarm');
@@ -8898,21 +8954,21 @@ export class HallView {
 	}
 
 	// Little sprites: steam puffs, a sweat drop, the Z's of a nap, a "!".
-	puff(at, kind, delay = 0) {
+	puff(at, kind, delay = 0, fling = null) {
 		const tex = hallSprite(kind);
 		// The "!", the Z's and the drop draw over everything: never lost
 		// inside the smith. Steam sits in the scene.
 		const over = kind !== 'steam';
 		const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: !over }));
 		m.position.copy(at);
-		m.scale.setScalar(kind === 'steam' ? 0.25 : kind === 'alarm' ? 0.42 : kind === 'think' ? 0.3 : kind === 'z' ? 0.2 : 0.12);
+		m.scale.setScalar(kind === 'steam' ? 0.25 : kind === 'alarm' ? 0.42 : kind === 'think' ? 0.3 : kind === 'z' ? 0.2 : rand(0.13, 0.19));
 		if (over) m.renderOrder = 20;
 		m.material.opacity = 0;
 		if (!over) m.renderOrder = 6;
 		this.scene.add(m);
 		const life = { steam: 1.6, drop: 0.8, z: 2.2, alarm: 1.1, think: 1.3 }[kind];
 		const v = kind === 'steam' ? new THREE.Vector3(rand(-0.15, 0.15), rand(0.5, 0.8), rand(-0.1, 0.1))
-			: kind === 'drop' ? new THREE.Vector3(0.6, 0.9, 0.3)
+			: fling ? fling
 			: kind === 'z' || kind === 'think' ? new THREE.Vector3(0.12, 0.28, 0.05) : new THREE.Vector3(0, 0.15, 0);
 		(this.puffs ||= []).push({ m, kind, age: -delay, life, v, base: m.scale.x });
 	}
@@ -9005,11 +9061,51 @@ export class HallView {
 		}
 	}
 
+	// The hammer lands on the work, not through it: wherever the swing would
+	// sink its head into the anvil, the arm is held up and the wrist levelled,
+	// so the head rests flat on top.
+	landHammer(dt = 1) {
+		const hand = this.bones?.['hand.r'];
+		// Eased off as he walks away, and back on when he returns.
+		this.landK = clamp((this.landK ?? 1) + (this.move ? -5 : 5) * dt, 0, 1);
+		if (!this.hammer?.visible || !this.hammerHead || !hand || !this.landK) return;
+		const at = this.strikeAt, top = this.onAnvil?.visible && !this.carrying ? at.y : this.anvilTop.y;
+		// The head's middle and its lowest corner.
+		const head = () => {
+			this.smith.group.updateMatrixWorld(true);
+			const pts = this.hammerHead.map((v) => this.hammer.localToWorld(v.clone()));
+			return { mid: pts.reduce((a, v) => a.add(v), new THREE.Vector3()).divideScalar(pts.length), low: Math.min(...pts.map((v) => v.y)) };
+		};
+		let { mid, low } = head();
+		// Only over the anvil, fading out past its edges.
+		const k = this.landK * (1 - smoothstep(0.35, 0.6, Math.abs(mid.x - this.anvilTop.x))) * (1 - smoothstep(0.2, 0.45, Math.abs(mid.z - this.anvilTop.z)));
+		if (top - low < 0.002 || k <= 0) return;
+		const pull = smoothstep(0, 0.12, top - low) * k;
+		// Turn the haft level, then roll the head's face flat.
+		const qHand = hand.getWorldQuaternion(new THREE.Quaternion()), qHammer = this.hammer.getWorldQuaternion(new THREE.Quaternion());
+		const haft = new THREE.Vector3(0, 1, 0).applyQuaternion(qHammer);
+		const level = new THREE.Quaternion().setFromUnitVectors(haft, haft.clone().setY(0).normalize());
+		const side = new THREE.Vector3(1, 0, 0).applyQuaternion(qHammer).applyQuaternion(level);
+		const face = Math.abs(side.y) > 0.7 ? new THREE.Vector3(0, Math.sign(side.y), 0) : side.clone().setY(0).normalize();
+		level.premultiply(new THREE.Quaternion().setFromUnitVectors(side, face));
+		qHand.premultiply(new THREE.Quaternion().slerp(level, pull));
+		const setHand = () => {
+			hand.quaternion.copy(hand.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(qHand));
+			hand.updateMatrixWorld(true);
+		};
+		setHand();
+		({ mid, low } = head());
+		// Lift the arm by however much is still under, over to the work.
+		const target = hand.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3((at.x - mid.x) * pull, Math.max(0, top - low) * k, (at.z - mid.z) * pull));
+		this.ik(target, 1, 'r');
+		setHand();
+	}
+
 	spark() {
 		for (const s of this.sparks) {
 			s.life = 0.5 + Math.random() * 0.4;
 			s.m.visible = true;
-			s.m.position.copy(this.anvilTop);
+			s.m.position.copy(this.strikeAt);
 			const a = Math.random() * Math.PI * 2;
 			s.v.set(Math.cos(a) * (0.6 + Math.random()), 1.2 + Math.random() * 1.6, Math.sin(a) * 0.6);
 		}
@@ -9034,7 +9130,7 @@ export class HallView {
 		this.flash = Math.max(0, (this.flash || 0) - dt * 4);
 		this.forge.intensity = 11 + Math.sin(this.t * 3) * 1.5 * calm + this.flash * 9;
 		if (this.smith) {
-			if (reducedMotion()) this.smith.mixer.update(0);
+			if (reducedMotion()) { this.smith.mixer.update(0); this.landHammer(); }
 			else {
 				this.smith.animate(dt);
 				const g = this.smith.group;
@@ -9051,7 +9147,7 @@ export class HallView {
 				this.yaw += dy * Math.min(1, dt * 7);
 				g.rotation.y = this.yaw;
 				if (this.reading) this.readPose(dt);
-				else this.wipeBrow(dt);
+				else { this.landHammer(dt); this.wipeBrow(dt); }
 				// Asleep: eyes shut, Z's drift up from his head.
 				this.closeEyes(!!this.step?.sleep && !this.waking);
 				if (this.step?.sleep && !this.waking) {
@@ -9200,6 +9296,76 @@ function ringSlab(rOut, rIn, h, from = 0, to = Math.PI * 2) {
 	return g;
 }
 
+// Many copies of one inked piece (an arch, a tree) at [x, y, z, turn, scale]:
+// drawn together, in arcs of ten so the ones behind the camera are skipped.
+function ringOf(piece, places) {
+	const g = new THREE.Group(), m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+	piece.updateMatrixWorld(true);
+	piece.traverse((o) => {
+		if (!o.isMesh) return;
+		for (let i = 0; i < places.length; i += 10) {
+			const part = places.slice(i, i + 10);
+			const inst = new THREE.InstancedMesh(o.geometry, o.material, part.length);
+			part.forEach(([x, y, z, turn = 0, size = 1], k) => {
+				m.compose(new THREE.Vector3(x, y, z), q.setFromAxisAngle(up, turn), new THREE.Vector3(size, size, size)).multiply(o.matrixWorld);
+				inst.setMatrixAt(k, m);
+			});
+			inst.renderOrder = o.renderOrder;
+			inst.userData.shared = !!o.userData.shared;
+			inst.computeBoundingSphere();
+			g.add(inst);
+		}
+	});
+	return g;
+}
+
+// The sky all the way round: flat bands of colour, inked clouds, and for the
+// temple misty ink-wash mountains. Painted once on a dome; the ends meet.
+function skyDome(kind) {
+	const temple = kind === 'temple', W = 2048, H = 640, horizon = H * 0.9;
+	const c = document.createElement('canvas');
+	c.width = W;
+	c.height = H;
+	const g = c.getContext('2d');
+	const bands = temple ? ['#8fb7c4', '#a9c8cc', '#c6d9d2', '#e3e6d3', '#f3e9d2'] : ['#6fa9cf', '#8abcd8', '#a9cfdf', '#cfe0dc', '#f1e4c6'];
+	bands.forEach((colour, i) => { g.fillStyle = colour; g.fillRect(0, (i * horizon) / bands.length, W, H); });
+	g.lineJoin = 'round';
+	if (temple) {
+		// Ridges, far to near. Whole-number waves, so the picture has no seam.
+		[['#b9cdc6', 150, 40, [3, 7, 17]], ['#93b0a8', 100, 34, [5, 11, 23]], ['#6b8f80', 56, 22, [8, 19, 37]]].forEach(([colour, high, wave, f], n) => {
+			g.beginPath();
+			g.moveTo(0, H);
+			for (let x = 0; x <= W; x += 4) {
+				const t = (x / W) * Math.PI * 2;
+				g.lineTo(x, horizon - high - wave * (Math.sin(f[0] * t + n) + 0.6 * Math.abs(Math.sin(f[1] * t + n * 2)) + 0.25 * Math.sin(f[2] * t)));
+			}
+			g.lineTo(W, H);
+			g.fillStyle = colour;
+			g.fill();
+			g.lineWidth = 2.5;
+			g.strokeStyle = `rgba(27, 20, 15, ${0.25 + n * 0.2})`;
+			g.stroke();
+		});
+	}
+	const cloud = (x, y, k) => {
+		for (const [grow, colour] of [[3, '#1B140F'], [0, '#fbf6ea']]) {
+			g.fillStyle = colour;
+			for (const wrap of [-W, 0, W]) for (const [dx, dy, r] of [[-46, 6, 20], [-20, -8, 28], [14, -14, 34], [44, 0, 24], [68, 8, 15]]) {
+				g.beginPath();
+				g.ellipse(x + wrap + dx * k, y + dy * k, r * k * 1.25 + grow, r * k * 0.8 + grow, 0, 0, Math.PI * 2);
+				g.fill();
+			}
+		}
+	};
+	for (let i = 0; i < 11; i++) cloud(((i + 0.3 * Math.sin(i * 7)) / 11) * W, H * (temple ? 0.3 : 0.34) + Math.sin(i * 2.4) * H * 0.13, 0.55 + 0.3 * Math.abs(Math.sin(i * 5)));
+	const tex = new THREE.CanvasTexture(c);
+	tex.colorSpace = THREE.SRGBColorSpace;
+	const dome = new THREE.Mesh(new THREE.SphereGeometry(45, 48, 20, 0, Math.PI * 2, 0, Math.PI * 0.55), new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide, depthWrite: false }));
+	dome.renderOrder = -10;
+	dome.userData.noClip = true;
+	return dome;
+}
+
 // A speech bubble as a sprite: white, inked, a few words.
 function bubbleTexture(text) {
 	const c = document.createElement('canvas');
@@ -9244,11 +9410,11 @@ class ArenaEnv {
 		this.bubbles = [];
 		this.t = 0;
 		this.thump = 0;
+		this.view = { x: 0, z: 1 }; // from the fighters toward the camera, on the ground
+		this.group.add(skyDome(kind));
 		if (kind === 'temple') this.buildTemple(props);
-		else {
-			this.buildColosseum(props);
-			this.prepareCutaway();
-		}
+		else this.buildColosseum(props);
+		this.prepareCutaway();
 	}
 
 	// The cutaway: one vertical plane between the camera and the fighters. Every
@@ -9261,7 +9427,7 @@ class ArenaEnv {
 		this.group.updateMatrixWorld(true);
 		const box = new THREE.Box3();
 		this.group.traverse((o) => {
-			if (!o.isMesh || o.isSkinnedMesh || !o.material) return;
+			if (!o.isMesh || o.isSkinnedMesh || !o.material || o.userData.noClip) return;
 			if (box.setFromObject(o).max.y < 0.35) return;
 			const mats = [].concat(o.material).map((m) => {
 				// The shared ink-hull materials are cached across scenes: clip a copy.
@@ -9283,6 +9449,7 @@ class ArenaEnv {
 		const l = Math.hypot(cx, cz);
 		if (l < 1e-3) return;
 		cx /= l; cz /= l;
+		this.view = { x: cx, z: cz };
 		let k = -Infinity;
 		for (const w of warriors) k = Math.max(k, w.position.x * cx + w.position.z * cz);
 		k += 1.5;
@@ -9337,18 +9504,34 @@ class ArenaEnv {
 			this.group.add(slab);
 			tiers.push({ r: rIn + 0.45, y: top });
 		}
-		// Arches around the top, behind and to the sides.
-		const rA = 7.6 + 3 * 0.95 + 0.5;
-		for (let i = 0; i < 20; i++) {
-			const a = Math.PI * 0.05 + (i / 19) * Math.PI * 0.9 + Math.PI; // the far half
-			const arch = smithyProp(p['wall-arched'], 2.6, { axis: 'x' });
-			arch.position.set(Math.cos(a) * rA, 1.4 + 3 * 0.75, Math.sin(a) * rA);
-			arch.rotation.y = -a - Math.PI / 2;
-			this.group.add(arch);
-		}
+		// Arches all the way round the top, with pennants flying above them.
+		const rA = 7.6 + 3 * 0.95 + 0.5, topY = 1.4 + 3 * 0.75;
+		const round = (n, r, y, from = 0) => Array.from({ length: n }, (_, i) => { const a = from + (i / n) * Math.PI * 2; return [Math.cos(a) * r, y, Math.sin(a) * r, -a - Math.PI / 2]; });
+		const arch = smithyProp(p['wall-arched'], 2.6, { axis: 'x' });
+		this.group.add(ringOf(arch, round(42, rA, topY)));
+		const wallTop = topY + arch.userData.size.y;
+		const pole = inked(new THREE.CylinderGeometry(0.04, 0.05, 1.7, 6), toon({ color: 0x8a6a48 }), 0.015);
+		this.group.add(ringOf(pole, round(16, rA, wallTop + 0.75, 0.1)));
+		const pennant = new THREE.Shape([[0, 0.3], [1.1, 0.02], [0, -0.3]].map(([x, y]) => new THREE.Vector2(x, y)));
+		[0xc8442a, 0xe2b33c].forEach((colour, k) => {
+			const flag = inked(new THREE.ExtrudeGeometry(pennant, { depth: 0.02, bevelEnabled: false }), toon({ color: colour }), 0.02);
+			this.group.add(ringOf(flag, round(8, rA, wallTop + 1.25, 0.1 + (k * Math.PI) / 8)));
+		});
+		// The fighters' gate, facing the emperor: a stone arch with barred doors.
+		const gate = inked(new THREE.BoxGeometry(3.4, 3.1, 1.5), stone, 0.03);
+		gate.position.set(0, 1.55, 7.95);
+		const door = new THREE.Shape([[-1, 0], [1, 0], [1, 1.5]].map(([x, y]) => new THREE.Vector2(x, y)));
+		door.absarc(0, 1.5, 1, 0, Math.PI, false);
+		const doors = inked(new THREE.ExtrudeGeometry(door, { depth: 0.1, bevelEnabled: false }), toon({ color: 0x5a3b26 }), 0.04);
+		doors.position.set(0, 0, 7.12);
+		const lintel = inked(new THREE.BoxGeometry(3.8, 0.3, 1.8), toon({ color: 0xa32d2d }), 0.03);
+		lintel.position.set(0, 3.2, 7.95);
+		this.group.add(gate, doors, lintel);
+		this.group.add(ringOf(inked(new THREE.BoxGeometry(0.08, 2.4, 0.06), toon({ color: 0x3a3440 }), 0.012), [-0.66, -0.33, 0, 0.33, 0.66].map((x) => [x, 1.2, 7.08])));
 		// Banners on the podium wall, torches on its rim.
 		for (let i = 0; i < 12; i++) {
 			const a = (i / 12) * Math.PI * 2 + 0.26;
+			if (Math.abs(a - Math.PI / 2) < 0.28) continue; // the gate
 			const b = smithyProp(p[i % 2 ? 'banner-thin-yellow' : 'banner-red'], 1.5);
 			b.position.set(Math.cos(a) * 7.12, 0.05, Math.sin(a) * 7.12);
 			b.rotation.y = -a - Math.PI / 2;
@@ -9371,16 +9554,21 @@ class ArenaEnv {
 		}
 		this.group.add(box, canopy);
 		const spots = [];
-		for (let i = 0; i < 24; i++) {
-			const k = i % 3, tier = tiers[k];
-			const a = Math.PI + 0.35 + ((i * 0.61) % 1) * (Math.PI - 0.7);
-			spots.push([Math.cos(a) * tier.r, tier.y, Math.sin(a) * tier.r]);
-		}
+		// Every tier, all the way round, a little unevenly; none in the gate or
+		// in front of the emperor.
+		tiers.forEach((tier, k) => {
+			const n = 14 + k * 3;
+			for (let i = 0; i < n; i++) {
+				const a = ((i + 0.5 * k + 0.2 * Math.sin(i * 5.3 + k * 2)) / n) * Math.PI * 2;
+				const off = (at) => Math.abs(Math.atan2(Math.sin(a - at), Math.cos(a - at))) * tier.r;
+				if ((k < 2 && off(Math.PI / 2) < 2.1) || (k === 2 && off(-Math.PI / 2) < 1.6)) continue;
+				spots.push([Math.cos(a) * tier.r, tier.y, Math.sin(a) * tier.r]);
+			}
+		});
 		spots.push([0, 1.4 + 3 * 0.75 + 1.1, -(rA - 0.8)]); // the emperor
 		this.addCrowd(spots, ['knight', 'brute', 'duelist', 'mystic', 'monk'], ['#E8DCC8', '#C9A27A', '#B8C7D9', '#D9B8B8', '#C2D4B0']);
 		const emperor = this.crowd[this.crowd.length - 1];
 		if (emperor) emperor.tint(new THREE.Color('#7A3A8A'), 0.55);
-		this.shoutFrom = this.crowd.slice();
 	}
 
 	buildTemple(p) {
@@ -9424,16 +9612,16 @@ class ArenaEnv {
 		wall.position.set(0, 2.2, z0 - 0.4);
 		this.group.add(beam, wall);
 		// Two roofs, each a flattened four-sided frustum with upturned corners.
-		const roof = (w, d, h, y, scaleTop) => {
+		const roof = (w, d, h, y, scaleTop, x0 = 0, z0 = -7.2, tips = true) => {
 			const geo = new THREE.CylinderGeometry(scaleTop, 1, h, 4, 1);
 			geo.rotateY(Math.PI / 4);
 			geo.scale(w / Math.SQRT2, 1, d / Math.SQRT2);
 			const m = inked(geo, tile, 0.04);
-			m.position.set(0, y, z0);
+			m.position.set(x0, y, z0);
 			this.group.add(m);
-			for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+			if (tips) for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
 				const tip = inked(new THREE.ConeGeometry(0.16, 0.7, 6), gold, 0.015);
-				tip.position.set((sx * w) / 2, y - h / 2 + 0.2, z0 + (sz * d) / 2);
+				tip.position.set(x0 + (sx * w) / 2, y - h / 2 + 0.2, z0 + (sz * d) / 2);
 				tip.rotation.z = -sx * 0.9;
 				tip.rotation.x = sz * 0.5;
 				this.group.add(tip);
@@ -9476,28 +9664,84 @@ class ArenaEnv {
 		skin.rotation.x = -Math.PI / 2;
 		this.drum.add(skin);
 		this.group.add(stand, this.drum);
-		// Wooden rails down both sides, the crowd behind them.
-		for (const sx of [-1, 1]) {
+		// Wooden rails down both sides and across the front (open at the gate),
+		// the crowd behind them.
+		const rail = (x, z, len, turn) => {
 			for (const y of [0.45, 0.95]) {
-				const rail = inked(new THREE.BoxGeometry(0.12, 0.12, 10), wood, 0.02);
-				rail.position.set(sx * 6.2, y, -0.6);
-				this.group.add(rail);
+				const bar = inked(new THREE.BoxGeometry(0.12, 0.12, len), wood, 0.02);
+				bar.position.set(x, y, z);
+				bar.rotation.y = turn;
+				this.group.add(bar);
 			}
-			for (let i = 0; i < 6; i++) {
-				const post = inked(new THREE.BoxGeometry(0.16, 1.1, 0.16), wood, 0.02);
-				post.position.set(sx * 6.2, 0.55, -5.4 + i * 1.9);
-				this.group.add(post);
-			}
+		};
+		const posts = [];
+		for (const sx of [-1, 1]) {
+			rail(sx * 6.2, 0.3, 11.8, 0);
+			rail(sx * 3.95, 6.2, 4.5, Math.PI / 2);
+			for (let i = 0; i < 7; i++) posts.push([sx * 6.2, 0.55, -5.4 + i * 1.93]);
+			for (const x of [1.7, 3.2, 4.7]) posts.push([sx * x, 0.55, 6.2]);
 		}
+		this.group.add(ringOf(inked(new THREE.BoxGeometry(0.16, 1.1, 0.16), wood, 0.02), posts));
+		// The ground beyond the tiles, and a plastered wall round the courtyard
+		// with a tiled top.
+		const earth = new THREE.Mesh(new THREE.CircleGeometry(44, 48), toon({ color: 0xa9b48a }));
+		earth.rotation.x = -Math.PI / 2;
+		earth.position.y = -0.22;
+		this.group.add(earth);
+		const plaster = toon({ color: 0xe9dcc4 }), foot = toon({ color: 0xb9ad98 });
+		const wallRun = (x, z, len, turn) => {
+			for (const [w, h, y, mat] of [[0.34, 2, 1, plaster], [0.5, 0.4, 0.05, foot], [0.95, 0.16, 2.06, tile], [0.5, 0.18, 2.23, tile]]) {
+				const m = inked(new THREE.BoxGeometry(len, h, w), mat, 0.03);
+				m.position.set(x, y, z);
+				m.rotation.y = turn;
+				this.group.add(m);
+			}
+		};
+		const X = 9.4, back = -9.8, front = 9.2;
+		for (const sx of [-1, 1]) {
+			wallRun(sx * X, (back + front) / 2, front - back, Math.PI / 2);
+			wallRun(sx * (X / 2 + 1), front, X - 2, 0);
+		}
+		wallRun(0, back, X * 2, 0);
+		// The gate, facing the hall: red pillars, studded doors, a tiled roof.
+		const doors = inked(new THREE.BoxGeometry(3.6, 2.9, 0.2), toon({ color: 0x8a2a22 }), 0.03);
+		doors.position.set(0, 1.45, front);
+		const seam = inked(new THREE.BoxGeometry(0.06, 2.9, 0.24), wood, 0.01);
+		seam.position.copy(doors.position);
+		const lintel = inked(new THREE.BoxGeometry(5, 0.4, 0.5), red, 0.03);
+		lintel.position.set(0, 3.15, front);
+		this.group.add(doors, seam, lintel);
+		this.group.add(ringOf(inked(new THREE.CylinderGeometry(0.2, 0.22, 3.4, 14), red, 0.02), [-2, 2].map((x) => [x, 1.7, front - 0.1])));
+		this.group.add(ringOf(inked(new THREE.SphereGeometry(0.07, 8, 6), gold, 0.01), [-1.3, -0.8, -0.35, 0.35, 0.8, 1.3].flatMap((x) => [0.8, 1.4, 2].map((y) => [x, y, front - 0.12]))));
+		roof(6, 2.4, 0.8, 3.75, 0.55, 0, front);
+		// Two pagodas standing beyond the wall.
+		for (const [x, z] of [[14.5, 10], [-15, 3]]) for (let k = 0; k < 3; k++) {
+			const w = 3.4 - k * 0.7;
+			const room = inked(new THREE.BoxGeometry(w, 1.7, w), k % 2 ? plaster : red, 0.04);
+			room.position.set(x, 0.8 + k * 2.3, z);
+			this.group.add(room);
+			roof(w + 1.6, w + 1.6, 0.7, 2 + k * 2.3, 0.45, x, z, false);
+		}
+		// Blossom trees over the wall.
+		const trees = [];
+		for (let i = 0; i < 18; i++) {
+			const a = ((i + 0.3 * Math.sin(i * 4)) / 18) * Math.PI * 2, d = 12.6 + Math.sin(i * 2.7) * 0.9;
+			if (Math.abs(Math.cos(a) * d) < 3 && Math.sin(a) > 0) continue; // the way in
+			trees.push([Math.cos(a) * d * 1.02, Math.sin(a) * d, 0.85 + 0.3 * Math.abs(Math.sin(i * 3))]);
+		}
+		this.group.add(ringOf(inked(new THREE.CylinderGeometry(0.12, 0.22, 3, 7), wood, 0.03), trees.map(([x, z, k]) => [x, 1.3 * k, z, 0, k])));
+		const puffs = [[0, 3.5, 0, 1.15], [0.95, 3, 0.3, 0.85], [-0.9, 3.1, -0.25, 0.9], [0.15, 2.95, 0.9, 0.8], [-0.2, 3, -0.9, 0.8]];
+		[0xf4b6c8, 0xf9d3dc].forEach((colour, n) => {
+			this.group.add(ringOf(inked(new THREE.IcosahedronGeometry(1, 2), toon({ color: colour }), 0.05), trees.filter((_, i) => i % 2 === n).flatMap(([x, z, k], i) => puffs.map(([dx, dy, dz, w]) => [x + dx * k, dy * k, z + dz * k, i, w * k]))));
+		});
 		const spots = [];
-		for (let i = 0; i < 14; i++) {
-			const sx = i % 2 ? 1 : -1;
-			spots.push([sx * (7.0 + (i % 3) * 0.4), 0, -5.4 + Math.floor(i / 2) * 1.5]);
+		for (const sx of [-1, 1]) {
+			for (let i = 0; i < 10; i++) spots.push([sx * (7 + (i % 3) * 0.45), 0, -5.2 + i * 1.2]);
+			for (let i = 0; i < 5; i++) spots.push([sx * (2.2 + i * 0.95), 0, 7 + (i % 2) * 0.6]);
 		}
 		// A row standing in front of the hall, behind the fight.
 		for (let i = 0; i < 9; i++) spots.push([-4.4 + i * 1.1, 0, -4.7 - (i % 2) * 0.35]);
 		this.addCrowd(spots, ['monk', 'duelist', 'brute', 'mystic', 'knight'], ['#E9A23B', '#C9D9E8', '#E8DCC8', '#D97A5A', '#B8D0A8']);
-		this.shoutFrom = this.crowd.slice();
 		// Petals drifting down across the courtyard.
 		this.petals = [];
 		const petalMat = new THREE.MeshBasicMaterial({ color: 0xf4b6c8, side: THREE.DoubleSide });
@@ -9507,6 +9751,7 @@ class ArenaEnv {
 			m.scale.y = 0.6;
 			m.position.set((Math.random() - 0.5) * 14, Math.random() * 6, (Math.random() - 0.5) * 12 - 2);
 			m.userData.s = 0.3 + Math.random() * 0.4;
+			m.userData.noClip = true;
 			this.group.add(m);
 			this.petals.push(m);
 		}
@@ -9528,16 +9773,17 @@ class ArenaEnv {
 		const sp = new THREE.Sprite(mat);
 		sp.scale.set(1.5, 0.75, 1);
 		sp.renderOrder = 10;
-		// Voices from the stands, shown where the camera can see them: across
-		// the back of the arena, above the fighters' heads.
-		sp.position.set(cx + (Math.random() - 0.5) * 2.4 * wide, 2.5 + Math.random() * 0.8, -2.6 - Math.random() * 0.8);
+		// Voices from the stands, shown where the camera can see them: beyond
+		// the fighters, above their heads, whichever way it is looking.
+		const v = this.view, side = (Math.random() - 0.5) * 2.4 * wide, deep = 2.6 + Math.random() * 0.8;
+		sp.position.set(cx + v.z * side - v.x * deep, 2.5 + Math.random() * 0.8, -v.x * side - v.z * deep);
 		this.group.add(sp);
 		this.bubbles.push({ sp, life: 0 });
 	}
 
 	update(dt) {
 		this.t += dt;
-		for (const r of this.crowd) r.mixer.update(dt);
+		for (const r of this.crowd) if (r.group.visible) r.mixer.update(dt); // (cut away: no need)
 		for (const b of [...this.bubbles]) {
 			b.life += dt;
 			const k = b.life;
@@ -9567,6 +9813,7 @@ class ArenaEnv {
 		for (const r of this.crowd) { r.group.removeFromParent(); r.dispose(); }
 		for (const b of this.bubbles) { b.sp.material.map.dispose(); b.sp.material.dispose(); }
 		this.group.traverse((o) => {
+			if (o.isInstancedMesh) o.dispose();
 			if (o.userData.shared || !o.isMesh) return;
 			o.geometry.dispose();
 			for (const m of [].concat(o.material)) { m.map?.dispose(); m.dispose(); }

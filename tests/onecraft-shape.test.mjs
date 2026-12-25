@@ -555,3 +555,22 @@ test('default loops are a pre-fill: flagged auto, dropped by clean when emptied,
 });
 
 console.log(process.exitCode ? `${passed} passed, some failed` : `${passed} passed`);
+
+// Where a weapon cuts: the edge follows the drawing, whichever way it faces.
+const edgeOf = (o, type) => { const a = S.analyse(o, P.PRESET_GRIP); return S.cuttingEdge(a, S.partBands(a), type); };
+test('cutting edge: an axe or scythe cuts on the side its blade is on', () => {
+	assert.equal(edgeOf(P.axeOutline(), 'axe').side, 1);
+	assert.equal(edgeOf(flipX(P.axeOutline()), 'axe').side, -1);
+	assert.equal(edgeOf(P.scytheOutline(), 'scythe').side, -1);
+	assert.equal(edgeOf(flipX(P.scytheOutline()), 'scythe').side, 1);
+});
+test('cutting edge: a sickle cuts on the inside of its curve', () => {
+	const e = edgeOf(P.sickleOutline(), 'scythe'), f = edgeOf(flipX(P.sickleOutline()), 'scythe');
+	assert.equal(e.side, -f.side);
+	assert.notEqual(e.side, 0);
+});
+test('cutting edge: a straight sword and a spear cut on both sides, a mace on none', () => {
+	assert.equal(edgeOf(P.swordOutline(), 'sword').edges.length, 2);
+	assert.equal(edgeOf(P.spearOutline(), 'spear').edges.length, 2);
+	assert.equal(edgeOf(P.maceOutline(), 'blunt'), null);
+});
