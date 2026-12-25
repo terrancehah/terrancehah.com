@@ -14,7 +14,10 @@ rules, Elo-rates the weapons, and returns the seed so the client can replay it.
 - `test/client-contract.test.mjs` runs the client module (`playground/onecraft-online.js`) against the Worker: `node onecraft-online/test/client-contract.test.mjs`
 - `test/worker.test.mjs` offline tests (Node 24 `node:sqlite` behind a D1-shaped adapter): `node onecraft-online/test/worker.test.mjs`
 
-## Deploy (not done yet)
+## Deploy
+
+Live at `https://onecraft-online.terrancehah.workers.dev`. The first two commands
+are only for a new database; a code change needs just the last one.
 
 ```
 wrangler d1 create onecraft            # copy database_id into wrangler.toml

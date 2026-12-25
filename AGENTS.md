@@ -47,6 +47,8 @@ Consensus: marathon pre-race companion. Diagnosis is six-area fitness vs the typ
 
 ### Project-Specific Design
 
+OneCraft (`playground/onecraft*`) has its own look: read `docs/onecraft-design.md` before changing its UI. Its ink rubber stamps must not be restyled without the user's approval.
+
 Pacey's UI also follows the CSS design system already in place, which is the practical expression of that context:
 
 - Every token lives in `pacey/pacey-tokens.css` — never hardcode a colour in a component style.

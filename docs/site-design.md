@@ -16,7 +16,8 @@ tones where photos and handwriting accents carry the personality. This
 document covers the shared header, footer, type scale, motion, image
 pipeline, and the 25 pages that load `js/footer.js`. It does not cover
 Pacey, Biwa, `.archive/` pages, or self-contained playground experiments,
-which keep their own chrome.
+which keep their own chrome. OneCraft's look is described in
+[`onecraft-design.md`](onecraft-design.md).
 
 ## Component ownership
 
