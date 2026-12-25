@@ -428,7 +428,7 @@ for sel in (r"\.syllabus-faq-toggle\s*\{[^}]*font-weight:\s*400",
 cross = re.search(r'syllabus-crosslink.*?</section>', html, re.S)
 if cross:
     cb = cross.group(0)
-    if 'href="/travel-rizz.html"' not in cb or 'href="/pacey"' not in cb:
+    if 'href="https://www.travelrizz.app"' not in cb or 'href="/pacey"' not in cb:
         FAILS.append("cross-link missing travel/pacey anchors")
     if "Travel-Rizz, a travel itinerary planner" not in cb or \
             "Pacey, a race-training companion" not in cb:
