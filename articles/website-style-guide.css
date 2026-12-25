@@ -429,26 +429,6 @@
 	color: #6b544d;
 }
 
-.website-style-guide .style-guide-biwa-link {
-	display: inline-flex;
-	align-items: center;
-	min-height: 44px;
-	padding: 0 0.875rem;
-	border-radius: 0.375rem;
-	background: #8a4a36; /* biwa-clay-deep — AA with white */
-	color: #ffffff;
-	font-family: "Quattrocento Sans", sans-serif;
-	font-weight: 700;
-	font-size: 0.875rem;
-	text-decoration: none;
-	margin-bottom: 0.875rem;
-}
-
-.website-style-guide .style-guide-biwa-link:focus-visible {
-	outline: 2px solid #2f5d6f; /* biwa lake focus ring */
-	outline-offset: 2px;
-}
-
 /* --- Project materials: Travel-Rizz --------------------------------------
    Sampled from styles/travel-rizz.module.css — pale blue planner surface,
    Caveat title, Raleway everything else, #4a88c6 action blue. */

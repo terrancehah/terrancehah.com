@@ -10,10 +10,13 @@
 # address as its own page, without the Pacey headers.
 /pacey/app/index.html /pacey/app 308
 
-# Served in place at the trailing slash, as on Vercel. The Biwa one is required:
-# it is the service worker's scope and cached start page, and a browser refuses
-# a redirected page from a service worker.
-/projects/biwa-ride/ /projects/biwa-ride 200
+# The Biwa ride app is off the site (projects/biwa-ride/AGENTS.md). Its service
+# worker address must answer, so that phones drop their offline copy.
+/projects/biwa-ride/service-worker.js /js/biwa-ride-cleanup.js 200
+/projects/biwa-ride /projects 307
+/projects/biwa-ride/* /projects 307
+
+# Served in place at the trailing slash, as on Vercel.
 /pacey/ /pacey 200
 /pacey/app/ /pacey/app 200
 /pacey/demo/ /pacey/demo 200

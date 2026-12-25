@@ -1,5 +1,7 @@
 # AGENTS.md — Lake Biwa Ride Companion
 
+**Off the live site since 25 December 2026.** The code stays here unchanged. `/projects/biwa-ride` redirects to `/projects`, and its API is not deployed. To bring it back, revert the commit "Take the Biwa ride app off the site" and give the API a database (`BIWA_REDIS_REST_URL`, `BIWA_REDIS_REST_TOKEN`), as the old one is gone. The rest of this file describes the app as it ran.
+
 Mobile-first companion for three friends riding Otsu → Hikone → Takashima → Otsu. Public static app at `/projects/biwa-ride/` (linked from the Biwa card in `projects.html`, still `noindex`) backed by isolated Vercel functions `api/biwa-{trip,route,place,photo}.py` with helpers under `lib/biwa/biwa-*.py` (outside `api/` so Vercel's function discovery never builds them). The trip is PERSONAL — every request carries `X-Biwa-Owner` (`dev:<uuid>` minted client-side once); each owner has its own durable Redis doc (`biwa:v2:owner:<id>:trip`, no TTL) holding plan AND check-in progress together. `lib/biwa/biwa-pair.py` mints 10-minute six-character codes so a second of the owner's devices can claim the same id — it is mounted on the biwa-trip function at `POST /api/biwa-trip/pair` and vercel.json rewrites the public `/api/biwa-pair` URL (plus its `/projects/biwa-ride/api/` alias) onto it, so the client never changed. This file is the persistent project doc for the app — do not add README/design docs.
 
 ## Design context

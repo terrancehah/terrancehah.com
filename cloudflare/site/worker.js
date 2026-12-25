@@ -12,7 +12,7 @@ const SECURITY_HEADERS = {
 	'X-Frame-Options': 'SAMEORIGIN',
 };
 
-const API_PREFIXES = ['/api/', '/pacey/api/', '/projects/pacey/api/', '/projects/biwa-ride/api/'];
+const API_PREFIXES = ['/api/', '/pacey/api/', '/projects/pacey/api/'];
 const ANALYSE_PATH = '/projects/running-posture-analyser/analyse';
 
 const isApiPath = (path) => path === ANALYSE_PATH || API_PREFIXES.some((prefix) => path.startsWith(prefix));
@@ -60,8 +60,7 @@ async function proxyApi(request, url, env) {
 			: await fetch(upstreamRequest, { cache: 'no-store' });
 		// A copy, because the headers of a fetched response are read-only.
 		const response = new Response(upstream.body, upstream);
-		// As on Vercel, a backend that sets its own Cache-Control keeps it (Biwa
-		// photos are cacheable by the browser); everything else is never stored.
+		// As on Vercel, a backend that sets its own Cache-Control keeps it; everything else is never stored.
 		if (!response.headers.has('Cache-Control')) response.headers.set('Cache-Control', 'no-store');
 		return response;
 	} catch (error) {

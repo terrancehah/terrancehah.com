@@ -16,7 +16,7 @@ compiled library that Cloudflare's Python Workers cannot run. The website Worker
 reaches it through the `API` binding. Without that binding it passes API calls to
 the Vercel copy (`API_ORIGIN` in `cloudflare/site/wrangler.jsonc`).
 
-A push to `main` that touches `api/`, `lib/biwa/`, `requirements.txt` or
+A push to `main` that touches `api/`, `requirements.txt` or
 `cloudflare/api/` rebuilds and deploys the API. Every push to `main` tests, builds
 and deploys the website. Both run in Workers Builds.
 Keys must be saved as secrets: a deploy removes plain-text variables.
@@ -37,9 +37,10 @@ it through the Worker or from R2.
 - [x] GitHub connected (Workers Builds); the container image builds there
 - [x] API deployed with its secrets, and bound to the website Worker
 - [ ] Garmin sign-in with two-factor, and a coach plan, confirmed on Cloudflare
-- [ ] New Biwa database
+- [x] Biwa ride app taken off the site (`projects/biwa-ride/AGENTS.md`)
 - [x] Domain switched, and the website deployed on every push to `main`
-- [ ] Pacey data moved out of the Vercel-owned database
+- [x] Pacey data moved to its own Upstash database, 92 of 92 entries equal. The API
+      reads `UPSTASH_REDIS_REST_*`; the old `KV_REST_API_*` secrets are unused
 - [ ] Vercel removed
 
 ## Deploying the website by hand
@@ -90,12 +91,10 @@ custom domain without asking when it runs in a build.
 
 ## Before removing anything from Vercel
 
-- **Pacey's database** (Upstash, `KV_*`) belongs to the Vercel account.
-  Uninstalling the Upstash integration deletes it. Copy it to a directly owned
-  database after the switch, and check key counts and a real sign-in.
-- **Biwa's database** is already gone: Vercel lists it as uninstalled since
-  12 December 2026. The code also accepts Upstash through `BIWA_REDIS_REST_URL`
-  and `BIWA_REDIS_REST_TOKEN`; leave `BIWA_REDIS_URL` unset then, as it wins.
+- **The old Pacey database** (Upstash, `KV_*`) belongs to the Vercel account, and
+  uninstalling that integration deletes it. It stopped changing on 25 December
+  2026, 05:55 UTC. The Vercel copy of the site still uses it, so going back to
+  Vercel would lose what runners saved since then.
 - A Neon Postgres integration is still installed. Nothing in this repo uses it,
   but find out what does.
 - Remove the `/_vercel/insights/script.js` tags; Cloudflare Web Analytics is

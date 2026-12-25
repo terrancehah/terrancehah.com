@@ -61,16 +61,16 @@ test('only our own Origin is rewritten', async () => {
 
 test('method, path, query, credentials and body reach the upstream unchanged', async () => {
 	for (const method of ['POST', 'PUT', 'DELETE']) {
-		const { request, body } = await send('/projects/biwa-ride/api/biwa-trip?a=1&b=%20x', {
+		const { request, body } = await send('/pacey/api/onboarding?a=1&b=%20x', {
 			method,
 			body: '{"n":1}',
-			headers: { Authorization: 'Bearer t', 'X-Biwa-Owner': 'dev:1', Cookie: 'a=1; b=2', 'Content-Type': 'application/json' },
+			headers: { Authorization: 'Bearer t', 'X-Custom': 'dev:1', Cookie: 'a=1; b=2', 'Content-Type': 'application/json' },
 		});
 		assert.equal(request.method, method);
-		assert.equal(request.url, `${API_ORIGIN}/projects/biwa-ride/api/biwa-trip?a=1&b=%20x`);
+		assert.equal(request.url, `${API_ORIGIN}/pacey/api/onboarding?a=1&b=%20x`);
 		assert.equal(request.redirect, 'manual');
 		assert.equal(request.headers.get('authorization'), 'Bearer t');
-		assert.equal(request.headers.get('x-biwa-owner'), 'dev:1');
+		assert.equal(request.headers.get('x-custom'), 'dev:1');
 		assert.equal(request.headers.get('cookie'), 'a=1; b=2');
 		assert.equal(body, '{"n":1}');
 	}
@@ -103,7 +103,7 @@ test('responses keep status, redirects and every cookie, and gain our headers', 
 });
 
 test('a backend Cache-Control is kept', async () => {
-	const { response } = await send('/projects/biwa-ride/api/biwa-photo', {}, {
+	const { response } = await send('/pacey/api/photo', {}, {
 		reply: () => new Response('jpg', { headers: { 'Cache-Control': 'private, max-age=60' } }),
 	});
 	assert.equal(response.headers.get('cache-control'), 'private, max-age=60');

@@ -38,16 +38,10 @@ MAX_BODY_BYTES = 6 * 1024 * 1024
 # vercel.json rewrites that name one function. The path itself is passed on
 # untouched: each app matches or strips the original one.
 ALIASES = {
-    "/api/biwa-pair": "biwa-trip",
-    "/api/biwa-trip/pair": "biwa-trip",
-    "/projects/biwa-ride/api/biwa-pair": "biwa-trip",
-    "/api/biwa-photo": "biwa-place",
-    "/api/biwa-place/photo": "biwa-place",
-    "/projects/biwa-ride/api/biwa-photo": "biwa-place",
     "/projects/running-posture-analyser/analyse": "analyse",
 }
 # <prefix><function name>
-PREFIXES = ("/api/", "/pacey/api/", "/projects/pacey/api/", "/projects/biwa-ride/api/")
+PREFIXES = ("/api/", "/pacey/api/", "/projects/pacey/api/")
 
 # What each part of the site needs. Any one name in a group is enough.
 NEEDED = {
@@ -119,7 +113,7 @@ def asgi_runner(app):
             asyncio.run(main())
         except Exception as exc:
             # Starlette sends the app's own 500 and then re-raises. Only the
-            # type is logged: Biwa's messages can hold its Redis address.
+            # type is logged: a message can hold a database address.
             print(f"{name} raised {type(exc).__name__}")
             if not messages or messages[-1]["type"] != "http.response.body":
                 raise
@@ -172,7 +166,8 @@ def load_functions():
     """Function name -> runner. An import error stops the server here."""
     functions = {}
     for path in sorted((ROOT / "api").glob("*.py")):
-        if path.stem == "index":  # the local development server
+        # The local development server, and the Biwa ride app, which is off the site.
+        if path.stem == "index" or path.stem.startswith("biwa-"):
             continue
         # Kebab-case names cannot be imported by name, only by file path.
         spec = importlib.util.spec_from_file_location(f"api_fn_{path.stem.replace('-', '_')}", path)
@@ -204,7 +199,7 @@ def find_function(path):
 def with_visitor(scope):
     """The scope as the visitor sent it, not as our own Worker passed it on.
 
-    Biwa's rate limits count request.client.host. The headers can be believed
+    The headers can be believed
     because only the Worker can reach this server.
     """
     headers = dict(scope["headers"])

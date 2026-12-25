@@ -16,7 +16,6 @@
 			"/api/*",
 			"/pacey/api/*",
 			"/projects/pacey/api/*",
-			"/projects/biwa-ride/api/*",
 			"/projects/running-posture-analyser/analyse"
 		]
 	},
@@ -29,8 +28,8 @@
 	"observability": {
 		"enabled": true,
 		"logs": {
-			// Per-request logs would store every header, including X-Biwa-Owner,
-			// which grants access to a trip and is not on Cloudflare's redaction list.
+			// Per-request logs would store every header, including session
+			// tokens.
 			"invocation_logs": false
 		}
 	}

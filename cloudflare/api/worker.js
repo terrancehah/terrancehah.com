@@ -1,7 +1,6 @@
 // Passes API requests to the Python container (server.py). Only the website
 // Worker reaches this one, through a service binding.
-import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
-import { compareRedis, copyRedis } from "./copy-redis.js";
+import { DurableObject } from "cloudflare:workers";
 
 const PORT = 8080;
 // Longer than the 5 minutes api/garmin-auth.py waits for a two-factor code.
@@ -21,13 +20,6 @@ const ENV_NAMES = [
 	// database: the Python code would prefer it, so it is not passed on.
 	"UPSTASH_REDIS_REST_URL",
 	"UPSTASH_REDIS_REST_TOKEN",
-	// Biwa ride Redis: the direct address, or the REST pair.
-	"BIWA_REDIS_URL",
-	"BIWA_REDIS_REST_URL",
-	"BIWA_REDIS_REST_TOKEN",
-	"BIWA_GOOGLE_SERVER_KEY",
-	"BIWA_GOOGLE_BROWSER_KEY",
-	"BIWA_GOOGLE_PLACES_KEY",
 	// Optional daily limits; the code has defaults.
 	"PACEY_AI_ACCOUNT_DAILY_LIMIT",
 	"PACEY_AI_DAILY_LIMIT",
@@ -116,24 +108,3 @@ export default {
 		return env.API.jurisdiction("us").getByName("main").fetch(request);
 	},
 };
-
-// Temporary, for moving Pacey's data out of the Vercel-owned database. No public
-// address leads here: only this account's Workers can bind to it.
-export class CopyData extends WorkerEntrypoint {
-	databases() {
-		const { KV_REST_API_URL, KV_REST_API_TOKEN, UPSTASH_REDIS_REST_URL, UPSTASH_REDIS_REST_TOKEN } = this.env;
-		const from = { url: KV_REST_API_URL, token: KV_REST_API_TOKEN };
-		const to = { url: UPSTASH_REDIS_REST_URL, token: UPSTASH_REDIS_REST_TOKEN };
-		if (!from.url || !from.token || !to.url || !to.token) throw new Error("A database key is missing");
-		if (from.url === to.url) throw new Error("Both databases are the same");
-		return [from, to];
-	}
-
-	copy() {
-		return copyRedis(...this.databases());
-	}
-
-	compare() {
-		return compareRedis(...this.databases());
-	}
-}

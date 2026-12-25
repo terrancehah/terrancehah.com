@@ -46,10 +46,8 @@ const ACCEPTED = [
     },
     {
         // Vercel serves a page at both /x and /x/. Cloudflare redirects /x/ to /x.
-        // Not for Biwa: its service worker's scope and start page is the slash form,
-        // and browsers refuse a redirected page from a service worker.
         reason: 'Cloudflare redirects /page/ to /page',
-        test: (path, base, cand) => path !== '/projects/biwa-ride/' && path.length > 1 && path.endsWith('/') && base.status === 200
+        test: (path, base, cand) => path.length > 1 && path.endsWith('/') && base.status === 200
             && isRedirect(cand.status) && cand.location === path.slice(0, -1),
     },
     {
@@ -71,7 +69,6 @@ function isVercelOnlyFile(path) {
 // Checked in the code: without a token or owner header each of these returns
 // before any write, Garmin call or AI call.
 //   check-session  no token -> {"valid": false}
-//   biwa-trip      no X-Biwa-Owner -> 401, the store is not touched
 //   coach-plan     no action -> 400
 //   metrics        _get_session('') -> 401 before the Garmin client exists
 //   onboarding     _get_session('') -> 401 before activities or the AI call
@@ -83,13 +80,10 @@ function isVercelOnlyFile(path) {
 // to the Vercel copy, which would make this a request to Vercel after all.
 // ---------------------------------------------------------------------------
 const SESSION = { status: 200, json: { valid: false } }
-const NO_OWNER = { status: 401, json: { ok: false, error: '', message: '' }, cacheControl: 'private, no-store' }
 const RECORDED_API = {
     '/api/check-session': SESSION,
     '/pacey/api/check-session': SESSION,
     '/projects/pacey/api/check-session': SESSION,
-    '/api/biwa-trip': NO_OWNER,
-    '/projects/biwa-ride/api/biwa-trip': NO_OWNER,
     '/api/coach-plan': { status: 400, json: { error: '' } },
     '/api/metrics': { status: 401, json: { detail: '' } },
     '/api/onboarding': { status: 401, json: { detail: '' } },
@@ -105,7 +99,7 @@ const INTERNAL_PATHS = [
     '/pyproject.toml', '/uv.lock', '/_headers', '/_redirects', '/api/metrics.py', '/api/index.py',
     '/api/lib/_shared.py', '/lib/biwa/biwa-store.py', '/scripts/optimize-site-images.py',
     '/docs/site-design.md', '/pacey/PRODUCT.md', '/pacey/.impeccable.md',
-    '/pacey/pacey-writing-style.md', '/projects/biwa-ride/AGENTS.md',
+    '/pacey/pacey-writing-style.md',
     '/playground/PHILOSOPHY-SPHERE-STATUS.md', '/onecraft-online/wrangler.toml',
     '/onecraft-online/src/worker.js', '/cloudflare/parity/check.mjs', '/cloudflare/site/worker.js',
     '/cloudflare/site/wrangler.jsonc', '/cloudflare/api/server.py',

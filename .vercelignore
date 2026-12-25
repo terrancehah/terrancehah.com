@@ -108,5 +108,10 @@ onecraft-online/
 /pacey/PRODUCT.md
 /pacey/.impeccable.md
 /pacey/pacey-writing-style.md
-/projects/biwa-ride/AGENTS.md
 /playground/PHILOSOPHY-SPHERE-STATUS.md
+
+# The Biwa ride app is off the site; its code stays in git.
+/projects/biwa-ride/
+/zh/projects/biwa-ride/
+/api/biwa-*.py
+/lib/biwa/

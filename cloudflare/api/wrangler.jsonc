@@ -9,8 +9,7 @@
 	"observability": {
 		"enabled": true,
 		"logs": {
-			// Per-request logs would store every header, including session tokens
-			// and X-Biwa-Owner, which grants access to a trip.
+			// Per-request logs would store every header, including session tokens.
 			"invocation_logs": false
 		}
 	},
