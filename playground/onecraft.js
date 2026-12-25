@@ -16,6 +16,7 @@ import { playCutIn, maskedWord } from './onecraft-cutin.js';
 import { finishOf, fightSummary as summaryOf } from './onecraft-summary.js';
 import { ODDITIES, matchOddity, nearOddity, oddityScores } from './onecraft-oddities.js';
 import * as onlineApi from './onecraft-online.js';
+import { POWER_ICON, BLESSING_ICON, inkIcon } from './onecraft-icons.js';
 // `tx` is the translator (the `t` in many scopes below is a trait).
 import { t as tx, getLang, setLang, onLangChange, applyStatic, nm, word, describeL, describeEventL, pureTextL, randomNameL } from './onecraft-i18n.js';
 
@@ -99,6 +100,9 @@ let blessView = null; // the plinth where blessers perform
 let readShownFor = null, readBubbleTimer = 0; // the read scene's current drawing
 let readReveal = () => {}; // shows the verdict in the page, once he's said it
 let readRelang = () => {}; // redoes the read screen's words in the current language
+let paperFlight = null; // set while a drawing flies from Draw to the smith
+let forgeFlight = 0, forgeWaiting = false; // the paper flying into the forge, and a weapon still hidden for it
+let threeFailed = false;
 
 // A full-page cinematic wipe: two solid black bars slide in from the top and
 // bottom edges until they meet in the middle (a thud), hold for a beat, the
@@ -120,28 +124,113 @@ function barnDoors(then) {
 		}, calm ? 50 : 250);
 	}, calm ? 50 : 450);
 }
-// The side-opening version, in two halves so a scene can change behind it:
-// close() slides the panels in from the left and right until they meet;
-// open() slides them apart and clears them away. Each returns a promise.
-function sideDoors() {
-	const wrap = document.createElement('div');
-	wrap.className = 'letterbox-wipe is-side';
-	wrap.innerHTML = '<span class="letterbox-bar is-left"></span><span class="letterbox-bar is-right"></span>';
-	document.body.appendChild(wrap);
-	setTimeout(() => wrap.remove(), 12000); // safety net: an error mid-sequence never leaves the doors on screen
-	const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-	return {
-		close: () => new Promise((res) => {
-			requestAnimationFrame(() => requestAnimationFrame(() => wrap.classList.add('is-shut')));
-			setTimeout(() => { sfx.play('thud', { volume: 0.7, rate: 0.8 }); res(); }, calm ? 80 : 480);
-		}),
-		open: () => new Promise((res) => {
-			wrap.classList.remove('is-shut');
-			wrap.classList.add('is-open');
-			setTimeout(() => { wrap.remove(); res(); }, calm ? 100 : 550);
-		}),
-	};
+// ------------------------------------------------------- transitions ---
+
+// Something arriving on screen: a short fade and slide. It never fills
+// forwards: a leftover transform would trap the full-screen forge stage and
+// the sticky bars. (`filter` overrides the showcase's CSS flash on inspect.)
+function enter(el, dx = 0, { delay = 0, dy = 0 } = {}) {
+	if (!el || reducedMotion()) return;
+	el.animate([{ opacity: 0, translate: `${dx}px ${dy}px`, filter: 'none' }, { opacity: 1, translate: '0 0', filter: 'none' }], { duration: 260, delay, easing: 'cubic-bezier(0.2, 0.8, 0.3, 1)', fill: 'backwards' });
 }
+
+// A flat shade over the game while a scene changes behind it. It lets taps
+// through, so the film under it can still be skipped.
+function shade(colour) {
+	const el = document.createElement('div');
+	el.className = 'cine-shade';
+	el.style.background = colour;
+	document.body.appendChild(el);
+	setTimeout(() => el.remove(), 12000); // safety net: never left on screen
+	const fade = (to, ms) => new Promise((res) => {
+		if (!el.isConnected) { res(); return; }
+		const time = reducedMotion() ? 0 : ms;
+		el.animate([{ opacity: getComputedStyle(el).opacity }, { opacity: to }], { duration: time, fill: 'forwards' });
+		setTimeout(res, time); // a timer, so a hidden tab never hangs
+	});
+	return { in: (ms) => fade(1, ms), out: (ms) => fade(0, ms).then(() => el.remove()) };
+}
+
+// A drawing's points as fractions of the paper the smith holds up: fitted as
+// on the read canvas (drawOutline), then as HallView.read puts that on paper.
+function onSmithPaper(outline) {
+	const xs = outline.map((p) => p.x), ys = outline.map((p) => p.y);
+	const x0 = Math.min(...xs), y0 = Math.min(...ys);
+	const bw = Math.max(...xs) - x0, bh = Math.max(...ys) - y0;
+	const s = Math.min(560 / (bw || 1), 720 / (bh || 1)) * 0.9;
+	const ox = 20 + (560 - bw * s) / 2 - x0 * s, oy = 20 + (720 - bh * s) / 2 - y0 * s;
+	const k = Math.min(260 / 600, 350 / 760);
+	return outline.map((p) => ({ x: ((310 - 600 * k) / 2 + (ox + p.x * s) * k) / 310, y: ((400 - 760 * k) / 2 + (oy + p.y * s) * k) / 400 }));
+}
+
+// One sheet of paper flying from where it was to where it's going, its ink
+// outline reshaping on the way (a → b, fractions of the sheet). to() is asked
+// every frame, as the target may move or not be there yet (then fallback).
+// Resolves with the canvas, still in place.
+function flyPaper({ from, to, a, b, ms, fallback = from }) {
+	const el = document.createElement('canvas');
+	el.className = 'fly-paper';
+	el.setAttribute('aria-hidden', 'true');
+	document.body.appendChild(el);
+	const g = el.getContext('2d');
+	const dpr = Math.min(2, devicePixelRatio || 1);
+	const sides = ['left', 'top', 'width', 'height'];
+	const mix = (x, y, k) => x + (y - x) * k;
+	const t0 = performance.now();
+	let aim = null, last = t0;
+	const paint = (t, now) => {
+		const e = t < 0.5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2;
+		const r = to() || fallback;
+		// Glide onto a target that jumps or moves; exact by the end.
+		const k = aim ? Math.max(1 - Math.exp(-Math.max(0, now - last) / 90), e ** 3) : 1;
+		last = now;
+		aim = Object.fromEntries(sides.map((s) => [s, mix(aim?.[s] ?? r[s], r[s], k)]));
+		const box = Object.fromEntries(sides.map((s) => [s, mix(from[s], aim[s], e)]));
+		const lift = Math.sin(Math.PI * t); // a slight arc and tilt, flat at both ends
+		Object.assign(el.style, { left: `${box.left}px`, top: `${box.top - 40 * lift}px`, width: `${box.width}px`, height: `${box.height}px`, rotate: `${5 * lift}deg` });
+		const w = el.clientWidth, h = el.clientHeight;
+		const bw = Math.round(w * dpr), bh = Math.round(h * dpr);
+		if (el.width !== bw || el.height !== bh) { el.width = bw; el.height = bh; }
+		g.setTransform(dpr, 0, 0, dpr, 0, 0);
+		g.clearRect(0, 0, w, h);
+		g.beginPath();
+		a.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](mix(p.x, b[i].x, e) * w, mix(p.y, b[i].y, e) * h));
+		g.closePath();
+		g.fillStyle = C.sheet;
+		g.fill();
+		g.strokeStyle = C.ink;
+		g.lineWidth = Math.min(w, h) * 0.016;
+		g.lineJoin = 'round';
+		g.stroke();
+	};
+	return new Promise((res) => {
+		let done = false, safety = 0;
+		const finish = () => {
+			if (done) return;
+			done = true;
+			clearTimeout(safety);
+			try { paint(1, performance.now()); } catch (err) { console.warn(err); }
+			res(el);
+		};
+		const tick = (now) => {
+			if (done) return;
+			const t = Math.min(1, Math.max(0, (now - t0) / ms));
+			if (t >= 1 || !el.isConnected) { finish(); return; }
+			try { paint(t, now); } catch (err) { console.warn(err); finish(); return; }
+			requestAnimationFrame(tick);
+		};
+		safety = setTimeout(finish, ms + 400); // frames stop in a hidden tab
+		tick(t0);
+	});
+}
+
+// Leaving a screen: no paper stays behind, and the weapon is never left hidden.
+function dropPaper() {
+	forgeFlight++;
+	for (const el of document.querySelectorAll('.fly-paper, .forge-paper')) el.remove();
+	if (forgeWaiting) { forgeWaiting = false; forgeView.release?.(); }
+}
+
 let mod3d = null;
 let preloadRigs = null; // fetches the rigged fighters (about 1.8 MB) when they'll be needed
 const threeReady = import('./onecraft-3d.js')
@@ -171,6 +260,7 @@ const threeReady = import('./onecraft-3d.js')
 	})
 	.catch((err) => {
 		console.warn('OneCraft: 3D unavailable', err);
+		threeFailed = true;
 		return false;
 	});
 
@@ -240,7 +330,7 @@ function goBack() {
 		return;
 	}
 	if (current === 'arena') { skipFight(); return; }
-	if (empowering) { hallView?.skipSmithCinematic(); return; }
+	if (empowering) { skipForge?.(); return; }
 	if (current === 'armory') { if (pickingDuel) actions['pick-cancel'](); else show('home'); }
 	else if (current === 'duels' || current === 'smith' || current === 'draw') show('home');
 	else if (current === 'read') show('draw'); // not Redraw: the weapon stays kept
@@ -301,7 +391,9 @@ function resumeDraft(kept) {
 window.addEventListener('pagehide', keepDraft);
 document.addEventListener('visibilitychange', () => { if (document.hidden) keepDraft(); });
 
-function show(name) {
+function show(name, { still = false } = {}) {
+	const from = current, depth = screenDepth();
+	dropPaper();
 	if (current === 'arena' && name !== 'arena') stopFight();
 	if (current === 'duels' && name !== 'duels') duelMsg = '';
 	if ((current === 'result' && name !== 'result') || (current === 'arena' && name !== 'arena' && name !== 'result')) stopResultAudio();
@@ -328,6 +420,15 @@ function show(name) {
 	window.scrollTo(0, 0); // on phones the page itself scrolls
 	({ home: renderHome, armory: renderArmory, duels: renderDuels, smith: renderSmith, draw: enterDraw }[name])?.();
 	syncHistory();
+	// A new screen slides in from the side it's on: by depth, and tabs at the
+	// same depth by their order. The arena and result only fade (the stamp has its own
+	// move), and a new weapon's page has its CSS reveal.
+	if (name === from || still || (name === 'showcase' && showcaseMode === 'new')) return;
+	const deeper = screenDepth() - depth;
+	const back = deeper ? deeper < 0 : TAB_SCREENS.indexOf(name) < TAB_SCREENS.indexOf(from);
+	const el = document.querySelector(`[data-screen="${name}"]`);
+	if (name === 'showcase') for (const anim of el.getAnimations()) anim.finish(); // its longer CSS flash would show through after
+	enter(el, name === 'arena' || name === 'result' ? 0 : back ? -22 : 22);
 }
 
 // --------------------------------------------------------------- home ---
@@ -389,8 +490,13 @@ function ensureHallView() {
 		hallView.onStrike = () => { if (current === 'home') sfx.play('anvil', { volume: 0.28, rate: 1.15, detune: 0.05 }); };
 		hallView.onMumble = sleepTalk;
 		// A hiss as the work goes in the tub; a clatter as he jolts awake.
-		hallView.onSound = (kind) => {
-			if (kind === 'anvil') { if (current === 'home' || current === 'forge') sfx.play('anvil', { volume: 0.5 }); return; } // the forge-to-empower cinematic
+		hallView.onSound = (kind, info) => {
+			if (kind === 'anvil') { // the forge-to-empower cinematic
+				// Its final blow lands heavier.
+				if (empowering && info?.last) { sfx.play('anvil', { volume: 0.75, rate: 0.85 }); sfx.play('thud', { volume: 0.3 }); }
+				else if (current === 'home' || current === 'forge') sfx.play('anvil', { volume: 0.5 });
+				return;
+			}
 			if (current !== 'home') return;
 			if (kind === 'quench') sfx.play('slice', { volume: 0.3, rate: 0.45 });
 			else if (kind === 'wake') { sfx.play('clash', { volume: 0.4, rate: 1.3 }); sfx.play('thud', { volume: 0.5, delay: 0.35 }); }
@@ -461,6 +567,7 @@ function enterDraw() {
 	draw.mirror = $('mirror').checked;
 	$('fold').hidden = !draw.mirror;
 	requestAnimationFrame(resizeSheet);
+	sfx.preload(['swing']);
 	if (!store.data.introSeen) startIntro();
 }
 
@@ -798,6 +905,12 @@ let draft = null;
 function goRead() {
 	const r = draw.result;
 	if (!r || r.error) return;
+	// The page as drawn, before anything changes: it flies on to the smith.
+	const fly = !reducedMotion() && {
+		from: sheetEl.getBoundingClientRect(),
+		a: draw.outline.map((p) => ({ x: p.x / draw.w, y: p.y / draw.h })),
+		b: onSmithPaper(draw.outline),
+	};
 	draft = {
 		id: null,
 		outline: roundPts(draw.outline),
@@ -822,9 +935,44 @@ function goRead() {
 	if (oddKey) makeOddity(oddKey);
 	else { const near = nearOddity(draw.outline); draft.near = !!near && !ownedRelic(near); }
 	refreshDraft();
+	paperFlight = fly || null;
 	renderRead();
-	show('read');
+	show('read', { still: !!fly });
+	if (fly) flyToSmith(fly);
 	if (!draft.oddity) askModel(draft);
+}
+
+// The drawing leaves its page and lands in the smith's hands on the read screen.
+function flyToSmith(fly) {
+	const mine = paperFlight;
+	const screen = document.querySelector('[data-screen="read"]');
+	screen.querySelectorAll('.eyebrow, .read-title, .read-note, .read-final, .screen-actions').forEach((el, i) => enter(el, 0, { dy: 10, delay: 100 + i * 60 }));
+	const cv = $('read-canvas');
+	cv.style.visibility = 'hidden'; // one paper only: the flying one
+	const box = cv.closest('.read-sheet').getBoundingClientRect();
+	const h = box.height * 0.45, w = h * 0.775;
+	const fallback = { left: box.left + (box.width - w) / 2, top: box.top + (box.height - h) / 2, width: w, height: h };
+	const to = () => {
+		if (hallView && stage?.view === hallView) {
+			const r = hallView.sheetRect?.(stage.canvas.getBoundingClientRect());
+			return r?.width > 1 ? r : null;
+		}
+		if (!threeFailed) return null;
+		// No 3D: land so the outline lies on the flat drawing.
+		const c = cv.getBoundingClientRect();
+		const s = Math.min(c.width / cv.width, c.height / cv.height) / Math.min(260 / 600, 350 / 760);
+		return { left: c.left + (c.width - 310 * s) / 2, top: c.top + (c.height - 400 * s) / 2, width: 310 * s, height: 400 * s };
+	};
+	sfx.play('swing', { volume: 0.18, rate: 0.8 });
+	flyPaper({ ...fly, to, fallback, ms: 720 }).then((el) => {
+		if (paperFlight !== mine) { el.remove(); return; }
+		paperFlight = null;
+		cv.style.visibility = '';
+		if (hallView) hallView.paperAway = false;
+		if (current !== 'read') { el.remove(); return; }
+		el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120, fill: 'forwards' });
+		setTimeout(() => el.remove(), 130);
+	});
 }
 
 // The draft becomes the oddity itself: its true shape, kit, power and
@@ -967,6 +1115,7 @@ function renderRead() {
 					barnDoors(() => { if (current === 'read' && readShownFor === draft) actions.forge(); });
 				}
 			};
+			hall.paperAway = !!paperFlight; // his copy stays unseen until the flying one lands
 			hall.read(cv, { relic: !!named });
 			// If the smith isn't there to tell us, shout anyway.
 			clearTimeout(readBubbleTimer);
@@ -1092,21 +1241,8 @@ const MATERIAL_ICON = {
 	worldtree: '<path d="M5 27 C14 22 25 15 40 6 L43 9 C28 18 17 25 7 30 Z" fill="#6E4A2E"/><path d="M24 17 C22 10 27 5 32 6 C32 12 28 16 24 17 Z" fill="#7A8F4E"/><path d="M30 12 C34 14 38 20 34 24 C30 21 29 16 30 12 Z" fill="#9DB36A"/>',
 	meteorgold: '<path d="M4 8 L20 16 M8 4 L22 13 M2 14 L18 19" stroke="#E2B33C" stroke-width="2.5"/><path d="M18 22 C16 15 22 11 28 12 C34 10 40 15 38 22 C36 28 22 29 18 22 Z" fill="#EFE8D8"/><path d="M24 17 L26 15 M31 20 L33 19" stroke="#A89E86" stroke-width="2"/>',
 };
-// Blessing icons, drawn to match the material icons: heavy ink, flat
-// colour, one highlight.
-const BLESSING_ICON = {
-	whetstone: '<path d="M6 21 L20 7 C22 5 26 6 26 9 C27 11 25 13 24 14 L10 27 C8 29 4 27 5 24 Z" fill="#8E949A"/><path d="M9 21 L19 11" stroke="#B9BEC3" stroke-width="2"/><path d="M24 22 L26 20 M27 25 L29 24 M22 26 L23 28" stroke="#E2B33C" stroke-width="2"/>',
-	featherweight: '<path d="M26 4 C14 6 7 15 6 26 C15 24 24 16 26 4 Z" fill="#E9DDC2"/><path d="M6 26 L22 9 M12 18 L17 18 M10 21 L14 22" stroke="#1B140F" stroke-width="1.6" fill="none"/>',
-	ironWill: '<path d="M16 3 L27 7 V15 C27 22 22 27 16 29 C10 27 5 22 5 15 V7 Z" fill="#8E949A"/><path d="M16 9 V23 M10 15 H22" stroke="#C8442A" stroke-width="3.5"/>',
-	hawkEye: '<path d="M3 16 C8 8 24 8 29 16 C24 24 8 24 3 16 Z" fill="#fffaf0"/><circle cx="16" cy="16" r="5.5" fill="#B8892A"/><circle cx="16" cy="16" r="2.2" fill="#1B140F" stroke="none"/><path d="M13.5 13.5 L14.5 12.5" stroke="#fff" stroke-width="1.6"/>',
-	riposte: '<path d="M8 22 C4 14 9 6 17 6 C23 6 27 10 27 15 L30 15 L25 21 L20 15 L23 15 C23 12 20 10 17 10 C12 10 10 15 12 20 Z" fill="#2F4BA0"/>',
-	secondWind: '<path d="M16 28 C8 22 3 17 3 11 C3 6 8 3 12 5 C14 6 15 7 16 9 C17 7 18 6 20 5 C24 3 29 6 29 11 C29 17 24 22 16 28 Z" fill="#C8442A"/><path d="M16 11 V21 M11 16 H21" stroke="#fffaf0" stroke-width="3"/>',
-	thorns: '<path d="M9 29 C11 20 13 12 20 3" stroke="#1B140F" stroke-width="6" fill="none"/><path d="M9 29 C11 20 13 12 20 3" stroke="#4F7A2E" stroke-width="2.8" fill="none"/><path d="M11 21 L6 19 L10 17 Z M14 13 L19 12 L16 9 Z M12 17 L16 18 L13 20 Z" fill="#4F7A2E"/>',
-	reckless: '<path d="M16 29 C8 29 5 23 7 17 C8 13 11 11 11 6 C15 8 17 11 17 14 C19 12 19 9 19 7 C24 11 27 16 26 21 C25 26 21 29 16 29 Z" fill="#E9A23B"/><path d="M16 29 C12 29 11 26 12 23 C13 21 15 20 15 17 C18 19 20 22 20 24 C20 27 18 29 16 29 Z" fill="#C8442A"/>',
-};
-const blessingIcon = (key) => BLESSING_ICON[key]
-	? `<svg class="bless-icon" viewBox="0 0 32 32" aria-hidden="true"><g stroke="#1B140F" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round">${BLESSING_ICON[key]}</g></svg>`
-	: (BLESSINGS[key]?.icon || '');
+const blessingIcon = (key) => BLESSING_ICON[key] ? inkIcon(BLESSING_ICON[key], 'bless-icon') : (BLESSINGS[key]?.icon || '');
+const powerIcon = (key) => inkIcon(POWER_ICON[key], 'power-icon');
 
 // Each material's icon: drawn in heavy ink, the material's own colours.
 const materialIcon = (key) => `<svg class="mat-icon" viewBox="0 0 48 32" aria-hidden="true"><g stroke="#1B140F" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">${MATERIAL_ICON[key] || `<rect x="9" y="5" width="30" height="22" rx="5" fill="${MATERIALS[key]?.base || '#ccc'}"/><rect x="9" y="17" width="30" height="10" rx="5" fill="${MATERIALS[key]?.shade || '#999'}" stroke="none"/>`}</g></svg>`;
@@ -1239,8 +1375,14 @@ function renderStats(changed = false) {
 	lastNumbers = n;
 }
 
-function goForge() {
-	show('forge');
+function goForge(fromRead = false) {
+	// From the read screen, the paper in the smith's hands flies on into the forge.
+	const paper = fromRead && !reducedMotion() && stage && stage.view === hallView
+		? hallView?.sheetRect?.(stage.canvas.getBoundingClientRect()) : null;
+	show('forge', { still: !!paper });
+	sfx.preload(['anvil', 'status-burn']);
+	// The rest of the page eases in; not the stage, which is being measured.
+	if (paper) [...document.querySelector('[data-screen="forge"]').children].filter((el) => el !== $('forge-stage')).forEach((el, i) => enter(el, 0, { dy: 10, delay: 100 + i * 40 }));
 	$('forge-type').textContent = nm.type(draft.type).toLowerCase();
 	// Parts are lassos now. A weapon with none gets the game's guesses to
 	// correct (a bow's string found if it can be); older seams are converted.
@@ -1259,13 +1401,52 @@ function goForge() {
 	// The part note names what's selected from the start.
 	// A bow whose string couldn't be found asks for it.
 	const noString = draft.type === 'bow' && !draft.bands.lassos.head.length;
-	setTimeout(() => current === 'forge' && showPartTip(noString ? null : activePart, { x: 0, y: $('forge-stage').clientHeight * 0.3 }, noString ? tx('lasso.noString') : null), 500);
+	setTimeout(() => current === 'forge' && showPartTip(noString ? null : activePart, { x: 0, y: $('forge-stage').clientHeight * 0.3 }, noString ? tx('lasso.noString') : null), paper ? 1900 : 500);
 	mount3d($('forge-stage'), forgeView, () => {
 		if (current !== 'forge') return;
-		forgeView.setWeapon(draft, { fold: true });
+		// The metal filling out, when the paper brought it.
+		forgeView.onFill = paper ? () => { if (current === 'forge') sfx.play('anvil', { volume: 0.3, rate: 1.2 }); } : null;
+		// Only from the read screen is there a page to lift off.
+		forgeView.setWeapon(draft, { fold: fromRead, wait: !!paper });
+		if (paper) landPaper(paper);
 		forgeView.highlight(activePart, MATERIALS[draft.colours[activePart]].base);
 	}, $('forge-fallback'));
 	requestAnimationFrame(renderRuler);
+}
+
+// The paper flies into the forge stage, its ink landing where the flat weapon
+// lies; then the weapon lifts off it.
+function landPaper(from) {
+	forgeWaiting = true;
+	const run = ++forgeFlight;
+	const stageEl = $('forge-stage');
+	const release = () => {
+		if (run !== forgeFlight || !forgeWaiting) return;
+		forgeWaiting = false;
+		forgeView.release?.();
+	};
+	try {
+		forgeView.weapon.updateWorldMatrix(true, false);
+		const r = stageEl.getBoundingClientRect();
+		const area = { left: r.left + stageEl.clientLeft, top: r.top + stageEl.clientTop, width: stageEl.clientWidth, height: stageEl.clientHeight }; // what the canvas fills
+		const b = draft.outline.map((p) => {
+			const q = forgeView.screenOf(...sheetToLocal(draft.analysis, [p.x, p.y]), area);
+			return { x: (q.x - area.left) / area.width, y: (q.y - area.top) / area.height };
+		});
+		flyPaper({ from, to: () => stageEl.getBoundingClientRect(), a: onSmithPaper(draft.outline), b, ms: 620 }).then((el) => {
+			if (run !== forgeFlight || current !== 'forge' || !el.isConnected) { el.remove(); release(); return; }
+			el.className = 'forge-paper';
+			el.removeAttribute('style');
+			stageEl.appendChild(el);
+			release();
+			const gone = () => el.remove();
+			el.animate([{ opacity: 1, translate: '0 0' }, { opacity: 0, translate: '0 18px' }], { delay: 350, duration: 650, easing: 'ease-in', fill: 'forwards' }).finished.then(gone, gone);
+			setTimeout(gone, 1400);
+		});
+	} catch (err) {
+		console.warn(err);
+		release();
+	}
 }
 
 // ---- part ruler: your drawing, stood upright, with seams you can drag ----
@@ -1668,14 +1849,28 @@ const STEPS = ['quench', 'blessing']; // the fighter is chosen before each duel
 const stepDone = (step) => (step === 'quench' ? !!draft.trait : step === 'blessing' ? !!draft.blessing : !!draft.wielder);
 
 let empowering = false; // the forge-to-empower cinematic is playing
-function goEmpower(step = draft.step || 'quench') {
+let skipForge = null; // ends it, whichever part it's in
+
+// Set up the quench scene while the film covers it, so nothing pops in later.
+// This also hands it the forge's latest work: after a change of material the
+// draft is the same object, so the scene would otherwise keep the old weapon.
+function readyQuench() {
+	try {
+		const view = ensureQuenchView();
+		if (!view) return;
+		if (!draft.roll && !view.busy) view.setWeapon(draft, { cooled: !!draft.trait });
+		mod3d.preloadSmithy().then(() => stage.renderer.compile(view.scene, view.camera)).catch((err) => console.warn(err));
+	} catch (err) { console.warn(err); }
+}
+
+function goEmpower(step = draft.step || 'quench', opts) {
 	// The fighters will be needed at the wielder step: start fetching now.
 	threeReady.then((ok) => ok && preloadRigs?.().catch(() => {}));
 	threeReady.then((ok) => ok && mod3d?.preloadSmithy().catch(() => {}));
 	draft.step = step;
 	// Offers are three visitors, each with a blessing (older drafts: keys).
 	if (!draft.offers || typeof draft.offers[0] === 'string') draft.offers = offerBlessers();
-	show('empower');
+	show('empower', opts);
 	$('empower-name').textContent = nm.type(draft.type).toLowerCase();
 	renderEmpower();
 	// Back (or a reload) in the middle of choosing: ask again.
@@ -1707,7 +1902,6 @@ function prosCons({ pros, cons }) {
 	return `<ul class="pros">${pros.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>${cons.length ? `<ul class="cons">${cons.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>` : ''}`;
 }
 
-const strengthText = (w) => `×${(w.strength ?? RARITY[w.rarity]?.power ?? 1).toFixed(2)}`;
 const powerName = (w) => `${w.oddity ? nm.rarity('unique') : nm.rarity(w.rarity)} ${nm.trait(w.trait)}`;
 // A weapon's grade is its power's rarity: common, rare, legendary (an
 // oddity is one of a kind). None before it has a power.
@@ -1757,7 +1951,7 @@ function renderQuench(fresh) {
 		b.setAttribute('aria-checked', String(benchLiquid === key));
 		b.style.setProperty('--power', powerInk(l.grants));
 		b.style.setProperty('--liquid', l.tint);
-		b.innerHTML = `<span class="drop" aria-hidden="true"></span><span class="liquid-name">${nm.liquid(key)}</span><span class="liquid-power">${nm.trait(l.grants)}${loves ? ` <b title="${tx('liquid.loves')}">★</b>` : ''}</span>`;
+		b.innerHTML = `${powerIcon(l.grants)}<span class="liquid-name">${nm.liquid(key)}</span><span class="liquid-power">${nm.trait(l.grants)}${loves ? ` <b title="${tx('liquid.loves')}">★</b>` : ''}</span>`;
 		b.setAttribute('aria-label', tx('liquid.aria', { liquid: nm.liquid(key), power: nm.trait(l.grants), love: loves ? tx('liquid.ariaLove') : '' }));
 		b.addEventListener('click', () => {
 			benchLiquid = key;
@@ -1768,8 +1962,8 @@ function renderQuench(fresh) {
 	}
 	renderLiquidCard(left);
 	renderEmpowerBar();
-	$('quench-help').innerHTML = tx('quench.help', { min: STRENGTH.min.toFixed(2), max: (STRENGTH.min + STRENGTH.span).toFixed(2), rare: RARITY.rare.from.toFixed(2), leg: RARITY.legendary.from.toFixed(2), magic: draft.stats.magic.toFixed(2) });
-	// The power lives on the smithy as a seal, top left; tap to see it.
+	$('quench-help').innerHTML = tx('quench.help');
+	// The power lives on the smithy as a stamp, top left; tap to see it.
 	$('trait-card').hidden = true;
 	renderPowerBadge();
 	// The smithy: mount it once; keep the weapon while it's the same draft.
@@ -1805,11 +1999,11 @@ function renderLiquidCard(left) {
 	const seg = (k, v, label) => `<span class="odds-seg is-${k}" style="flex-grow:${Math.max(0.001, v)}" title="${label} ${pct(v)}"></span>`;
 	const lb = { common: nm.rarity('common'), rare: nm.rarity('rare'), legendary: nm.rarity('legendary') };
 	const gripMat = MATERIALS[draft.colours.grip] ? nm.material(draft.colours.grip).toLowerCase() : tx('part.grip').toLowerCase();
-	const keep = draft.trait && left > 0 ? tx('liquid.keep', { cur: `${powerName(draft)} ${strengthText(draft)}`, knows: draft.used[key] ? tx('liquid.knows') : '' }) : '';
+	const keep = draft.trait && left > 0 ? tx('liquid.keep', { cur: powerName(draft), knows: draft.used[key] ? tx('liquid.knows') : '' }) : '';
 	$('liquid-card').style.setProperty('--power', powerInk(l.grants));
 	$('liquid-card').style.setProperty('--liquid', l.tint);
 	$('liquid-card').innerHTML = `
-		<p class="liquid-head"><span class="drop" aria-hidden="true"></span><b>${nm.liquid(key)}</b> <span class="arrow">${tx('liquid.gives')}</span> <span class="power-chip">${nm.trait(l.grants)}</span></p>
+		<p class="liquid-head"><span class="drop" aria-hidden="true"></span><b>${nm.liquid(key)}</b> <span class="arrow">${tx('liquid.gives')}</span> <span class="power-chip">${powerIcon(l.grants)}${nm.trait(l.grants)}</span></p>
 		<p class="liquid-blurb">${esc(nm.blurb(l.grants))}</p>
 		<div class="odds" aria-label="${tx('liquid.odds', { c: pct(common), r: pct(rare), l: pct(legendary) })}">
 			<span class="odds-bar">${seg('common', common, lb.common)}${seg('rare', rare, lb.rare)}${seg('legendary', legendary, lb.legendary)}</span>
@@ -1832,26 +2026,39 @@ function renderEmpowerBar() {
 	next.disabled = !stepDone(draft.step) || waiting;
 }
 
-// The grade under a seal: an oddity-type draft is one of a kind here, named or not.
-const sealStamp = (w) => rarityStamp({ ...w, oddity: w.oddity || w.type === 'oddity' });
-// The power card: seal and grade, strength bar (with rare and legendary marks)
-// and what it does at this strength. shown: the strength the bar shows now
-// (the quench modal counts it up).
-const strengthAt = (x) => `${(100 * (x - STRENGTH.min)) / (STRENGTH.span * 1.2)}%`;
+// The stamp: the armory's rubber stamp with the power's icon and name, and its
+// grade under it, all in the grade's ink. An oddity-type draft is one of a
+// kind here, named or not.
+const stampGrade = (w) => gradeOf({ ...w, oddity: w.oddity || w.type === 'oddity' });
+const stampHtml = (w) => `<span class="power-stamp is-${stampGrade(w)}"><span class="stamp-ink">${powerIcon(w.trait)}<span><b>${nm.trait(w.trait)}</b><small>${nm.rarity(stampGrade(w))}</small></span></span></span>`;
+// The strength bar: common, rare and legendary zones, and a pin where this
+// roll landed. It ends at the most a grip that loves the power can reach.
+const STRENGTH_TOP = (STRENGTH.min + STRENGTH.span) * 1.2;
+const strengthAt = (x) => Math.max(0, Math.min(100, (100 * (x - STRENGTH.min)) / (STRENGTH_TOP - STRENGTH.min)));
+function zoneBar(w, { labels = false, at } = {}) {
+	const st = w.strength ?? RARITY[w.rarity].power;
+	const zones = [['common', STRENGTH.min, RARITY.rare.from], ['rare', RARITY.rare.from, RARITY.legendary.from], ['legendary', RARITY.legendary.from, STRENGTH_TOP]]
+		.map(([k, from, to]) => [k, strengthAt(to) - strengthAt(from)]);
+	return `
+		<div class="zone-bar" role="meter" aria-valuemin="${STRENGTH.min}" aria-valuemax="${STRENGTH_TOP}" aria-valuenow="${st}" aria-label="${tx('power.strength', { n: nm.rarity(stampGrade(w)) })}">
+			<span class="zone-track"><span class="odds-bar">${zones.map(([k, v]) => `<span class="odds-seg is-${k}" style="flex-grow:${v}"></span>`).join('')}</span><i class="zone-pin" style="left:${strengthAt(at ?? st)}%"></i></span>
+			${labels ? `<span class="zone-words" aria-hidden="true">${zones.map(([k, v]) => `<span style="flex-grow:${v}">${nm.rarity(k)}</span>`).join('')}</span>` : ''}
+		</div>`;
+}
+// The power card: the stamp, what it does, then where the roll landed.
+// shown: where the pin is now (the quench modal slides it into place).
 function powerCardHtml(w, shown = null) {
 	const { fx, potency } = traitFx(w);
 	const st = w.strength ?? RARITY[w.rarity].power;
-	const bar = shown ?? st;
-	// The seal is the headline: the power, its grade under it. No title repeating it.
+	// The stamp is the headline: the power and its grade. No title repeating it.
 	return `
-		<div class="seal-stack"><div class="wax-seal is-hero" style="--seal:${powerInk(w.trait)}">${nm.trait(w.trait)}</div>${sealStamp(w)}</div>
-		<p class="power-kind">${tx('power.kind', { kind: nm.traitKind(w.trait), from: LIQUIDS[w.liquid] ? nm.liquid(w.liquid) : tx('power.tub') })}</p>
-		<div class="strength" role="meter" aria-valuemin="${STRENGTH.min}" aria-valuemax="${STRENGTH.min + STRENGTH.span * 1.2}" aria-valuenow="${st}" aria-label="${tx('power.strength', { n: strengthText(w) })}">
-			<span class="strength-bar"><i style="width:${strengthAt(bar)}"></i><b style="left:${strengthAt(RARITY.rare.from)}" title="${nm.rarity('rare')}"></b><b style="left:${strengthAt(RARITY.legendary.from)}" title="${nm.rarity('legendary')}"></b></span>
-			<span class="strength-num">×${bar.toFixed(2)}</span>
+		${stampHtml(w)}
+		<div class="power-side">
+			<p class="power-kind">${tx('power.kind', { kind: nm.traitKind(w.trait), from: LIQUIDS[w.liquid] ? nm.liquid(w.liquid) : tx('power.tub') })}</p>
+			${prosCons(describeL(fx, potency))}
 		</div>
-		${prosCons(describeL(fx, potency))}
-		<p class="power-help">${Math.abs(potency - st) > 0.005 ? tx(WIELDERS[w.wielder] ? 'power.arenaFighter' : 'power.arenaGrip', { p: potency.toFixed(2) }) : ''}${tx('power.numbers')}</p>`;
+		${zoneBar(w, { labels: true, at: shown })}
+		${Math.abs(potency - st) > 0.005 ? `<p class="power-help">${tx(WIELDERS[w.wielder] ? 'power.arenaFighter' : 'power.arenaGrip')}</p>` : ''}`;
 }
 
 // ---- the quench result: a card that says what the liquid gave ----
@@ -1863,9 +2070,8 @@ function renderPowerBadge() {
 	b.hidden = !draft.trait || quenchModal.open;
 	if (!draft.trait) return;
 	const r = draft.type === 'oddity' ? nm.rarity('unique') : nm.rarity(draft.rarity);
-	b.style.setProperty('--seal', powerInk(draft.trait));
-	b.innerHTML = `<span class="wax-seal">${nm.trait(draft.trait)}</span>${sealStamp(draft)}<span class="power-badge-num">${strengthText(draft)}</span>`;
-	b.setAttribute('aria-label', tx('power.badge', { r, power: nm.trait(draft.trait), s: strengthText(draft) }));
+	b.innerHTML = stampHtml(draft);
+	b.setAttribute('aria-label', tx('power.badge', { r, power: nm.trait(draft.trait) }));
 }
 
 // The card grows out of the badge and shrinks back into it.
@@ -1894,15 +2100,13 @@ function quenchChoiceHtml() {
 		const { fx, potency } = traitFx(w);
 		return `<section class="pick-col">
 			<p class="card-eyebrow">${head}</p>
-			<p class="pick-power" style="color:${powerInk(w.trait)}">${nm.trait(w.trait)}</p>
-			${sealStamp(w)}
-			<p class="pick-strength">${strengthText(w)}</p>
-			<span class="strength-bar"><i style="width:${strengthAt(strength(w))}"></i></span>
+			${stampHtml(w)}
+			${zoneBar(w)}
 			${note}
 			${prosCons(describeL(fx, potency))}
 		</section>`;
 	};
-	const note = diff ? `<p class="pick-diff ${diff > 0 ? 'is-up' : 'is-down'}">${diff > 0 ? '+' : '\u2212'}${Math.abs(diff).toFixed(2)}</p>` : '';
+	const note = diff ? `<p class="pick-diff ${diff > 0 ? 'is-up' : 'is-down'}">${tx(diff > 0 ? 'quench.stronger' : 'quench.weaker')}</p>` : '';
 	return `<div class="quench-pick">
 		${column(now, tx('quench.now'))}
 		${column(rolled, tx('quench.new'), note)}
@@ -1935,15 +2139,13 @@ function openQuenchModal() {
 		badgeMorph(quenchModal, true);
 	}
 	if (draft.roll) return; // the choice shows its numbers at once
-	// The strength bar fills, then the number lands.
-	const bar = result.querySelector('.strength-bar i');
-	const num = result.querySelector('.strength-num');
+	// The pin slides to where the roll landed.
+	const pin = result.querySelector('.zone-pin');
 	const t0 = performance.now();
 	const step = (now) => {
 		const k = reducedMotion() ? 1 : Math.min(1, (now - t0) / 700);
 		const v = STRENGTH.min + (st - STRENGTH.min) * (1 - (1 - k) ** 3);
-		bar.style.width = strengthAt(v);
-		num.textContent = `×${v.toFixed(2)}`;
+		pin.style.left = `${strengthAt(v)}%`;
 		if (k < 1) requestAnimationFrame(step);
 	};
 	requestAnimationFrame(step);
@@ -1969,7 +2171,7 @@ quenchModal.addEventListener('close', () => {
 	// A second Esc can force the dialog shut: the choice comes straight back.
 	if (draft?.roll && current === 'empower') openQuenchModal();
 });
-// Esc shrinks it back into the seal too.
+// Esc shrinks it back into the stamp too.
 quenchModal.addEventListener('cancel', (e) => { e.preventDefault(); closeQuenchModal(); });
 
 // Tap the smithy mid-plunge to skip to the result.
@@ -2011,6 +2213,12 @@ function settleQuench(take) {
 	delete draft.roll;
 	keepDraft();
 	closeQuenchModal();
+}
+
+// A step turned: its panel comes in from the side it's on.
+function enterStep(was) {
+	const d = STEPS.indexOf(draft.step) - STEPS.indexOf(was);
+	if (d) enter(document.querySelector(`[data-panel="${draft.step}"]`), Math.sign(d) * 22);
 }
 
 function renderBlessings() {
@@ -2203,7 +2411,7 @@ function kitDetails(w) {
 	const parts = [];
 	if (TRAITS[w.trait]) {
 		const { fx, potency } = traitFx(w);
-		parts.push(`<h3>${powerName(w)} ${strengthText(w)}</h3>${prosCons(describeL(fx, potency))}`);
+		parts.push(`<h3>${powerName(w)}</h3>${prosCons(describeL(fx, potency))}`);
 	}
 	if (BLESSINGS[w.blessing]) parts.push(`<h3>${nm.blessing(w.blessing)}</h3>${prosCons(describeL(BLESSINGS[w.blessing].fx))}`);
 	if (ODDITY_BONUSES[w.bonus]) parts.push(`<h3>${nm.bonus(w.bonus)}</h3>${prosCons(describeL(ODDITY_BONUSES[w.bonus].fx))}`);
@@ -3972,7 +4180,7 @@ const actions = {
 	redraw: () => resetStroke(),
 	read: () => goRead(),
 	forge: () => {
-		if (!ownedRelic(draft?.oddity)) return draft?.oddity ? goShowcase() : goForge();
+		if (!ownedRelic(draft?.oddity)) return draft?.oddity ? goShowcase() : goForge(current === 'read');
 		dropDraft(); // already owned: nothing left to finish
 		armoryFocus = draft.oddity;
 		show('armory');
@@ -3982,51 +4190,77 @@ const actions = {
 	'back-read': () => { renderRead(); show('read'); },
 	'draw-info': () => toggleInfo(),
 	empower: async () => {
-		// The smith hammers the work in a short cinematic (tap to skip), then the quench.
+		// The work glows hot, the smith hammers it in a short cinematic, and it
+		// comes to the quench. A tap on the stage (or Back) skips the lot.
 		if (empowering) return;
 		empowering = true;
+		dropPaper();
+		const screen = document.querySelector('[data-screen="forge"]');
+		const stageEl = $('forge-stage');
+		let skipped = false, wake, veil = null, flash = null, readied = false;
+		const skipping = new Promise((res) => { wake = res; });
+		const until = (p) => Promise.race([p, skipping]);
+		const going = () => !skipped && current === 'forge';
+		skipForge = () => { skipped = true; wake(); hallView?.skipSmithCinematic(); };
+		stageEl.addEventListener('click', skipForge);
 		try {
-			const stageEl = $('forge-stage');
-			const hall = (await threeReady) ? ensureHallView() : null;
-			if (hall && current === 'forge' && await mount3d(stageEl, hall, () => {})) {
-				const skip = () => hall.skipSmithCinematic();
-				// Doors close, the stage goes full screen behind them, doors open on the cinematic.
-				// const doors = sideDoors();
-				// await doors.close();
-				stageEl.classList.add('is-smith-cin');
-				stage.resize();
-				stageEl.addEventListener('click', skip);
-				try {
-					const played = hall.playSmithCinematic();
-					// doors.open();
-					await played;
-					// At the end they close again; the stage goes back to normal behind them.
-					// const out = sideDoors();
-					// await out.close();
-					stageEl.removeEventListener('click', skip);
-					stageEl.classList.remove('is-smith-cin');
+			const hall = (await until(threeReady)) ? ensureHallView() : null;
+			if (hall && going()) {
+				// A page still sliding in would trap the full-screen stage.
+				for (const a of screen.getAnimations()) a.finish();
+				if (stage.view === forgeView && forgeView.weapon && !reducedMotion()) {
+					screen.classList.add('is-heating');
+					forgeView.heatUp?.(0.7);
+					sfx.play('status-burn', { volume: 0.4 });
+					await until(new Promise((res) => setTimeout(res, 700)));
+				}
+				if (going()) { veil = shade('#000'); await until(veil.in(200)); }
+				if (going() && await mount3d(stageEl, hall, () => {})) {
+					stageEl.classList.add('is-smith-cin');
 					stage.resize();
-					empowering = false;
-					if (current === 'forge') goEmpower('quench');
-					// await out.open();
-					return;
-				} finally { stageEl.removeEventListener('click', skip); stageEl.classList.remove('is-smith-cin'); stage.resize(); }
+					readyQuench();
+					readied = true;
+					if (going()) {
+						const played = hall.playSmithCinematic();
+						veil.out(250);
+						await played;
+					}
+					if (going() && !reducedMotion()) { flash = shade('#ffe9b0'); await until(flash.in(90)); }
+				}
 			}
-		} catch (err) { console.warn(err); }
-		empowering = false;
-		if (current === 'forge') goEmpower('quench');
+		} catch (err) { console.warn(err); } finally {
+			stageEl.removeEventListener('click', skipForge);
+			stageEl.classList.remove('is-smith-cin');
+			screen.classList.remove('is-heating');
+			stage?.resize();
+			skipForge = null;
+			empowering = false;
+		}
+		try {
+			if (current !== 'forge') return;
+			if (!readied) readyQuench();
+			const arrive = !!flash && !skipped;
+			goEmpower('quench', { still: arrive });
+			if (!arrive) return;
+			quenchView?.arrive?.();
+			[$('liquids'), $('liquid-card'), $('quench-help'), document.querySelector('[data-screen="empower"] .screen-actions')]
+				.forEach((el, i) => enter(el, 0, { dy: 16, delay: 350 + i * 70 }));
+		} finally {
+			veil?.out(250);
+			flash?.out(480);
+		}
 	},
-	step: (el) => { draft.step = el.dataset.step; renderEmpower(); syncHistory(); },
+	step: (el) => { const was = draft.step; draft.step = el.dataset.step; renderEmpower(); enterStep(was); syncHistory(); },
 	'step-back': () => {
 		const i = STEPS.indexOf(draft.step);
 		if (i === 0) goForge();
-		else { draft.step = STEPS[i - 1]; renderEmpower(); }
+		else { draft.step = STEPS[i - 1]; renderEmpower(); enterStep(STEPS[i]); }
 		syncHistory();
 	},
 	'step-next': () => {
 		const i = STEPS.indexOf(draft.step);
 		if (i === STEPS.length - 1) goShowcase();
-		else { draft.step = STEPS[i + 1]; renderEmpower(); }
+		else { draft.step = STEPS[i + 1]; renderEmpower(); enterStep(STEPS[i]); }
 		syncHistory();
 	},
 	'quench-close': () => closeQuenchModal(),
@@ -4102,7 +4336,14 @@ const actions = {
 		show('armory');
 	},
 	'pick-cancel': () => show('duels'),
-	'duels-view': (el) => { duelsView = el.dataset.view; rk.stale = duelsView === 'board' || (duelsView === 'ranked' && (!rk.me || !rk.history)); renderDuels(); },
+	'duels-view': (el) => {
+		const views = [...$('duels-seg').querySelectorAll('button')].map((b) => b.dataset.view);
+		const d = views.indexOf(el.dataset.view) - views.indexOf(duelsView);
+		duelsView = el.dataset.view;
+		rk.stale = duelsView === 'board' || (duelsView === 'ranked' && (!rk.me || !rk.history));
+		renderDuels();
+		if (d) enter($(duelsView === 'practice' ? 'duels-practice' : 'online'), Math.sign(d) * 22);
+	},
 	'online-join': () => onlineJoin(),
 	'online-restore-toggle': () => { rk.restoring = !rk.restoring; rk.typed = ''; rk.msg = ''; renderOnline(); },
 	'online-restore': () => onlineRestore(),

@@ -695,6 +695,10 @@ body.craft {
 .confirm::backdrop { background: rgb(27 20 15 / 0.45); }
 .confirm-text { font-family: var(--craft-font-title); font-size: var(--craft-fs-xl); margin: 0 0 14px; }
 
+/* Every dialog rises in, its backdrop fading up with it. */
+dialog[open] { animation: q-reveal 0.24s ease-out; }
+@media (prefers-reduced-motion: no-preference) { dialog[open]::backdrop { animation: settle-fade 0.24s ease-out; } }
+
 .noscript { padding: 24px; text-align: center; }
 
 /* Respect reduced motion: no slashes, bursts or nudges in motion. */
@@ -749,11 +753,6 @@ body.craft {
 .liquid small { font-size: 0.75rem; }
 .liquid small b { color: #8a6414; }
 .quench-help { margin: 0; font-size: var(--craft-fs-sm); color: var(--craft-muted); line-height: 1.4; }
-.strength { grid-column: 2; display: flex; align-items: center; gap: 8px; }
-.strength-bar { position: relative; flex: 1; height: 14px; border: var(--craft-line-thin) solid var(--craft-ink); border-radius: 3px 8px 4px 7px; background: var(--craft-sheet); }
-.strength-bar i { display: block; height: 100%; background: repeating-linear-gradient(135deg, var(--craft-red) 0 4px, #e07a5f 4px 7px); border-radius: 1px 6px 2px 5px; transition: width 500ms cubic-bezier(0.3, 1.4, 0.5, 1); }
-.strength-bar b { position: absolute; top: -5px; bottom: -5px; width: 2px; background: var(--craft-ink); }
-.strength-num { font-family: var(--craft-font-title); font-size: var(--craft-fs-lg); min-width: 3.2em; text-align: right; }
 
 /* ------------------------------------------------------- carousel --- */
 
@@ -885,7 +884,6 @@ body.craft {
 .quench-help summary { cursor: pointer; font-weight: 600; line-height: 20px; padding: 12px 0; color: var(--craft-ink); }
 .quench-help p { margin: 6px 0 0; line-height: 1.4; }
 .power-card { padding: 12px 14px; }
-.power-card .wax-seal { width: 76px; height: 76px; font-size: var(--craft-fs-sm); }
 
 /* ---------------------------------------------------- quench modal --- */
 
@@ -906,10 +904,6 @@ body.craft {
 .quench-pick { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .pick-col { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 8px; border: var(--craft-line-thin) solid var(--craft-ink); border-radius: 8px; }
 .pick-col p { margin: 0; }
-.pick-col .rarity-badge { align-self: flex-start; }
-.pick-col .strength-bar { flex: none; }
-.pick-power { font-family: var(--craft-font-title); font-size: var(--craft-fs-lg); line-height: 1.1; }
-.pick-strength { font-family: var(--craft-font-title); font-size: 1.8rem; line-height: 1; }
 .pick-diff { font-size: var(--craft-fs-sm); font-weight: 700; font-variant-numeric: tabular-nums; }
 .pick-diff.is-up { color: var(--craft-good-deep); }
 .pick-diff.is-down { color: var(--craft-bad); }
@@ -940,6 +934,9 @@ body.craft {
 .liquid-head b { font-family: var(--craft-font-title); font-weight: 400; font-size: var(--craft-fs-lg); }
 .liquid-head .arrow { color: var(--craft-muted); font-size: var(--craft-fs-sm); }
 .power-chip { background: var(--power); color: #fff; font-weight: 600; font-size: var(--craft-fs-sm); padding: 2px 10px; border-radius: 999px; border: var(--craft-line-thin) solid var(--craft-ink); }
+/* A cream edge, so the icon reads on its own colour. */
+.power-chip .power-icon { width: 1.2em; height: 1.2em; margin-right: 4px; vertical-align: -0.25em; }
+.power-chip .power-icon { filter: drop-shadow(1px 0 0 var(--craft-cream)) drop-shadow(-1px 0 0 var(--craft-cream)) drop-shadow(0 1px 0 var(--craft-cream)) drop-shadow(0 -1px 0 var(--craft-cream)); }
 .drop { width: 16px; height: 20px; flex: none; background: var(--liquid); border: var(--craft-line-thin) solid var(--craft-ink); border-radius: 50% 50% 50% 50% / 62% 62% 38% 38%; rotate: 180deg; }
 .liquid-blurb { margin: 0; font-size: var(--craft-fs-md); line-height: 1.4; }
 .odds { display: grid; gap: 4px; }
@@ -964,8 +961,9 @@ body.craft {
 
 /* The liquid picker: tap to put one on the bench. */
 .liquids { grid-template-columns: repeat(3, 1fr); gap: 7px; }
-.liquid { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 6px; row-gap: 0; align-items: center; justify-items: start; text-align: left; padding: 6px 8px; }
-.liquid .drop { grid-row: span 2; width: 13px; height: 17px; border-width: 2px; }
+.liquid { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 4px; row-gap: 0; align-items: center; justify-items: start; text-align: left; padding: 6px 5px; }
+.liquid .power-icon { grid-row: span 2; }
+.power-icon { width: 24px; height: 24px; flex: none; }
 .liquid-name { font-size: var(--craft-fs-xs); font-weight: 600; line-height: 1.15; }
 .liquid-power { font-size: var(--craft-fs-body); }
 .liquid-power b { color: #8a6414; font-family: var(--craft-font-ui); font-size: var(--craft-fs-sm); }
@@ -1125,6 +1123,8 @@ body.craft {
 .blesser-text > span, .blesser-text > ul { display: block; }
 .blesser-name { font-family: var(--craft-font-title); font-size: var(--craft-fs-lg); line-height: 1.1; }
 .blesser-gift { font-weight: 600; font-size: var(--craft-fs-sm); color: var(--craft-red); }
+.blesser-text > .blesser-gift { display: flex; align-items: center; gap: 6px; }
+.blesser-gift .bless-icon { width: 26px; height: 26px; }
 .blesser .pros, .blesser .cons { margin: 2px 0 0; font-size: var(--craft-fs-sm); grid-column: 1 / -1; }
 
 /* The ruler's seam pens: tap one, draw on the weapon. */
@@ -1151,7 +1151,7 @@ body.craft {
 .lasso-bar [data-lasso-part='grip'][aria-pressed='true'] { background: var(--craft-blue); color: #fff; }
 .lasso-bar .chip-done { background: var(--craft-ink); color: var(--craft-sheet); }
 
-/* ------------------------------------------- quench: the power seal --- */
+/* ------------------------------------------- quench: the power stamp --- */
 
 .power-badge {
 	position: absolute;
@@ -1168,16 +1168,50 @@ body.craft {
 	font: inherit;
 }
 .power-badge[hidden] { display: none; }
-.power-badge .wax-seal { width: 76px; height: 76px; font-size: var(--craft-fs-xs); padding: 4px; }
-.power-badge-num { font-family: var(--craft-font-title); font-size: var(--craft-fs-md); color: var(--craft-cream); text-shadow: 1px 1px 0 var(--craft-ink); }
-.power-badge.is-landing .wax-seal { animation: seal-land 0.45s cubic-bezier(0.3, 1.5, 0.5, 1); }
-.power-badge:focus-visible { outline: 3px solid var(--craft-cream); outline-offset: 2px; border-radius: 50%; }
-@keyframes seal-land { 0% { transform: rotate(-8deg) scale(1.5); } 60% { transform: rotate(-14deg) scale(0.9); } 100% { transform: rotate(-8deg) scale(1); } }
+.power-badge.is-landing .power-stamp { animation: stamp-down 0.42s cubic-bezier(0.2, 1.6, 0.4, 1); }
+.power-badge:focus-visible { outline: 3px solid var(--craft-cream); outline-offset: 4px; border-radius: 8px; }
 
-/* The card: the seal is the headline. */
-.power-card .wax-seal.is-hero { width: 104px; height: 104px; font-size: var(--craft-fs-body); }
-.seal-stack { grid-row: span 3; display: grid; justify-items: center; gap: 8px; }
-.power-card .power-kind { align-self: end; }
+/* The card: the stamp is the headline; everything runs full width. */
+.power-card > * { grid-column: 1 / -1; }
+.power-side { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+
+/* The stamp: the armory's double inked frame, tilted, with the power's icon.
+   A slip of paper on the dark smithy; straight onto the card elsewhere. */
+.power-stamp { display: inline-block; padding: 5px; color: var(--stamp); background: var(--craft-sheet); border-radius: 5px; box-shadow: var(--craft-shadow-sm); transform: rotate(-7deg); }
+.quench-result .power-stamp { justify-self: center; align-self: center; margin: 6px 0; padding: 0; background: none; box-shadow: none; }
+/* Worn ink: a grain mask eats small gaps out of it. */
+.stamp-ink {
+	display: flex; align-items: center; gap: 7px;
+	padding: 8px 13px 6px 11px;
+	border: 5px solid currentColor;
+	outline: 2px solid currentColor;
+	outline-offset: -10px;
+	border-radius: 6px;
+	text-align: left;
+	-webkit-mask-image: var(--worn); mask-image: var(--worn);
+	--worn: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='120'%3E%3Cfilter id='w' x='0' y='0' width='1' height='1'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.5' numOctaves='2' seed='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -9 6.5'/%3E%3C/filter%3E%3Crect width='240' height='120' filter='url(%23w)'/%3E%3C/svg%3E");
+}
+.stamp-ink b, .stamp-ink small { display: block; font-family: var(--craft-font-title); font-weight: 400; line-height: 1.05; text-transform: uppercase; white-space: nowrap; -webkit-text-stroke: 0.4px currentColor; }
+.stamp-ink b { font-size: var(--craft-fs-lg); letter-spacing: 0.06em; }
+.stamp-ink small { margin-top: 2px; font-size: var(--craft-fs-sm); letter-spacing: 0.12em; }
+/* The icon in one ink: its lines only, no colours or highlights. */
+.stamp-ink .power-icon { width: 38px; height: 38px; }
+.stamp-ink .power-icon g { stroke: currentColor; }
+.stamp-ink .power-icon g * { fill: none; }
+.stamp-ink .power-icon g [fill='#1B140F'] { fill: currentColor; }
+.stamp-ink .power-icon g [stroke^='#'] { display: none; }
+.stamp-ink .power-icon g [stroke-width='6'] { stroke-width: 2.2; }
+/* Old beside new: narrow columns, so the icon sits on top. */
+.pick-col .stamp-ink { flex-direction: column; gap: 2px; padding: 8px 10px 6px; text-align: center; }
+.pick-col .stamp-ink b { font-size: var(--craft-fs-sm); letter-spacing: 0.03em; }
+.pick-col .stamp-ink small { font-size: var(--craft-fs-xs); letter-spacing: 0.06em; }
+
+/* The strength bar: the odds bar's zones, with an ink pin on this roll. */
+.zone-bar { display: grid; gap: 4px; margin: 7px 0; }
+.zone-track { position: relative; display: block; }
+.zone-pin { position: absolute; top: -7px; bottom: -7px; width: 6px; margin-left: -3px; border-radius: 3px; background: var(--craft-ink); }
+.zone-words { display: flex; margin-top: 4px; font-size: var(--craft-fs-xs); color: var(--craft-muted); text-align: center; }
+.zone-words > span { flex-basis: 0; min-width: 0; }
 
 /* ------------------------------------------- armory: inspect + share --- */
 
@@ -1329,6 +1363,7 @@ body.craft {
 @media (max-width: 519px) {
 	html, body { height: auto; }
 	.craft-app { height: auto; min-height: 100svh; overflow: visible; }
+	.craft-app { overflow-x: clip; } /* a sliding page never scrolls the phone sideways */
 	.screen { flex: none; min-height: calc(100svh - var(--craft-tab-h)); overflow: visible; }
 	.screen-draw, .screen-arena, .screen-result, .screen-read { min-height: 100svh; }
 	.tab-bar { position: sticky; bottom: 0; z-index: 20; }
@@ -1373,17 +1408,17 @@ body.craft {
 	white-space: nowrap;
 	pointer-events: none;
 }
-.rarity-badge.is-common, .rarity-frame.is-common { --stamp: var(--rarity-common); }
-.rarity-badge.is-rare, .rarity-frame.is-rare { --stamp: var(--rarity-rare); }
-.rarity-badge.is-legendary, .rarity-frame.is-legendary { --stamp: var(--rarity-legendary); }
-.rarity-badge.is-unique, .rarity-frame.is-unique { --stamp: var(--rarity-unique); }
+.rarity-badge.is-common, .rarity-frame.is-common, .power-stamp.is-common { --stamp: var(--rarity-common); }
+.rarity-badge.is-rare, .rarity-frame.is-rare, .power-stamp.is-rare { --stamp: var(--rarity-rare); }
+.rarity-badge.is-legendary, .rarity-frame.is-legendary, .power-stamp.is-legendary { --stamp: var(--rarity-legendary); }
+.rarity-badge.is-unique, .rarity-frame.is-unique, .power-stamp.is-unique { --stamp: var(--rarity-unique); }
 .rarity-frame { display: inline-block; flex: none; line-height: 0; }
 .rarity-frame[class*='is-'] > .thumb, .rarity-frame[class*='is-'] > .opp-thumb { border: 3px solid var(--stamp); }
 .rarity-frame[class*='is-'] > .board-thumb { border-radius: 8px; padding: 3px; }
 .armory-record .rarity-badge { margin-left: 4px; vertical-align: middle; }
 .armory-item { position: relative; }
 .armory-rarity { position: absolute; left: 8px; top: 10px; z-index: 1; }
-/* Room above the drawing for the label, so it never sits on the weapon. */
+/* Room above the drawing for the stamp, so it never sits on the weapon. */
 .armory-item .thumb { margin-top: 26px; }
 .armory-type { margin: -4px 0 0; font-family: var(--craft-font-note); font-size: var(--craft-fs-lg); line-height: 1; color: var(--craft-red); }
 .armory-kit { margin: 0; display: flex; flex-wrap: wrap; gap: 4px; }
@@ -1395,6 +1430,25 @@ body.craft {
 .armory-record .rec-l { color: var(--craft-bad); }
 /* On the weapon's stage: the grade top right, zoom bottom right. */
 .showcase-rarity { position: absolute; right: 10px; top: 10px; z-index: 2; }
+/* In the armory and on the weapon's page the grade is a rubber stamp, like the
+   result screen's: a double inked frame, tilted, on faded paper. */
+.armory-rarity, .showcase-rarity {
+	padding: 3px 9px 1px;
+	color: var(--stamp, var(--craft-muted));
+	border: 3px solid currentColor;
+	outline: 1.5px solid currentColor;
+	outline-offset: -6px;
+	background: rgb(248 240 222 / 0.72);
+	transform: rotate(-7deg);
+	font-family: var(--craft-font-title);
+	font-weight: 400;
+	font-size: var(--craft-fs-sm);
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+}
+.armory-rarity { font-size: 0.7rem; padding: 3px 8px 1px; }
+.armory-rarity.is-common, .showcase-rarity.is-common { --stamp: #77736d; }
+.armory-rarity.is-unique, .showcase-rarity.is-unique { --stamp: #b07a12; }
 .showcase-stage .zoom-controls { top: auto; bottom: 8px; grid-auto-flow: column; }
 
 /* ----------------------------------------------------------- sound --- */
@@ -1565,6 +1619,10 @@ body.craft {
 	top: 14px; right: 14px;
 	padding: 7px 18px 5px;
 	font-size: var(--craft-fs-xl);
+	border-width: 4px;
+	outline-width: 2px; outline-offset: -8px;
+	background: rgb(248 240 222 / 0.9);
+	text-shadow: 0 0 10px rgb(255 205 90 / 0.8);
 	box-shadow: 0 0 0 3px rgb(176 122 18 / 0.2), 0 0 26px 8px rgb(255 205 90 / 0.6);
 	animation: stamp-down 0.42s cubic-bezier(0.2, 1.6, 0.4, 1) both, legend-glow 2.6s 0.5s ease-in-out infinite;
 }
@@ -1638,9 +1696,10 @@ body.craft {
    like letterbox bars, slide in from the top and bottom edges to meet in the
    middle, hold, then slide back out. */
 .letterbox-wipe { position: fixed; inset: 0; z-index: 100; pointer-events: none; }
+.cine-shade { position: fixed; inset: 0; z-index: 93; pointer-events: none; opacity: 0; }
 /* On a wide screen the bars stay in the game's column, like the cinematic. */
 @media (min-width: 520px) {
-	.letterbox-wipe { inset: max(0px, calc((100dvh - 932px) / 2)) 0 auto; width: calc(430px - 2 * var(--craft-line)); height: min(100dvh, 932px); margin: 0 auto; overflow: hidden; }
+	.letterbox-wipe, .cine-shade { inset: max(0px, calc((100dvh - 932px) / 2)) 0 auto; width: calc(430px - 2 * var(--craft-line)); height: min(100dvh, 932px); margin: 0 auto; overflow: hidden; }
 }
 .letterbox-bar {
 	position: absolute; left: 0; right: 0; height: 50.5%;
@@ -1651,11 +1710,6 @@ body.craft {
 .letterbox-bar.is-bottom { bottom: 0; transform: translateY(101%); }
 .letterbox-wipe.is-shut .letterbox-bar { transform: none; }
 .letterbox-wipe.is-open .letterbox-bar { transition: transform 0.5s ease-out; }
-/* Side variant: the two panels slide in from the left and right edges. */
-.letterbox-wipe.is-side .letterbox-bar { top: 0; bottom: 0; height: auto; width: 50.5%; }
-.letterbox-wipe.is-side .letterbox-bar.is-left { left: 0; right: auto; transform: translateX(-101%); }
-.letterbox-wipe.is-side .letterbox-bar.is-right { right: 0; left: auto; transform: translateX(101%); }
-.letterbox-wipe.is-side.is-shut .letterbox-bar { transform: none; }
 @media (prefers-reduced-motion: reduce) { .letterbox-bar, .letterbox-wipe.is-open .letterbox-bar { transition-duration: 0.05s; } }
 
 /* ---------------------------------------- fight words: colours & bubbles --- */
@@ -1898,6 +1952,17 @@ body.craft {
 /* Fighter portraits inside the round icons. */
 .choice-icon, .champ-fighter-icon { overflow: hidden; }
 .face-img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+/* The drawing as one sheet of paper, flying from screen to screen; in the
+   forge it stays behind the weapon while that lifts off. */
+.fly-paper, .forge-paper { pointer-events: none; background: var(--craft-sheet) url('onecraft-fx/paper.jpg') center / cover; }
+.fly-paper { position: fixed; z-index: 95; box-sizing: border-box; border: var(--craft-line) solid var(--craft-ink); box-shadow: var(--craft-shadow-sm); }
+.screen-forge .stage { isolation: isolate; }
+.forge-paper { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; }
+
+/* The weapon heats before the hammering: everything but it falls away. */
+.screen.is-heating > :not(.stage), .screen.is-heating > .stage > :not(.stage-canvas) { opacity: 0; transition: opacity 0.45s; }
+.screen.is-heating > :not(.stage), .screen.is-heating > :not(.stage) *, .screen.is-heating > .stage > :not(.stage-canvas), .screen.is-heating > .stage > :not(.stage-canvas) * { pointer-events: none !important; }
 
 /* The forge-to-empower cinematic owns the forge stage: only its picture shows. */
 .is-smith-cin > :not(canvas) { visibility: hidden; }

@@ -2681,8 +2681,10 @@ export class WeaponView {
 		};
 	}
 
-	setWeapon(record, { fold = false, keepView = false } = {}) {
-		const view = keepView ? { yaw: this.yaw, pitch: this.pitch, zoom: this.zoom } : null;
+	// wait: stay hidden and flat until release(), while the page flies the
+	// drawing over to where screenOf() says it will be.
+	setWeapon(record, { fold = false, keepView = false, wait = false } = {}) {
+		const view = keepView ? { yaw: this.yaw, pitch: this.pitch, zoom: this.hot ? this.hot.zoom : this.zoom } : null;
 		this.record = record;
 		this.clear();
 		this.weapon = buildWeapon(record);
@@ -2703,6 +2705,11 @@ export class WeaponView {
 		this.fold = fold && !reducedMotion() ? 0 : 1;
 		if (!fold) this.holder.rotation.z = 0;
 		if (view) Object.assign(this, view, { fold: 1, idle: 0 });
+		// Already in the first unfolding frame's pose, so screenOf() is right at once.
+		if (this.fold < 1) this.weapon.scale.z = 0.02;
+		this.pivot.rotation.set(this.pitch, this.yaw, 0);
+		this.waiting = wait && this.fold < 1;
+		this.pivot.visible = !this.waiting;
 		if (this.useAmbient && record.trait) {
 			this.ambient = new Ambient(record.trait, this.weapon);
 			this.ambient.camera = this.camera;
@@ -2736,6 +2743,23 @@ export class WeaponView {
 		this.frame();
 	}
 
+	release() {
+		this.waiting = false;
+		this.pivot.visible = true;
+		this.idle = 0;
+	}
+
+	// Red-hot, with the camera pushing in: the work goes to the forge.
+	heatUp(dur = 0.7) {
+		if (!this.weapon || this.hot || reducedMotion()) return;
+		this.highlight(null);
+		const ud = this.weapon.userData;
+		this.heatMap = heatTexture(ud.bands?.headStart ?? partBands(ud.analysis, ud.P).headStart);
+		ud.mat.emissiveMap = this.heatMap;
+		ud.mat.needsUpdate = true;
+		this.hot = { t: 0, dur, zoom: this.zoom };
+	}
+
 	// New part seams (and materials): just a repaint.
 	setParts(record) {
 		if (!this.weapon) return;
@@ -2748,7 +2772,7 @@ export class WeaponView {
 	// choice will change: a breathing glow, and a heavy ink outline round
 	// just that part. null clears it.
 	highlight(part, colour = this.lit?.colour || '#ffc25a') {
-		if (!this.weapon) return;
+		if (!this.weapon || this.hot) return;
 		const mat = this.weapon.userData.mat;
 		if (!part) {
 			this.lit = null;
@@ -2849,6 +2873,9 @@ export class WeaponView {
 			this.ambient.dispose();
 			this.ambient = null;
 		}
+		this.hot = null;
+		this.heatMap?.dispose();
+		this.heatMap = null;
 	}
 
 	setColours(colours) { this.weapon?.userData.setColours(colours); }
@@ -2873,8 +2900,10 @@ export class WeaponView {
 		if (!this.weapon) return;
 		if (this.fold < 1) {
 			// The flat drawing lifts off the page, stands up and fills out.
-			this.fold = Math.min(1, this.fold + dt / 1.3);
+			const was = this.fold;
+			if (!this.waiting) this.fold = Math.min(1, this.fold + dt / 1.3);
 			const f = this.fold;
+			if (was < 0.55 && f >= 0.55) this.onFill?.(); // the metal starts to fill out
 			this.weapon.scale.set(1, 1, Math.max(0.02, easeOutBack(clamp((f - 0.35) / 0.65, 0, 1))));
 			this.holder.rotation.z = lerp(this.drawnAngle, 0, ease(clamp(f / 0.6, 0, 1)));
 		} else {
@@ -2904,6 +2933,15 @@ export class WeaponView {
 			const flare = (this.ambient.flash || 0) > 0 ? 0.6 : 0;
 			this.ambient.flash = Math.max(0, (this.ambient.flash || 0) - dt);
 			this.weapon.userData.mat.emissive.copy(this.glow).multiplyScalar(0.1 + 0.08 * Math.sin(t * 2.4) + flare + (this.ambient.thump || 0) * 0.3);
+		}
+		if (this.hot) {
+			// Last, so it overrides any other glow.
+			const h = this.hot;
+			h.t += dt;
+			const k = ease(clamp(h.t / h.dur, 0, 1));
+			this.weapon.userData.mat.emissive.setRGB(1, 0.35 + 0.65 * k, 0.2 + 0.8 * k).multiplyScalar(k * 1.4);
+			this.zoom = lerp(h.zoom, h.zoom * 0.86, k);
+			this.frame();
 		}
 		this.painted?.update(dt);
 		if (this.relicScene?.group.visible) this.relicScene.update(dt);
@@ -7973,6 +8011,16 @@ export class QuenchView {
 			this.scene.add(m);
 			this.drops.push({ m, life: 0, v: new THREE.Vector3() });
 		}
+		// Embers off the hot head as it arrives.
+		const emberMat = toon({ color: 0xffb347, emissive: new THREE.Color(0xff7a1a), emissiveIntensity: 0.9 });
+		this.embers = [];
+		for (let i = 0; i < 10; i++) {
+			const m = inked(dropGeo, emberMat, 0.3);
+			m.visible = false;
+			this.scene.add(m);
+			this.embers.push({ m, wait: Infinity, v: new THREE.Vector3() });
+		}
+		this.intro = null;
 		preloadSmithy().then((p) => this.build(p)).catch((err) => console.warn('smithy', err));
 	}
 
@@ -8108,8 +8156,21 @@ export class QuenchView {
 		this.frame();
 	}
 
+	// After the forge's last blow: the red-hot weapon is lowered in over the tub.
+	arrive() {
+		if (reducedMotion()) return;
+		this.hideEmbers();
+		for (const e of this.embers) e.wait = 0.4 + Math.random() * 0.75;
+		this.intro = { t: 0 };
+	}
+	hideEmbers() {
+		for (const e of this.embers) { e.m.visible = false; e.wait = Infinity; }
+	}
+
 	// Plunge. Calls onDone when the weapon is back out with its power.
 	quench(record, onDone) {
+		this.intro = null;
+		this.hideEmbers();
 		if (!this.weapon || this.record !== record) this.setWeapon(record);
 		if (this.ambient) { this.ambient.group.removeFromParent(); this.ambient.dispose(); this.ambient = null; }
 		this.setHeat(1);
@@ -8118,6 +8179,8 @@ export class QuenchView {
 	}
 
 	skip() {
+		this.intro = null;
+		this.hideEmbers();
 		if (!this.play) return;
 		const p = this.play;
 		this.play = null;
@@ -8193,9 +8256,12 @@ export class QuenchView {
 				m.material.opacity = k < 0.85 ? Math.min(1, k * 4) * 0.8 : (1 - k) * 5;
 			}
 		}
+		let close = 0; // how far the camera is in on the tub, while the weapon arrives
 		if (this.weapon) {
 			let y = this.hover;
 			const p = this.play;
+			const intro = !p && this.intro;
+			let swing = 0, k = 1;
 			if (p) {
 				p.t += dt;
 				const t = p.t;
@@ -8212,11 +8278,55 @@ export class QuenchView {
 				// Waiting over the tub: a slow sway, a few wisps off the hot head.
 				y += Math.sin(this.t * 1.3) * 0.012 * calm;
 			}
+			if (intro) {
+				if (this.ready) intro.t += dt; // held at the start until the smithy is there
+				k = clamp(intro.t / 1.3, 0, 1);
+				// Down from above the frame, dipping a little past and settling.
+				const high = this.hover + this.weapon.userData.length * this.scale + 0.7;
+				y = lerp(high, y, ease(k / 0.75)) - 0.06 * Math.sin(Math.PI * clamp((k - 0.55) / 0.45, 0, 1)) ** 2;
+				swing = 0.16 * Math.exp(-2.5 * k) * Math.sin(k * Math.PI * 5) * (1 - smoothstep(0.7, 1, k));
+				close = 1 - smoothstep(0.2, 1, k);
+			}
 			this.rig.position.y = y;
-			this.holder.rotation.z = 0.18 + Math.sin(this.t * 0.9) * 0.025 * calm;
+			this.holder.rotation.z = 0.18 + Math.sin(this.t * 0.9) * 0.025 * calm + swing;
 			if (this.ambient) {
 				this.ambient.update(dt);
 				this.weapon.userData.mat.emissive.copy(this.glow).multiplyScalar(0.1 + 0.06 * Math.sin(this.t * 2.4));
+			}
+			if (intro) {
+				if (this.heat > 0) {
+					// Fresh from the anvil: a touch brighter at first, pulsing down.
+					this.setHeat(this.heat);
+					this.weapon.userData.mat.emissive.multiplyScalar(1 + 0.4 * (1 - smoothstep(0, 1, k)) * (0.75 + 0.25 * Math.cos(k * 14)));
+				}
+				if (k >= 1) this.intro = null;
+			}
+		}
+		for (const e of this.embers) {
+			if (e.wait !== Infinity) {
+				if (!this.intro || !this.ready || !this.weapon || this.heat <= 0 || this.intro.t < e.wait) continue;
+				e.wait = Infinity;
+				const ud = this.weapon.userData;
+				const half = ud.analysis.headW / ud.P / 2;
+				this.weapon.updateWorldMatrix(true, false);
+				this.weapon.localToWorld(e.m.position.set(rand(-0.8, 0.8) * half, rand(ud.yMin + ud.length * ud.bands.headStart, ud.yMax), 0.03));
+				e.v.set(rand(-0.12, 0.12), rand(-0.1, 0.2), rand(-0.05, 0.15));
+				e.m.scale.setScalar(rand(0.01, 0.022));
+				e.m.visible = true;
+			} else if (e.m.visible) {
+				e.v.y -= 3 * dt;
+				e.m.position.addScaledVector(e.v, dt);
+				if (e.m.position.y > this.tubTop + 0.012) continue;
+				// Into the liquid: a tiny hiss, only from a billow that's spare.
+				e.m.visible = false;
+				const s = this.steam.find((st) => st.life >= st.max);
+				if (!s) continue;
+				s.life = 0;
+				s.max = rand(0.5, 0.8);
+				s.delay = 0;
+				s.size = 0.022;
+				s.m.position.set(e.m.position.x, this.tubTop + 0.02, e.m.position.z);
+				s.v.set(0, 0.25, 0);
 			}
 		}
 		// Steam billows: rise, swell, then shrink away.
@@ -8247,8 +8357,9 @@ export class QuenchView {
 		// Camera: a slow drift, a jolt on the splash.
 		this.shake = Math.max(0, this.shake - dt * 3);
 		const j = shakeOn ? this.shake * 0.03 : 0;
-		this.camera.position.set(Math.sin(this.t * 0.3) * 0.12 + (Math.random() - 0.5) * j, this.look.y + 0.45 + (Math.random() - 0.5) * j, this.dist || 4);
-		this.camera.lookAt(this.look);
+		const aim = this.look.clone().lerp(new THREE.Vector3(this.tubX, this.tubTop + 0.3, 0), close), m = 1 - 0.28 * close;
+		this.camera.position.set(Math.sin(this.t * 0.3) * 0.12 + (Math.random() - 0.5) * j, aim.y + 0.45 * m + (Math.random() - 0.5) * j, (this.dist || 4) * m);
+		this.camera.lookAt(aim);
 	}
 
 	bind() {}
@@ -8296,12 +8407,13 @@ export class HallView {
 		this.sparks = [];
 		this.sparkMat = toon({ color: 0xffb347, emissive: new THREE.Color(0xff7a1a), emissiveIntensity: 0.9 });
 		const sparkGeo = new THREE.OctahedronGeometry(0.02, 0);
-		for (let i = 0; i < 18; i++) {
+		for (let i = 0; i < 36; i++) {
 			const m = new THREE.Mesh(sparkGeo, this.sparkMat);
 			m.visible = false;
 			this.scene.add(m);
 			this.sparks.push({ m, life: 0, v: new THREE.Vector3() });
 		}
+		this.paperAway = false; // the page is flying a copy of the paper to his hands
 		this.records = [];
 		Promise.all([preloadSmithy(), preloadRigs(['brute']), loadScenery('weaponrack'), loadScenery('barrel'), loadScenery('crate-A-big')])
 			.then(([p, , rack, barrel, crate]) => this.build(p, { rack, barrel, crate }))
@@ -8691,7 +8803,7 @@ export class HallView {
 			g.drawImage(drawing, (c.width - drawing.width * k) / 2, (c.height - drawing.height * k) / 2, drawing.width * k, drawing.height * k);
 		}
 		this.sheetTex.needsUpdate = true;
-		this.sheet.visible = true;
+		this.sheet.visible = !this.paperAway;
 		if (!this.smith) return;
 		const spot = HallView.SPOTS.anvil.at;
 		this.smith.group.position.set(spot[0], 0, spot[1]);
@@ -8703,14 +8815,31 @@ export class HallView {
 		this.closeEyes?.(false);
 		this.smith.perform([{ clip: 'Idle', loop: true, dur: 1e6 }]);
 	}
-	// The forge-to-empower cinematic (~3.5 s): a far letterboxed 16:9 shot from
+	// Where the sheet is on screen (client pixels, rect = the canvas's), seen
+	// or not, so the page can fly its copy of the paper onto it.
+	sheetRect(rect) {
+		if (!this.reading || !this.sheet || !this.smith || !this.headPt || !(this.readT > 0)) return null;
+		this.sheet.updateWorldMatrix(true, false);
+		this.camera.updateMatrixWorld();
+		const xs = [], ys = [];
+		for (const [x, y] of [[-0.31, -0.4], [0.31, -0.4], [-0.31, 0.4], [0.31, 0.4]]) {
+			const p = new THREE.Vector3(x, y, 0).applyMatrix4(this.sheet.matrixWorld).project(this.camera);
+			xs.push(rect.left + ((p.x + 1) / 2) * rect.width);
+			ys.push(rect.top + ((1 - p.y) / 2) * rect.height);
+		}
+		const left = Math.min(...xs), top = Math.min(...ys);
+		const out = { left, top, width: Math.max(...xs) - left, height: Math.max(...ys) - top };
+		return Object.values(out).every(Number.isFinite) ? out : null;
+	}
+	// The forge-to-empower cinematic (~3.7 s): a far letterboxed 16:9 shot from
 	// behind the smith as he hammers at the anvil (the work itself hidden), the
 	// camera tracking left to right with its eye on him. Each blow rings
-	// this.onSound('anvil'). Resolves when it ends; the view then goes back
-	// to its usual routine. (The black bars are drawn by render().)
+	// this.onSound('anvil', { last }); it ends on the last, biggest one.
+	// Resolves when it ends; the view then goes back to its usual routine.
+	// (The black bars are drawn by render().)
 	playSmithCinematic() {
 		if (this.cin) return this.cin.promise;
-		const cin = { t: 0, wait: 0, dur: reducedMotion() ? 1.2 : 3.5, started: false, kick: 0 };
+		const cin = { t: 0, wait: 0, dur: reducedMotion() ? 1.2 : 3.5, started: false, kick: 0, hits: 0 };
 		cin.promise = new Promise((res) => { cin.done = res; });
 		this.cin = cin;
 		return cin.promise;
@@ -8726,8 +8855,10 @@ export class HallView {
 		const cin = this.cin, anvil = HallView.SPOTS.anvil;
 		cin.started = true;
 		this.reading = false;
+		this.shot = 'anvil'; // not the read's shot, when home is next shown
 		this.readShot = null;
 		this.setDark(0);
+		this.paperAway = false;
 		if (this.sheet) this.sheet.visible = false;
 		if (this.hammer) this.hammer.visible = true;
 		cin.hid = this.onAnvil || null;
@@ -8738,21 +8869,38 @@ export class HallView {
 		this.waking = false;
 		if (reducedMotion()) { this.hit(); return; }
 		const chop = this.smith.clips['1H_Melee_Attack_Chop'], cd = (chop?.duration || 1) / 0.85;
-		const n = Math.ceil(cin.dur / cd) + 1;
+		// Timed to end just after a blow, never mid-swing.
+		const last = Math.max(1, Math.round(3.2 / cd - HallView.BLOW)), n = last + 1;
+		cin.count = n;
+		cin.last = (last + HallView.BLOW) * cd;
+		cin.dur = cin.last + 0.5;
 		const hits = Array.from({ length: n }, (_, k) => [(k + HallView.BLOW) / n, () => this.hit()]);
-		this.routine([{ clip: '1H_Melee_Attack_Chop', loop: true, speed: 0.85, dur: n * cd, face: anvil.face, cues: hits }]);
+		this.routine([
+			{ clip: '1H_Melee_Attack_Chop', loop: true, speed: 0.85, dur: n * cd, face: anvil.face, cues: hits },
+			{ clip: 'Idle', loop: true, dur: 2, face: anvil.face },
+		]);
 	}
+	// Each blow of the cinematic lights the forge more; the last one hits hardest.
 	hit() {
-		this.spark();
-		if (this.cin) this.cin.kick = 1;
-		this.onSound?.('anvil');
+		const cin = this.cin, calm = reducedMotion();
+		if (cin) cin.hits++;
+		const last = !!cin && cin.hits >= (cin.count || 1);
+		const big = last && !calm;
+		this.spark(big ? 1.7 : 1);
+		if (cin) {
+			this.flash = calm ? 1 : 1 + 0.7 * (cin.hits - 1);
+			cin.kick = big ? 2.4 : 1;
+			if (big) cin.again = cin.t + 0.12; // a second throw of sparks
+		}
+		this.onSound?.('anvil', { last });
 	}
 	// Far behind him (+x), sliding across the room so the picture pans left
 	// to right, always looking at the smith.
-	cinShot(t, dur) {
-		const u = ease(clamp(t / dur, 0, 1)), calm = reducedMotion();
+	// It pushes in as it goes, and arrives with the last blow (end).
+	cinShot(t, end) {
+		const u = ease(clamp(t / end, 0, 1)), calm = reducedMotion();
 		const p = this.smith.group.position;
-		return { pos: [5.6, 1.55, calm ? 1.4 : lerp(3.3, -0.3, u)], look: [p.x, 1.05, p.z], width: 3.2, focus: 'smith', still: true };
+		return { pos: [calm ? 5.6 : lerp(5.6, 4.4, u), 1.55, calm ? 1.4 : lerp(3.3, -0.3, u)], look: [p.x, 1.05, p.z], width: calm ? 3.2 : lerp(3.2, 2.5, u), focus: 'smith', still: true };
 	}
 	endCin() {
 		const cin = this.cin;
@@ -8777,6 +8925,7 @@ export class HallView {
 		}
 	}
 	endRead() {
+		this.paperAway = false;
 		if (!this.reading) return;
 		this.reading = false;
 		this.readShot = null;
@@ -8790,6 +8939,7 @@ export class HallView {
 	// facing us, with a slow sway. Eased up over the first second.
 	readPose(dt) {
 		if (!this.sheet || !this.headPt || !this.headBox) return;
+		this.sheet.visible = !this.paperAway;
 		this.readT += dt;
 		const t = this.readT, calm = reducedMotion() ? 0.3 : 1;
 		const beat = (name, at) => { if (t >= at && !this.readBeats[name]) { this.readBeats[name] = true; this.onReadBeat?.(name); return true; } return false; };
@@ -9105,13 +9255,14 @@ export class HallView {
 		setHand();
 	}
 
-	spark() {
-		for (const s of this.sparks) {
-			s.life = 0.5 + Math.random() * 0.4;
+	// from: which half of the pool, so a second throw doesn't cut off the first.
+	spark(power = 1, from = 0) {
+		for (const s of this.sparks.slice(from, from + 18)) {
+			s.life = (0.5 + Math.random() * 0.4) * power;
 			s.m.visible = true;
 			s.m.position.copy(this.strikeAt);
 			const a = Math.random() * Math.PI * 2;
-			s.v.set(Math.cos(a) * (0.6 + Math.random()), 1.2 + Math.random() * 1.6, Math.sin(a) * 0.6);
+			s.v.set(Math.cos(a) * (0.6 + Math.random()), 1.2 + Math.random() * 1.6, Math.sin(a) * 0.6).multiplyScalar(power);
 		}
 		this.flash = 1;
 	}
@@ -9128,6 +9279,12 @@ export class HallView {
 			} else {
 				cin.t += dt;
 				cin.kick = Math.max(0, cin.kick - dt * 6);
+				if (cin.again && cin.t >= cin.again) {
+					cin.again = 0;
+					const f = this.flash;
+					this.spark(1.2, 18);
+					this.flash = Math.max(f, this.flash);
+				}
 				if (cin.t >= cin.dur) this.endCin();
 			}
 		}
@@ -9189,7 +9346,7 @@ export class HallView {
 			if (s.life <= 0 || s.m.position.y < 0) s.m.visible = false;
 		}
 		// The shot, with a slow handheld drift.
-		const sh = this.cin?.started ? this.cinShot(this.cin.t, this.cin.dur) : (this.reading && this.readShot) || HALL_SHOTS[this.shot];
+		const sh = this.cin?.started ? this.cinShot(this.cin.t, this.cin.last || this.cin.dur) : (this.reading && this.readShot) || HALL_SHOTS[this.shot];
 		if (this.cin?.started && this.size) { this.camera.aspect = 16 / 9; this.camera.updateProjectionMatrix(); }
 		const drift = Math.sin(this.t * 0.2) * 0.12 * calm * (this.reading ? 0.3 : 1);
 		// Back the camera off along its line until the shot's width fits.
