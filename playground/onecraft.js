@@ -641,12 +641,10 @@ function toggleInfo(force) {
 let ghostRaf = 0;
 function startIntro() {
 	$('intro').hidden = false;
-	const m = presetMap();
-	const pts = swordOutline().map((p) => ({ x: m.x(p.x), y: m.y(p.y) }));
-	draw.ghost = { pts, t0: performance.now(), progress: reducedMotion() ? 1 : 0 };
+	draw.ghost = { pts: [], t0: performance.now(), progress: reducedMotion() ? 1 : 0 };
 	const tick = (now) => {
 		if (!draw.ghost) return;
-		if (!reducedMotion()) draw.ghost.progress = ((now - draw.ghost.t0) / 3200) % 1.35;
+		if (!reducedMotion()) draw.ghost.progress = (Math.max(0, now - draw.ghost.t0) / 3200) % 1.35; // the first frame can start before t0
 		renderSheet();
 		if (!reducedMotion()) ghostRaf = requestAnimationFrame(tick);
 	};
@@ -656,6 +654,9 @@ function startIntro() {
 
 function renderGhost() {
 	const g = draw.ghost;
+	// Placed as it's drawn: on a first visit the sheet has no size yet when the intro starts.
+	const m = presetMap();
+	g.pts = swordOutline().map((p) => ({ x: m.x(p.x), y: m.y(p.y) }));
 	const n = Math.floor(Math.min(1, g.progress) * g.pts.length);
 	ctx.save();
 	ctx.globalAlpha = 0.32;

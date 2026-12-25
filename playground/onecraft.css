@@ -1286,6 +1286,9 @@ body.craft {
 	.card-preview img { max-height: 42svh; }
 	.screen-result .card-preview img { max-height: 56svh; }
 	.hall-stage { min-height: 62svh; }
+	/* Out of the flow: at some sizes the canvas pushed its own stage taller
+	   on every frame, and the home screen never stopped growing. */
+	.hall-stage > .stage-canvas, .screen-forge .stage > .stage-canvas { position: absolute; inset: 0; }
 }
 
 /* --------------------------------------------- weapon page hierarchy --- */
