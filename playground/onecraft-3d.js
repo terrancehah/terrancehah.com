@@ -3396,6 +3396,8 @@ const chopVariant = (type) => Math.max(0, (RIG_ATTACKS[type] || RIG_ATTACKS.swor
 // const HIT_AT = { '2H_Melee_Attack_Chop': 0.5, '2H_Melee_Attack_Spin': 0.55, '2H_Melee_Attack_Spinning': 0.5, '1H_Melee_Attack_Stab': 0.42, '2H_Melee_Attack_Stab': 0.42 };
 // Contact frames measured from the weapon-hand bone: end of the fast arc, as a fraction of the clip.
 const HIT_AT = { '1H_Melee_Attack_Chop': 0.57, '1H_Melee_Attack_Slice_Diagonal': 0.44, '1H_Melee_Attack_Slice_Horizontal': 0.26, '1H_Melee_Attack_Stab': 0.27, '2H_Melee_Attack_Chop': 0.52, '2H_Melee_Attack_Slice': 0.4, '2H_Melee_Attack_Spin': 0.55, '2H_Melee_Attack_Spinning': 0.5, '2H_Melee_Attack_Stab': 0.27, 'Dualwield_Melee_Attack_Chop': 0.48, 'Spellcast_Shoot': 0.3, 'Unarmed_Melee_Attack_Kick': 0.39, 'Unarmed_Melee_Attack_Punch_A': 0.33, 'Unarmed_Melee_Attack_Punch_B': 0.31 };
+// How fast the walk clips' planted foot travels, in model units a second (measured from animations.glb).
+const WALK_PACE = 0.72;
 const RIG_TWO_HANDED = new Set(['axe', 'spear', 'staff', 'scythe', 'blunt']);
 const ONE_SHOT = new Set(['Hit_A', 'Hit_B', 'Block_Hit', 'Dodge_Left', 'Dodge_Right', 'Dodge_Backward', 'Death_A', 'Death_B', 'Jump_Full_Short']);
 
@@ -3573,6 +3575,8 @@ class Rig {
 	// o: { type, phase, t, variant, moving, over, won, dying, show }
 	drive(o, dt) {
 		const target = {};
+		// The fight steps 30 times a second, so per-frame speed flickers to 0 between steps: smooth it.
+		if (dt > 0) this.pace = lerp(this.pace || 0, o.moving, 1 - Math.exp(-dt * 8));
 		const bow = o.type === 'bow' && this.hasBow();
 		const idle = bow ? 'Ranged_Bow_Idle' : RIG_TWO_HANDED.has(o.type) ? '2H_Melee_Idle' : 'Idle';
 		let scrub = null;
@@ -3614,8 +3618,13 @@ class Rig {
 				scrub = [name, time];
 			} else target[idle] = 1;
 		} else {
-			const walk = clamp(Math.abs(o.moving) * 1.4, 0, 1);
-			if (walk > 0.05) target[o.moving >= 0 ? 'Walking_A' : 'Walking_Backwards'] = walk;
+			const walk = clamp(Math.abs(this.pace || 0) * 1.4, 0, 1);
+			if (walk > 0.05) {
+				const name = this.pace >= 0 ? 'Walking_A' : 'Walking_Backwards';
+				target[name] = walk;
+				// Steps keep up with the ground covered, so the feet don't slide.
+				this.action(name)?.setEffectiveTimeScale(clamp(Math.abs(this.pace) / (WALK_PACE * this.k), 0.5, 3));
+			}
 			target[idle] = 1 - walk;
 		}
 		if (this.reaction) {
@@ -5276,6 +5285,9 @@ export class ArenaView {
 					this.stop = Math.max(this.stop, 0.12);
 					this.fin = { t: 0, hold: this.stop, target, by: e.by, tilt: dir };
 				}
+				// The struck fighter stays on the blade, shaking, until the freeze ends (holdHit).
+				const at = this.warriors[target].position;
+				s.held = { x: at.x, z: at.z, t: 0, total: this.stop, amp: clamp(this.stop * 0.5, 0.035, 0.11) * (e.blocked ? 0.5 : 1), off: null };
 			}
 			this.beat?.(e.crit ? 'crit' : e.blocked ? 'block' : 'hit', target);
 		} else if (e.kind === 'shot') {
@@ -5319,6 +5331,27 @@ export class ArenaView {
 		const hw = (ud?.analysis?.headW || 0) / (ud?.P || 1), len = ud?.length || 0;
 		const m = hw * len * sc * sc;
 		return Number.isFinite(m) && m > 0 ? clamp(m / 0.4, 0.7, 1.5) : 1;
+	}
+	// A struck fighter through the hit-stop: pinned where the blow landed with a
+	// fading shake along the blow (fx, fz), then thrown to where the knock-back
+	// has put them. Runs after war.position is set for the frame.
+	holdHit(s, war, fx, fz, dt) {
+		const h = s.held;
+		if (!h) return;
+		const p = war.position;
+		if (this.stop > 0) {
+			h.t += this.rawDt;
+			const j = Math.cos(h.t * Math.PI * 2 * 18) * h.amp * clamp(this.stop / h.total, 0, 1);
+			p.x = h.x + fx * j;
+			p.z = h.z + fz * j;
+			return;
+		}
+		if (!h.off) { h.off = { x: h.x - p.x, z: h.z - p.z }; h.t = 0; }
+		h.t += dt;
+		const k = 1 - ease(h.t / 0.12);
+		p.x += h.off.x * k;
+		p.z += h.off.z * k;
+		if (k <= 0) s.held = null;
 	}
 	stepShove(s, dt) {
 		if (s.slideT < 0) { s.slide = 0; s.lean = 0; return; }
@@ -6702,6 +6735,10 @@ export class ArenaView {
 					// Held: all but the leaper stand still until the blow lands.
 					if (cine.state !== 'act' || (!cine.hit && !mine)) rdt = 0;
 					if (mine && cine.state === 'act') drv = this.cinePose(drv, cine, rig);
+				} else if (this.stop > 0 && s.held?.t < 0.05 && !frozen) {
+					// The struck one snaps into the flinch before the freeze takes hold.
+					rdt = rawDt;
+					drv.moving = 0;
 				}
 				rig.drive(drv, rdt);
 				// if (over && !won) rig.koEyes(dt, reducedMotion());
@@ -6715,6 +6752,7 @@ export class ArenaView {
 				if (rig.bowFx) this.stepBow(i, rig, dt);
 				const lunge = ['windup', 'swing', 'recover'].includes(fi.phase) && !over && !fi.ranged ? pose(fi.type, fi.phase, clamp(t, 0, 1), s.variant).lunge * 0.6 : 0;
 				place(lunge);
+				this.holdHit(s, war, fx, fz, dt);
 				if (mine && cine.state === 'act') { war.position.x += fx * cine.adv; war.position.z += fz * cine.adv; war.position.y = cine.y; }
 				rig.model.position.z = s.dodgeZ; // (Was: s.dodge ? Math.sin(s.dodge * Math.PI) * 0.75 * s.dodgeDir : 0)
 				war.rotation.z = over ? 0 : s.lean;
@@ -6749,6 +6787,7 @@ export class ArenaView {
 				}
 				applyPose(war, p, fi.type, s);
 				place(p.lunge);
+				this.holdHit(s, war, fx, fz, dt);
 				// Legs walk when the feet move, brace when swinging.
 				const stride = Math.sin(s.walk) * Math.min(0.7, Math.abs(moved) * 60);
 				ud.legs[0].rotation.z = stride + (fi.phase === 'swing' ? 0.25 : 0);
@@ -8152,7 +8191,7 @@ export class QuenchView {
 const HAMMER_OUTLINE = [[188, 578], [202, 578], [202, 420], [242, 420], [242, 336], [148, 336], [148, 420], [188, 420]].map(([x, y]) => ({ x, y }));
 
 // Camera shots for the hall, close and cinematic: where the camera sits,
-// what it looks at, and what's in focus ('smith' or 'racks').
+// what it looks at, and its subject ('smith': the camera follows him; or 'racks').
 export const HALL_SHOTS = {
 	// width: how much of the scene (m) must fit across, even on a tall phone.
 	anvil: { label: 'At the anvil', pos: [-1.5, 1.3, 2.6], look: [0.45, 1.0, 0.4], focus: 'smith', width: 2.4 },
@@ -8317,30 +8356,8 @@ export class HallView {
 
 	resize(w, h, ratio = 1) {
 		this.size = { w, h, ratio };
-		this.composer?.setPixelRatio(ratio);
-		this.composer?.setSize(w, h);
 	}
 
-	// A little depth of field: the subject sharp, the rest soft.
-	async ensureComposer(renderer) {
-		if (this.composerLoading) return;
-		this.composerLoading = true;
-		try {
-			const [{ EffectComposer }, { RenderPass }, { BokehPass }, { OutputPass }] = await Promise.all([
-				import('three/addons/postprocessing/EffectComposer.js'),
-				import('three/addons/postprocessing/RenderPass.js'),
-				import('three/addons/postprocessing/BokehPass.js'),
-				import('three/addons/postprocessing/OutputPass.js'),
-			]);
-			const c = new EffectComposer(renderer);
-			c.addPass(new RenderPass(this.scene, this.camera));
-			this.bokeh = new BokehPass(this.scene, this.camera, { focus: 3, aperture: 0.004, maxblur: 0.008 });
-			c.addPass(this.bokeh);
-			c.addPass(new OutputPass());
-			if (this.size) { c.setPixelRatio(this.size.ratio); c.setSize(this.size.w, this.size.h); }
-			this.composer = c;
-		} catch (err) { console.warn('hall: no depth of field', err); }
-	}
 	render(renderer) {
 		if (this.cin?.started && this.size) {
 			// Letterbox: black bars top and bottom close in to a 16:9 band.
@@ -8365,9 +8382,7 @@ export class HallView {
 			renderer.setViewport(0, 0, w, h);
 			return;
 		}
-		if (!this.composer) { this.ensureComposer(renderer); renderer.render(this.scene, this.camera); return; }
-		if (reducedMotion()) { renderer.render(this.scene, this.camera); return; }
-		this.composer.render();
+		renderer.render(this.scene, this.camera);
 	}
 
 	// ------------------------------------------------ the smith's day -----
@@ -9067,10 +9082,6 @@ export class HallView {
 		from.copy(look).add(dir);
 		this.camera.position.set(from.x + drift, from.y + Math.sin(this.t * 0.31) * 0.03 * calm - (this.cin?.kick || 0) * 0.025 * calm, from.z - drift * 0.5);
 		this.camera.lookAt(look);
-		if (this.bokeh) {
-			const target = sh.focus === 'racks' ? new THREE.Vector3(-0.9, 1.1, -1.7) : this.smith ? this.smith.group.position.clone().setY(1.1) : new THREE.Vector3(0.6, 1.1, 0.55);
-			this.bokeh.uniforms.focus.value = this.camera.position.distanceTo(target);
-		}
 	}
 
 	// Tapping the scene wakes a dozing smith.
