@@ -58,8 +58,10 @@ export class ApiContainer extends DurableObject {
 		if (ctx.container.running) ctx.blockConcurrencyWhile(() => this.adoptRunning());
 	}
 
-	// This object can restart while its container runs on. After a deploy or a
-	// changed secret, that container has the old code or values, so replace it.
+	// This object leaves memory after a few idle seconds and comes back for each
+	// alarm, while its container runs on. So this must not count as activity. After
+	// a deploy or a changed secret, the container has the old code or values, so
+	// replace it.
 	async adoptRunning() {
 		const { container } = this.ctx;
 		if (!this.meter.run()) this.meter.start(Date.now());
@@ -139,14 +141,14 @@ export class ApiContainer extends DurableObject {
 		}
 	}
 
+	// Only a request calls this.
 	stayAwake(ms) {
 		this.ctx.storage.kv.put("sleepAt", Math.max(this.ctx.storage.kv.get("sleepAt") ?? 0, Date.now() + ms));
 	}
 
 	async watch() {
-		this.stayAwake(SLEEP_AFTER_MS);
 		await this.ctx.container.setInactivityTimeout(BACKUP_SLEEP_AFTER_MS);
-		await this.ctx.storage.setAlarm(Date.now() + MINUTE_MS);
+		if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(Date.now() + MINUTE_MS);
 	}
 
 	// Runs every minute while the container is up: counts, and puts it to sleep.

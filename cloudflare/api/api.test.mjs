@@ -44,24 +44,29 @@ function world() {
 	const storage = {
 		sql: { exec(query, ...values) { const s = db.prepare(query); const rows = s.columns().length ? s.all(...values) : (s.run(...values), []); return { toArray: () => rows }; } },
 		kv: { get: (k) => kv.get(k), put: (k, v) => kv.set(k, v) },
+		async getAlarm() { return w.alarmAt ?? null; },
 		async setAlarm(at) { w.alarmAt = at; },
 	};
 	w.container = container;
-	w.boot = async (version = 'v1') => {
+	w.boot = async (version = w.version ?? 'v1') => {
+		w.version = version;
 		let ready;
 		w.object = new ApiContainer({ container, storage, blockConcurrencyWhile: (f) => (ready = f()) }, { VERSION: { id: version } });
 		await ready;
 	};
 	w.call = (path = '/api/metrics') => w.object.fetch(new Request(`https://terrancehah.com${path}`));
-	// Moves the clock, running each alarm when it is due.
+	// Moves the clock, running each alarm when it is due. As on Cloudflare, an
+	// idle object leaves memory, so each alarm and later request makes a new one.
 	w.pass = async (ms) => {
 		const end = Date.now() + ms;
 		while (w.alarmAt !== undefined && w.alarmAt <= end) {
 			mock.timers.setTime(Math.max(Date.now(), w.alarmAt));
 			w.alarmAt = undefined;
+			if (!w.object.busy) await w.boot();
 			await w.object.alarm();
 		}
 		mock.timers.setTime(end);
+		if (ms > 10_000 && !w.object.busy) await w.boot();
 	};
 	w.used = () => w.object.meter.used(Date.now());
 	return w;
