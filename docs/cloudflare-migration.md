@@ -71,12 +71,14 @@ all visitors probably share one rate limit there.
 
 DNS is already on Cloudflare, and its certificate covers the apex and `www`.
 
-1. Lower the TTL of the apex and `www` records to 60 seconds, then wait an hour.
-2. Decide on Bot Fight Mode, which is on and starts acting on all traffic,
-   including API calls, once the records are proxied.
-3. Add the route `terrancehah.com/*` to the Worker `terrancehah-com`, and a
+1. Done 25 December 2026, 04:45 UTC: the TTL of the apex and `www` records is 60
+   seconds (it was an hour). Switch no earlier than 05:50 UTC.
+2. Bot Fight Mode is on and starts acting on all traffic, including API calls,
+   once the records are proxied. It has no exceptions on the free plan. After the
+   switch, look for blocked API calls under Security > Analytics > Events.
+3. Done: the route `terrancehah.com/*` to the Worker `terrancehah-com`, and a
    redirect rule from `www` to the apex that keeps the path and query.
-   Neither has any effect yet.
+   Neither has any effect until the records are proxied.
 4. Set the apex record to Proxied. Check the site, sign-in and the API.
 5. Set the `www` record to Proxied. Check the redirect.
 
