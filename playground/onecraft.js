@@ -241,12 +241,14 @@ const threeReady = import('./onecraft-3d.js')
 		arenaView = new mod.ArenaView();
 		arenaView.onSound = arenaSound;
 		// A relic's ultimate: the eye cut-in with its name, then the leap.
-		arenaView.onCutIn = ({ name, eyes, side }) => {
+		arenaView.onCutIn = ({ name, eyes, side, style }) => {
 			// The cin hit itself stays inside the 3D view; mark the ultimate for the result summary.
 			duelEvents.push({ kind: 'cutin', cin: true, time: fight?.time ?? 0 });
 			// The crowd keeps quiet over the cut-in, then reacts to it.
 			crowd.hold = true;
-			const shown = playCutIn({ root: $('arena-stage'), eyes, name: nm.verb(name), colour: '#ffd36a', masked: !!duel?.cloaked && side === 1 });
+			// A cloaked relic gets the plain strip: its own close-up would give it away.
+			const masked = !!duel?.cloaked && side === 1;
+			const shown = playCutIn({ root: $('arena-stage'), eyes, name: nm.verb(name), colour: '#ffd36a', masked, style: masked ? undefined : style });
 			// The move's own name in the crowd's mouth (never a cloaked relic's).
 			crowd.verb = duel?.cloaked && side === 1 ? null : nm.verb(name);
 			Promise.resolve(shown).then(() => { crowd.hold = false; crowdSay('ultimate', 1, true); });
@@ -3535,6 +3537,27 @@ async function openShare(rec) {
 }
 $('share-modal').addEventListener('click', (e) => { if (e.target === $('share-modal')) $('share-modal').close(); });
 
+// ---- the weapon view, expanded: the live stage itself moves into a dialog ----
+
+// It keeps its zoom and angle, and the 3D stage follows the new size by itself.
+// An empty box holds its place on the page until it comes back.
+function expandShowcase() {
+	const dlg = $('view-modal'), box = $('showcase-stage'), btn = $('showcase-expand');
+	const gap = document.createElement('div');
+	gap.className = 'stage ink-box';
+	const label = (key) => { btn.dataset.i18nAria = key; btn.setAttribute('aria-label', tx(key)); };
+	box.replaceWith(gap);
+	dlg.append(box);
+	label('show.shrink');
+	dlg.addEventListener('close', () => {
+		gap.replaceWith(box);
+		label('show.expand');
+		btn.focus({ preventScroll: true });
+	}, { once: true });
+	dlg.showModal();
+}
+$('view-modal').addEventListener('click', (e) => { if (e.target === $('view-modal')) $('view-modal').close(); });
+
 // The one confirm dialog. `text` is ready to show; `ok` and `cancel` are string keys.
 function askConfirm({ text, ok, cancel, danger }, onOk) {
 	const dlg = $('confirm');
@@ -4273,6 +4296,7 @@ const actions = {
 	'quench-go': () => quench(benchLiquid),
 	'quench-keep': () => settleQuench(false),
 	'quench-take': () => settleQuench(true),
+	'showcase-expand': () => ($('view-modal').open ? $('view-modal').close() : expandShowcase()),
 	zoom: (el) => showcaseView?.setZoom(showcaseView.zoom * (el.dataset.zoom === 'in' ? 0.85 : 1.18)),
 	'wielder-prev': () => turnCarousel(-1),
 	'wielder-next': () => turnCarousel(1),

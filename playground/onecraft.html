@@ -226,6 +226,10 @@
 					<div class="zoom-controls">
 						<button class="btn btn-small" data-action="zoom" data-zoom="in" aria-label="Zoom in" data-i18n-aria="show.zoomIn">+</button>
 						<button class="btn btn-small" data-action="zoom" data-zoom="out" aria-label="Zoom out" data-i18n-aria="show.zoomOut">−</button>
+						<button class="btn btn-small" data-action="showcase-expand" data-bind="showcase-expand" aria-label="Expand" data-i18n-aria="show.expand">
+							<svg class="btn-icon icon-expand" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/></svg>
+							<svg class="btn-icon icon-shrink" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10h-6V4M14 10l7-7M4 14h6v6M10 14l-7 7"/></svg>
+						</button>
 					</div>
 					<p class="no-webgl" data-bind="showcase-fallback" data-i18n="fallback.showcase" hidden>3D isn't available on this device.</p>
 				</div>
@@ -489,6 +493,9 @@
 				</section>
 			</div>
 		</dialog>
+
+		<!-- The weapon view's stage moves in here while it is expanded. -->
+		<dialog class="view-modal" data-bind="view-modal" aria-label="Weapon view" data-i18n-aria="show.expanded"></dialog>
 
 		<dialog class="ink-box share-modal" data-bind="share-modal" aria-label="Share this weapon" data-i18n-aria="share.aria">
 			<button class="btn btn-small modal-close" data-action="share-close" aria-label="Close" data-i18n-aria="common.close">✕</button>

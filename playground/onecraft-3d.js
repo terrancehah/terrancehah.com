@@ -5299,11 +5299,11 @@ export class ArenaView {
 				s.knock += dir * (e.crit ? 0.6 : heavy ? 0.38 : 0.24);
 				s.knock = clamp(s.knock, -0.9, 0.9);
 				this.popNumber(target, e.dmg, e.sig ? 'sig' : e.crit ? 'crit' : 'hit');
-				const at = this.ranged?.[e.by] ? this.warriors[target].position.clone().setY(1.1) : this.strikePoint(e.by, target);
+				const at = this.ranged?.[e.by] || e.volley ? this.warriors[target].position.clone().setY(1.1) : this.strikePoint(e.by, target);
 				this.fx.hit(at, { crit: e.crit, blocked: false, heavy, colour: this.colours[e.by], dir });
 				const body = this.warriors[target].position.clone().setY(1.0);
 				body.z += 0.25;
-				this.fx.marks.slash(body, this.camera, e.crit ? '#FFD36A' : this.colours[e.by] || '#FFFFFF', e.crit ? 2.3 : 1.1);
+				if (!e.volley) this.fx.marks.slash(body, this.camera, e.crit ? '#FFD36A' : this.colours[e.by] || '#FFFFFF', e.crit ? 2.3 : 1.1);
 				const F = HIT_FEEL[this.types[e.by]] || HIT_FEEL.sword;
 				const tx = this.warriors[target].position.x;
 				if (heavy || e.crit) this.fx.marks.ring(tx, Math.max(e.crit ? 1.8 : 0.9, this.types[e.by] === 'blunt' ? 1.7 : 0));
@@ -5335,11 +5335,12 @@ export class ArenaView {
 				}
 				if (e.sig) {
 					// A signature move: a gold shockwave, a second giant star, gold
-					// flames rising and sparks thrown wide.
+					// flames rising and sparks thrown wide. (A volley of light stays
+					// pale blue, with no flames.)
 					this.fx.marks.ring(this.warriors[target].position.x, 3);
-					this.sprite(body, 'star-06', { colour: '#FFD36A', size: 5, life: 0.5, rise: 0, spread: 0 });
-					this.sprite(body, 'flame-01', { n: 8, colour: '#FFC24A', size: 0.9, life: 0.7, rise: 1.6, spread: 0.7 });
-					this.sprite(body, 'spark-01', { n: 14, colour: '#FFF1B0', size: 0.5, life: 0.5, rise: 0.4, spread: 1.2 });
+					this.sprite(body, 'star-06', { colour: e.volley ? '#CFE9FF' : '#FFD36A', size: 5, life: 0.5, rise: 0, spread: 0 });
+					if (!e.volley) this.sprite(body, 'flame-01', { n: 8, colour: '#FFC24A', size: 0.9, life: 0.7, rise: 1.6, spread: 0.7 });
+					this.sprite(body, 'spark-01', { n: 14, colour: e.volley ? '#CFE9FF' : '#FFF1B0', size: 0.5, life: 0.5, rise: 0.4, spread: 1.2 });
 				}
 				this.onSound?.(e.crit ? 'crit' : 'hit', { type: this.types[e.by], wood: this.woody[e.by], at });
 			}
@@ -6133,6 +6134,8 @@ export class ArenaView {
 			s.t += dt;
 			const k = Math.min(1, s.t / s.dur);
 			s.m.position.lerpVectors(s.from, s.to, k);
+			// A curved shot: a quadratic bend through s.via.
+			if (s.via) s.m.position.lerpVectors(a.lerpVectors(s.from, s.via, k), b.lerpVectors(s.via, s.to, k), k);
 			if (s.kind === 'arrow' || s.kind === 'arrow-glint') s.m.position.y += Math.sin(k * Math.PI) * 0.3;
 			if (s.kind === 'glint' || s.kind === 'arrow-glint') s.m.material.rotation += dt * 6;
 			if (s.kind === 'bolt') s.m.material.rotation += dt * 12;
@@ -6143,7 +6146,7 @@ export class ArenaView {
 				s.m.material.rotation = Math.atan2(b.y - a.y, (b.x - a.x) * (this.camera.aspect || 1)) - Math.PI / 2;
 			}
 			if (s.kind === 'flash') s.m.material.opacity = 1 - k;
-			if (k >= 1) { s.m.removeFromParent(); s.m.material.dispose(); return false; }
+			if (k >= 1) { s.m.removeFromParent(); s.m.material.dispose(); s.land?.(); return false; }
 			return true;
 		});
 	}
@@ -6202,6 +6205,12 @@ export class ArenaView {
 	// The ultimate's timeline, in seconds after the cut-in: rise, hang, dive,
 	// the blow lands, the aftermath.
 	static CINE = { dive: 0.85, hit: 1.0, end: 1.35, peak: 1.8, rise: 0.5 };
+	// Relics with a move of their own, by signature name (a relic with no entry
+	// gets the plain leap and cut, CINE). 'volley': a rising flurry (to rise),
+	// a charge in the air (to fire), shots of light that all land by hit.
+	// cutIn: which close-up style plays (onecraft-cutin.js); none is the torn strip.
+	static CINES = { Ragnarok: { kind: 'volley', cutIn: 'glass', rise: 0.9, fire: 1.45, hit: 2.05, end: 2.7, peak: 1.7 } };
+	cineT(c) { return ArenaView.CINES[c.e.sig] || ArenaView.CINE; }
 
 	// Fetches the baked eye strips for these rig keys (see bakeEyes at the end
 	// of this file): eyeImgs[key] is the file's URL once it has loaded, and
@@ -6328,15 +6337,16 @@ export class ArenaView {
 			if (!eyes) try { eyes = this.snapshotEyes(c.by, renderer); } catch (err) { console.warn('OneCraft: eyes snapshot failed', err); }
 			const go = () => { if (this.cine === c && c.state === 'cut') c.state = 'act'; };
 			// The view holds until the page says the overlay is done (or 2.5 s).
-			Promise.resolve(this.onCutIn?.({ side: c.by, name: c.e.verb || c.e.sig, eyes })).catch(() => {}).then(go);
+			Promise.resolve(this.onCutIn?.({ side: c.by, name: c.e.verb || c.e.sig, eyes, style: this.cineT(c).cutIn })).catch(() => {}).then(go);
 			setTimeout(go, 2500);
 		}
 		renderer.render(this.scene, this.camera);
 	}
 	// Runs the leap and the cut. dt is the (hit-stop scaled) frame time.
 	stepCine(dt) {
-		const c = this.cine, T = ArenaView.CINE;
+		const c = this.cine, T = this.cineT(c);
 		c.t += dt;
+		if (T.kind === 'volley') return this.stepVolley(dt);
 		const t = c.t;
 		const lift = t < T.dive ? ease(Math.min(1, t / T.rise)) * T.peak + (t > T.rise ? Math.sin((t - T.rise) * 9) * 0.06 : 0) : t < T.hit ? T.peak * (1 - easeIn((t - T.dive) / (T.hit - T.dive))) : 0;
 		c.y = lift;
@@ -6364,16 +6374,122 @@ export class ArenaView {
 			this.roll = (Math.random() < 0.5 ? -1 : 1) * 0.07;
 		}
 		if (c.hit && !c.ring && t >= T.hit + 0.06) { c.ring = true; this.fx.marks.ring(foe.position.x, 7); }
-		if (t >= T.end) {
-			war.position.y = 0;
-			this.cine = null;
-			this.shot = { kind: 'wide', t: 0, dur: Infinity, side: 0, cut: false };
+		if (t >= T.end) this.endCine(war);
+	}
+	endCine(war) {
+		war.position.y = 0;
+		this.cine = null;
+		this.shot = { kind: 'wide', t: 0, dur: Infinity, side: 0, cut: false };
+	}
+	// The volley: three rising slashes, a hang drawing back while light gathers
+	// at the tip, then shots of light that curve out and home in on the foe.
+	stepVolley(dt) {
+		const c = this.cine, T = this.cineT(c), t = c.t;
+		const war = this.warriors[c.by], foe = this.warriors[1 - c.by];
+		const dir = c.by === 0 ? 1 : -1, s = this.state[1 - c.by];
+		const body = foe.position.clone().setY(1.1);
+		const each = T.rise / 3;
+		c.trail = t < T.rise;
+		if (t < T.rise) {
+			// The flurry: one step up per slash.
+			const i = Math.min(2, Math.floor(t / each));
+			c.y = (T.peak / 3) * (i + ease(Math.min(1, t / each - i)));
+			c.adv = ease(t / T.rise) * 0.45;
+		} else if (t < T.hit) {
+			// The hang: he drifts back, bobbing.
+			c.y = T.peak + Math.sin((t - T.rise) * 9) * 0.06;
+			c.adv = lerp(0.45, -0.5, ease(clamp((t - T.rise) / (T.fire - T.rise), 0, 1)));
+		} else {
+			// He floats down.
+			const k = ease(clamp((t - T.hit) / (T.end - T.hit), 0, 1));
+			c.y = T.peak * (1 - k);
+			c.adv = -0.5 * (1 - k);
 		}
+		c.slashes ||= 0;
+		while (c.slashes < 3 && t >= (c.slashes + 0.55) * each) {
+			const at = body.clone();
+			at.z += 0.3;
+			this.fx.marks.slash(at, this.camera, c.slashes % 2 ? '#BFE4FF' : '#FFFFFF', 1.6, [0.6, -0.5, 1.2][c.slashes]);
+			this.sprite(body, 'spark-01', { n: 4, colour: '#CFE9FF', size: 0.4, life: 0.4, rise: 0.3, spread: 0.3 });
+			s.flash = 0.7;
+			s.knock += dir * 0.06;
+			this.onSound?.('swing', { type: this.types[c.by] });
+			this.shake = 0.12;
+			this.shakeBias = [1, 1];
+			c.slashes++;
+		}
+		if (t >= T.rise && t < T.fire) {
+			// Light streams into the tip.
+			if (!c.charged) { c.charged = true; this.onSound?.('flash'); }
+			c.gather = (c.gather || 0) + dt;
+			while (c.gather >= 0.04) {
+				c.gather -= 0.04;
+				const tip = this.tipOf(c.by);
+				for (let i = 0; i < 2 && (this.sprites?.length || 0) < SPRITE_CAP.soft; i++) {
+					const from = new THREE.Vector3().randomDirection().multiplyScalar(rand(0.6, 1)).add(tip);
+					const life = rand(0.22, 0.28), kind = Math.random() < 0.6 ? 'streak' : 'ember';
+					this.piece(from, kind, { size: rand(0.14, 0.26), life, v: tip.clone().sub(from).divideScalar(life), face: kind === 'streak', s1: 0.5, tint: ['#CFE9FF', '#FFFFFF', '#FFF1B0'][Math.floor(Math.random() * 3)] });
+				}
+			}
+		}
+		// The volley: fanned round the line to the foe, landing one after
+		// another, the last exactly on the hit.
+		const n = SPRITE_CAP.hard <= 90 ? 6 : 9;
+		c.fired ||= 0;
+		while (c.fired < n && t >= T.fire + (c.fired * 0.25) / (n - 1)) {
+			const i = c.fired++;
+			const from = this.tipOf(c.by);
+			const to = body.clone().add(new THREE.Vector3(rand(-0.15, 0.15), rand(-0.3, 0.3), rand(-0.15, 0.15)));
+			const line = to.clone().sub(from).normalize();
+			const side = new THREE.Vector3().crossVectors(line, new THREE.Vector3(0, 1, 0)).normalize();
+			const up = new THREE.Vector3().crossVectors(side, line);
+			const a = ((i + 0.5) / n) * TAU, r = rand(1.2, 1.6);
+			const via = from.clone().lerp(to, 0.5).addScaledVector(up, Math.cos(a) * r).addScaledVector(side, Math.sin(a) * r);
+			via.y = Math.max(0.3, via.y);
+			const m = new THREE.Sprite(inkSpriteMaterial('star-04', ['#FFFFFF', '#CFE9FF', '#FFF1B0'][i % 3], { depthTest: false }));
+			m.scale.setScalar(0.5);
+			m.position.copy(from);
+			m.renderOrder = 13;
+			this.scene.add(m);
+			const land = () => {
+				if (this.cine !== c) return;
+				this.sprite(to, 'spark-01', { n: 3, colour: '#CFE9FF', size: 0.4, life: 0.35, rise: 0.3, spread: 0.2 });
+				s.flash = Math.max(s.flash, 0.6);
+				this.shake = Math.max(this.shake, 0.1); // (never damps the big one)
+			};
+			// (t: -dt, as stepShots runs later this same frame.)
+			(this.shots ||= []).push({ m, from, via, to, t: -dt, dur: Math.max(0.05, T.hit - (n - 1 - i) * 0.025 - t), kind: 'bolt', land });
+			if (i % 3 === 0) this.onSound?.('shot', { type: this.types[c.by], shot: 'bolt', by: c.by });
+		}
+		// Their tails.
+		c.tail = (c.tail || 0) + dt;
+		if (c.tail >= 0.04) {
+			c.tail = 0;
+			for (const shot of this.shots || []) if (shot.via) this.sprite(shot.m.position, 'star-04', { n: 1, colour: '#CFE9FF', size: 0.3, life: 0.25, rise: 0, spread: 0.04, soft: true });
+		}
+		if (!c.hit && t >= T.hit) {
+			c.hit = true;
+			this.event({ ...c.e, cin: true, volley: true });
+			for (const fn of c.after || []) fn(); // the KO the page held back
+			c.after = null;
+			this.sprite(body, 'star-06', { colour: '#FFFFFF', size: 4, life: 0.4, rise: 0, spread: 0 });
+			this.sprite(body, 'spark-01', { n: 16, colour: '#CFE9FF', size: 0.55, life: 0.55, rise: 0.8, spread: 1.4 });
+			this.sprite(foe.position.clone().setY(0.15), 'smoke-04', { n: 8, colour: '#DCE8F2', size: 1.1, life: 0.9, rise: 0.5, spread: 1, add: false });
+			this.fx.marks.ring(foe.position.x, 4.5);
+			s.knock += dir * 0.5;
+			s.flinch = 1;
+			this.shakeBias = [1, 1];
+			this.shake = 0.5;
+			this.roll = (Math.random() < 0.5 ? -1 : 1) * 0.07;
+		}
+		if (c.hit && !c.ring && t >= T.hit + 0.06) { c.ring = true; this.fx.marks.ring(foe.position.x, 7); }
+		if (t >= T.end) this.endCine(war);
 	}
 	// The leaper's pose: the jump scrubbed through the rise and hang, the
 	// weapon's own chop for the dive, then its recovery.
 	cinePose(drv, c, rig) {
-		const T = ArenaView.CINE, v = chopVariant(drv.type);
+		const T = this.cineT(c), v = chopVariant(drv.type);
+		if (T.kind === 'volley') return this.volleyPose(drv, c, rig, T, v);
 		if (c.t < T.dive) {
 			const jump = rig.clips.Jump_Full_Short;
 			if (jump) return { ...drv, phase: 'idle', clip: 'Jump_Full_Short', clipTime: (c.t / T.dive) * jump.duration * 0.6 };
@@ -6381,6 +6497,31 @@ export class ArenaView {
 		}
 		if (c.t < T.hit) return { ...drv, phase: 'swing', t: (c.t - T.dive) / (T.hit - T.dive), variant: v };
 		return { ...drv, phase: 'recover', t: clamp((c.t - T.hit) / (T.end - T.hit), 0, 1), variant: v };
+	}
+	// The volley's poses: three cuts, the raise, the shot held, the landing.
+	volleyPose(drv, c, rig, T, v) {
+		const t = c.t;
+		let clip, at; // at: how far through the clip, 0..1
+		if (t < T.rise) {
+			const each = T.rise / 3, i = Math.min(2, Math.floor(t / each)), k = clamp(t / each - i, 0, 1);
+			clip = ['1H_Melee_Attack_Slice_Diagonal', '1H_Melee_Attack_Slice_Horizontal', '1H_Melee_Attack_Stab'][i];
+			// The clip's contact frame falls at 55 % of the slash, with its mark.
+			const hit = HIT_AT[clip] ?? 0.45;
+			at = k < 0.55 ? (k / 0.55) * hit : hit + ((k - 0.55) / 0.45) * (1 - hit);
+		} else if (t < T.fire) {
+			clip = 'Spellcast_Raise';
+			at = ((t - T.rise) / (T.fire - T.rise)) * 0.6;
+		} else if (t < T.hit) {
+			clip = 'Spellcast_Shoot';
+			const u = t - T.fire;
+			at = u < 0.1 ? (u / 0.1) * HIT_AT[clip] : HIT_AT[clip] + Math.sin((u - 0.1) * 40) * 0.025;
+		} else {
+			clip = 'Jump_Full_Short';
+			at = 0.6 + clamp((t - T.hit) / (T.end - T.hit), 0, 1) * 0.4;
+		}
+		const found = rig.clips[clip];
+		if (!found) return { ...drv, phase: 'windup', t: clamp(t / T.fire, 0, 1), variant: v };
+		return { ...drv, won: false, phase: 'idle', clip, clipTime: at * found.duration }; // (a killing volley: no cheering until he has landed)
 	}
 	// After a KO: the camera slowly circles the winner (one turn in
 	// ArenaView.CELEBRATE_TURN seconds), who cheers while the loser stays
@@ -6869,7 +7010,7 @@ export class ArenaView {
 				rig.model.position.z = s.dodgeZ; // (Was: s.dodge ? Math.sin(s.dodge * Math.PI) * 0.75 * s.dodgeDir : 0)
 				war.rotation.z = over ? 0 : s.lean;
 				if (Math.abs(moved) > 0.004 && Math.random() < 0.15) this.fx.dust(fi.x);
-				const swinging = !over && (fi.phase === 'swing' || (fi.phase === 'windup' && t > 0.85));
+				const swinging = !over && (fi.phase === 'swing' || (fi.phase === 'windup' && t > 0.85) || (mine && !!cine.trail));
 				const tip = this.tipOf(i), mid = this.tipOf(i, 0.45);
 				this.trails[i].push(this.sweepOf(i), mid, swinging);
 				if (swinging && this.colours[i] && Math.random() < 0.7) this.fx.shed(tip, this.colours[i]);
@@ -7213,7 +7354,7 @@ export class ArenaView {
 		// punches in a few percent with a big shake. Never a close-up.
 		const cin = this.cine?.state === 'act' ? this.cine : null;
 		if (cin) {
-			const T = ArenaView.CINE;
+			const T = this.cineT(cin);
 			const me = this.warriors[cin.by]?.position.x ?? cx;
 			const foe = this.warriors[1 - cin.by]?.position.x ?? cx;
 			const mx = (me + foe) / 2;
@@ -7229,7 +7370,14 @@ export class ArenaView {
 			// The punch-in: at most 10 %, over in a quarter second.
 			const punchIn = sinceHit >= 0 ? 0.1 * Math.max(0, 1 - sinceHit / 0.3) : 0;
 			const back = dd * (1 + 0.12 * rise) * (1 - punchIn);
-			pos.set(mx + back * 0.3, 2.3 + back * 0.3 + 1.1 * rise, this.camMidZ + back * 0.92);
+			// A volley swings from the striker's side across to the foe's, and
+			// starts low, climbing through the charge.
+			let sideK = 0.3, low = 0;
+			if (T.kind === 'volley') {
+				sideK = (me <= foe ? -1 : 1) * lerp(0.45, -0.25, ease(clamp(cin.t / T.hit, 0, 1)));
+				low = 1.2 * (1 - ease(clamp((cin.t - T.rise) / (T.fire - T.rise), 0, 1)));
+			}
+			pos.set(mx + back * sideK, 2.3 + back * 0.3 + 1.1 * rise - low, this.camMidZ + back * 0.92);
 			look.set(mx, 1.1 + (cin.y / T.peak) * 0.9, this.camMidZ);
 			if (!cin.cut) { cin.cut = true; shot.cut = true; } // the hard cut from the cut-in
 		}

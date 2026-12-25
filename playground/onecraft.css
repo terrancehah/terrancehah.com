@@ -1450,6 +1450,13 @@ dialog[open] { animation: q-reveal 0.24s ease-out; }
 .armory-rarity.is-common, .showcase-rarity.is-common { --stamp: #77736d; }
 .armory-rarity.is-unique, .showcase-rarity.is-unique { --stamp: #b07a12; }
 .showcase-stage .zoom-controls { top: auto; bottom: 8px; grid-auto-flow: column; }
+.zoom-controls .btn-icon { margin: 0; vertical-align: middle; }
+.icon-shrink, .view-modal .icon-expand { display: none; }
+.view-modal .icon-shrink { display: inline; }
+/* The weapon view, expanded: nearly the whole window, whatever its shape. */
+.view-modal { width: min(1200px, 94vw); height: 92dvh; max-width: none; max-height: none; padding: 0; border: 0; background: none; overflow: visible; }
+.view-modal::backdrop { background: rgb(27 20 15 / 0.7); }
+.view-modal .stage { width: 100%; height: 100%; }
 
 /* ----------------------------------------------------------- sound --- */
 .mute-btn { width: 44px; padding: 0; display: inline-grid; place-items: center; }

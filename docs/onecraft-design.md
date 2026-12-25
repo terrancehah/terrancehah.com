@@ -62,6 +62,94 @@ the roll landed. Its zones come from `RARITY` and `STRENGTH` in
 - A tap on the scene or Back skips the sequence. `prefers-reduced-motion` is
   respected throughout.
 
+## The expanded weapon view
+
+The corner button on the weapon view opens it nearly full screen (`.view-modal`).
+The live stage itself moves into the dialog and back (`expandShowcase()`), so it
+keeps its zoom and angle. The same button, a tap outside, Escape or Back closes it.
+
+## Relics
+
+A relic is a named weapon that unlocks when a drawing comes close enough. Its data
+lives in `ODDITIES` in `playground/onecraft-oddities.js`. That file is shared with
+the online server, so nothing about looks or timing goes in it beyond names.
+
+### Every relic has its own signature animation
+
+A signature has two halves, and both belong to the relic: the **eye close-up** that
+announces it and the **move** itself. **Never ship a relic that plays another
+relic's close-up or move.** A new name and a new colour do not count as new.
+
+| Relic | Eye close-up | Move | What happens | The blow |
+|---|---|---|---|---|
+| Buster Sword | A torn black paper strip slams across, slanted shout, speed lines | Braver | One high leap, a hang, a straight dive | One huge downward cut, gold |
+| Kingdom Key | A round stained-glass window assembles round the eyes, then shatters; upright title below | Ragnarok | Three rising slashes, a drift back in the air while light gathers at the key's tip | A volley of light shots that fan out and home in, white and pale blue |
+
+Before building one, write its row for this table. The close-up needs its own art
+style: a different frame shape, material, lettering, and way in and out. Take it from
+the relic's own world, keep the eyes easy to read, and keep the thick ink lines. The
+move must differ from every row above in at least three of these:
+
+- **Path:** where the striker goes (leaps, dashes through, stays put, circles).
+- **Rhythm:** one blow, a flurry, a long charge, a delayed cut.
+- **How it lands:** blade, shots, the ground, the sky.
+- **Colour and pieces:** its own inks and its own particle mix.
+- **Camera:** its own move, but always wide, with both fighters in frame.
+
+If the relic comes from a game or story, start from what the real move looks like
+there, not from an animation already in the code.
+
+### Where the animation lives
+
+All in `ArenaView` in `playground/onecraft-3d.js`:
+
+- `CINES`: one entry per move, keyed by the signature's name, with its timeline in
+  seconds. A relic with no entry falls back to `CINE`, Braver's leap and cut, so a
+  missing entry is a bug, not a default to rely on.
+- `stepCine()` hands over to the move's own step function (`stepVolley()` is
+  Ragnarok's): the path, the effects and the sounds.
+- `cinePose()` picks the body clips. Only clips in
+  `onecraft-models/animations.glb` exist.
+- The `cin` block in `camUpdate()` holds the camera.
+
+The close-up is `playCutIn()` in `playground/onecraft-cutin.js` (styles in
+`onecraft-cutin.css`). `cutIn` in the move's `CINES` entry picks its style; with none
+it is Buster's torn strip. It must finish within 2.2 seconds, because the fight moves
+on at 2.5. A cloaked foe's relic always gets the torn strip with a blurred name, so
+the close-up never gives the secret away.
+
+What every move must keep:
+
+- The fight rules see **one** hit. Extra slashes and shots are for show: no damage
+  numbers and no HP change until the final blow.
+- At the final blow, set `c.hit`, send the held event once with `cin: true`, then
+  run `c.after`. The health bars and a knockout wait for exactly that.
+- End by putting the striker back on the ground, clearing `cine` and returning to
+  the wide shot. About 1.3 to 2.7 seconds after the cut-in.
+- Effects follow the look above: many small inked pieces, and fewer on phones
+  (`SPRITE_CAP`).
+- Reduced motion skips the whole cinematic.
+
+### Steps for a new relic
+
+1. **Entry** in `ODDITIES`: outline, materials, power, blessing, levels (up to 6),
+   finer model, scene, and a signature with its own name and shout.
+2. **Matching:** tune it so rough drawings unlock it and ordinary weapons never do.
+   Add both cases to `tests/onecraft-oddities.test.mjs`.
+3. **Words** in `onecraft-i18n.js`: the Chinese name and shout, and the smith's
+   sleep-talk hints from vague to plain.
+4. **Scene picture** in `playground/onecraft-fx/`, credited in its `CREDITS.txt`
+   and on the Smith page.
+5. **Signature:** the table row first, then the eye close-up in its own art style,
+   then the move's `CINES` entry, step, pose and camera.
+6. **Balance:** relics are meant to be overpowered. The best counters should still
+   win about 35 to 50% of the time.
+7. **Checks** below. A new relic changes the fight rules, so it also needs a new
+   `RULES_VERSION` and a server redeploy. An animation alone needs neither.
+
+A relic meant to stay secret from Terrance too gets no table row, and its recipe is
+kept out of docs, commit messages and summaries.
+
 ## Checks
 
 ```bash
