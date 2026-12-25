@@ -11,9 +11,13 @@ Vercel stays live and deployable until the last section is done.
 | Comparison tool | `cloudflare/parity/` | Run by hand |
 
 The API needs a container because `garminconnect` depends on `curl_cffi`, a
-compiled library that Cloudflare's Python Workers cannot run. Until the container
-is deployed, the website Worker passes API calls to the Vercel copy
-(`API_ORIGIN` in `cloudflare/site/wrangler.jsonc`).
+compiled library that Cloudflare's Python Workers cannot run. The website Worker
+reaches it through the `API` binding. Without that binding it passes API calls to
+the Vercel copy (`API_ORIGIN` in `cloudflare/site/wrangler.jsonc`).
+
+A push to `main` that touches `api/`, `lib/biwa/`, `requirements.txt` or
+`cloudflare/api/` rebuilds and deploys the API. The website is deployed by hand.
+Keys must be saved as secrets: a deploy removes plain-text variables.
 
 `_headers` and `_redirects` in `cloudflare/site/` repeat rules from `vercel.json`.
 While both hosts are live, change both.
@@ -24,12 +28,13 @@ it through the Worker or from R2.
 
 ## Status (25 December 2026)
 
-- [x] Website copy on https://terrancehah-com.terrancehah.workers.dev, every file
-      compared with commit `5ecd4cc7`
+- [x] Website copy on https://terrancehah-com.terrancehah.workers.dev, 653 of 653
+      addresses match commit `f8181d39` (`cloudflare/parity`, sampled assets)
 - [x] API runs locally the way the container will run it
-- [ ] Container image build (never tried: no Docker on the Mac)
-- [ ] Workers Paid plan ($5 a month; containers are not on the free plan)
-- [ ] API deployed with its secrets, and bound to the website Worker
+- [x] Workers Paid plan ($5 a month; containers are not on the free plan)
+- [x] GitHub connected (Workers Builds); the container image builds there
+- [x] API deployed with its secrets, and bound to the website Worker
+- [ ] Garmin sign-in with two-factor, and a coach plan, tried on the test address
 - [ ] New Biwa database
 - [ ] Domain switched
 - [ ] Pacey data moved out of the Vercel-owned database
@@ -54,8 +59,7 @@ cd cloudflare/site && npm ci && npm run deploy
    `cloudflare/api/worker.js`; a deploy fails until the ones under
    `secrets.required` in `wrangler.jsonc` exist. `ONECRAFT_OPENAI_KEY` cannot be
    read back from Vercel, so it needs a new key.
-4. Add `"services": [{ "binding": "API", "service": "terrancehah-api" }]` to
-   `cloudflare/site/wrangler.jsonc` and deploy the website again.
+4. Deploy the website, which holds the `API` binding.
 5. On the test address, check a Garmin sign-in with two-factor (Garmin will see
    Cloudflare's addresses and may refuse them), a coach plan, the posture
    analyser and a OneCraft drawing.

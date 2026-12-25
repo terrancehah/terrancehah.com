@@ -18,3 +18,24 @@
 /pacey/app/ /pacey/app 200
 /pacey/demo/ /pacey/demo 200
 /zh/pacey/ /zh/pacey 200
+
+# Chinese is on for Pacey only: every other /zh page goes to its English one.
+# vercel.json does this with one pattern that skips /zh/pacey. That cannot be
+# written here, so each section is listed.
+/zh / 307
+/zh/ / 307
+/zh/index / 307
+/zh/index.html / 307
+/zh/feed.xml /feed.xml 307
+/zh/articles /articles 307
+/zh/articles.html /articles 307
+/zh/projects /projects 307
+/zh/projects.html /projects 307
+/zh/playground /playground 307
+/zh/playground.html /playground 307
+/zh/articles/* /articles/:splat 307
+/zh/projects/* /projects/:splat 307
+/zh/playground/* /playground/:splat 307
+/zh/resources/* /resources/:splat 307
+/zh/js/* /js/:splat 307
+/zh/styles/* /styles/:splat 307

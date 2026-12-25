@@ -193,7 +193,7 @@ function buildUrls({ live, assets, api }) {
     add('/_vercel/insights/script.js', 'asset')
 
     const config = JSON.parse(read('vercel.json'))
-    for (const { source } of config.redirects ?? []) add(source, 'redirect')
+    for (const { source } of config.redirects ?? []) if (!source.includes(':')) add(source, 'redirect')
     for (const { source } of config.rewrites ?? []) {
         // The (.*) sources are all API prefixes, covered by RECORDED_API.
         if (!source.includes('(')) add(source, 'rewrite')
@@ -367,6 +367,17 @@ function localExpectations(files) {
         if (/\/:/.test(source)) throw new Error(`Named parameters are not supported here: ${source}`)
         return { pattern: new RegExp(`^${source}$`), headers }
     })
+    // A source is an exact path, or ends in one named pattern: /zh/:path(<regex>).
+    const redirectRules = config.redirects.map(({ source, destination, permanent }) => {
+        const [, prefix, name, regex] = source.match(/^([^:]*):(\w+)\((.*)\)$/) ?? []
+        if (!name && source.includes(':')) throw new Error(`Redirect pattern not supported here: ${source}`)
+        const pattern = name && new RegExp(`^${prefix}(${regex})$`)
+        return (path) => {
+            const rest = pattern ? path.match(pattern)?.[1] : path === source
+            return rest && { status: permanent === false ? 307 : 308, destination: pattern ? destination.replace(`:${name}`, rest) : destination }
+        }
+    })
+    const redirectFor = (path) => { for (const rule of redirectRules) { const hit = rule(path); if (hit) return hit } }
     const headersFor = (path) => {
         const headers = new Headers()
         for (const rule of headerRules) if (rule.pattern.test(path)) for (const { key, value } of rule.headers) headers.set(key, value)
@@ -387,7 +398,7 @@ function localExpectations(files) {
 
     return ({ path: full, range }) => {
         const [path, query] = full.split('?')
-        const redirect = (target) => answer(308, { location: target + (query ? `?${query}` : '') })
+        const redirect = (target, status = 308) => answer(status, { location: target + (query ? `?${query}` : '') })
 
         const api = RECORDED_API[path]
         if (api) {
@@ -400,12 +411,16 @@ function localExpectations(files) {
 
         // Recorded: cleanUrls answers .html and /index with a 308 to the clean URL.
         // It runs before the redirects table: /pacey/landing.html -> /pacey/landing -> /pacey.
-        const rule = config.redirects.find(({ source }) => source === path)
+        const rule = redirectFor(path)
+        // Going straight to where the next redirect leads is as good.
+        const cleaned = (target) => Object.assign(redirect(target), { alsoAccept: [rule, redirectFor(target)].map((hit) => hit?.destination) })
         if (path.endsWith('.html') && byUrl.has(path)) {
-            return Object.assign(redirect(cleanUrl(byUrl.get(path))), { alsoAccept: rule?.destination })
+            return cleaned(cleanUrl(byUrl.get(path)))
         }
-        if (rule) return redirect(rule.destination)
-        if (path.endsWith('/index') && byUrl.has(`${path}.html`)) return redirect(cleanUrl(byUrl.get(`${path}.html`)))
+        if (path.endsWith('/index') && byUrl.has(`${path}.html`)) {
+            return cleaned(cleanUrl(byUrl.get(`${path}.html`)))
+        }
+        if (rule) return redirect(rule.destination, rule.status)
 
         const rewrite = config.rewrites.find(({ source }) => source === path)
         if (rewrite && byUrl.has(rewrite.destination)) return serve(byUrl.get(rewrite.destination), path)
@@ -573,7 +588,7 @@ function compare(entry, base, cand) {
 
     if (redirects) {
         const [a, b] = [base, cand].map((r) => r.location ?? '')
-        if (a !== b && b !== base.alsoAccept) {
+        if (a !== b && !base.alsoAccept?.includes(b)) {
             if (a.split('?')[0] === b.split('?')[0]) note('redirect changes the query', `${a} vs ${b}`)
             else fail('redirect', `${a} vs ${b}`)
         }

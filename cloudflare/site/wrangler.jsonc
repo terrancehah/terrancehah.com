@@ -21,11 +21,11 @@
 		]
 	},
 	"vars": {
-		// The Vercel copy, used until the API Worker is bound as env.API.
+		// The Vercel copy. Used only if the API binding below is removed.
 		"API_ORIGIN": "https://terrancehah-personal-website.vercel.app"
 	},
-	// When cloudflare/api is deployed, add:
-	// "services": [{ "binding": "API", "service": "<its Worker name>" }]
+	// cloudflare/api
+	"services": [{ "binding": "API", "service": "terrancehah-api" }],
 	"observability": {
 		"enabled": true,
 		"logs": {
