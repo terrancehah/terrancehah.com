@@ -308,7 +308,22 @@
 /* ========== SCORING GUIDE MODAL ========== */
 /* Tier list inside the scoring guide — each row pairs a bold score
    range with a plain-language description of what that score means */
-.pacey-score-modal-card { width: min(100%, 32rem); }
+.pacey-score-modal-card { width: min(100%, 44rem); }
+
+/* Six-areas explainer: side by side where there is room, so the whole guide
+   shows without scrolling. One column on phones, where it is a bottom sheet. */
+.pacey-dimension-list {
+    display: grid;
+    gap: 0.6rem;
+}
+@media (min-width: 48.0625rem) {
+    .pacey-dimension-modal-card { width: min(100%, 48rem); }
+    .pacey-dimension-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 64rem) {
+    .pacey-dimension-modal-card { width: min(100%, 70rem); }
+    .pacey-dimension-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 
 .pacey-score-tier-list {
     display: flex;
@@ -1117,7 +1132,7 @@
     .pacey-workout-sheet {
         border-radius: var(--pacey-radius);
         box-shadow: var(--pinboard-shadow-hover);
-        width: min(90%, 32rem);
+        width: min(90%, 44rem);
         max-height: 80dvh;
         transform: scale(0.9);
         opacity: 0;

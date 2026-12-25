@@ -1706,21 +1706,6 @@ header.pacey-header-offset.pacey-header-collapsed {
 	outline-offset: 0.125rem;
 }
 
-/* Dimensions explainer modal — single-column list reusing the radar
-   dimension colors. Mirrors the scoring guide modal shell so both info
-   modals look and behave the same. */
-.pacey-dimension-modal-card {
-	width: min(100%, 30rem);
-	max-height: 85dvh;
-	overflow-y: auto;
-}
-
-.pacey-dimension-list {
-	display: flex;
-	flex-direction: column;
-	gap: 0.6rem;
-}
-
 /* ---- Metrics tiles ---- */
 /* Metric tile base presentation (grid, tile, icon, label, value) lives in
    pinboard-theme.css — shared with the landing's read-only preview. App-only
