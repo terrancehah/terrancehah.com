@@ -9,7 +9,7 @@ import { ODDITIES } from './onecraft-oddities.js';
 
 // Fight-rules version. Bump whenever fight rules change (anything that can change a duel's winner);
 // the ranked Worker rejects duels from a client on another version (409), so replays never contradict results.
-export const RULES_VERSION = '2026-12-16b';
+export const RULES_VERSION = '2026-12-25';
 
 // ------------------------------------------------------------ helpers ---
 

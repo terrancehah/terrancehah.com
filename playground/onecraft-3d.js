@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
-import { TYPES, analyse, smooth, partBands, partAt, partOf, seamLine, pointInPolygon, pxPerMFor, partRunAt, partDepthMul, BOW_STRING_WIDTH } from './onecraft-shape.js';
+import { TYPES, analyse, smooth, partBands, partAt, partOf, seamLine, pointInPolygon, pxPerMFor, partRunAt, partDepthMul, sheetToLocal, BOW_STRING_WIDTH } from './onecraft-shape.js';
 import { MATERIALS, TRAITS, WIELDERS } from './onecraft-rules.js';
 import { swordOutline } from './onecraft-presets.js';
 import { ODDITIES } from './onecraft-oddities.js';
@@ -279,6 +279,9 @@ export function buildWeapon(record) {
 		const h = blade(f);
 		shape.holes.push(new THREE.Path().absarc(h.u / P, h.v / P, (h.w * relic.holeR) / P, 0, Math.PI * 2, true));
 	}
+	// Its open windows, drawn in the outline's own sheet pixels.
+	const onSheet = (p) => { const [u, v] = sheetToLocal(a, p); return new THREE.Vector2(u / P, v / P); };
+	for (const w of relic?.windows || []) shape.holes.push(new THREE.Path(w.map(onSheet)));
 	const ex = type.blade ? EXTRUDE.blade : EXTRUDE.blunt;
 	let geo = new THREE.ExtrudeGeometry(shape, { ...ex, steps: 1, curveSegments: 1 });
 	geo.translate(0, 0, -ex.depth / 2);
@@ -321,7 +324,8 @@ export function buildWeapon(record) {
 	}
 
 	let haftGeo = null;
-	const seg = haftSegment(a, localPx, P);
+	// (A relic with its own rods has its handle among them.)
+	const seg = relic?.rods ? null : haftSegment(a, localPx, P);
 	if (seg) {
 		const dir = seg.end.clone().sub(seg.start);
 		const len = dir.length();
@@ -330,6 +334,16 @@ export function buildWeapon(record) {
 		haftGeo.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize()));
 		haftGeo.translate(seg.start.x, seg.start.y, 0);
 	}
+
+	// A relic's round rods (a shaft, a collar), over the flat outline.
+	let rodGeos = (relic?.rods || []).map((r) => {
+		const p0 = onSheet(r.from), d = onSheet(r.to).sub(p0), len = d.length();
+		const g = new THREE.CylinderGeometry(r.r / P, r.r / P, len, 16, 1, false);
+		g.translate(0, len / 2, 0);
+		g.rotateZ(-Math.atan2(d.x, d.y));
+		g.translate(p0.x, p0.y, 0);
+		return g;
+	});
 
 	// UVs from position: v along the weapon, u across. Then merge for
 	// smooth normals (positions + UVs match across seams).
@@ -382,6 +396,7 @@ export function buildWeapon(record) {
 		}
 	}
 	if (haftGeo) haftGeo = setUv(haftGeo);
+	rodGeos = rodGeos.map(setUv);
 
 	const canvas = document.createElement('canvas');
 	canvas.width = 128;
@@ -409,8 +424,25 @@ export function buildWeapon(record) {
 			ctx.fillRect(toX(inner) - 1, r * rh, 2, rh + 0.5);
 		}
 	};
+	// A relic's own painted patches, over its materials, each inked round.
+	const paintPatches = () => {
+		const ctx = canvas.getContext('2d');
+		for (const p of relic?.paint || []) {
+			ctx.beginPath();
+			for (const q of p.pts) {
+				const s = onSheet(q);
+				ctx.lineTo(((s.x - xMin) / (xMax - xMin || 1)) * canvas.width, (1 - (s.y - yMin) / (yMax - yMin || 1)) * canvas.height);
+			}
+			ctx.closePath();
+			ctx.fillStyle = p.colour;
+			ctx.fill();
+			ctx.strokeStyle = '#1B140F';
+			ctx.lineWidth = 3;
+			ctx.stroke();
+		}
+	};
 	// The sharp edge as a path (weapon space, guard to tip), for the glint.
-	const edgePath = [];
+	const edgePath = (relic?.edge || []).map((p) => { const s = onSheet(p); return new THREE.Vector3(s.x, s.y, 0); });
 	if (relic?.bevel) for (let i = 0; i <= 24; i++) {
 		const t = bands.headStart + 0.02 + (i / 24) * (0.96 - bands.headStart);
 		const bin = clamp(Math.floor(t * a.BINS), 0, a.BINS - 1);
@@ -419,6 +451,7 @@ export function buildWeapon(record) {
 	}
 	paintParts(canvas, record.colours, bands, uvMap);
 	paintBevel();
+	paintPatches();
 	const tex = new THREE.CanvasTexture(canvas);
 	tex.colorSpace = THREE.SRGBColorSpace;
 	tex.anisotropy = 4;
@@ -429,7 +462,7 @@ export function buildWeapon(record) {
 	// the vertices, not taken from the analysis, because the smoothed outline
 	// and the haft cylinder can end a little short of or past a.far.
 	let tipY = -Infinity;
-	for (const g of [geo, haftGeo]) {
+	for (const g of [geo, haftGeo, ...rodGeos]) {
 		if (!g) continue;
 		g.computeBoundingBox();
 		tipY = Math.max(tipY, g.boundingBox.max.y);
@@ -439,8 +472,9 @@ export function buildWeapon(record) {
 	const ink = inkW;
 	group.add(inked(geo, mat, ink));
 	if (haftGeo) group.add(inked(haftGeo, mat, ink));
+	for (const g of rodGeos) group.add(inked(g, mat, ink));
 	group.userData = {
-		analysis: a, bands, length: yMax - yMin, yMin, yMax, tipY, mat, P, swell, bowString, bowGrip, geos: [geo, haftGeo].filter(Boolean), edgePath,
+		analysis: a, bands, length: yMax - yMin, yMin, yMax, tipY, mat, P, swell, bowString, bowGrip, geos: [geo, haftGeo, ...rodGeos].filter(Boolean), edgePath,
 		rarity: record.type === 'oddity' && record.trait ? 'legendary' : record.rarity || 'common',
 		// Local +Y is the axis; on the sheet the axis was (ax.x, ax.y) with y down.
 		sheetAngle: Math.atan2(-a.axis.x, -a.axis.y),
@@ -449,6 +483,7 @@ export function buildWeapon(record) {
 			group.userData.bands = bands;
 			paintParts(canvas, colours, bands, uvMap);
 			paintBevel();
+			paintPatches();
 			tex.needsUpdate = true;
 		},
 		uvMap,
@@ -8467,7 +8502,7 @@ export class HallView {
 		const steps = [
 			{ clip: 'Walking_A', loop: true, speed: 0.8, move: 'nap', dur: this.walkTime('nap', 0.7) },
 			{ clip: 'Sit_Floor_Down', face: HallView.SPOTS.nap.face },
-			{ clip: 'Sit_Floor_Idle', loop: true, speed: 0.6, dur: 26, sleep: true },
+			{ clip: 'Sit_Floor_Idle', loop: true, speed: 0.6, dur: 26, sleep: true, cues: [[0.14, () => this.onMumble?.(true)], [0.48, () => this.onMumble?.(false)], [0.6, () => this.onMumble?.(true)], [0.94, () => this.onMumble?.(false)]] },
 			// Nobody woke him: he gets up on his own, slowly.
 			{ clip: 'Sit_Floor_StandUp', speed: 0.8 },
 			{ clip: 'Walking_A', loop: true, move: 'anvil', dur: 1.6 },
@@ -8479,6 +8514,7 @@ export class HallView {
 	tap() {
 		if (!this.smith || this.step?.sleep !== true || this.waking) return;
 		this.waking = true;
+		this.onMumble?.(false); // whatever he was saying is lost
 		this.alarm(); // the red "!"
 		this.onSound?.('wake');
 		const steps = [

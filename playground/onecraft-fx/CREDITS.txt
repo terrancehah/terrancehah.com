@@ -15,3 +15,7 @@ License: CC0 1.0 (public domain). Resized to 512 x 640 and tinted to parchment.
 relic-buster.webp: the Buster Sword's chapel scene, made for OneCraft by
 Terrance with an AI image generator. The Buster Sword is from Final Fantasy
 VII, (c) Square Enix: a fan tribute, not affiliated or for profit.
+
+relic-2.webp: the Kingdom Key's island scene, made for OneCraft by Terrance
+with an AI image generator. The Kingdom Key is from Kingdom Hearts, (c)
+Disney and Square Enix: a fan tribute, not affiliated or for profit.

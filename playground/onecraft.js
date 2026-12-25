@@ -14,7 +14,7 @@ import { drawOutline, outlinePath, drawCard, shareCanvas } from './onecraft-card
 import * as sfx from './onecraft-audio.js';
 import { playCutIn, maskedWord } from './onecraft-cutin.js';
 import { finishOf, fightSummary as summaryOf } from './onecraft-summary.js';
-import { ODDITIES, matchOddity, oddityScores } from './onecraft-oddities.js';
+import { ODDITIES, matchOddity, nearOddity, oddityScores } from './onecraft-oddities.js';
 import * as onlineApi from './onecraft-online.js';
 // `tx` is the translator (the `t` in many scopes below is a trait).
 import { t as tx, getLang, setLang, onLangChange, applyStatic, nm, word, describeL, describeEventL, pureTextL, randomNameL } from './onecraft-i18n.js';
@@ -155,6 +155,8 @@ const threeReady = import('./onecraft-3d.js')
 			// The crowd keeps quiet over the cut-in, then reacts to it.
 			crowd.hold = true;
 			const shown = playCutIn({ root: $('arena-stage'), eyes, name: nm.verb(name), colour: '#ffd36a', masked: !!duel?.cloaked && side === 1 });
+			// The move's own name in the crowd's mouth (never a cloaked relic's).
+			crowd.verb = duel?.cloaked && side === 1 ? null : nm.verb(name);
 			Promise.resolve(shown).then(() => { crowd.hold = false; crowdSay('ultimate', 1, true); });
 			return shown;
 		};
@@ -256,10 +258,34 @@ function renderHome() {
 		if (current !== 'home') return;
 		if (!ok) { $('hall-fallback').hidden = false; return; }
 		const hall = ensureHallView();
+		sleepTalk(false);
 		hall.endRead(); // back to work after reading a drawing
 		readShownFor = null;
 		mount3d($('hall-stage'), hall, () => current === 'home' && hallView.setWeapons(weapons.map(hydrate)), $('hall-fallback'));
 	});
+}
+
+// The smith talks in his sleep about a relic nobody has drawn yet: a line at
+// a time, plainer as more weapons are forged. Once it's found he stops.
+const HINT_AFTER = [0, 2, 5]; // weapons forged since the first hint, per line
+function hintLines() {
+	const key = Object.keys(ODDITIES).find((k) => ODDITIES[k].hints && !ownedRelic(k));
+	if (!key) return [];
+	const h = store.data.hint?.key === key ? store.data.hint : (store.data.hint = { key, since: Date.now() });
+	const forged = store.data.weapons.filter((w) => w.created > h.since).length;
+	return ODDITIES[key].hints.filter((_, i) => forged >= HINT_AFTER[i]);
+}
+let sleepSaid = null;
+function sleepTalk(on) {
+	const el = $('sleep-bubble');
+	const lines = on && current === 'home' ? hintLines() : [];
+	if (!lines.length) { el.hidden = true; return; }
+	store.save(); // when the hints began
+	// The plainest line first, then any he knows but not the same one twice.
+	const others = lines.filter((l) => l !== sleepSaid);
+	sleepSaid = sleepSaid === null || !others.length ? lines[lines.length - 1] : pick(others);
+	el.textContent = tx(sleepSaid);
+	el.hidden = false; el.classList.remove('is-on'); void el.offsetWidth; el.classList.add('is-on');
 }
 
 let hallView = null;
@@ -268,6 +294,7 @@ function ensureHallView() {
 		hallView = new mod3d.HallView();
 		// The smith's hammer rings on the anvil, softly, while you're home.
 		hallView.onStrike = () => { if (current === 'home') sfx.play('anvil', { volume: 0.28, rate: 1.15, detune: 0.05 }); };
+		hallView.onMumble = sleepTalk;
 		// A hiss as the work goes in the tub; a clatter as he jolts awake.
 		hallView.onSound = (kind) => {
 			if (kind === 'anvil') { if (current === 'home' || current === 'forge') sfx.play('anvil', { volume: 0.5 }); return; } // the forge-to-empower cinematic
@@ -570,7 +597,9 @@ function finishStroke() {
 
 function evaluate() {
 	if (!draw.outline) return;
-	const r = readWeapon(draw.outline, draw.ring, { mirror: draw.mirror });
+	let r = readWeapon(draw.outline, draw.ring, { mirror: draw.mirror });
+	// A relic's handle may go round the hand, not through the ring.
+	if (r.error === 'grip' && (matchOddity(draw.outline) || nearOddity(draw.outline))) r = readWeapon(draw.outline, { ...draw.ring, r: draw.ring.r * 2.5 }, { mirror: draw.mirror });
 	draw.result = r;
 	document.querySelector('[data-action="read"]').disabled = !!r.error;
 	ringEl.classList.toggle('is-missed', r.error === 'grip');
@@ -682,8 +711,10 @@ function goRead() {
 	// A named oddity, drawn closely enough: it comes ready-made.
 	const oddKey = matchOddity(draw.outline);
 	// For tuning: how close this drawing came to each oddity (see the console).
-	try { console.info('OneCraft oddity check', oddKey, oddityScores(draw.outline)); } catch { /* never block the read */ }
+	// A relic still being hinted at keeps its name out of the console.
+	try { console.info('OneCraft oddity check', oddKey, Object.fromEntries(Object.entries(oddityScores(draw.outline)).filter(([k]) => !ODDITIES[k].hints || ownedRelic(k)))); } catch { /* never block the read */ }
 	if (oddKey) makeOddity(oddKey);
+	else { const near = nearOddity(draw.outline); draft.near = !!near && !ownedRelic(near); }
 	refreshDraft();
 	renderRead();
 	show('read');
@@ -762,6 +793,8 @@ function renderRead() {
 			? tx('read.noteOwned')
 			: named
 			? tx('read.noteNamed')
+			: draft.near // almost a relic he remembers
+			? tx('read.noteNear')
 			: draft.type === 'oddity'
 			? tx('read.noteOdd', { bonus: ODDITY_BONUSES[draft.bonus] ? nm.bonus(draft.bonus).toLowerCase() : tx('read.surprise') })
 			: nm.typeStyle(draft.type).toLowerCase(), // numbers stay hidden until it's finished
@@ -2571,7 +2604,7 @@ function crowdSay(key, chance = 1, force = false) {
 	const el = document.createElement('div');
 	const left = Math.random() < 0.5;
 	el.className = `crowd-bubble ${Math.random() < 0.5 ? 'is-tail-up' : 'is-tail-down'}`;
-	el.textContent = word(`crowd.${key}`);
+	el.textContent = word(`crowd.${key}`).replace('BRAVER!!', crowd.verb ? `${crowd.verb}!` : 'Here it comes!');
 	el.style.setProperty('--tilt', `${(Math.random() * 8 - 4).toFixed(1)}deg`);
 	const x = 4 + Math.random() * 22; // % from its own edge of the window
 	el.style[left ? 'left' : 'right'] = `${x}%`;
@@ -3590,6 +3623,8 @@ function renderSmith() {
 		[tx('smith.won'), d.wins || 0],
 		[tx('smith.lost'), d.losses || 0],
 	];
+	// A hinted relic's credit names it, so it waits until it's found.
+	for (const el of document.querySelectorAll('[data-relic-credit]')) el.hidden = !ownedRelic(el.dataset.relicCredit);
 	// The same stat tiles as the weapon page.
 	$('smith-stats').innerHTML = rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(String(v))}</dd></div>`).join('');
 }

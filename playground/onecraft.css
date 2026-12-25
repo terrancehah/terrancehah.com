@@ -1451,6 +1451,9 @@ body.craft {
 	background: var(--craft-bubble); border-right: 3px solid var(--craft-ink); border-bottom: 3px solid var(--craft-ink);
 	transform: skewX(-25deg) rotate(45deg);
 }
+/* The smith talking in his sleep on the home screen: the same bubble, softer;
+   taps go through it, so the scene below still wakes him. */
+.sleep-bubble { pointer-events: none; padding: 14px 24px; font-weight: 600; font-style: italic; font-size: var(--craft-fs-body); color: var(--craft-muted); border-style: dashed; }
 .read-bubble.is-on { animation: stamp-down 0.42s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
 
 /* Smith page: sections with a small title, the shared ink cards, credits

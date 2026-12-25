@@ -271,6 +271,12 @@ const STRINGS = {
 	'mastery.mystic': ['magic staffs (and every quench is stronger)', '法杖（淬火力量也更强）'],
 	'mastery.monk': ['bows, guns and light weapons', '弓、枪和轻兵器'],
 
+	// ---- the smith's sleep-talk (home): what he remembers of a relic not found yet
+	'hint.a1': ['…zzz… salt in the air… he left home the night the stars went out…', '…呼…海风咸咸的…星星熄灭那晚，他离开了家…'],
+	'hint.a2': ['…mmm… they swung it like a sword… never needed an edge, though…', '…嗯…他们拿它当剑使…可它压根不用开刃…'],
+	'hint.a3': ['…snrk… it had teeth… only on the one side… right at the end…', '…呼噜…它长着牙…只长在一边…就在顶头…'],
+	'read.noteNear': ["he squints: “I've seen one like this… once. Not quite, though.”", '他眯起眼：“这样的我见过一回…就差那么一点。”'],
+
 	// ---- showcase
 	'show.behold': ['Behold', '快看！'],
 	'show.backAria': [null, '回武器库'],
@@ -474,6 +480,7 @@ const STRINGS = {
 	'credit.fontZhText': [null, '中文正文字体：'],
 	'credit.fontBy': [null, '作者'],
 	'credit.buster': [null, '破坏剑出自《最终幻想 VII》，© Square Enix：粉丝致敬，与官方无关，也不盈利。它的教堂场景是为本游戏用 AI 图像生成器做的。'],
+	'credit.relic2': [null, '王国之钥出自《王国之心》，© Disney 与 Square Enix：粉丝致敬，与官方无关，也不盈利。它的海岛场景是为本游戏用 AI 图像生成器做的。'],
 
 	// ---- dialogs
 	'share.aria': [null, '分享这把武器'],
@@ -500,7 +507,7 @@ const ZH = {
 	type: { sword: '剑', axe: '斧头', blunt: '重锤', spear: '长矛', scythe: '镰刀', staff: '魔杖', bow: '弓', gun: '枪', oddity: '怪玩意儿' },
 	typeA: { sword: '一把剑', axe: '一把斧头', blunt: '一把重锤', spear: '一杆长矛', scythe: '一把镰刀', staff: '一根魔杖', bow: '一张弓', gun: '一把枪', oddity: '一个怪玩意儿' },
 	typeStyle: { sword: '唰唰挥砍', axe: '咔咔猛劈', blunt: '轰轰重砸', spear: '嗖嗖突刺', scythe: '勾魂收割', staff: '甩魔法弹', bow: '嗖嗖射箭', gun: '突突开火', oddity: '乱挥一气' },
-	verb: { 'SLASH!': '唰！', 'CHOP!': '咔嚓！', 'SMASH!': '轰！', 'THRUST!': '嗖！', 'HOOK!': '勾！', 'ZAP!': '啪！', 'TWANG!': '嘣！', 'BANG!': '砰！', 'WHAT?!': '啥？！', 'BRAVER!': '勇者斩！' },
+	verb: { 'SLASH!': '唰！', 'CHOP!': '咔嚓！', 'SMASH!': '轰！', 'THRUST!': '嗖！', 'HOOK!': '勾！', 'ZAP!': '啪！', 'TWANG!': '嘣！', 'BANG!': '砰！', 'WHAT?!': '啥？！', 'BRAVER!': '勇者斩！', 'RAGNAROK!': '诸神黄昏！' },
 	trait: { frostbite: '冰霜', fiery: '烈焰', venom: '剧毒', storm: '唤雷', keen: '锋利', lucky: '幸运', swift: '迅捷', heavy: '沉重', vampiric: '吸血', berserk: '狂暴', tempered: '淬钢', glass: '玻璃刃' },
 	traitKind: { Element: '元素', Edge: '锋刃', Fortune: '运气', Tempo: '节奏', Force: '蛮力', Curse: '诅咒', Fury: '狂怒', Steel: '钢铁', Gamble: '赌一把' },
 	blurb: {
@@ -529,7 +536,7 @@ const ZH = {
 	blesser: { priest: '牧师', nun: '修女', devil: '恶魔', divine: '神明', hercules: '大力神', angel: '天使' },
 	wielder: { knight: '布兰诺克爵士', duelist: '薇丝娜', brute: '奥格', mystic: '伊尔莎', monk: '佩尔修士' },
 	role: { knight: '骑士', duelist: '剑客', brute: '莽汉', mystic: '秘法师', monk: '武僧' },
-	oddity: { buster: '破坏剑' },
+	oddity: { buster: '破坏剑', kingdomKey: '王国之钥' },
 	preset: { 'Old Reliable': '老伙计', 'Woodsman’s Regret': '樵夫的后悔', 'Knuckle Moon': '指节月亮', 'Long Goodbye': '漫长的告别', 'The Wobble': '晃晃' },
 	bonus: { wildArc: '狂野弧线', quickWobble: '抖得飞快', sturdy: '莫名结实', jinx: '衰神附体' },
 	aspect: { power: '威力', crit: '暴击', durability: '耐久', block: '格挡', speed: '速度', magic: '魔力', weight: '重量', reach: '攻距' },

@@ -6,7 +6,7 @@
 */
 
 import assert from 'node:assert/strict';
-import { ODDITIES, matchOddity } from '../playground/onecraft-oddities.js';
+import { ODDITIES, matchOddity, nearOddity } from '../playground/onecraft-oddities.js';
 import * as P from '../playground/onecraft-presets.js';
 import * as S from '../playground/onecraft-shape.js';
 import * as R from '../playground/onecraft-rules.js';
@@ -77,6 +77,55 @@ test('Terrance’s own Buster drawings unlock it (big guard, long grip)', () => 
 			assert.equal(matchOddity(p), 'buster', `${k} mirrored ${d}°`);
 		}
 	}
+});
+
+// ---- the second relic
+const K = ODDITIES.kingdomKey.outline;
+// A plainly drawn one: every part can be bigger, smaller, rounder.
+const drawnKey = ({ sh = 9, guard = 65, gl = 130, teeth = 3, out = 60, tl = 75, len = 380, notch = 0, round = false, pom = 10 } = {}) => {
+	const cx = 196, top = 60, y0 = top + 15, step = tl / (teeth * 2 - 1), g0 = top + len, right = [[cx + sh, top]];
+	for (let i = 0; i < teeth; i++) {
+		right.push([cx + sh + out, y0 + i * 2 * step], [cx + sh + out, y0 + (i * 2 + 1) * step]);
+		if (i < teeth - 1) right.push([cx + sh + out * notch, y0 + (i * 2 + 1) * step + 1], [cx + sh + out * notch, y0 + (i * 2 + 2) * step - 1]);
+	}
+	const bow = round
+		? Array.from({ length: 12 }, (_, i) => { const a = -Math.PI / 2 + (Math.PI * (i + 0.5)) / 12; return [cx + guard * Math.cos(a), g0 + gl / 2 + (gl / 2) * Math.sin(a)]; })
+		: [[cx + guard * 0.8, g0], [cx + guard, g0 + gl * 0.8], [cx + guard * 0.8, g0 + gl]];
+	right.push([cx + sh, y0 + tl + 2], [cx + sh, g0], ...bow, [cx + pom, g0 + gl + 20]);
+	return [...right, [cx - pom, g0 + gl + 20], ...bow.map(([x, y]) => [2 * cx - x, y]).reverse(), [cx - sh, g0], [cx - sh, top]].map(([x, y]) => ({ x, y }));
+};
+
+test('the second relic is recognised however it is drawn', () => {
+	for (const deg of [0, 30, 90, 135, 180, 200, 270]) assert.equal(matchOddity(rot(K, deg)), 'kingdomKey', `turned ${deg}°`);
+	assert.equal(matchOddity(flip(K)), 'kingdomKey', 'mirrored');
+	assert.equal(matchOddity(scale(K, 0.4)), 'kingdomKey', 'small');
+	assert.equal(matchOddity(shift(S.resample(K, 160, true), 37)), 'kingdomKey', 'started elsewhere');
+	for (const v of [{}, { teeth: 2 }, { teeth: 4 }, { notch: 0.4 }, { notch: 0.6 }, { out: 35 }, { out: 90 }, { sh: 16 }, { sh: 5 }, { guard: 45 }, { guard: 95 }, { gl: 80 }, { gl: 190 }, { len: 260 }, { len: 480 }, { round: true }, { tl: 45 }, { tl: 120 }, { pom: 30 }])
+		for (const a of [0, 3, 5]) assert.equal(matchOddity(rot(a ? wobble(drawnKey(v), a) : drawnKey(v), 25)), 'kingdomKey', `${JSON.stringify(v)} shaky ${a}`);
+});
+
+test('ordinary weapons never unlock or hint at the second relic; a near miss only hints', () => {
+	for (const [k, f] of Object.entries(P)) if (/Outline$/.test(k)) for (const deg of [0, 45, 90, 180]) for (const a of [0, 4]) {
+		const p = rot(a ? wobble(f(), a) : f(), deg);
+		assert.notEqual(matchOddity(p), 'kingdomKey', `${k} at ${deg}°`);
+		assert.equal(nearOddity(p), null, `${k} at ${deg}° hints`);
+	}
+	assert.equal(nearOddity(ODDITIES.buster.outline), null);
+	const plain = drawnKey({ teeth: 1, tl: 70 });
+	assert.equal(matchOddity(plain), null);
+	assert.equal(nearOddity(plain), 'kingdomKey');
+	assert.equal(nearOddity(K), null, 'a match is not a near miss');
+});
+
+test('the second relic comes ready, and its hints have words', async () => {
+	const o = ODDITIES.kingdomKey;
+	const w = R.weaponFromOutline(o.outline, { x: 196, y: 495 }, { ...o.weapon, name: o.name, sheet: P.SHEET, oddity: 'kingdomKey' });
+	assert.equal(w.type, 'sword');
+	assert.equal(w.trait, 'storm');
+	assert.ok(w.stats.mass > 3 && w.stats.mass < 12, `${w.stats.mass.toFixed(1)} kg`);
+	const r = R.simulate(w, R.presetWeapon('sword', R.makeRng(2)), 5);
+	assert.ok(r.time > 0 && r.winner >= 0);
+	assert.equal(o.hints.length, 3);
 });
 
 console.log(process.exitCode ? `${passed} passed, some failed` : `${passed} passed`);
