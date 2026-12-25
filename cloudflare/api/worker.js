@@ -1,6 +1,7 @@
 // Passes API requests to the Python container (server.py). Only the website
 // Worker reaches this one, through a service binding.
-import { DurableObject } from "cloudflare:workers";
+import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
+import { compareRedis, copyRedis } from "./copy-redis.js";
 
 const PORT = 8080;
 // Longer than the 5 minutes api/garmin-auth.py waits for a two-factor code.
@@ -118,3 +119,24 @@ export default {
 		return env.API.jurisdiction("us").getByName("main").fetch(request);
 	},
 };
+
+// Temporary, for moving Pacey's data out of the Vercel-owned database. No public
+// address leads here: only this account's Workers can bind to it.
+export class CopyData extends WorkerEntrypoint {
+	databases() {
+		const { KV_REST_API_URL, KV_REST_API_TOKEN, UPSTASH_REDIS_REST_URL, UPSTASH_REDIS_REST_TOKEN } = this.env;
+		const from = { url: KV_REST_API_URL, token: KV_REST_API_TOKEN };
+		const to = { url: UPSTASH_REDIS_REST_URL, token: UPSTASH_REDIS_REST_TOKEN };
+		if (!from.url || !from.token || !to.url || !to.token) throw new Error("A database key is missing");
+		if (from.url === to.url) throw new Error("Both databases are the same");
+		return [from, to];
+	}
+
+	copy() {
+		return copyRedis(...this.databases());
+	}
+
+	compare() {
+		return compareRedis(...this.databases());
+	}
+}
