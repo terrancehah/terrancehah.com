@@ -1,0 +1,17 @@
+{
+	"name": "terrancehah-com-site",
+	"private": true,
+	"type": "module",
+	"engines": {
+		"node": "24.x"
+	},
+	"scripts": {
+		"build": "node build.mjs",
+		"test": "node --test",
+		"dev": "npm run build && wrangler dev --port 8791",
+		"deploy": "npm test && npm run build && wrangler deploy"
+	},
+	"devDependencies": {
+		"wrangler": "4.177.0"
+	}
+}

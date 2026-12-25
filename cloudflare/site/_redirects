@@ -1,0 +1,20 @@
+# From vercel.json. The .html and trailing-slash forms of real pages are
+# handled by html_handling in wrangler.jsonc.
+/projects/pacey /pacey 308
+/projects/pacey/ /pacey 308
+/pacey/landing /pacey 308
+/pacey/landing/ /pacey 308
+/pacey/landing.html /pacey 308
+
+# Both app.html and app/index.html exist, so html_handling would serve this
+# address as its own page, without the Pacey headers.
+/pacey/app/index.html /pacey/app 308
+
+# Served in place at the trailing slash, as on Vercel. The Biwa one is required:
+# it is the service worker's scope and cached start page, and a browser refuses
+# a redirected page from a service worker.
+/projects/biwa-ride/ /projects/biwa-ride 200
+/pacey/ /pacey 200
+/pacey/app/ /pacey/app 200
+/pacey/demo/ /pacey/demo 200
+/zh/pacey/ /zh/pacey 200

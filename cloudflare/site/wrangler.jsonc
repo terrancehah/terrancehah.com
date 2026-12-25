@@ -1,0 +1,37 @@
+{
+	"$schema": "./node_modules/wrangler/config-schema.json",
+	"name": "terrancehah-com",
+	"main": "worker.js",
+	"compatibility_date": "2026-12-24",
+	"workers_dev": true,
+	"assets": {
+		// Written by build.mjs. Static files are served without running the Worker.
+		"directory": "../../dist/cloudflare-site",
+		"binding": "ASSETS",
+		"html_handling": "drop-trailing-slash",
+		// A path with no file falls through to worker.js, which answers 404.
+		"not_found_handling": "none",
+		// Keep in step with isApiPath() in worker.js.
+		"run_worker_first": [
+			"/api/*",
+			"/pacey/api/*",
+			"/projects/pacey/api/*",
+			"/projects/biwa-ride/api/*",
+			"/projects/running-posture-analyser/analyse"
+		]
+	},
+	"vars": {
+		// The Vercel copy, used until the API Worker is bound as env.API.
+		"API_ORIGIN": "https://terrancehah-personal-website.vercel.app"
+	},
+	// When cloudflare/api is deployed, add:
+	// "services": [{ "binding": "API", "service": "<its Worker name>" }]
+	"observability": {
+		"enabled": true,
+		"logs": {
+			// Per-request logs would store every header, including X-Biwa-Owner,
+			// which grants access to a trip and is not on Cloudflare's redaction list.
+			"invocation_logs": false
+		}
+	}
+}

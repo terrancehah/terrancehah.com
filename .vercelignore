@@ -94,6 +94,9 @@ uv.lock
 # OneCraft online server (deployed to Cloudflare, not Vercel)
 onecraft-online/
 
+# Cloudflare copy of the site (Worker and API container sources)
+/cloudflare/
+
 # Internal notes and agent instructions — kept in git, never served. Exact
 # paths from the root, so nothing the site needs is caught by a wildcard.
 /AGENTS.md

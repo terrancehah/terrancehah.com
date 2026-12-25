@@ -1,0 +1,97 @@
+# Moving terrancehah.com from Vercel to Cloudflare
+
+Vercel stays live and deployable until the last section is done.
+
+## Layout
+
+| Part | Where | Runs as |
+|---|---|---|
+| Website | `cloudflare/site/` | Worker `terrancehah-com`: static files, plus a pass-through for API paths |
+| Python API | `cloudflare/api/` | Worker `terrancehah-api`: one container running `api/*.py` unchanged |
+| Comparison tool | `cloudflare/parity/` | Run by hand |
+
+The API needs a container because `garminconnect` depends on `curl_cffi`, a
+compiled library that Cloudflare's Python Workers cannot run. Until the container
+is deployed, the website Worker passes API calls to the Vercel copy
+(`API_ORIGIN` in `cloudflare/site/wrangler.jsonc`).
+
+`_headers` and `_redirects` in `cloudflare/site/` repeat rules from `vercel.json`.
+While both hosts are live, change both.
+
+Cloudflare static files ignore byte-range requests, which Safari needs to play
+`<video>` and `<audio>` files. The site has none today. Before adding one, serve
+it through the Worker or from R2.
+
+## Status (25 December 2026)
+
+- [x] Website copy on https://terrancehah-com.terrancehah.workers.dev, every file
+      compared with commit `5ecd4cc7`
+- [x] API runs locally the way the container will run it
+- [ ] Container image build (never tried: no Docker on the Mac)
+- [ ] Workers Paid plan ($5 a month; containers are not on the free plan)
+- [ ] API deployed with its secrets, and bound to the website Worker
+- [ ] New Biwa database
+- [ ] Domain switched
+- [ ] Pacey data moved out of the Vercel-owned database
+- [ ] Vercel removed
+
+## Deploying the website copy
+
+The build copies the working tree, including uncommitted files, so run it from a
+clean checkout.
+
+```bash
+cd cloudflare/site && npm ci && npm run deploy
+```
+
+## Deploying the API
+
+1. Upgrade at https://dash.cloudflare.com/?to=/:account/workers/plans
+2. Create the Worker `terrancehah-api` from the GitHub repo (Workers Builds):
+   root directory `cloudflare/api`, deploy command `npx wrangler deploy`.
+   Cloudflare builds the image, so the Mac needs no Docker.
+3. Add its secrets, typed by the owner. The names are in `ENV_NAMES` in
+   `cloudflare/api/worker.js`; a deploy fails until the ones under
+   `secrets.required` in `wrangler.jsonc` exist. `ONECRAFT_OPENAI_KEY` cannot be
+   read back from Vercel, so it needs a new key.
+4. Add `"services": [{ "binding": "API", "service": "terrancehah-api" }]` to
+   `cloudflare/site/wrangler.jsonc` and deploy the website again.
+5. On the test address, check a Garmin sign-in with two-factor (Garmin will see
+   Cloudflare's addresses and may refuse them), a coach plan, the posture
+   analyser and a OneCraft drawing.
+
+Do not switch the domain before step 4. While API calls pass through to Vercel,
+all visitors probably share one rate limit there.
+
+## Switching the domain
+
+DNS is already on Cloudflare, and its certificate covers the apex and `www`.
+
+1. Lower the TTL of the apex and `www` records to 60 seconds, then wait an hour.
+2. Decide on Bot Fight Mode, which is on and starts acting on all traffic,
+   including API calls, once the records are proxied.
+3. Add the route `terrancehah.com/*` to the Worker `terrancehah-com`, and a
+   redirect rule from `www` to the apex that keeps the path and query.
+   Neither has any effect yet.
+4. Set the apex record to Proxied. Check the site, sign-in and the API.
+5. Set the `www` record to Proxied. Check the redirect.
+
+Use a route, not a custom domain: Wrangler replaces existing DNS records for a
+custom domain without asking when it runs in a build.
+
+**To undo:** set both records back to DNS only (`76.76.21.21` and
+`cname.vercel-dns.com`). Visitors return to Vercel within about five minutes.
+
+## Before removing anything from Vercel
+
+- **Pacey's database** (Upstash, `KV_*`) belongs to the Vercel account.
+  Uninstalling the Upstash integration deletes it. Copy it to a directly owned
+  database after the switch, and check key counts and a real sign-in.
+- **Biwa's database** is already gone: Vercel lists it as uninstalled since
+  12 December 2026. The code also accepts Upstash through `BIWA_REDIS_REST_URL`
+  and `BIWA_REDIS_REST_TOKEN`; leave `BIWA_REDIS_URL` unset then, as it wins.
+- A Neon Postgres integration is still installed. Nothing in this repo uses it,
+  but find out what does.
+- Remove the `/_vercel/insights/script.js` tags; Cloudflare Web Analytics is
+  already set up for the domain.
+- Keep the Google verification and DKIM records in DNS.

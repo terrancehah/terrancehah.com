@@ -1,0 +1,44 @@
+{
+	"$schema": "./node_modules/wrangler/config-schema.json",
+	"name": "terrancehah-api",
+	"main": "worker.js",
+	"compatibility_date": "2026-12-24",
+	// Reached only through the website Worker's service binding.
+	"workers_dev": false,
+	"preview_urls": false,
+	"observability": {
+		"enabled": true,
+		"logs": {
+			// Per-request logs would store every header, including session tokens
+			// and X-Biwa-Owner, which grants access to a trip.
+			"invocation_logs": false
+		}
+	},
+	"containers": [
+		{
+			"class_name": "ApiContainer",
+			// The "default" policy is deprecated and cannot be changed later.
+			"scheduling_policy": "durable_object",
+			"images": {
+				"api": { "dockerfile": "./Dockerfile", "build_context": "../.." }
+			}
+		}
+	],
+	"durable_objects": {
+		"bindings": [{ "name": "API", "class_name": "ApiContainer" }]
+	},
+	"exports": {
+		"ApiContainer": { "type": "durable-object", "storage": "sqlite" }
+	},
+	// Its id marks which deploy a running container belongs to.
+	"version_metadata": { "binding": "VERSION" },
+	// A deploy fails without these. The optional ones are listed in worker.js.
+	"secrets": {
+		"required": [
+			"OPENAI_API_KEY",
+			"ONECRAFT_OPENAI_KEY",
+			"KV_REST_API_URL",
+			"KV_REST_API_TOKEN"
+		]
+	}
+}
