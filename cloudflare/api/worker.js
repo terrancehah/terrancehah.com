@@ -17,13 +17,10 @@ const ENV_NAMES = [
 	"OPENAI_API_KEY",
 	"RACE_GOAL_OPENAI_API_KEY",
 	"ONECRAFT_OPENAI_KEY",
-	// Pacey, posture and OneCraft Redis: any one pair is enough.
-	"KV_REST_API_URL",
-	"KV_REST_API_TOKEN",
+	// Pacey, posture and OneCraft Redis. KV_REST_API_* is the old Vercel-owned
+	// database: the Python code would prefer it, so it is not passed on.
 	"UPSTASH_REDIS_REST_URL",
 	"UPSTASH_REDIS_REST_TOKEN",
-	"STORAGE_REDIS_REST_URL",
-	"STORAGE_REDIS_REST_TOKEN",
 	// Biwa ride Redis: the direct address, or the REST pair.
 	"BIWA_REDIS_URL",
 	"BIWA_REDIS_REST_URL",
