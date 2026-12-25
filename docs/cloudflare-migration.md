@@ -1,6 +1,7 @@
 # Moving terrancehah.com from Vercel to Cloudflare
 
-Vercel stays live and deployable until the last section is done.
+The domain has pointed to Cloudflare since 25 December 2026, 04:56 UTC. Vercel
+stays deployable, as the way back, until the last section is done.
 
 ## Layout
 
@@ -16,7 +17,8 @@ reaches it through the `API` binding. Without that binding it passes API calls t
 the Vercel copy (`API_ORIGIN` in `cloudflare/site/wrangler.jsonc`).
 
 A push to `main` that touches `api/`, `lib/biwa/`, `requirements.txt` or
-`cloudflare/api/` rebuilds and deploys the API. The website is deployed by hand.
+`cloudflare/api/` rebuilds and deploys the API. Every push to `main` tests, builds
+and deploys the website. Both run in Workers Builds.
 Keys must be saved as secrets: a deploy removes plain-text variables.
 
 `_headers` and `_redirects` in `cloudflare/site/` repeat rules from `vercel.json`.
@@ -34,15 +36,15 @@ it through the Worker or from R2.
 - [x] Workers Paid plan ($5 a month; containers are not on the free plan)
 - [x] GitHub connected (Workers Builds); the container image builds there
 - [x] API deployed with its secrets, and bound to the website Worker
-- [ ] Garmin sign-in with two-factor, and a coach plan, tried on the test address
+- [ ] Garmin sign-in with two-factor, and a coach plan, confirmed on Cloudflare
 - [ ] New Biwa database
-- [ ] Domain switched
+- [x] Domain switched, and the website deployed on every push to `main`
 - [ ] Pacey data moved out of the Vercel-owned database
 - [ ] Vercel removed
 
-## Deploying the website copy
+## Deploying the website by hand
 
-The build copies the working tree, including uncommitted files, so run it from a
+Only needed if Workers Builds is down. The build copies the working tree, including uncommitted files, so run it from a
 clean checkout.
 
 ```bash
@@ -71,16 +73,14 @@ all visitors probably share one rate limit there.
 
 DNS is already on Cloudflare, and its certificate covers the apex and `www`.
 
-1. Done 25 December 2026, 04:45 UTC: the TTL of the apex and `www` records is 60
-   seconds (it was an hour). Switch no earlier than 05:50 UTC.
-2. Bot Fight Mode is on and starts acting on all traffic, including API calls,
-   once the records are proxied. It has no exceptions on the free plan. After the
-   switch, look for blocked API calls under Security > Analytics > Events.
-3. Done: the route `terrancehah.com/*` to the Worker `terrancehah-com`, and a
-   redirect rule from `www` to the apex that keeps the path and query.
-   Neither has any effect until the records are proxied.
-4. Set the apex record to Proxied. Check the site, sign-in and the API.
-5. Set the `www` record to Proxied. Check the redirect.
+Done on 25 December 2026: the route `terrancehah.com/*` to the Worker
+`terrancehah-com`, a redirect rule from `www` to the apex that keeps the path and
+query, then both records set to Proxied.
+
+Bot Fight Mode is on. It adds a small script to the end of every page, so the
+comparison tool reports a body mismatch on the real domain; compare against the
+workers.dev address instead. It has no exceptions on the free plan. If API calls
+get blocked, they show under Security > Analytics > Events.
 
 Use a route, not a custom domain: Wrangler replaces existing DNS records for a
 custom domain without asking when it runs in a build.
