@@ -1775,7 +1775,7 @@ def _delete_persistent_coach_cache(email: str):
 # which account deletion removes, stays the same.
 
 COACH_ZH_PREFIX = "race:coach-zh:"
-COACH_ZH_VERSION = 1  # raise when the Chinese prompt or its checks change
+COACH_ZH_VERSION = 2  # raise when the Chinese prompt or its checks change
 COACH_ZH_TTL = 90 * 24 * 60 * 60  # since the last new sentence
 # Many weeks of plans and reads. A full store starts again rather than growing.
 COACH_ZH_LIMIT = 1500

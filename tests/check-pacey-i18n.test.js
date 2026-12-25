@@ -143,21 +143,21 @@ test("English already on screen is swapped when its Chinese arrives", async () =
 test("Chinese is remembered on the device, up to a limit", async () => {
 	const first = load();
 	await first.coachReady([EASY]);
-	const saved = first.storage.get("pacey_coach_zh");
+	const saved = first.storage.get("pacey_coach_zh_v2");
 	assert.deepStrictEqual(JSON.parse(saved), [[EASY, ZH[EASY]]]);
-	const again = load({ store: { pacey_coach_zh: saved } });
+	const again = load({ store: { pacey_coach_zh_v2: saved } });
 	assert.strictEqual(again.coach(EASY), ZH[EASY]);
 	await rest();
 	assert.strictEqual(again.requests.length, 0);
 
 	const full = JSON.stringify(Array.from({ length: 800 }, (_, i) => [`old ${i}`, "旧"]));
-	const app = load({ store: { pacey_coach_zh: full } });
+	const app = load({ store: { pacey_coach_zh_v2: full } });
 	await app.coachReady([EASY]);
-	const pairs = JSON.parse(app.storage.get("pacey_coach_zh"));
+	const pairs = JSON.parse(app.storage.get("pacey_coach_zh_v2"));
 	assert.strictEqual(pairs.length, 800);
 	assert.strictEqual(pairs[0][0], "old 1");
 	assert.strictEqual(pairs[799][0], EASY);
-	assert.strictEqual(load({ store: { pacey_coach_zh: "not json" } }).coach(EASY), EASY);
+	assert.strictEqual(load({ store: { pacey_coach_zh_v2: "not json" } }).coach(EASY), EASY);
 });
 
 test("text that is Chinese already comes back as it is, never sent", async () => {
@@ -248,7 +248,7 @@ test("coachReady takes nested and empty lists", async () => {
 });
 
 test("signing out drops what was held, and an answer on its way", async () => {
-	const store = { pacey_coach_zh: JSON.stringify([[EASY, ZH[EASY]]]) };
+	const store = { pacey_coach_zh_v2: JSON.stringify([[EASY, ZH[EASY]]]) };
 	let release;
 	const app = load({ store, answer: () => new Promise((resolve) => { release = () => resolve(ZH); }) });
 	assert.strictEqual(app.coach(EASY), ZH[EASY]);
@@ -256,12 +256,12 @@ test("signing out drops what was held, and an answer on its way", async () => {
 	await rest();
 	// What clearAccountStorage() does.
 	app.storage.delete("pacey_session_token");
-	app.storage.delete("pacey_coach_zh");
+	app.storage.delete("pacey_coach_zh_v2");
 	assert.strictEqual(app.coach(EASY), EASY);
 	await waiting;
 	release();
 	await rest();
-	assert.strictEqual(app.storage.has("pacey_coach_zh"), false);
+	assert.strictEqual(app.storage.has("pacey_coach_zh_v2"), false);
 	assert.strictEqual(app.coach(LONG), LONG);
 });
 
@@ -289,17 +289,17 @@ const EXAMPLES = {
 	"Estimated from KL Half (2026-03-01)": "根据 KL Half（2026年3月1日）推算",
 	"Estimated from Saved race (2026-03-01)": "根据保存的比赛（2026年3月1日）推算",
 	"Estimated from Half Marathon (2026-03-01)": "根据半程马拉松（2026年3月1日）推算",
-	[`Your recent quality work (5:40–5:46) is off the ~4:51/km tempo your 5:00/km goal demands, and your long runs (7:10) sit short of the ~5:50/km aerobic base this goal expects. ${RAMPS}`]: /^最近的强度课（5:40–5:46）.+目标配速 5:00 .+（约 4:51），长距离（7:10）.+（约 5:50）.+多留几周训练。$/,
-	[`Your recent quality work (5:40) is off the ~4:51/km tempo your 5:00/km goal demands. ${STRETCH}`]: /^最近的强度课（5:40）.+5:00.+4:51.+只剩几天.+去跑。$/,
-	[`Your long runs (7:10) sit short of the ~5:50/km aerobic base your 5:00/km goal expects. ${RAMPS}`]: /^长距离（7:10）.+5:00.+5:50.+。$/,
-	[`${Q} is quicker than the ~5:11/km tempo your 5:20/km goal demands. The goal may be conservative.`]: /5:20.+5:11）还快。这个目标可能定得保守了。$/,
-	[`${Q} is quicker than the ~5:11/km tempo your 5:20/km goal demands. You've ${HELD}. ${BANKED}`]: /8月10日已经用目标配速跑过 16 公里（配速 5:00）。.+不用再加量。$/,
-	[`${Q} is quicker than the ~5:11/km tempo your 5:20/km goal demands, and your long runs (5:40–5:55) sit at goal shape. ${BANKED}`]: /长距离（5:40–5:55）也到了/,
+	[`Your recent quality work (5:40–5:46) is off the ~4:51/km tempo your 5:00/km goal demands, and your long runs (7:10) sit short of the ~5:50/km aerobic base this goal expects. ${RAMPS}`]: /^你最近的强度课（5:40–5:46）.+目标配速 5:00 .+（约 4:51），长距离（7:10）.+（约 5:50）.+延长备赛周期。$/,
+	[`Your recent quality work (5:40) is off the ~4:51/km tempo your 5:00/km goal demands. ${STRETCH}`]: /^你最近的强度课（5:40）.+5:00.+4:51.+只剩几天.+来跑。$/,
+	[`Your long runs (7:10) sit short of the ~5:50/km aerobic base your 5:00/km goal expects. ${RAMPS}`]: /^你的长距离（7:10）.+5:00.+5:50.+。$/,
+	[`${Q} is quicker than the ~5:11/km tempo your 5:20/km goal demands. The goal may be conservative.`]: /5:20.+5:11）更快。你的目标可能定得偏保守。$/,
+	[`${Q} is quicker than the ~5:11/km tempo your 5:20/km goal demands. You've ${HELD}. ${BANKED}`]: /8月10日你已经用目标配速跑过 16 公里（配速 5:00）。.+不需要再加量。$/,
+	[`${Q} is quicker than the ~5:11/km tempo your 5:20/km goal demands, and your long runs (5:40–5:55) sit at goal shape. ${BANKED}`]: /长距离（5:40–5:55）也达到了/,
 	[`${MIXED} Build the long runs toward that shape before race day.`]: /4:10–4:16.+4:51.+5:00.+5:52.+5:50.+比赛日之前/,
-	[`${MIXED} With the race days away, that is about even pacing and fuelling on the day, not more training.`]: /匀速跑/,
-	[`${Q} is where the plan expects it. Keep the block moving.`]: "最近的强度课（4:50–4:56）正好在计划预期的水平。照这个节奏继续练。",
-	[`${Q} is where the plan expects it, and you've ${COVERED}. ${DONE}`]: /8月12日已经用 5:04 的配速跑过 18\.5 公里，和目标配速每公里只差 4 秒。训练已经完成/,
-	[`${Q} is where the plan expects it, and your long runs (5:40) sit at a sustainable aerobic shape. Keep the block moving.`]: /长距离（5:40）也稳在/,
+	[`${MIXED} With the race days away, that is about even pacing and fuelling on the day, not more training.`]: /保持匀速/,
+	[`${Q} is where the plan expects it. Keep the block moving.`]: "你最近的强度课（4:50–4:56）符合计划的预期。按照计划继续训练即可。",
+	[`${Q} is where the plan expects it, and you've ${COVERED}. ${DONE}`]: /8月12日你已经以 5:04 的配速跑过 18\.5 公里，与目标配速每公里只差 4 秒。训练已经完成/,
+	[`${Q} is where the plan expects it, and your long runs (5:40) sit at a sustainable aerobic shape. Keep the block moving.`]: /长距离（5:40）也保持在/,
 };
 
 test("sentences the server fills in are written here, with no request", async () => {

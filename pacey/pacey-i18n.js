@@ -12,7 +12,7 @@
 
     const API_URL = '/pacey/api/coach-plan';
     const TOKEN_KEY = 'pacey_session_token';
-    const STORE_KEY = 'pacey_coach_zh'; // [[english, chinese], …], oldest first; pacey.js clears it on sign-out
+    const STORE_KEY = 'pacey_coach_zh_v2'; // [[english, chinese], …], oldest first; pacey.js clears it on sign-out
     const STORE_LIMIT = 800;
     // Within the server's caps (TRANSLATE_* in api/coach-plan.py). Fewer
     // characters than it allows, so a long page is written by several requests
@@ -48,9 +48,9 @@
     // The run that proves goal pace, inside a trajectory note.
     function goalPaceProof(text) {
         let m = text.match(/^already held goal pace for ([\d.]+) km \(([\d:]+)\/km on (\w{3} \d+)\)$/);
-        if (m) return `${shortDate(m[3])}已经用目标配速跑过 ${m[1]} 公里（配速 ${m[2]}）`;
+        if (m) return `${shortDate(m[3])}你已经用目标配速跑过 ${m[1]} 公里（配速 ${m[2]}）`;
         m = text.match(/^already covered ([\d.]+) km at ([\d:]+)\/km — within (\d+)s\/km of goal pace — on (\w{3} \d+)$/);
-        return m && `${shortDate(m[4])}已经用 ${m[2]} 的配速跑过 ${m[1]} 公里，和目标配速每公里只差 ${m[3]} 秒`;
+        return m && `${shortDate(m[4])}你已经以 ${m[2]} 的配速跑过 ${m[1]} 公里，与目标配速每公里只差 ${m[3]} 秒`;
     }
 
     // What a goal suggestion calls a race the runner never named.
@@ -61,22 +61,22 @@
     // How each trajectory note ends: as training goes on, or in race week.
     const BEHIND_ENDS = {
         'The plan ramps toward it, but the gap is large — a more conservative goal time or a longer block is worth considering.':
-            '计划会一步步往目标靠，但差距不小，可以考虑把目标成绩放宽一些，或者多留几周训练。',
+            '计划会逐步向目标推进，但目前差距较大，可以考虑放宽目标成绩，或延长备赛周期。',
         'The race is days away, so there is no time to close that gap — treat the goal as a stretch and run to current fitness.':
-            '离比赛只剩几天，来不及补上了。这个目标就当冲一冲，按现在的状态去跑。',
+            '距离比赛只剩几天，已经来不及弥补这个差距。可以把目标当作一次挑战，比赛时按目前的体能来跑。',
     };
     const AHEAD_ENDS = {
-        'The goal may be conservative.': '这个目标可能定得保守了。',
-        'The work is banked — race week is about arriving fresh, not adding more.': '该练的都练到了，比赛周要做的是养足精神，不用再加量。',
+        'The goal may be conservative.': '你的目标可能定得偏保守。',
+        'The work is banked — race week is about arriving fresh, not adding more.': '训练已经到位，比赛周的重点是养足体力，不需要再加量。',
     };
     const MIXED_ENDS = {
-        'Build the long runs toward that shape before race day.': '比赛日之前，把长距离往这个水平练上去。',
+        'Build the long runs toward that shape before race day.': '在比赛日之前，逐步把长距离提升到这个水平。',
         'With the race days away, that is about even pacing and fuelling on the day, not more training.':
-            '离比赛只剩几天，靠的是当天匀速跑、补给到位，不是再加练。',
+            '距离比赛只剩几天，关键在于比赛当天保持匀速并做好补给，而不是继续加练。',
     };
     const ON_TRACK_ENDS = {
-        'Keep the block moving.': '照这个节奏继续练。',
-        'The block is done — race week is about arriving fresh and executing the plan.': '训练已经完成，比赛周就是养足精神，照计划去跑。',
+        'Keep the block moving.': '按照计划继续训练即可。',
+        'The block is done — race week is about arriving fresh and executing the plan.': '训练已经完成，比赛周的重点是养足体力，并按计划完成比赛。',
     };
 
     // [pattern, (match) => Chinese] for sentences the server builds itself. A
@@ -94,30 +94,30 @@
         // Demo plan titles, and the demo's own trajectory note (pacey.js)
         [/^Long ([\d.]+) ?km$/, m => `长距离 ${m[1]} 公里`],
         [new RegExp(`^Your recent quality work \\(${P}/km\\) is where the plan expects it, and your long runs sit at a sustainable aerobic shape — keep the block moving\\.$`), m =>
-            `最近的强度课（${m[1]}）正好在计划预期的水平，长距离也稳在能一直跑下去的有氧强度。照着计划继续练。`],
+            `你最近的强度课（${m[1]}）符合计划的预期，长距离也保持在可持续的有氧强度。按照计划继续训练即可。`],
         // Goal suggestions (api/lib/_goal_suggestions.py)
         [/^Estimated from (.+) \((\d{4}-\d\d-\d\d)\)$/, m =>
             `根据${UNNAMED_RACES[m[1]] || (/^[A-Za-z\d]/.test(m[1]) ? ' ' : '') + m[1]}（${isoDate(m[2])}）推算`],
         // Trajectory notes (_build_trajectory)
         [new RegExp(`^Your recent quality work \\(${P}\\) is off the ~${P}/km tempo your ${P}/km goal demands, and your long runs \\(${P}\\) sit short of the ~${P}/km aerobic base this goal expects\\. (.+)$`), m =>
-            BEHIND_ENDS[m[6]] && `最近的强度课（${m[1]}）还够不上目标配速 ${m[3]} 所需的节奏跑配速（约 ${m[2]}），长距离（${m[4]}）离目标要求的有氧基础（约 ${m[5]}）也差一截。${BEHIND_ENDS[m[6]]}`],
+            BEHIND_ENDS[m[6]] && `你最近的强度课（${m[1]}）还没有达到目标配速 ${m[3]} 所需的节奏跑配速（约 ${m[2]}），长距离（${m[4]}）与目标所需的有氧基础（约 ${m[5]}）也有差距。${BEHIND_ENDS[m[6]]}`],
         [new RegExp(`^Your recent quality work \\(${P}\\) is off the ~${P}/km tempo your ${P}/km goal demands\\. (.+)$`), m =>
-            BEHIND_ENDS[m[4]] && `最近的强度课（${m[1]}）还够不上目标配速 ${m[3]} 所需的节奏跑配速（约 ${m[2]}）。${BEHIND_ENDS[m[4]]}`],
+            BEHIND_ENDS[m[4]] && `你最近的强度课（${m[1]}）还没有达到目标配速 ${m[3]} 所需的节奏跑配速（约 ${m[2]}）。${BEHIND_ENDS[m[4]]}`],
         [new RegExp(`^Your long runs \\(${P}\\) sit short of the ~${P}/km aerobic base your ${P}/km goal expects\\. (.+)$`), m =>
-            BEHIND_ENDS[m[4]] && `长距离（${m[1]}）离目标配速 ${m[3]} 所需的有氧基础（约 ${m[2]}）还差一截。${BEHIND_ENDS[m[4]]}`],
+            BEHIND_ENDS[m[4]] && `你的长距离（${m[1]}）与目标配速 ${m[3]} 所需的有氧基础（约 ${m[2]}）还有差距。${BEHIND_ENDS[m[4]]}`],
         [new RegExp(`^Your recent quality work \\(${P}\\) is quicker than the ~${P}/km tempo your ${P}/km goal demands(?:\\. You've (.+)|, and your long runs \\(${P}\\) sit at goal shape)?\\. (The goal .+|The work .+)$`), m => {
             const proof = m[4] && goalPaceProof(m[4]);
             if (!AHEAD_ENDS[m[6]] || (m[4] && !proof)) return '';
-            const also = proof ? `，而且 ${proof}` : m[5] ? `，长距离（${m[5]}）也到了目标该有的水平` : '';
-            return `最近的强度课（${m[1]}）比目标配速 ${m[3]} 所需的节奏跑配速（约 ${m[2]}）还快${also}。${AHEAD_ENDS[m[6]]}`;
+            const also = proof ? `，而且 ${proof}` : m[5] ? `，长距离（${m[5]}）也达到了目标所需的水平` : '';
+            return `你最近的强度课（${m[1]}）比目标配速 ${m[3]} 所需的节奏跑配速（约 ${m[2]}）更快${also}。${AHEAD_ENDS[m[6]]}`;
         }],
         [new RegExp(`^Your speed is ahead of the goal — recent quality work at ${P} is quicker than the ${P}/km tempo it demands\\. But the endurance to hold ${P}/km for the race distance isn't proven: no recent run has held goal pace for a meaningful distance, and your long runs \\(${P}\\) aren't yet at the ~${P}/km shape this goal expects\\. (.+)$`), m =>
-            MIXED_ENDS[m[6]] && `速度已经超过目标的要求：最近的强度课跑到 ${m[1]}，比所需的节奏跑配速 ${m[2]} 还快。但能不能用 ${m[3]} 跑完全程，现在还看不出来：最近没有哪次跑步用目标配速撑过足够长的距离，长距离（${m[4]}）也还没到目标该有的水平（约 ${m[5]}）。${MIXED_ENDS[m[6]]}`],
+            MIXED_ENDS[m[6]] && `你的速度已经超过目标的要求：最近的强度课跑到 ${m[1]}，比所需的节奏跑配速 ${m[2]} 更快。但你能否以 ${m[3]} 的配速跑完全程，还有待验证：你近期还没有以目标配速跑过足够长的距离，长距离（${m[4]}）也还没有达到目标所需的水平（约 ${m[5]}）。${MIXED_ENDS[m[6]]}`],
         [new RegExp(`^Your recent quality work \\(${P}\\) is where the plan expects it(?:, and you've (.+)|, and your long runs \\(${P}\\) sit at a sustainable aerobic shape)?\\. (Keep .+|The block .+)$`), m => {
             const proof = m[2] && goalPaceProof(m[2]);
             if (!ON_TRACK_ENDS[m[4]] || (m[2] && !proof)) return '';
-            const also = proof ? `，而且 ${proof}` : m[3] ? `，长距离（${m[3]}）也稳在能一直跑下去的有氧强度` : '';
-            return `最近的强度课（${m[1]}）正好在计划预期的水平${also}。${ON_TRACK_ENDS[m[4]]}`;
+            const also = proof ? `，而且 ${proof}` : m[3] ? `，长距离（${m[3]}）也保持在可持续的有氧强度` : '';
+            return `你最近的强度课（${m[1]}）符合计划的预期${also}。${ON_TRACK_ENDS[m[4]]}`;
         }],
     ];
 

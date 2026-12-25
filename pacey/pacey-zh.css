@@ -139,3 +139,14 @@ html:root:lang(zh):has(#pacey-dashboard-screen:not([hidden])) {
 :root:lang(zh) .pacey-collapse-trigger[aria-expanded="true"] .pacey-collapse-toggle::before {
     content: "收起";
 }
+
+/* A full date (2027年1月24日) stays on one line in the narrow goal tiles. */
+:root:lang(zh) .pacey-goal-stat:not(.pacey-goal-stat--full) .pacey-goal-stat-value {
+    white-space: nowrap;
+    letter-spacing: -0.02em;
+}
+
+/* Centred intro lines share their words evenly, with no lone last character. */
+:root:lang(zh) :is(.landing-hero-lede, .landing-hero-sub, .landing-hero-note) {
+    text-wrap: balance;
+}

@@ -11903,7 +11903,7 @@ document.addEventListener('DOMContentLoaded', function () {
             'pacey_profile_image_url', 'pacey_goal_mode', 'pacey_pace_reference',
             'pacey_race_recap_v1', 'pacey_race_history_v1', 'pacey_course_v1',
             'pacey_metrics_cache_v3', 'pacey_mileage_cache_v3',
-            'pacey_ai_radar_cache_v3', 'pacey_coach_plan_cache_v5', 'pacey_coach_prefs', 'pacey_coach_zh',
+            'pacey_ai_radar_cache_v3', 'pacey_coach_plan_cache_v5', 'pacey_coach_prefs', 'pacey_coach_zh', 'pacey_coach_zh_v2',
         ].forEach(key => localStorage.removeItem(key));
     }
 
