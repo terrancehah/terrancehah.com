@@ -1569,6 +1569,11 @@ dialog[open] { animation: q-reveal 0.24s ease-out; }
 .smith-types li { display: grid; grid-template-columns: 4.6em 1fr; gap: 8px; padding: 7px 0; font-size: var(--craft-fs-md); color: var(--craft-muted); }
 .smith-types li + li { border-top: 2px dashed rgb(27 20 15 / 0.15); }
 .smith-types b { font-family: var(--craft-font-title); font-weight: 400; font-size: var(--craft-fs-body); color: var(--craft-ink); }
+.smith-maker { padding: 10px 14px 2px; font-size: var(--craft-fs-md); color: var(--craft-muted); }
+.smith-maker p { margin: 0; line-height: 1.45; }
+.smith-maker .smith-maker-name { font-family: var(--craft-font-title); font-size: var(--craft-fs-xl); color: var(--craft-ink); }
+.smith-maker-links { display: flex; flex-wrap: wrap; column-gap: 20px; }
+.smith-maker-links a { display: inline-flex; align-items: center; min-height: 44px; color: var(--craft-ink); font-weight: 600; }
 .smith-credits { font-size: var(--craft-fs-sm); color: var(--craft-muted); }
 .smith-credits summary { cursor: pointer; font-weight: 600; line-height: 20px; padding: 12px 0; }
 .smith-credits ul { margin: 4px 0 0; padding-left: 18px; line-height: 1.6; }

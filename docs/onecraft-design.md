@@ -74,8 +74,10 @@ started by `renderShowcase()`), loaded only when that view opens. The mute-music
 button sits left of the zoom buttons, for relics only, and moves into the dialog with
 them. A new relic needs an instrumental recording that is free of copyright (CC0 or
 public domain, the performance as well as the piece) and suits its lore: no singing,
-never the original soundtrack, never chiptune. Mono AAC, about 64 kbps, a clean loop
+never a copy of the original soundtrack, never chiptune. Mono AAC, about 64 kbps, a clean loop
 near -21 dB. Credit it in `CREDITS.txt` and in its own `data-relic-credit` line.
+There is no music bar or outside player here: Terrance wants only the in-game tune and
+its mute button.
 
 ## Characters
 
