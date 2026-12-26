@@ -4,6 +4,8 @@
 import assert from 'node:assert/strict';
 import { finishOf, fightSummary, SUMMARY, SUMMARY_TAIL } from '../playground/onecraft-summary.js';
 import * as R from '../playground/onecraft-rules.js';
+import { existsSync } from 'node:fs';
+import { QUENCH_SCENES } from '../playground/onecraft-icons.js';
 import { PRESETS } from '../playground/onecraft-presets.js';
 
 let passed = 0;
@@ -118,6 +120,13 @@ test('rng function accepted; secondary clause appears for kill causes', () => {
 test('weapon name comes first in sentences', () => {
 	const r = fightSummary({ ...base, lang: 'en', won: true, finish: 'ultimate', rng: 1 });
 	assert.ok(r.headline.includes('Rusty Spoon'));
+});
+
+test('every quench scene belongs to a power and its picture is there', () => {
+	for (const [power, file] of Object.entries(QUENCH_SCENES)) {
+		assert.ok(R.TRAITS[power], power);
+		assert.ok(existsSync(new URL(`../playground/onecraft-fx/${file}`, import.meta.url)), file);
+	}
 });
 
 console.log(process.exitCode ? 'FAILED' : `ok: ${passed} tests passed`);

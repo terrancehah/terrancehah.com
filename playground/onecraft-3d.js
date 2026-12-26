@@ -11,6 +11,7 @@ import { swordOutline } from './onecraft-presets.js';
 import { ODDITIES } from './onecraft-oddities.js';
 import { glassPanes } from './onecraft-cutin.js';
 import { RelicScene, relicDisc } from './onecraft-relic-view.js';
+import { QUENCH_SCENES } from './onecraft-icons.js';
 
 const INK = 0x1b140f;
 const PAPER = 0xf1e6cf;
@@ -2390,11 +2391,11 @@ void main(){
 	}
 	lay(mc, m);
 	// Low fog creeping over the ground (a swamp's, say).
-	if (uFog > 0.5) {
+	if (uFog > 0.0) {
 		float fg = fbm(vec3(q.x * 1.6 - t * 0.06, q.y * 5.0, t * 0.04 + 3.0));
 		float fm = step(0.05, fg) * (1.0 - smoothstep(0.12, 0.42, uv.y));
-		lay(uFogCol, fm * 0.6);
-		lay(uInk, 0.25 * fm * (1.0 - smoothstep(0.0, 0.03, fg - 0.05)));
+		lay(uFogCol, fm * 0.6 * uFog);
+		lay(uInk, 0.25 * fm * uFog * (1.0 - smoothstep(0.0, 0.03, fg - 0.05)));
 	}
 	// The see-through layer of moving things, for over a baked still.
 	if (uMode > 1.5) { gl_FragColor = ov; return; }
@@ -2824,7 +2825,9 @@ export class WeaponView {
 			if (this.painted) this.painted.dirty = true;
 			// Its own scene, once the picture has loaded; the golden scene until then
 			// (and if it fails).
-			const own = ODDITIES[record.oddity]?.scene || null;
+			// A power with a picture of its own shows that, its snow, embers or bubbles still over it.
+			const quench = !record.oddity && QUENCH_SCENES[record.trait];
+			const own = quench ? { image: quench, aspect: 0.8 } : ODDITIES[record.oddity]?.scene || null;
 			// Now and then a sharp glint slides up a relic's cutting edge.
 			this.glint = null;
 			if (ud.edgePath.length) {
@@ -2833,7 +2836,13 @@ export class WeaponView {
 				this.weapon.add(s);
 				this.glint = { sprite: s, t: -1.2, size: ud.length * 0.16 };
 			}
-			this.relicScene?.set(own).then((ok) => { if (this.painted && this.record === record) this.painted.group.visible = !ok && !!BACKDROPS[this.painted.key]; });
+			this.relicScene?.set(own).then((ok) => {
+				if (!this.painted || this.record !== record) return;
+				this.painted.group.visible = (!ok || !!quench) && !!BACKDROPS[this.painted.key];
+				this.painted.show.visible = !ok;
+				const fog = this.painted.live.uniforms.uFog;
+				if (fog.value) fog.value = ok ? 0.35 : 1; // thinner over a picture
+			});
 		}
 		this.frame();
 	}

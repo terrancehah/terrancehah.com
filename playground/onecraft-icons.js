@@ -29,3 +29,11 @@ export const BLESSING_ICON = {
 
 // Every icon shares one ink line; cls sets its size in the stylesheet.
 export const inkIcon = (art, cls) => `<svg class="${cls}" viewBox="0 0 32 32" aria-hidden="true"><g stroke="#1B140F" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round">${art}</g></svg>`;
+
+// The painted scene behind a weapon with this power (weapon view and share
+// card), in onecraft-fx/. A power without one keeps its drawn backdrop.
+export const QUENCH_SCENES = {
+	frostbite: 'quench-frostbite.webp',
+	fiery: 'quench-fiery.webp',
+	venom: 'quench-venom.webp',
+};

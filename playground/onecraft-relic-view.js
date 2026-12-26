@@ -57,7 +57,7 @@ float snoise(vec3 v){
 }`;
 
 const RELIC_BG_FRAG = `
-uniform sampler2D uTex; uniform float uAspect, uImg;
+uniform sampler2D uTex; uniform float uAspect, uImg, uSoft;
 varying vec2 vUv;
 vec2 cover(vec2 uv, float a, float img) {
 	return a > img ? vec2(uv.x, 0.5 + (uv.y - 0.5) * img / a) : vec2(0.5 + (uv.x - 0.5) * a / img, uv.y);
@@ -66,7 +66,8 @@ void main(){
 	vec3 col = texture2D(uTex, cover(vUv, uAspect, uImg)).rgb;
 	// Brightened and lifted toward the cream paper, so the scene sits light
 	// behind the dark weapon; only a faint darkening at the far corners.
-	col = mix(col * 1.25, vec3(0.98, 0.95, 0.88), 0.18);
+	// A quench scene (uSoft) is quieter than a relic's.
+	col = mix(col * mix(1.25, 1.06, uSoft), vec3(0.98, 0.95, 0.88), mix(0.18, 0.36, uSoft));
 	float v = length((vUv - 0.5) * vec2(1.0, 1.2));
 	col = mix(col, col * 0.94, smoothstep(0.6, 0.95, v));
 	gl_FragColor = vec4(col, 1.0);
@@ -323,7 +324,7 @@ export class RelicScene {
 		this.plane = new THREE.PlaneGeometry(2, 2);
 		this.quad = new THREE.PlaneGeometry(1, 1);
 		this.bg = new THREE.ShaderMaterial({
-			uniforms: { uTex: { value: null }, uAspect: { value: 1 }, uImg: { value: 0.8 } },
+			uniforms: { uTex: { value: null }, uAspect: { value: 1 }, uImg: { value: 0.8 }, uSoft: { value: 0 } },
 			vertexShader: BACKDROP_VERT, fragmentShader: RELIC_BG_FRAG, depthWrite: false, depthTest: false,
 		});
 		this.rays = new THREE.ShaderMaterial({
@@ -348,7 +349,8 @@ export class RelicScene {
 		this.caustics = sheet(this.water, -100.5);
 		this.pieces = new THREE.Group();
 		this.group = new THREE.Group();
-		this.group.add(sheet(this.bg, -101), this.caustics, sheet(this.rays, 50), this.pieces); // rays over the weapon too
+		this.beam = sheet(this.rays, 50); // over the weapon too
+		this.group.add(sheet(this.bg, -101), this.caustics, this.beam, this.pieces);
 		this.group.visible = false;
 		this.file = this.shown = this.pending = null;
 		this.textures = new Map(); // the ones made here, ours to free
@@ -367,7 +369,8 @@ export class RelicScene {
 		this.rushing = false;
 	}
 
-	// scene: an oddity's scene ({ image, aspect, rays, fall }) or null to hide.
+	// scene: an oddity's scene ({ image, aspect, rays, fall }), a quench scene
+	// (just { image, aspect }: no beam, no pieces) or null to hide.
 	// Resolves true once its picture is showing.
 	set(scene) {
 		if (!scene) {
@@ -376,7 +379,8 @@ export class RelicScene {
 			this.clearPieces();
 			return Promise.resolve(false);
 		}
-		const u = this.rays.uniforms, r = scene.rays;
+		const u = this.rays.uniforms, r = scene.rays || this.ray;
+		this.beam.visible = !!scene.rays;
 		this.ray = r;
 		this.img = this.bg.uniforms.uImg.value = u.uImg.value = scene.aspect;
 		u.uFrom.value.set(...r.from);
@@ -400,6 +404,7 @@ export class RelicScene {
 				tex.colorSpace = THREE.SRGBColorSpace;
 				this.bg.uniforms.uTex.value?.dispose();
 				this.bg.uniforms.uTex.value = tex;
+				this.bg.uniforms.uSoft.value = scene.rays ? 0 : 1;
 				this.shown = file;
 				this.group.visible = this.pieces.visible = true;
 				settle(true);

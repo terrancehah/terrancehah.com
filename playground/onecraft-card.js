@@ -4,7 +4,7 @@
 import { TYPES, bounds, rate } from './onecraft-shape.js';
 import { TRAITS, RARITY, ODDITY_BONUSES, BLESSINGS, MATERIALS } from './onecraft-rules.js';
 import { t, nm, getLang } from './onecraft-i18n.js';
-import { POWER_ICON, inkIcon } from './onecraft-icons.js';
+import { POWER_ICON, QUENCH_SCENES, inkIcon } from './onecraft-icons.js';
 
 // The card's fonts have no Chinese glyphs: in Chinese, a system face follows.
 const CJK = '"PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei"';
@@ -186,8 +186,9 @@ function meter(ctx, x, y, label, value, w = 380) {
 
 // The game's quench stamp (.power-stamp): a double inked frame, tilted, with
 // the power's icon, its name and the rarity, in the rarity's one ink.
+// slip: on its own slip of paper, over a picture.
 const STAMP_INK = { common: '#67635d', rare: '#2f4ba0', legendary: '#6b3fa0', unique: '#8a5f0c' };
-async function powerStamp(ctx, x, y, trait, grade, maxW) {
+async function powerStamp(ctx, x, y, trait, grade, maxW, slip) {
 	const ink = STAMP_INK[grade];
 	const icon = new Image();
 // One ink, by the same rules as .stamp-ink .power-icon in the stylesheet.
@@ -230,9 +231,32 @@ async function powerStamp(ctx, x, y, trait, grade, maxW) {
 	ctx.translate(x + (w * k) / 2, y);
 	ctx.rotate(-0.1);
 	ctx.scale(k, k);
+	if (slip) inkBox(ctx, -w / 2 - 16, -h / 2 - 14, w + 32, h + 28, 21, C.sheet, 6);
 	if (grade === 'unique') { ctx.shadowColor = 'rgba(255, 205, 90, 0.95)'; ctx.shadowBlur = 36; }
 	ctx.drawImage(cv, -w / 2, -h / 2);
 	ctx.restore();
+}
+
+// A power's own scene in an inked panel, paler behind the weapon at hx, hy.
+// False when the power has none, or it didn't load.
+async function quenchScene(ctx, weapon, W, hx, hy) {
+	const file = !weapon.oddity && QUENCH_SCENES[weapon.trait];
+	if (!file) return false;
+	const pic = new Image();
+	pic.src = new URL(`./onecraft-fx/${file}`, import.meta.url).href;
+	try { await pic.decode(); } catch { return false; }
+	const x = 74, y = 168, w = W - 160, h = 716, sh = (pic.width * h) / w;
+	ctx.drawImage(pic, 0, (pic.height - sh) * 0.72, pic.width, sh, x, y, w, h);
+	const pale = ctx.createRadialGradient(hx, hy, 40, hx, hy, 380);
+	pale.addColorStop(0, 'rgba(255, 252, 240, 0.75)');
+	pale.addColorStop(1, 'rgba(255, 252, 240, 0)');
+	ctx.fillStyle = pale;
+	ctx.fillRect(x, y, w, h);
+	ctx.strokeStyle = C.ink;
+	ctx.lineWidth = 5;
+	wobblyRect(ctx, x, y, w, h, 5);
+	ctx.stroke();
+	return true;
 }
 
 export async function drawCard(weapon, snapshot, { result = null } = {}) {
@@ -298,9 +322,10 @@ export async function drawCard(weapon, snapshot, { result = null } = {}) {
 	ctx.lineTo(W - 100, 144);
 	ctx.stroke();
 
-	// Hero: the forged weapon on an ink burst.
+	// Hero: the forged weapon in its power's scene, or on an ink burst.
 	const hx = 690, hy = 512;
-	aura(ctx, hx, hy, 325, accent);
+	const scene = await quenchScene(ctx, weapon, W, hx, hy);
+	if (!scene) aura(ctx, hx, hy, 325, accent);
 	// The snapshot keeps its own shape (1080 × 1350), centred on the aura.
 	if (snapshot) ctx.drawImage(snapshot, hx - 394, hy - 493, 788, 986);
 
@@ -333,7 +358,7 @@ export async function drawCard(weapon, snapshot, { result = null } = {}) {
 	ctx.restore();
 
 	// The power and its rarity: the quench stamp, in the top-left corner.
-	if (trait) await powerStamp(ctx, weapon.oddity ? 100 : 80, 252, weapon.trait, weapon.oddity ? 'unique' : RARITY[weapon.rarity] ? weapon.rarity : 'common', 400);
+	if (trait) await powerStamp(ctx, weapon.oddity ? 100 : 80, 252, weapon.trait, weapon.oddity ? 'unique' : RARITY[weapon.rarity] ? weapon.rarity : 'common', 400, scene);
 
 	// Name and type (not the fighter: that changes from duel to duel).
 	ctx.textAlign = 'left';

@@ -31,7 +31,8 @@ Terrance's approval.**
 - The rarity sets the ink: common grey, rare blue, legendary purple, a relic
   ("1 of 1") gold.
 - The quench stamp sits on a slip of paper over the dark smithy, and prints
-  straight onto the cards. A grain mask gives it worn ink.
+  straight onto the cards. On a share card with a painted scene it gets the slip too.
+  A grain mask gives it worn ink.
 - Duel and ranking lists use the small flat label instead (`.rarity-badge`).
 
 ## Icons
@@ -68,6 +69,19 @@ the roll landed. Its zones come from `RARITY` and `STRENGTH` in
 The corner button on the weapon view opens it nearly full screen (`.view-modal`).
 The live stage itself moves into the dialog and back (`expandShowcase()`), so it
 keeps its zoom and angle. The same button, a tap outside, Escape or Back closes it.
+
+## Quench scenes
+
+A power can have a painted scene (`QUENCH_SCENES` in `onecraft-icons.js`, pictures in
+`onecraft-fx/quench-<power>.webp`), shown behind its weapons in the weapon view and in
+a framed panel on the share card. The power's snow, embers or bubbles still move over
+it. A power without one, or whose picture fails to load, keeps its drawn backdrop.
+
+They must stay plainer than a relic's scene: an ordinary place anyone could walk to,
+three or four colours, flat ground in the lower third, scenery only at the far edges,
+an empty middle. No light beams, landmarks, buildings, sun or moon. Portrait 4:5.
+
+## Relic music
 
 A relic's weapon view plays its own tune (`scene.music` in `onecraft-oddities.js`,
 started by `renderShowcase()`), loaded only when that view opens. The mute-music
