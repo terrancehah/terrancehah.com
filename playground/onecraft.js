@@ -403,7 +403,8 @@ function show(name, { still = false } = {}) {
 	// The crowd only murmurs while you're in the arena.
 	if (name !== 'arena') sfx.stop('crowd-ambience');
 	// Music: a calm tune in the forge hall, the battle theme in the arena,
-	// none elsewhere (the result screen plays its own short fanfare).
+	// none elsewhere (the result screen plays its own short fanfare, and a relic's
+	// weapon view its own tune: see renderShowcase).
 	// A loss crossfades the battle theme into the defeat tune on the result screen (wins keep the fanfare).
 	const lost = name === 'result' && document.querySelector('[data-screen="result"]')?.classList.contains('is-loss');
 	sfx.music(lost ? 'music-defeat' : name === 'home' ? 'music-hall' : name === 'arena' ? 'music-battle' : name === 'fighter' ? 'music-inn' : null, { volume: name === 'home' ? 0.16 : name === 'fighter' ? 0.14 : 0.2 });
@@ -1867,10 +1868,12 @@ let skipForge = null; // ends it, whichever part it's in
 // This also hands it the forge's latest work: after a change of material the
 // draft is the same object, so the scene would otherwise keep the old weapon.
 function readyQuench() {
+	if (blessView) blessView.record = null; // the blessing scene builds it afresh too
 	try {
 		const view = ensureQuenchView();
 		if (!view) return;
-		if (!draft.roll && !view.busy) view.setWeapon(draft, { cooled: !!draft.trait });
+		// (A re-quench still waiting for its choice goes on showing its new power.)
+		if (!view.busy) view.setWeapon(draft.roll ? { ...draft, ...draft.roll } : draft, { cooled: !!draft.trait });
 		mod3d.preloadSmithy().then(() => stage.renderer.compile(view.scene, view.camera)).catch((err) => console.warn(err));
 	} catch (err) { console.warn(err); }
 }
@@ -2477,6 +2480,10 @@ function renderShowcase(w, remount = true) {
 	$('kit').innerHTML = kitChips(w);
 	$('fight-numbers').innerHTML = fightNumbers(w);
 	$('kit-details').innerHTML = kitDetails(w) + (isNew ? '' : `<h3>${tx('kit.record')}</h3><p>${tx('kit.winsLosses', { w: w.wins || 0, l: w.losses || 0 })}</p>`);
+	// A relic has its own tune here, and a button to mute it.
+	const tune = ODDITIES[w.oddity]?.scene?.music || null;
+	sfx.music(tune, { volume: 0.18 });
+	$('showcase-music').hidden = !tune;
 	if (remount) mount3d($('showcase-stage'), showcaseView, () => current === 'showcase' && showcaseView.setWeapon(w), $('showcase-fallback'));
 }
 
@@ -2731,7 +2738,7 @@ function runFight() {
 			// (A killing blow runs its own cinematic in the view: hit-stop, slow motion, punch-in.)
 			if (stage && !reducedMotion() && !arenaView?.finishing?.()) stage.timeScale = 0.3;
 			// The ring celebrates first (orbit, confetti or rubbish, victory music),
-			// the stamp ends it, then the arena blurs into the result. It waits for the cinematic.
+			// then the arena blurs and the stamp ends it. It waits for the cinematic.
 			const begin = () => {
 				if (current !== 'arena') return;
 				updateHud();
@@ -2932,10 +2939,11 @@ function stopSettle() {
 	settle = null;
 }
 
-// Timeline (ms): 0 KO + victory audio + orbit + confetti/rubbish; STAMP_AT the
-// stamp slams and the music cuts; stamp + BLUR_AFTER the blur starts; END_AFTER
-// after the stamp the result screen takes over (reduced motion: no blur, short).
-const SETTLE_STAMP_AT = 5000, SETTLE_BLUR_AFTER = 2000, SETTLE_END_AFTER = 2800;
+// Timeline (ms): 0 KO + victory audio + orbit + confetti/rubbish; the arena blurs
+// BLUR_BEFORE ahead of the stamp (its fade takes 600); STAMP_AT the stamp slams
+// onto the blurred arena and the music cuts; END_AFTER after the stamp the result
+// screen takes over (reduced motion: no blur, short).
+const SETTLE_STAMP_AT = 5000, SETTLE_BLUR_BEFORE = 700, SETTLE_END_AFTER = 2800;
 function startSettle(won, winnerSide) {
 	stopSettle();
 	settle = { el: null, raf: 0, timers: [] };
@@ -2967,8 +2975,8 @@ function startSettle(won, winnerSide) {
 		sfx.stop('music-victory', { fade: 0.6 });
 		sfx.stop('crowd-roar', { fade: 0.4 });
 	}, stampAt);
-	// The blur is the transition: it hands the arena over to the result screen.
-	if (!calm) later(() => document.querySelector('[data-bind="arena-stage"]')?.classList.add('is-settling'), stampAt + SETTLE_BLUR_AFTER);
+	// The blur comes first, so the stamp lands sharp on a soft arena.
+	if (!calm) later(() => document.querySelector('[data-bind="arena-stage"]')?.classList.add('is-settling'), stampAt - SETTLE_BLUR_BEFORE);
 	later(() => current === 'arena' && settle.onEnd?.(), stampAt + (calm ? 800 : SETTLE_END_AFTER));
 }
 

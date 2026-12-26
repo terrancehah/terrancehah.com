@@ -670,7 +670,7 @@ export function buildWeapon(record) {
 	if (haftGeo) group.add(inked(haftGeo, mat, ink));
 	for (const g of rodGeos) group.add(inked(g, mat, ink));
 	group.userData = {
-		analysis: a, bands, length: yMax - yMin, yMin, yMax, tipY, mat, P, swell, bowString, bowGrip, geos: [geo, haftGeo, ...rodGeos].filter(Boolean), edgePath, edges, edgeSide,
+		analysis: a, bands, isBow, length: yMax - yMin, yMin, yMax, tipY, mat, P, swell, bowString, bowGrip, geos: [geo, haftGeo, ...rodGeos].filter(Boolean), edgePath, edges, edgeSide,
 		rarity: record.type === 'oddity' && record.trait ? 'legendary' : record.rarity || 'common',
 		// Local +Y is the axis; on the sheet the axis was (ax.x, ax.y) with y down.
 		sheetAngle: Math.atan2(-a.axis.x, -a.axis.y),
@@ -1404,7 +1404,7 @@ function viewSdf(pts, eye, centre, right, upv, fwd, margin, range, tex) {
 		const y = box.y + ((j + 0.5) / H) * box.h;
 		for (let i = 0; i < W; i++) {
 			const x = box.x + ((i + 0.5) / W) * box.w;
-			let best = Infinity, inside = false, bt = 0;
+			let best = Infinity, inside = false, bt = 0, cord = Infinity;
 			for (let a = 0, b = n - 1; a < n; b = a++) {
 				const p = sil[a], r = sil[b];
 				if (p.y > y !== r.y > y && x < ((r.x - p.x) * (y - p.y)) / (r.y - p.y) + p.x) inside = !inside;
@@ -1412,9 +1412,10 @@ function viewSdf(pts, eye, centre, right, upv, fwd, margin, range, tex) {
 				const k = Math.max(0, Math.min(1, ((x - p.x) * dx + (y - p.y) * dy) / (dx * dx + dy * dy || 1)));
 				const ex = p.x + k * dx - x, ey = p.y + k * dy - y;
 				const d2 = ex * ex + ey * ey;
+				if (pts[a].string && pts[b].string) { cord = Math.min(cord, d2); continue; } // no aura round a bow's string
 				if (d2 < best) { best = d2; bt = p.t + (r.t - p.t) * k; }
 			}
-			const d = Math.sqrt(best) * (inside ? -1 : 1);
+			const d = Math.sqrt(best) * (inside && best <= cord ? -1 : 1); // (the string itself counts as open air)
 			const o = (j * W + i) * 2;
 			data[o] = Math.round(clamp((d / range) * 0.5 + 0.5, 0, 1) * 255);
 			data[o + 1] = Math.round(clamp(bt, 0, 1) * 255);
@@ -1422,6 +1423,21 @@ function viewSdf(pts, eye, centre, right, upv, fwd, margin, range, tex) {
 	}
 	tex.needsUpdate = true;
 	return { tex, box };
+}
+
+// A bow string's loose end can fall just outside its lasso: any short stretch of
+// outline (up to `most` long) with string on both sides is string as well.
+function closeString(edge, most) {
+	const n = edge.length, first = edge.findIndex((p) => p.string);
+	if (first < 0) return;
+	let run = [], len = 0;
+	for (let i = 1; i <= n; i++) {
+		const p = edge[(first + i) % n], was = edge[(first + i - 1) % n];
+		len += Math.hypot(p.x - was.x, p.y - was.y);
+		if (!p.string) { run.push(p); continue; }
+		if (run.length && len <= most) for (const q of run) q.string = true;
+		run = []; len = 0;
+	}
 }
 
 // Half-thickness (z) of the built weapon near each outline point, read off
@@ -1635,9 +1651,20 @@ class Ambient {
 		// the power moves with the weapon in every view (forge, carousel,
 		// arena, armory) whatever it is parented to or scaled by.
 		const bands = ud.bands || partBands(a, P);
+		// A bow's head part is its string: its power sits on the limbs and grip
+		// instead, and nothing rises off the string.
+		const bow = !!ud.isBow;
 		const shapeHead = bands.headStart;
-		this.edge = a.local.map((q) => ({ x: q.u / P, y: q.v / P, t: (q.v - a.vMin) / a.L }));
-		this.head = this.edge.filter((p) => partOf(a, bands, p.x * P, p.y * P) === 'head');
+		this.edge = a.local.map((q) => ({ x: q.u / P, y: q.v / P, t: (q.v - a.vMin) / a.L, string: bow && partOf(a, bands, q.u, q.v) === 'head' }));
+		if (bow) closeString(this.edge, S * 0.08);
+		const onString = (x, y) => {
+			if (!bow) return false;
+			let best = null, bd = Infinity;
+			for (const p of this.edge) { const d = (p.x - x) ** 2 + (p.y - y) ** 2; if (d < bd) { bd = d; best = p; } }
+			return best.string;
+		};
+		const powered = (x, y) => (bow ? !onString(x, y) : partOf(a, bands, x * P, y * P) === 'head');
+		this.head = this.edge.filter((p) => powered(p.x, p.y));
 		if (this.head.length < 4) this.head = this.edge.filter((p) => p.t >= shapeHead);
 		if (this.head.length < 4) this.head = this.edge.filter((p) => p.t > 0.6);
 		this.top = Math.max(...this.edge.map((p) => p.y));
@@ -1662,7 +1689,7 @@ class Ambient {
 			const stride = Math.max(1, Math.floor(pos.count / 500));
 			for (let v = 0; v < pos.count; v += stride) {
 				const x = pos.getX(v), y = pos.getY(v);
-				if (partOf(a, bands, x * P, y * P) !== 'head') continue;
+				if (!powered(x, y)) continue;
 				mh.x0 = Math.min(mh.x0, x); mh.x1 = Math.max(mh.x1, x); mh.y0 = Math.min(mh.y0, y); mh.y1 = Math.max(mh.y1, y);
 			}
 		}
@@ -1684,8 +1711,8 @@ class Ambient {
 			const stride = Math.max(1, Math.floor(pos.count / 700));
 			for (let v = 0; v < pos.count; v += stride) {
 				const q = new THREE.Vector3(pos.getX(v), pos.getY(v), pos.getZ(v)), e = { mesh, p: q };
-				this.surf.all.push(e);
-				if (partOf(a, bands, q.x * P, q.y * P) === 'head') { this.surf.head.push(e); hx += q.x; hy += q.y; hn++; }
+				if (!onString(q.x, q.y)) this.surf.all.push(e);
+				if (powered(q.x, q.y)) { this.surf.head.push(e); hx += q.x; hy += q.y; hn++; }
 			}
 		}
 		if (!this.surf.head.length) this.surf.head = this.surf.all;
@@ -1718,7 +1745,7 @@ class Ambient {
 			const step = Math.max(1, Math.ceil(this.edge.length / 96));
 			const thin = this.edge.filter((_, i) => i % step === 0);
 			const hs = edgeThickness(weapon, thin, S);
-			this.sil = thin.map((p, i) => ({ x: p.x, y: p.y, t: p.t, h: hs[i] }));
+			this.sil = thin.map((p, i) => ({ x: p.x, y: p.y, t: p.t, h: hs[i], string: p.string }));
 			this.view = new THREE.Vector3(0, 0, 1);
 			this.right = new THREE.Vector3(1, 0, 0);
 			this.upv = new THREE.Vector3(0, 1, 0);
@@ -1731,7 +1758,7 @@ class Ambient {
 				uniforms: {
 					uSdf: { value: this.sdfTex }, uBox: { value: new THREE.Vector4(box.x, box.y, box.w, box.h) }, uRange: { value: margin },
 					uTime: { value: 0 }, uSpeed: { value: au.speed }, uScale: { value: au.scale / S }, uRise: { value: au.rise * this.F * 0.6 }, uBand: { value: au.band * S * bandK },
-					uLine: { value: 0.008 * S }, uHead: { value: au.whole ? -1 : shapeHead },
+					uLine: { value: 0.008 * S }, uHead: { value: au.whole || bow ? -1 : shapeHead },
 					uRight: { value: new THREE.Vector3(1, 0, 0) }, uUpv: { value: new THREE.Vector3(0, 1, 0) }, uCentre: { value: new THREE.Vector3(0, this.headY, 0) },
 					uPulse: { value: 0 }, uFlick: { value: 0 }, uUp: { value: new THREE.Vector2(0, 1) },
 					uC1: { value: col3(au.tones[0]) }, uC2: { value: col3(au.tones[1]) }, uC3: { value: col3(au.tones[2]) },
@@ -6341,6 +6368,12 @@ export class ArenaView {
 		this.trailT[i] = 0;
 		this.sprite(tip, look[0], { ...look[1], soft: true });
 	}
+	// Where a power's motes leave the weapon: its tip, or for a bow (whose tip
+	// line runs through the string's side) anywhere on its limbs and grip.
+	moteAt(i, tip) {
+		const a = this.weapons[i]?.userData.isBow && this.ambients?.[i];
+		return a ? a.anchor() : tip;
+	}
 	// Cartoon dizzy stars circling the head of whoever is staggered.
 	stepDizzy(dt) {
 		if (!this.fight) return;
@@ -8792,8 +8825,8 @@ export class ArenaView {
 				const swinging = !over && !this.drops[i] && this.weapons[i].visible !== false && !(cine && cine.state !== 'act') && (mine && cine.move ? !!cine.trail : fi.phase === 'swing' || (fi.phase === 'windup' && t > 0.85) || (mine && !!cine.trail));
 				const tip = this.tipOf(i), mid = this.tipOf(i, 0.45);
 				this.trails[i].push(this.sweepOf(i), mid, swinging);
-				if (swinging && this.colours[i] && Math.random() < 0.7) this.fx.shed(tip, this.colours[i]);
-				this.weaponTrail(i, tip, swinging, dt);
+				if (swinging && this.colours[i] && Math.random() < 0.7) this.fx.shed(this.moteAt(i, tip), this.colours[i]);
+				this.weaponTrail(i, this.moteAt(i, tip), swinging, dt);
 				let tint = null, amount = 0;
 				if (frozen) [tint, amount] = [new THREE.Color(0x9fc4ff), 0.7];
 				else if (fi.burn > 0) [tint, amount] = [new THREE.Color(0xff8a3c), 0.3 + 0.2 * Math.sin(this.time * 20)];
@@ -8830,8 +8863,8 @@ export class ArenaView {
 				const swinging = fi.phase === 'swing' || (fi.phase === 'windup' && t > 0.85);
 				const tip = this.tipOf(i), mid = this.tipOf(i, 0.45);
 				this.trails[i].push(this.sweepOf(i), mid, swinging);
-				if (swinging && this.colours[i] && Math.random() < 0.7) this.fx.shed(tip, this.colours[i]);
-				this.weaponTrail(i, tip, swinging, dt);
+				if (swinging && this.colours[i] && Math.random() < 0.7) this.fx.shed(this.moteAt(i, tip), this.colours[i]);
+				this.weaponTrail(i, this.moteAt(i, tip), swinging, dt);
 			} else this.trails[i].push(null, null, false);
 			// Status tint.
 			const c = ud.base.clone();

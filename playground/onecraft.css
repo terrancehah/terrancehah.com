@@ -1609,6 +1609,7 @@ dialog[open] { animation: q-reveal 0.24s ease-out; }
 .hall-stage .audio-btns .mute-btn { position: static; }
 .music-btn .spk { fill: none; }
 .music-btn circle.spk { fill: currentColor; }
+.zoom-controls .music-btn[hidden] { display: none; }
 
 /* Speed and skip, in the arena's bottom-right corner. */
 .fight-btns { position: absolute; right: 8px; bottom: 8px; z-index: 4; display: flex; gap: 8px; }
@@ -1847,7 +1848,7 @@ dialog[open] { animation: q-reveal 0.24s ease-out; }
 /* ------------------------------ settlement: the result stamp, enlarged --- */
 
 /* Same markup and look as the result screen's stamp (.result-stamp, its
-   rotation and colours), slammed onto the sharp arena, scaled up as far as
+   rotation and colours), slammed onto the blurred arena, scaled up as far as
    the scene is wide (--fit, set in settleStamp). */
 .settle .settle-result-stamp {
 	position: absolute; left: 50%; top: 46%; margin: 0;

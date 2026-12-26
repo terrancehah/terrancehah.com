@@ -69,6 +69,14 @@ The corner button on the weapon view opens it nearly full screen (`.view-modal`)
 The live stage itself moves into the dialog and back (`expandShowcase()`), so it
 keeps its zoom and angle. The same button, a tap outside, Escape or Back closes it.
 
+A relic's weapon view plays its own tune (`scene.music` in `onecraft-oddities.js`,
+started by `renderShowcase()`), loaded only when that view opens. The mute-music
+button sits left of the zoom buttons, for relics only, and moves into the dialog with
+them. A new relic needs an instrumental recording that is free of copyright (CC0 or
+public domain, the performance as well as the piece) and suits its lore: no singing,
+never the original soundtrack, never chiptune. Mono AAC, about 64 kbps, a clean loop
+near -21 dB. Credit it in `CREDITS.txt` and in its own `data-relic-credit` line.
+
 ## Characters
 
 - The five fighters are KayKit models. The smith, the six blessers and most of the crowd
@@ -78,6 +86,13 @@ keeps its zoom and angle. The same button, a tap outside, Escape or Back closes 
 - `TOWNSFOLK` lists the crowd. Each crowd model is merged into one mesh to keep phones fast.
 - Each fighter has their own wordless voice: `shout-`, `hurt-` and `fall-<fighter>`. Each
   blesser has their own `bless-<blesser>` sound. No spoken words.
+
+## Where a power's particles start
+
+`Ambient` starts them on the weapon's head part, or its whole surface for some powers.
+A bow is the exception: its head part is the string, so its particles, strokes and aura
+keep to the limbs and grip. Changing parts in the forge rebuilds the quench and blessing
+scenes (`readyQuench()`), so the particles follow the new parts.
 
 ## The losing fall
 

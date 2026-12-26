@@ -111,3 +111,21 @@ hit-sword, hit-sword-crit, hit-mace, hit-mace-crit, hit-axe, hit-axe-crit (-1, -
                unarmored takes for hits, armored takes for crits; axe layers sword + hammer (mono AAC)
                https://opengameart.org/content/fleshy-fight-sounds
                License: OGA-BY 3.0 (attribution required)
+
+Relic weapon views: instrumental recordings, all free of copyright (mono AAC; cut at a
+pause to loop, quiet and loud passages evened out, levelled):
+music-relic-1  <- Beethoven, Symphony No. 3 "Eroica", 2nd movement (Marcia funebre), opening, Musopen
+               https://archive.org/details/MusopenCollectionAsFlac
+               License: Public Domain Mark 1.0
+music-relic-2  <- "Forget Me Not" by Kistol (looped version)
+               https://opengameart.org/content/forget-me-not
+               License: CC0 1.0 (public domain)
+music-relic-3  <- "Asianoriental2" by Tozan (first part)
+               https://opengameart.org/content/asianoriental2
+               License: CC0 1.0 (public domain)
+music-relic-4  <- Bach, The Well-Tempered Clavier Book 1, Prelude No. 22 in B-flat minor, BWV 867, Kimiko Ishizaka
+               https://archive.org/details/bach-well-tempered-clavier-book-1
+               License: CC0 1.0 (public domain)
+music-relic-5  <- Chopin, Nocturne in E-flat major, Op. 9 No. 2 (opening), Musopen
+               https://archive.org/details/musopen-chopin
+               License: CC0 1.0 (public domain)

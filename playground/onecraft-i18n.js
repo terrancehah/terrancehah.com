@@ -515,6 +515,7 @@ const STRINGS = {
 	'credit.steam': [null, '蒸汽：'],
 	'credit.paper': [null, '纸张纹理：'],
 	'credit.music': [null, '音乐：'],
+	'credit.relicMusic': [null, '它的音乐：'],
 	'credit.font': [null, '漫画字体：'],
 	'credit.fontZhShout': [null, '中文喊话字体：'],
 	'credit.fontZhText': [null, '中文正文字体：'],

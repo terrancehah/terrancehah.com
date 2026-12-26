@@ -98,7 +98,7 @@ export const ODDITIES = {
 		// its width at each end). fall: which drop this is (kind, in
 		// onecraft-relic-view.js) and where the picture's floor, flower bed, sea
 		// or moon are, in the same space. disc: the art inside its ring.
-		scene: { image: 'relic-buster.webp', aspect: 1122 / 1402, rays: { from: [0.25, 1.02], to: [0.62, 0.33], w0: 0.07, w1: 0.2 }, fall: { kind: 'buster', floor: [0.14, 0.3], bed: [0.22, 0.08, 0.96, 0.27] }, disc: 'buster' },
+		scene: { image: 'relic-buster.webp', music: 'music-relic-1', aspect: 1122 / 1402, rays: { from: [0.25, 1.02], to: [0.62, 0.33], w0: 0.07, w1: 0.2 }, fall: { kind: 'buster', floor: [0.14, 0.3], bed: [0.22, 0.08, 0.96, 0.27] }, disc: 'buster' },
 		signature: { name: 'Braver', verb: 'BRAVER!', every: 5, mul: 1.6 },
 		// How close a drawing must be (lower is closer), the width/length band
 		// its blade must fall in, and how clipped its point must be (an even
@@ -144,7 +144,7 @@ export const ODDITIES = {
 			],
 			edge: [[205, 412], [205, 146], [262, 142], [262, 74]],
 		},
-		scene: { image: 'relic-2.webp', aspect: 1122 / 1402, rays: { from: [0.08, 1.02], to: [0.58, 0.25], w0: 0.11, w1: 0.2 }, fall: { kind: 'kingdomKey', floor: [0.07, 0.24], sea: [0.42, 0.33, 0.74, 0.44] }, disc: 'kingdomKey' },
+		scene: { image: 'relic-2.webp', music: 'music-relic-2', aspect: 1122 / 1402, rays: { from: [0.08, 1.02], to: [0.58, 0.25], w0: 0.11, w1: 0.2 }, fall: { kind: 'kingdomKey', floor: [0.07, 0.24], sea: [0.42, 0.33, 0.74, 0.44] }, disc: 'kingdomKey' },
 		signature: { name: 'Ragnarok', verb: 'RAGNAROK!', every: 5, mul: 1.6 },
 		// Matching: the shape's parts do most of the work (see keyOf), so the
 		// overall score can be looser than the Buster's.
@@ -182,7 +182,7 @@ export const ODDITIES = {
 			],
 			edge: [[207, 500], [207, 140], [215, 116], [215, 62]],
 		},
-		scene: { image: 'relic-3.webp', aspect: 1122 / 1402, rays: { from: [0.17, 1.02], to: [0.55, 0.16], w0: 0.1, w1: 0.28 }, fall: { kind: 'ruyi', floor: [0.08, 0.2] }, disc: 'ruyi' },
+		scene: { image: 'relic-3.webp', music: 'music-relic-3', aspect: 1122 / 1402, rays: { from: [0.17, 1.02], to: [0.55, 0.16], w0: 0.1, w1: 0.28 }, fall: { kind: 'ruyi', floor: [0.08, 0.2] }, disc: 'ruyi' },
 		signature: { name: 'Sea Pillar', verb: 'GROW!', every: 5, mul: 1.6 },
 		// Matching: an even rod with a short, wider cap at both ends (ruyiFit).
 		maxScore: 0.06,
@@ -212,7 +212,7 @@ export const ODDITIES = {
 			paint: [],
 			edge: [[233, 175], [228, 110], [215, 48]],
 		},
-		scene: { image: 'relic-4.webp', aspect: 1122 / 1402, rays: { from: [0.17, 1.02], to: [0.6, 0.3], w0: 0.13, w1: 0.2 }, fall: { kind: 'longinus', floor: [0.07, 0.27], sea: [0.18, 0.34, 0.78, 0.52] }, disc: 'longinus' },
+		scene: { image: 'relic-4.webp', music: 'music-relic-4', aspect: 1122 / 1402, rays: { from: [0.17, 1.02], to: [0.6, 0.3], w0: 0.13, w1: 0.2 }, fall: { kind: 'longinus', floor: [0.07, 0.27], sea: [0.18, 0.34, 0.78, 0.52] }, disc: 'longinus' },
 		signature: { name: 'Longinus', verb: 'LONGINUS!', every: 5, mul: 1.6 },
 		// Matching: a thin shaft that opens into two long prongs (longinusFit); the
 		// twist is optional.
@@ -250,7 +250,7 @@ export const ODDITIES = {
 			],
 			edge: [[236, 190], [266, 150], [268, 115], [253.8, 81.7]],
 		},
-		scene: { image: 'relic-5.webp', aspect: 1122 / 1402, rays: { from: [0.25, 1.02], to: [0.58, 0.22], w0: 0.11, w1: 0.26 }, fall: { kind: 'moonStick', floor: [0.1, 0.21], moon: [0.704, 0.866] }, disc: 'moonStick' },
+		scene: { image: 'relic-5.webp', music: 'music-relic-5', aspect: 1122 / 1402, rays: { from: [0.25, 1.02], to: [0.58, 0.22], w0: 0.11, w1: 0.26 }, fall: { kind: 'moonStick', floor: [0.1, 0.21], moon: [0.704, 0.866] }, disc: 'moonStick' },
 		signature: { name: 'Moon Healing Escalation', verb: 'MOON HEALING!', every: 5, mul: 1.6 },
 		// Matching: a slim handle topped by a deep crescent open away from it
 		// (moonFit).
