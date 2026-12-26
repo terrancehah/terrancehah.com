@@ -2,8 +2,9 @@
 // 1080 × 1350 shareable weapon card.
 
 import { TYPES, bounds, rate } from './onecraft-shape.js';
-import { TRAITS, RARITY, ODDITY_BONUSES, BLESSINGS, WIELDERS, MATERIALS } from './onecraft-rules.js';
+import { TRAITS, RARITY, ODDITY_BONUSES, BLESSINGS, MATERIALS } from './onecraft-rules.js';
 import { t, nm, getLang } from './onecraft-i18n.js';
+import { POWER_ICON, inkIcon } from './onecraft-icons.js';
 
 // The card's fonts have no Chinese glyphs: in Chinese, a system face follows.
 const CJK = '"PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei"';
@@ -12,6 +13,10 @@ const FAM = {
 	note: () => `Caveat, ${getLang() === 'zh' ? `"OneCraft ZH Text", ${CJK}, ` : ''}cursive`,
 	ui: () => `"Shantell Sans", ${getLang() === 'zh' ? `"OneCraft ZH Text", ${CJK}, ` : ''}sans-serif`,
 };
+
+// The game's address: printed on the card, and in the message sent with it (a
+// link in a picture can't be tapped).
+const ADDRESS = 'terrancehah.com/playground/onecraft';
 
 const C = { paper: '#F1E6CF', sheet: '#F8F0DE', ink: '#1B140F', red: '#B53A22', blue: '#2F4BA0', muted: '#5E5245' };
 
@@ -93,42 +98,6 @@ function inkBox(ctx, x, y, w, h, seed, fill = C.sheet, shadow = 10) {
 	ctx.strokeStyle = C.ink;
 	ctx.lineWidth = 6;
 	ctx.stroke();
-}
-
-function seal(ctx, cx, cy, r, colour, top, bottom) {
-	ctx.save();
-	ctx.translate(cx, cy);
-	ctx.rotate(-0.14);
-	ctx.fillStyle = C.ink;
-	ctx.beginPath();
-	ctx.arc(6, 6, r, 0, Math.PI * 2);
-	ctx.fill();
-	ctx.fillStyle = colour;
-	ctx.beginPath();
-	for (let i = 0; i <= 32; i++) {
-		const a = (i / 32) * Math.PI * 2;
-		const rr = r * (1 + 0.05 * Math.sin(i * 2.7));
-		ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
-	}
-	ctx.fill();
-	ctx.strokeStyle = 'rgba(255,255,255,0.4)';
-	ctx.lineWidth = 3;
-	ctx.beginPath();
-	ctx.arc(0, 0, r * 0.8, 0, Math.PI * 2);
-	ctx.stroke();
-	ctx.fillStyle = '#FFF6E6';
-	ctx.textAlign = 'center';
-	ctx.textBaseline = 'middle';
-	let size = Math.round(r * 0.36);
-	ctx.font = `${size}px ${FAM.title()}`;
-	while (ctx.measureText(top).width > r * 1.45 && size > 12) ctx.font = `${--size}px ${FAM.title()}`;
-	// With no second line, the name sits in the middle.
-	ctx.fillText(top, 0, bottom ? -r * 0.12 : 0);
-	if (bottom) {
-		ctx.font = `600 ${Math.round(r * 0.2)}px ${FAM.ui()}`;
-		ctx.fillText(bottom.toUpperCase(), 0, r * 0.3);
-	}
-	ctx.restore();
 }
 
 // The aura behind the hero: soft rings in the power's colour, a rune circle
@@ -215,21 +184,54 @@ function meter(ctx, x, y, label, value, w = 380) {
 	}
 }
 
-function stamp(ctx, x, y, text, colour, scale = 1) {
+// The game's quench stamp (.power-stamp): a double inked frame, tilted, with
+// the power's icon, its name and the rarity, in the rarity's one ink.
+const STAMP_INK = { common: '#67635d', rare: '#2f4ba0', legendary: '#6b3fa0', unique: '#8a5f0c' };
+async function powerStamp(ctx, x, y, trait, grade, maxW) {
+	const ink = STAMP_INK[grade];
+	const icon = new Image();
+// One ink, by the same rules as .stamp-ink .power-icon in the stylesheet.
+	const lines = `<style>g{stroke:${ink}}g *{fill:none}g [fill='#1B140F']{fill:${ink}}g [stroke^='#']{display:none}g [stroke-width='6']{stroke-width:2.2}</style>`;
+	icon.src = `data:image/svg+xml,${encodeURIComponent(inkIcon(lines + POWER_ICON[trait], 'i').replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="320" '))}`;
+	await icon.decode().catch(() => {});
+	const cv = document.createElement('canvas');
+	const g = cv.getContext('2d');
+	const name = nm.trait(trait).toUpperCase(), rarity = nm.rarity(grade).toUpperCase();
+	const big = `58px ${FAM.title()}`, small = `34px ${FAM.title()}`;
+	const measure = (font, text, gap) => { g.font = font; return g.measureText(text).width + text.length * gap; };
+	const w = 162 + Math.max(measure(big, name, 3), measure(small, rarity, 5)), h = 150;
+	cv.width = w;
+	cv.height = h;
+	g.strokeStyle = g.fillStyle = ink;
+	for (const [inset, line, r] of [[5, 9, 12], [17, 3, 6]]) {
+		g.lineWidth = line;
+		g.beginPath();
+		g.roundRect(inset, inset, w - inset * 2, h - inset * 2, r);
+		g.stroke();
+	}
+	g.drawImage(icon, 28, 27, 96, 96);
+	g.letterSpacing = '3px';
+	g.font = big;
+	g.fillText(name, 136, 82);
+	g.letterSpacing = '5px';
+	g.font = small;
+	g.fillText(rarity, 138, 121);
+	// Worn ink: small gaps, always in the same places.
+	const rnd = (i) => { const v = Math.sin(i * 127.1 + 11.7) * 43758.5453; return v - Math.floor(v); };
+	g.globalCompositeOperation = 'destination-out';
+	for (let i = 0; i < (w * h) / 95; i++) {
+		g.globalAlpha = 0.35 + 0.6 * rnd(i + 3);
+		g.beginPath();
+		g.arc(rnd(i) * w, rnd(i + 0.5) * h, 0.5 + 1.5 * rnd(i + 0.25), 0, Math.PI * 2);
+		g.fill();
+	}
+	const k = Math.min(1, maxW / w);
 	ctx.save();
-	ctx.translate(x, y);
-	ctx.rotate(-0.12);
-	ctx.scale(scale, scale);
-	ctx.font = `86px ${FAM.title()}`;
-	const w = ctx.measureText(text).width + 60;
-	ctx.strokeStyle = colour;
-	ctx.lineWidth = 7;
-	ctx.strokeRect(-w / 2, -70, w, 108);
-	ctx.lineWidth = 3;
-	ctx.strokeRect(-w / 2 + 10, -60, w - 20, 88);
-	ctx.fillStyle = colour;
-	ctx.textAlign = 'center';
-	ctx.fillText(text, 0, 14);
+	ctx.translate(x + (w * k) / 2, y);
+	ctx.rotate(-0.1);
+	ctx.scale(k, k);
+	if (grade === 'unique') { ctx.shadowColor = 'rgba(255, 205, 90, 0.95)'; ctx.shadowBlur = 36; }
+	ctx.drawImage(cv, -w / 2, -h / 2);
 	ctx.restore();
 }
 
@@ -280,16 +282,15 @@ export async function drawCard(weapon, snapshot, { result = null } = {}) {
 		ctx.restore();
 	}
 
-	// Header.
+	// Header, kept to the left: tall flames may rise past its line on the right.
 	ctx.fillStyle = C.ink;
 	ctx.textBaseline = 'alphabetic';
 	ctx.textAlign = 'left';
 	ctx.font = `44px ${FAM.title()}`;
 	ctx.fillText('OneCraft', 92, 122);
-	ctx.textAlign = 'right';
 	ctx.font = `38px ${FAM.note()}`;
 	ctx.fillStyle = C.red;
-	ctx.fillText(t('card.tagline'), W - 100, 120);
+	ctx.fillText(t('card.tagline'), 312, 120);
 	ctx.strokeStyle = C.ink;
 	ctx.lineWidth = 4;
 	ctx.beginPath();
@@ -298,62 +299,66 @@ export async function drawCard(weapon, snapshot, { result = null } = {}) {
 	ctx.stroke();
 
 	// Hero: the forged weapon on an ink burst.
-	aura(ctx, W / 2 + 40, 500, 360, accent);
-	// The snapshot keeps its own shape (720 × 900), centred on the aura.
-	if (snapshot) ctx.drawImage(snapshot, W / 2 + 40 - 304, 150, 608, 760);
+	const hx = 690, hy = 512;
+	aura(ctx, hx, hy, 325, accent);
+	// The snapshot keeps its own shape (1080 × 1350), centred on the aura.
+	if (snapshot) ctx.drawImage(snapshot, hx - 394, hy - 493, 788, 986);
 
-	// The original stroke, taped on.
+	// The original stroke, taped on, and an arrow to what it became.
 	ctx.save();
-	ctx.translate(200, 640);
+	ctx.translate(222, 604);
 	ctx.rotate(-0.07);
-	inkBox(ctx, -105, -170, 210, 300, 9, C.sheet, 7);
-	drawOutline(ctx, weapon.outline, { x: -95, y: -160, w: 190, h: 280 }, { line: 5 });
+	inkBox(ctx, -125, -205, 250, 420, 9, C.sheet, 8);
+	drawOutline(ctx, weapon.outline, { x: -112, y: -186, w: 224, h: 334 }, { line: 6 });
+	ctx.font = `44px ${FAM.note()}`;
+	ctx.fillStyle = C.red;
+	ctx.textAlign = 'center';
+	ctx.fillText(t('card.drew'), 0, 194);
 	ctx.fillStyle = 'rgba(233, 221, 194, 0.85)';
-	ctx.fillRect(-50, -190, 100, 40);
+	ctx.fillRect(-52, -226, 104, 40);
+	ctx.restore();
+	ctx.save();
+	ctx.lineCap = ctx.lineJoin = 'round';
+	for (const [colour, width] of [[C.ink, 20], [C.red, 10]]) {
+		ctx.strokeStyle = colour;
+		ctx.lineWidth = width;
+		ctx.beginPath();
+		ctx.moveTo(368, 430);
+		ctx.quadraticCurveTo(410, 340, 500, 354);
+		ctx.moveTo(468, 322);
+		ctx.lineTo(502, 355);
+		ctx.lineTo(464, 384);
+		ctx.stroke();
+	}
 	ctx.restore();
 
-	// The power's seal: its name only. The rarity is a rubber stamp in the
-	// top-left corner, as on the armory cards, in the same colours.
-	if (trait) {
-		seal(ctx, W - 210, 770, 110, trait.colour, nm.trait(weapon.trait), '');
-		const grade = weapon.oddity ? 'unique' : RARITY[weapon.rarity] ? weapon.rarity : 'common';
-		const label = nm.rarity(grade);
-		const ink = { common: '#67635d', rare: '#2f4ba0', legendary: '#6b3fa0', unique: '#8a5f0c' }[grade];
-		if (grade === 'unique') {
-			// Bigger, and glowing gold.
-			ctx.save();
-			ctx.shadowColor = 'rgba(255, 205, 90, 0.95)';
-			ctx.shadowBlur = 36;
-			stamp(ctx, 250, 250, label.toUpperCase(), ink, 0.85);
-			ctx.restore();
-		} else stamp(ctx, 220, 230, label.toUpperCase(), ink, 0.55);
-	}
+	// The power and its rarity: the quench stamp, in the top-left corner.
+	if (trait) await powerStamp(ctx, weapon.oddity ? 100 : 80, 252, weapon.trait, weapon.oddity ? 'unique' : RARITY[weapon.rarity] ? weapon.rarity : 'common', 400);
 
-	// Name, type and who wields it.
+	// Name and type (not the fighter: that changes from duel to duel).
 	ctx.textAlign = 'left';
 	ctx.fillStyle = C.ink;
 	let size = 88;
 	const name = nm.weapon(weapon) || t('card.unnamed');
 	ctx.font = `${size}px ${FAM.title()}`;
 	while (ctx.measureText(name).width > W - 200 && size > 48) ctx.font = `${(size -= 4)}px ${FAM.title()}`;
-	ctx.fillText(name, 92, 940);
-	const wielder = WIELDERS[weapon.wielder];
+	ctx.fillText(name, 92, 962);
 	const mats = [...new Set([weapon.colours?.head, weapon.colours?.haft, weapon.colours?.grip])].map((m) => MATERIALS[m] && nm.material(m)).filter(Boolean).join(t('sep.and'));
 	ctx.fillStyle = C.muted;
-	const sub = `${t('card.of', { kind: weapon.oddity ? t('card.relic') : nm.type(TYPES[weapon.type] ? weapon.type : 'oddity'), mats })}${wielder ? t('card.wielded', { name: nm.wielder(weapon.wielder), role: nm.role(weapon.wielder) }) : ''}`;
+	const sub = `${t('card.of', { kind: weapon.oddity ? t('card.relic') : nm.type(TYPES[weapon.type] ? weapon.type : 'oddity'), mats })}`;
 	let subSize = 32;
 	ctx.font = `${subSize}px ${FAM.ui()}`;
 	while (ctx.measureText(sub).width > W - 190 && subSize > 20) ctx.font = `${(subSize -= 1)}px ${FAM.ui()}`;
-	ctx.fillText(sub, 92, 992);
+	ctx.fillText(sub, 92, 1012);
 
 	// Stats.
 	const st = weapon.stats;
-	inkBox(ctx, 92, 1014, 470, 228, 14, C.paper, 6);
-	meter(ctx, 120, 1062, nm.aspect('power'), rate(st.power, 7, 22));
-	meter(ctx, 120, 1102, nm.aspect('speed'), rate(st.speed, 0.9, 3.4));
-	meter(ctx, 120, 1142, nm.aspect('reach'), rate(st.reach, 0.5, 1.6));
-	meter(ctx, 120, 1182, nm.aspect('durability'), rate(st.integrity ?? 20, 6, 34));
-	meter(ctx, 120, 1222, nm.aspect('magic'), rate(st.magic, 0.9, 1.9));
+	inkBox(ctx, 92, 1034, 470, 208, 14, C.paper, 6);
+	meter(ctx, 120, 1076, nm.aspect('power'), rate(st.power, 7, 22));
+	meter(ctx, 120, 1113, nm.aspect('speed'), rate(st.speed, 0.9, 3.4));
+	meter(ctx, 120, 1150, nm.aspect('reach'), rate(st.reach, 0.5, 1.6));
+	meter(ctx, 120, 1187, nm.aspect('durability'), rate(st.integrity ?? 20, 6, 34));
+	meter(ctx, 120, 1224, nm.aspect('magic'), rate(st.magic, 0.9, 1.9));
 
 	// Kit and record.
 	ctx.textAlign = 'left';
@@ -362,19 +367,28 @@ export async function drawCard(weapon, snapshot, { result = null } = {}) {
 	if (ODDITY_BONUSES[weapon.bonus]) kit.push(`✧ ${nm.bonus(weapon.bonus)}`);
 	ctx.font = `40px ${FAM.note()}`;
 	ctx.fillStyle = C.red;
-	kit.forEach((k, i) => ctx.fillText(k, 600, 1062 + i * 44));
+	kit.forEach((k, i) => ctx.fillText(k, 600, 1082 + i * 44));
 	// Practice fights aren't counted here, so a 0 – 0 line would only mislead: leave it off.
 	if ((weapon.wins || 0) + (weapon.losses || 0) > 0) {
 		ctx.font = `600 40px ${FAM.ui()}`;
 		ctx.fillStyle = C.ink;
-		ctx.fillText(t('card.record', { w: weapon.wins || 0, l: weapon.losses || 0 }), 600, 1062 + kit.length * 44 + 10);
+		ctx.fillText(t('card.record', { w: weapon.wins || 0, l: weapon.losses || 0 }), 600, 1082 + kit.length * 44 + 10);
 	}
 	// No Victory/Defeated stamp: the card is the weapon's, and its record says the rest.
 
 	ctx.font = `24px ${FAM.ui()}`;
-	ctx.fillStyle = C.muted;
 	ctx.textAlign = 'center';
-	ctx.fillText('terrancehah.com/playground/onecraft', W / 2, H - 70);
+	if (weapon.oddity) {
+		// On a small plate, clear of the gold frame that runs behind it.
+		const w = ctx.measureText(ADDRESS).width + 44;
+		ctx.fillStyle = C.sheet;
+		ctx.fillRect(W / 2 - w / 2, H - 98, w, 40);
+		ctx.strokeStyle = '#8a5f0c';
+		ctx.lineWidth = 3;
+		ctx.strokeRect(W / 2 - w / 2, H - 98, w, 40);
+	}
+	ctx.fillStyle = C.muted;
+	ctx.fillText(ADDRESS, W / 2, H - 70);
 	return cv;
 }
 
@@ -383,7 +397,7 @@ export async function shareCanvas(cv, filename) {
 	const file = new File([blob], filename, { type: 'image/png' });
 	if (navigator.canShare?.({ files: [file] })) {
 		try {
-			await navigator.share({ files: [file], title: 'OneCraft', text: t('share.text') });
+			await navigator.share({ files: [file], title: 'OneCraft', text: `${t('share.text')} https://${ADDRESS}` });
 			return 'shared';
 		} catch (err) {
 			if (err.name === 'AbortError') return 'cancelled';

@@ -774,15 +774,16 @@ export class Stage {
 		}
 	}
 
-	// Renders a weapon on its own into a new canvas (for the share card).
-	snapshot(record, w = 720, h = 900) {
+	// Renders a weapon on its own into a new canvas (for the share card), with
+	// room round it for tall flames.
+	snapshot(record, w = 1080, h = 1350) {
 		const scene = new THREE.Scene();
 		lights(scene);
 		const weapon = buildWeapon(record);
 		const pivot = new THREE.Group();
 		pivot.add(weapon);
 		weapon.position.y = -(weapon.userData.yMin + weapon.userData.yMax) / 2;
-		pivot.rotation.set(0.12, -0.55, -0.42);
+		pivot.rotation.set(0.12, -0.55, -0.65);
 		scene.add(pivot);
 		const cam = new THREE.PerspectiveCamera(30, w / h, 0.05, 50);
 		cam.position.set(0, 0, fitDistance(weapon.userData.length * 0.82, cam));
@@ -806,7 +807,7 @@ export class Stage {
 		const size = box.getSize(new THREE.Vector3()), mid = box.getCenter(new THREE.Vector3());
 		pivot.position.sub(mid);
 		const tanV = Math.tan((cam.fov * Math.PI) / 360);
-		const fit = Math.max(size.y / 2 / tanV, size.x / 2 / (tanV * cam.aspect)) * 1.18 + size.z / 2;
+		const fit = Math.max(size.y / 2 / tanV, size.x / 2 / (tanV * cam.aspect)) * 1.4 + size.z / 2;
 		cam.position.set(0, 0, fit);
 		cam.lookAt(0, 0, 0);
 		scene.updateMatrixWorld();

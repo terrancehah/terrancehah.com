@@ -4441,6 +4441,12 @@ const actions = {
 		if (rec) startDuel(rec, duel.foe, duel.wielder);
 		else show('home');
 	},
+	// Straight from the forge, before it is saved: the card shows the name as typed so far.
+	'new-share': () => {
+		if (!draft) return;
+		const typed = ($('name').value || '').trim();
+		openShare({ ...draft, name: draft.oddity ? ODDITIES[draft.oddity].name : typed || draft.name });
+	},
 	'inspect-share': () => {
 		const rec = store.data.weapons.find((w) => w.id === inspectId);
 		// The card shows the same tally as the armory: the server's count for a ranked entry.

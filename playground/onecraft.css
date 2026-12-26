@@ -1218,6 +1218,8 @@ dialog[open] { animation: q-reveal 0.24s ease-out; }
 .btn-icon { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; margin-right: 6px; vertical-align: -3px; }
 .btn-danger { background: #b3261e; color: var(--craft-cream); }
 .btn-go { background: #3c7a3a; color: var(--craft-cream); }
+/* Fresh from the forge: Save, Share and the arena on one row. */
+[data-bind='showcase-new'] > .btn { display: inline-flex; align-items: center; justify-content: center; padding-inline: 8px; white-space: nowrap; }
 .inspect-actions .btn { display: inline-flex; align-items: center; justify-content: center; }
 .inspect-actions .btn { flex: 1; min-width: 0; padding-inline: 8px; }
 .inspect-actions .btn-go { flex: 1.25; }

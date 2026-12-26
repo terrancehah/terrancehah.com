@@ -534,10 +534,10 @@ const STRINGS = {
 
 	// ---- share card
 	'card.tagline': ['craft a weapon in one stroke', '一笔造出一把武器'],
+	'card.drew': ['I drew this', '我画的'],
 	'card.unnamed': ['Unnamed', '无名'],
 	'card.relic': ['Relic', '神器'],
 	'card.of': ['{kind} of {mats}', '{mats}制的{kind}'],
-	'card.wielded': [' · wielded by {name} the {role}', ' · 持有者：{role}{name}'],
 	'card.record': ['Record {w}W – {l}L', '战绩 {w}胜 – {l}负'],
 	'share.text': ['I crafted this weapon in one stroke.', '我一笔画出了这把武器。'],
 };

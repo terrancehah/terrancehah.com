@@ -26,6 +26,7 @@ Terrance's approval.**
 | Armory cards and the weapon view: rarity | `.armory-rarity`, `.showcase-rarity` |
 | Victory and defeat | `.result-stamp` |
 | Quench scene, result card, re-quench choice: power icon, name and rarity | `.power-stamp`, built by `stampHtml()` |
+| Share card, top-left corner: the same quench stamp, drawn on canvas | `powerStamp()` in `playground/onecraft-card.js`; keep it matching `.power-stamp` |
 
 - The rarity sets the ink: common grey, rare blue, legendary purple, a relic
   ("1 of 1") gold.
