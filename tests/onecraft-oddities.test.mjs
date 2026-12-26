@@ -278,4 +278,14 @@ test('near misses of the newer relics and the Buster only hint, unless it is own
 	}
 });
 
+test('quick shots cannot hold a relic off for a whole fight', () => {
+	const gun = { ...R.weaponFromOutline(P.swordOutline(), P.PRESET_GRIP, { type: 'gun', colours: { head: 'bone', haft: 'darksteel', grip: 'bone' }, trait: 'swift', strength: 1.75, blessing: 'hawkEye' }), wielder: 'mystic' };
+	for (const [key, o] of Object.entries(ODDITIES)) {
+		const relic = { oddity: key, ...R.weaponFromOutline(o.outline, { x: 196, y: 495 }, { ...o.weapon, sheet: P.SHEET, oddity: key }), wielder: 'knight' };
+		let wins = 0;
+		for (let i = 0; i < 40; i++) wins += R.simulate(gun, relic, i + 1).winner === 0;
+		assert.ok(wins <= 24, `${key}: the gun won ${wins} of 40`);
+	}
+});
+
 console.log(process.exitCode ? `${passed} passed, some failed` : `${passed} passed`);

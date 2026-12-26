@@ -85,6 +85,7 @@ export const ODDITIES = {
 		// levels: { power: 5.5, durability: 5.5, block: 5, crit: 4.5, speed: 3.5, magic: 3 },
 		// Relics may reach tier 6 (tierValue and the tables still support it); only pure builds stopped using it.
 		levels: { power: 6, durability: 6, block: 5, crit: 4.5, speed: 3.5, magic: 3 },
+		fx: { hpAdd: 42 },
 		// Its signature move: every fifth swing is a huge overhead blow that
 		// can't be parried or blocked.
 		// Its finer model: two holes through the blade just above the guard
@@ -122,8 +123,8 @@ export const ODDITIES = {
 			blessing: 'hawkEye', blesser: null,
 		},
 		// Quick and full of magic where the Buster is heavy and blunt.
-		// Tuned to an even fight with the Buster; swift bows still beat both.
 		levels: { power: 3.5, durability: 5, block: 3.5, crit: 3.5, speed: 4, magic: 6 },
+		fx: { hpAdd: 34 },
 		// Its finer model, in the outline's own sheet pixels: the bow is open
 		// either side of the handle, the shaft is round, the handle is dark and
 		// the collar blue; the glint runs up the shaft.
@@ -162,8 +163,9 @@ export const ODDITIES = {
 			blessing: 'riposte', blesser: null,
 		},
 		// Immovable: never cracks, turns blows aside and hits very hard, but
-		// slow and heavy (quick shots can keep away from it).
+		// slow and heavy.
 		levels: { power: 6, durability: 6, block: 6, crit: 4, speed: 4, magic: 5 },
+		fx: { hpAdd: 44 },
 		model: {
 			thin: true,
 			rods: [{ from: [196, 584], to: [196, 56], r: 11 }, { from: [196, 134], to: [196, 58], r: 19 }, { from: [196, 582], to: [196, 506], r: 19 }, { from: [196, 133], to: [196, 119], r: 23 }, { from: [196, 521], to: [196, 507], r: 23 }],
@@ -197,6 +199,7 @@ export const ODDITIES = {
 		},
 		// It pierces: very quick, hard criticals, no guard at all.
 		levels: { power: 3, durability: 4, block: 0, crit: 4, speed: 6, magic: 3 },
+		fx: { hpAdd: -16 },
 		model: {
 			windows: [
 				[[196.6, 422], [198.9, 418.3], [201, 414.7], [202.6, 411], [203.9, 407.3], [204.6, 403.7], [204.9, 400], [204.6, 396.3], [203.9, 392.7], [202.6, 389], [201, 385.3], [198.9, 381.7], [196.6, 378], [193.1, 381.7], [191, 385.3], [189.4, 389], [188.1, 392.7], [187.4, 396.3], [187.1, 400], [187.4, 403.7], [188.1, 407.3], [189.4, 411], [191, 414.7], [193.1, 418.3]],
@@ -229,6 +232,7 @@ export const ODDITIES = {
 		// Magic and luck: soft hits from range, lucky criticals, heals back.
 		// The levels are high so only the best-made weapons get through.
 		levels: { power: 6, durability: 6, block: 6, crit: 5, speed: 6, magic: 6 },
+		fx: { hpAdd: 25 },
 		model: {
 			thin: true,
 			swell: 2.4,

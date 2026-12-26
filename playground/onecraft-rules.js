@@ -9,7 +9,7 @@ import { ODDITIES } from './onecraft-oddities.js';
 
 // Fight-rules version. Bump whenever fight rules change (anything that can change a duel's winner);
 // the ranked Worker rejects duels from a client on another version (409), so replays never contradict results.
-export const RULES_VERSION = '2026-12-26';
+export const RULES_VERSION = '2026-12-26b';
 
 // ------------------------------------------------------------ helpers ---
 
@@ -714,6 +714,7 @@ export function effectsOf(w) {
 	if (WIELDERS[w.wielder]) list.push(WIELDERS[w.wielder].fx);
 	if (masteryFx(w)) list.push(masteryFx(w));
 	if (ODDITY_BONUSES[w.bonus]) list.push(ODDITY_BONUSES[w.bonus].fx);
+	if (ODDITIES[w.oddity]?.fx) list.push(ODDITIES[w.oddity].fx); // a relic's own effects (health, for balance)
 	return list;
 }
 
@@ -731,7 +732,7 @@ export function makeFighter(w, side) {
 		stagger: 0, lifesteal: 0, thorns: 0, counter: 0, secondWind: false, berserk: 0, storm: 0,
 		element: null, potency: traitFx(w).potency,
 		// A relic's signature move (see onecraft-oddities.js), and its count.
-		signature: ODDITIES[w.oddity]?.signature || null, swings: 0,
+		relic: !!ODDITIES[w.oddity], signature: ODDITIES[w.oddity]?.signature || null, swings: 0,
 		// A pure build's trick (see PURE_TRICKS) and its counters.
 		pure: st.pure || null, blows: 0, landed: 0, elemMul: 1, frostStep: 1,
 	};
@@ -1073,6 +1074,9 @@ export function stepFight(s, dt) {
 			} else if (gap < 0.7) stepToward(me, foe, -me.walk * 0.6 * t);
 			if (me.cool <= 0 && gap <= me.reach) { me.phase = 'windup'; me.t = 0; const jit = Math.min(0.2, 0.09 * me.windup); me.wl = me.windup * (1 - jit + 2 * jit * s.rng()); }
 		} else if (me.phase === 'windup') {
+			// A relic keeps closing in on a shooter while it winds up: quick shots
+			// used to shove slow relics out of reach mid-swing, so they never landed.
+			if (me.relic && foe.ranged && gap > me.reach * 0.85) stepToward(me, foe, Math.min(me.walk * t, gap - me.reach * 0.85));
 			if (me.t >= (me.wl ?? me.windup)) { me.phase = 'swing'; me.t = 0; }
 		} else if (me.phase === 'swing') {
 			if (me.t >= FIGHT.swing && me.ranged) {

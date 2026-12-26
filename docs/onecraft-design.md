@@ -156,7 +156,10 @@ only then.
 5. **Signature:** the table row first, then the eye close-up in its own art style,
    then the move's `CINES` entry, step, pose and camera.
 6. **Balance:** relics are meant to be overpowered. The best counters should still
-   win about 35 to 50% of the time.
+   win about 35 to 50% of the time. Set the levels first, then fine-tune with the
+   relic's own health (`fx: { hpAdd }`). Test with `oddity` set on the weapon, or the
+   relic fights without its signature. A relic keeps closing in on a shooter while it
+   winds up, so quick shots cannot hold it off for a whole fight.
 7. **Checks** below. A new relic changes the fight rules, so it also needs a new
    `RULES_VERSION` and a server redeploy. An animation alone needs neither.
 
