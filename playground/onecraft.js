@@ -2275,16 +2275,17 @@ function renderBlessings() {
 	}, $('bless-fallback'));
 }
 
+const BLESS_SOUNDS = ['priest', 'nun', 'angel', 'divine', 'devil', 'hercules'].map((k) => `bless-${k}`);
+
 function ensureBlessView() {
 	if (!blessView && mod3d) {
 		blessView = new mod3d.BlessView();
 		// Each blesser's sound lands with the light ray (the rite's flare).
 		blessView.onSound = (kind, key) => {
 			if (kind !== 'bless' || current !== 'empower') return;
-			const v = { priest: ['bless-words', 1], divine: ['bless-words', 0.8], angel: ['bless-magical', 1], nun: ['bless-magical', 1], devil: ['bless-roar', 0.6], hercules: ['shout-hercules', 0.85] }[key];
-			if (v) sfx.play(v[0], { volume: 0.7, rate: v[1] });
+			if (BLESS_SOUNDS.includes(`bless-${key}`)) sfx.play(`bless-${key}`, { volume: 0.75, detune: 0 });
 		};
-		sfx.preload(['bless-words', 'bless-magical', 'bless-roar', 'shout-hercules']);
+		sfx.preload(BLESS_SOUNDS);
 	}
 	return blessView;
 }
@@ -2378,20 +2379,21 @@ function renderWielders(fresh = false) {
 		${tx('mastery.' + pending.key) !== 'mastery.' + pending.key ? `<p class="choice-sub">${esc(tx('fighter.mastery', { what: tx('mastery.' + pending.key) }))}</p>` : ''}`;
 	$('fighter-go').textContent = tx(pending.entrySlot != null ? 'fighter.goEntry' : 'fighter.go', { name: nm.wielder(pending.key) });
 	shoutWielder(pending.key);
+	mod3d?.preloadArena().catch(() => {}); // the stands fill while they choose
 	if (!fresh && stage?.view === carouselView) carouselView.select(i);
 	else mount3d($('carousel-stage'), carouselView, () => current === 'fighter' && carouselView.setWielders(WIELDER_KEYS, hydrate(pending.rec), i), $('carousel-fallback'));
 }
 
 // A fighter's shout when they come into view (debounced while you swipe past).
-// Only the fighters with a recorded shout speak: Vesna and Ilse, Brannoc, Ogg and Pell.
-const WIELDER_SHOUT = { knight: { name: 'shout-knight', rate: 1 }, brute: { name: 'shout-brute', rate: 0.85 }, monk: { name: 'grunt-female', rate: 1 }, duelist: { name: 'shout-monk', rate: 1 }, mystic: { name: 'grunt-female', rate: 0.88 } };
+// Each fighter has their own voice (shout-, hurt- and fall-<key>); pitch is baked into the clips.
+const WIELDER_SHOUT = Object.fromEntries(['knight', 'brute', 'mystic', 'monk', 'duelist'].map((k) => [k, { name: `shout-${k}`, rate: 1 }]));
 let shoutTimer = 0;
 function shoutWielder(key) {
 	clearTimeout(shoutTimer);
 	const s = WIELDER_SHOUT[key];
 	if (!s) return;
-	sfx.preload([s.name]);
-	shoutTimer = setTimeout(() => { if (current === 'fighter' && pending?.key === key) sfx.play(s.name, { volume: 0.7, rate: s.rate }); }, 280);
+	sfx.preload(Object.values(WIELDER_SHOUT).map((v) => v.name));
+	shoutTimer = setTimeout(() => { if (current === 'fighter' && pending?.key === key) sfx.play(s.name, { volume: 0.7, rate: s.rate, detune: 0.02 }); }, 280);
 }
 
 function turnCarousel(d) {
@@ -2647,7 +2649,8 @@ async function startDuel(playerRec, foe, wielder = playerRec.wielder, ranked = n
 	fight = createFight(player, opp, duelRng);
 	hpHold = [null, null];
 	updateHud();
-	sfx.preload([...ARENA_SOUNDS, 'music-victory', 'music-defeat']);
+	const voices = [wielder, foe.wielder].filter((k) => WIELDER_SHOUT[k]).flatMap((k) => [`hurt-${k}`, `fall-${k}`]);
+	sfx.preload([...ARENA_SOUNDS, ...voices, 'music-victory', 'music-defeat']);
 	sfx.loop('crowd-ambience', { volume: 0.32 });
 	// A colosseum or a temple courtyard, turn and turn about.
 	arenaTurn = (arenaTurn + 1) % ARENA_KINDS.length;
@@ -2746,12 +2749,19 @@ function runFight() {
 
 // ------------------------------------------------------------- sound ---
 
-const ARENA_SOUNDS = ['swing', 'swing-heavy', 'swing-staff', 'clash', 'parry', 'parry-wood', 'thud', 'slice', 'chop', 'crowd-ambience', 'crowd-roar', 'status-burn', 'status-freeze', 'status-storm', 'status-poison', 'hit-blunt', 'hit-sword', 'hit-sword-crit', 'hit-axe', 'hit-axe-crit', 'hit-mace', 'hit-mace-crit', 'hit-wood', 'hit-pierce', 'hit-crit', 'ko-thump', 'break', 'bow-release', 'bow-crit', 'bow-flyby', 'dodge'];
+const ARENA_SOUNDS = ['swing', 'swing-heavy', 'swing-staff', 'clash', 'parry', 'parry-wood', 'thud', 'slice', 'chop', 'crowd-ambience', 'crowd-roar', 'status-burn', 'status-freeze', 'status-storm', 'status-poison', 'hit-blunt', 'hit-sword', 'hit-sword-crit', 'hit-axe', 'hit-axe-crit', 'hit-mace', 'hit-mace-crit', 'hit-wood', 'hit-pierce', 'hit-crit', 'ko-thump', 'break', 'bow-release', 'bow-crit', 'bow-flyby', 'dodge', 'anvil'];
 const STATUS_SOUND = { burning: ['status-burn', 0.5], frozen: ['status-freeze', 0.55], 'struck by lightning': ['status-storm', 0.5], poisoned: ['status-poison', 0.4], cracked: ['break', 0.8] };
 const BLADED = new Set(['sword', 'axe', 'spear', 'scythe']);
 // What the arena hears: blades whoosh, ring off each other, bite or thud.
 const WOODEN = new Set(['staff', 'bow']);
-function arenaSound(kind, { type, shot, wood, foe, foeWood, by } = {}) {
+// A struck fighter groans just after the impact: always on a crit, now and then on a plain hit.
+const lastGroan = {}; // wielder key → time of their last groan
+function groan(key, voice = 'hurt', volume = 0.55) {
+	if (!WIELDER_SHOUT[key]) return;
+	lastGroan[key] = performance.now();
+	sfx.play(`${voice}-${key}`, { volume, rate: 1.005, detune: 0.045, delay: 0.05 });
+}
+function arenaSound(kind, { type, shot, wood, foe, foeWood, by, foeKey, timeout, stab, soft: bounce } = {}) {
 	const sharp = BLADED.has(type);
 	// Metal only rings on metal: a bow, staff or wooden/bone head on either side makes it a knock.
 	const soft = (t, w) => WOODEN.has(t) || !!w;
@@ -2796,6 +2806,8 @@ function arenaSound(kind, { type, shot, wood, foe, foeWood, by } = {}) {
 		crowdRoar(0.35, 2);
 	} else if (kind === 'hit' || kind === 'crit') {
 		const big = kind === 'crit';
+		// (The killing blow leaves the voice to the longer losing groan.)
+		if (!fight?.over && (big || (Math.random() < 1 / 3 && performance.now() - (lastGroan[foeKey] ?? -900) >= 900))) groan(foeKey);
 		// Each weapon family has its own body: blades slice or chop, maces crunch, staves knock, bows and spears thunk.
 		// Sword/scythe, axe and mace land with their own flesh-hit clip as the main body (crits use the heavier take).
 		const fleshy = { sword: 'sword', scythe: 'sword', axe: 'axe', blunt: 'mace' }[type];
@@ -2817,8 +2829,21 @@ function arenaSound(kind, { type, shot, wood, foe, foeWood, by } = {}) {
 		if (big && type === 'bow') sfx.play('bow-crit', { volume: 0.8 });
 		if (big) crowdRoar(0.3, 2.5);
 	} else if (kind === 'ko') {
-		sfx.play('ko-thump', { volume: 0.8 });
+		// A knockout's thump waits for the body to land ('body-fall').
+		if (timeout) sfx.play('ko-thump', { volume: 0.8 });
+		else groan(foeKey, 'fall', 0.8);
 		crowdRoar(0.6, 4);
+	}
+	else if (kind === 'weapon-drop') {
+		// The loser's weapon lands: a blade sinks and rings, metal clanks, wood knocks; the bounce is quieter.
+		const v = bounce ? 0.45 : 1;
+		if (stab) { sfx.play('thud', { volume: 0.6 * v, rate: 0.9 }); sfx.play('anvil', { volume: 0.12 * v, rate: 1.4 }); }
+		else if (wood || WOODEN.has(type)) sfx.play('hit-wood', { volume: 0.55 * v });
+		else sfx.play('clash', { volume: 0.35 * v, rate: 0.9 });
+	}
+	else if (kind === 'body-fall') {
+		if (bounce) sfx.play('thud', { volume: 0.35, rate: 0.8 });
+		else sfx.play('ko-thump', { volume: 0.8 });
 	}
 	else if (kind === 'dodge') {
 		// An arrow whistles past; anything else is a blade's whoosh.

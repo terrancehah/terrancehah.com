@@ -2,7 +2,7 @@
 // and armory) and the arena. One shared WebGLRenderer moves between them.
 
 import * as THREE from 'three';
-import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeVertices, mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { TYPES, analyse, smooth, partBands, partAt, partOf, seamLine, cuttingEdge, pointInPolygon, pxPerMFor, partRunAt, partDepthMul, sheetToLocal, BOW_STRING_WIDTH } from './onecraft-shape.js';
@@ -3486,6 +3486,13 @@ function applyPose(war, p, type, react = null) {
 // they never do).
 const MODEL_DIR = new URL('./onecraft-models/', import.meta.url);
 const RIG_FILE = { knight: 'knight', duelist: 'rogue', brute: 'barbarian', mystic: 'mage', monk: 'rogue-hooded' };
+const FIGHTERS = Object.keys(RIG_FILE);
+// The smith, the blessers and the townsfolk (CC0 by Quaternius, fitted to the
+// same skeleton and clips; see onecraft-models/folk/CREDITS.txt).
+const TOWNSFOLK = ['casual-bald', 'casual-female', 'casual-male', 'classy-female', 'elf', 'goblin-female', 'goblin-male', 'kimono-male', 'pirate', 'viking-female', 'viking-male', 'witch', 'wizard', 'skeleton-minion', 'skeleton-mage'];
+for (const k of ['smith', 'priest', 'nun', 'devil', 'divine', 'hercules', 'angel', ...TOWNSFOLK]) RIG_FILE[k] = `folk/${k}`;
+// Models a portrait asked for before they were loaded: the next preload brings them.
+const wanted = new Set();
 let gltfLoader = null;
 let animsPromise = null;
 const modelPromises = {};
@@ -3496,7 +3503,7 @@ function loadGlb(name) {
 	return gltfLoader.loadAsync(new URL(`${name}.glb`, MODEL_DIR).href);
 }
 let propsPromise = null;
-export function preloadRigs(keys = Object.keys(RIG_FILE)) {
+export function preloadRigs(keys = [...FIGHTERS, ...wanted]) {
 	// The bow clips (KayKit's ranged set, same rig) ride along; the fight
 	// falls back to the casting shot if that file is missing.
 	animsPromise ||= Promise.all([loadGlb('animations'), loadGlb('animations-ranged').catch(() => null)]).then(([g, r]) => {
@@ -3512,6 +3519,64 @@ export function preloadRigs(keys = Object.keys(RIG_FILE)) {
 	})]);
 }
 const rigReady = (k) => loaded[RIG_FILE[k] || 'knight'];
+
+// A crowd model's pieces welded into one skinned mesh per texture, made once:
+// each onlooker is then one draw and one ink hull. Rigid pieces (hats, capes)
+// ride their bone by weight. `cloth` marks what a tint may recolour.
+function crowdScene(src) {
+	if (src.crowd) return src.crowd;
+	const scene = cloneSkinned(src.scene);
+	scene.updateMatrixWorld(true);
+	const meshes = [];
+	scene.traverse((o) => { if (o.isMesh && o.visible) meshes.push(o); });
+	const base = meshes.find((o) => o.isSkinnedMesh);
+	const { bones, boneInverses } = base.skeleton;
+	const unbind = base.bindMatrix.clone().invert();
+	const groups = new Map();
+	for (const o of meshes) {
+		const geo = new THREE.BufferGeometry();
+		const count = o.geometry.attributes.position.count;
+		// (Plain float copies: the files mix packed and unpacked numbers.)
+		const copy = (from, size, Type = Float32Array) => {
+			const to = new THREE.BufferAttribute(new Type(count * size), size);
+			for (let i = 0; i < count; i++) for (let c = 0; c < size; c++) to.setComponent(i, c, from.getComponent(i, c));
+			return to;
+		};
+		for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2]]) geo.setAttribute(name, copy(o.geometry.attributes[name], size));
+		geo.setIndex(Array.from(o.geometry.index.array));
+		if (o.isSkinnedMesh) {
+			geo.applyMatrix4(new THREE.Matrix4().multiplyMatrices(unbind, o.bindMatrix));
+			const idx = copy(o.geometry.attributes.skinIndex, 4, Uint16Array);
+			for (let i = 0; i < idx.array.length; i++) idx.array[i] = bones.indexOf(o.skeleton.bones[idx.array[i]]);
+			geo.setAttribute('skinIndex', idx);
+			geo.setAttribute('skinWeight', copy(o.geometry.attributes.skinWeight, 4));
+		} else {
+			let bone = o.parent;
+			while (bone && !bones.includes(bone)) bone = bone.parent;
+			const b = Math.max(0, bones.indexOf(bone));
+			geo.applyMatrix4(unbind.clone().multiply(boneInverses[b].clone().invert()).multiply(bones[b].matrixWorld.clone().invert()).multiply(o.matrixWorld));
+			const idx = new Uint16Array(count * 4), weight = new Float32Array(count * 4);
+			for (let i = 0; i < count; i++) { idx[i * 4] = b; weight[i * 4] = 1; }
+			geo.setAttribute('skinIndex', new THREE.BufferAttribute(idx, 4));
+			geo.setAttribute('skinWeight', new THREE.BufferAttribute(weight, 4));
+		}
+		geo.setAttribute('cloth', new THREE.BufferAttribute(new Float32Array(count).fill(/_(Body|Cloak)$/.test(o.name) ? 1 : 0), 1));
+		const key = o.material.map || o.material;
+		if (!groups.has(key)) groups.set(key, { material: o.material, geos: [] });
+		groups.get(key).geos.push(geo);
+	}
+	for (const { material, geos } of groups.values()) {
+		const one = new THREE.SkinnedMesh(mergeGeometries(geos), material);
+		one.name = 'Crowd';
+		one.position.copy(base.position);
+		one.quaternion.copy(base.quaternion);
+		one.scale.copy(base.scale);
+		one.bind(base.skeleton, base.bindMatrix);
+		base.parent.add(one);
+	}
+	for (const o of meshes) o.removeFromParent();
+	return (src.crowd = scene);
+}
 
 // Wings in the toon style: a flat, thick cut-out with an ink hull.
 // feather: scalloped feather tips; bat: ribs ending in claws, webbed between.
@@ -3608,13 +3673,15 @@ const KO_EYES = {
 };
 
 class Rig {
-	constructor(key, scheme = null) {
+	constructor(key, scheme = null, crowd = false) {
 		const src = rigReady(key);
 		this.key = key;
 		this.group = new THREE.Group();
-		this.model = cloneSkinned(src.scene);
+		this.model = cloneSkinned(crowd ? crowdScene(src) : src.scene);
 		const box = new THREE.Box3().setFromObject(this.model);
-		this.k = 1.7 / Math.max(0.1, box.max.y - box.min.y);
+		// Townsfolk share one build: measured to the head, so tall hats and horns
+		// stick out above instead of shrinking the body under them.
+		this.k = 1.7 / (RIG_FILE[key]?.startsWith('folk/') ? 2.35 : Math.max(0.1, box.max.y - box.min.y));
 		this.model.scale.setScalar(this.k);
 		this.model.rotation.y = Math.PI / 2; // KayKit faces +Z; ours face +X
 		this.group.add(this.model);
@@ -3626,7 +3693,9 @@ class Rig {
 		this.meshes = meshes;
 		this.hulls = [];
 		for (const o of meshes) {
-			const m = toon({ map: o.material.map || null, color: 0xffffff });
+			// (Untextured pieces, a skeleton's eyes, keep their own colour and glow.)
+			const { map, color, emissive } = o.material, glows = !map && emissive?.getHex();
+			const m = toon(map ? { map, color: 0xffffff } : { color: glows ? 0x000000 : color.clone(), ...(glows && { emissive: emissive.clone() }) });
 			o.material = m;
 			o.frustumCulled = false;
 			o.userData.shared = true;
@@ -3813,6 +3882,23 @@ class Rig {
 	tint(colour, amount) {
 		this.mats.forEach((m, i) => m.color.copy(this.base[i]).lerp(colour, amount));
 	}
+	// A crowd model's clothes in another colour (crowdScene marks them); skin,
+	// hair and the rest keep their own.
+	cloth(colour, amount) {
+		const uniforms = { uCloth: { value: new THREE.Color(colour) }, uClothAmt: { value: amount } };
+		for (const m of this.mats) {
+			m.onBeforeCompile = (sh) => {
+				Object.assign(sh.uniforms, uniforms);
+				sh.vertexShader = 'attribute float cloth;\nvarying float vCloth;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvCloth = cloth;');
+				sh.fragmentShader = 'uniform vec3 uCloth;\nuniform float uClothAmt;\nvarying float vCloth;\n' + sh.fragmentShader.replace(
+					'#include <map_fragment>',
+					'#include <map_fragment>\n{ vec3 c = diffuseColor.rgb; float lum = dot(c, vec3(0.299, 0.587, 0.114)); float skin = step(c.g * 1.3, c.r) * step(c.b * 1.05, c.g) * step(0.32, c.r); diffuseColor.rgb = mix(c, uCloth * (0.3 + lum * 1.4), uClothAmt * vCloth * (1.0 - skin)); }',
+				);
+			};
+			m.customProgramCacheKey = () => 'cloth';
+		}
+	}
+
 	// Dress the model as someone else, part by part: hide pieces (a hat),
 	// recolour each piece, change size and build, and add what they carry
 	// or wear (a book, a staff, a halo, wings). Used for the blessers.
@@ -3888,12 +3974,15 @@ class Rig {
 				hand.add(prop);
 			}
 		}
-		const top = new THREE.Box3().setFromObject(this.model).max.y;
 		if (look.halo && head) {
+			// Over the hair or crown (not over whatever the hand holds up).
+			const crown = new THREE.Box3();
+			for (const m of this.meshes) if (/head|hair|crown|horns|veil|hat/i.test(m.name)) crown.expandByObject(m);
+			const top = crown.max.y;
 			const ring = inked(new THREE.TorusGeometry(0.15, 0.022, 8, 32), toon({ color: look.halo, emissive: new THREE.Color(look.halo), emissiveIntensity: 0.5 }), 0.012);
 			const hp = at(head);
 			const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2 - 0.25, 0, 0.2));
-			attach(head, ring, new THREE.Vector3(hp.x - 0.04, top + 0.12, hp.z), q);
+			attach(head, ring, new THREE.Vector3(hp.x - 0.04, top + 0.1, hp.z), q);
 			this.extras.push({ obj: ring, kind: 'halo' });
 		}
 		if (look.wings && chest) {
@@ -3903,7 +3992,7 @@ class Rig {
 			// The rig faces +X: wings sit on the back (-X), spread sideways.
 			for (const side of [1, -1]) {
 				const pivot = new THREE.Group();
-				attach(chest, pivot, new THREE.Vector3(cp.x - 0.14, cp.y + 0.12, cp.z + side * 0.06));
+				attach(chest, pivot, new THREE.Vector3(cp.x - 0.14, cp.y + 0.05, cp.z + side * 0.06));
 				const wing = inked(geo, mat, 0.012);
 				wing.rotation.y = side * (-Math.PI / 2 - 0.45);
 				wing.scale.set(1.55, 1.55, side < 0 ? -1.55 : 1.55);
@@ -4113,6 +4202,402 @@ class Rig {
 		for (const e of this.ko || []) { e.parent?.removeFromParent(); e.geometry.dispose(); e.material.dispose(); const d = e.userData.disc; if (d) { d.geometry.dispose(); d.material.dispose(); } }
 		this.ko = null;
 		for (const m of this.mats) m.dispose();
+	}
+}
+
+// ---------------------------------------------------------- knockout -----
+
+// A small verlet ragdoll for the KayKit rig: particles at the joints, distance
+// limits between them, the floor, then each bone turned along its particles.
+// View only: the fight never sees it. Particle radii are how thick the body is
+// there (the head is big), so it rests on the sand, not in it.
+const DOLL_PARTS = {
+	pelvis: ['hips', 0.17], spine: ['spine', 0.17], chest: ['chest', 0.2], neck: ['head', 0.14], head: ['head', 0.29],
+	frontL: ['spine', 0.06], frontH: ['chest', 0.06],
+	shL: ['upperarml', 0.13], shR: ['upperarmr', 0.13], elL: ['lowerarml', 0.09], elR: ['lowerarmr', 0.09], haL: ['handl', 0.09], haR: ['handr', 0.09],
+	hipL: ['upperlegl', 0.13], hipR: ['upperlegr', 0.13], knL: ['lowerlegl', 0.1], knR: ['lowerlegr', 0.1], ftL: ['footl', 0.1], ftR: ['footr', 0.1],
+};
+const DOLL_STEP = 1 / 120;
+
+// Where the arena's floor ends, for the body and the weapon.
+const floorRadius = (env) => (!env ? 3.8 : env.kind === 'temple' ? 5.2 : 6.4);
+
+class Ragdoll {
+	// blow: { kind, power, dir (winner to loser, flat) }. keep: the winner's spot.
+	constructor(war, rig, blow, keep, radius) {
+		this.war = war;
+		this.keep = keep;
+		this.radius = radius;
+		this.t = 0;
+		this.still = 0;
+		this.asleep = false;
+		war.updateMatrixWorld(true);
+		const bone = (n) => rig.model.getObjectByName(n);
+		const p = (this.p = {});
+		for (const [name, [b, r]] of Object.entries(DOLL_PARTS)) p[name] = { p: bone(b).getWorldPosition(new THREE.Vector3()), v: new THREE.Vector3(), was: new THREE.Vector3(), prev: new THREE.Vector3(), now: new THREE.Vector3(), r };
+		p.head.p.copy(bone('head').localToWorld(new THREE.Vector3(0, 0.45, 0)));
+		// Which way the chest faces: two extra points make the torso a solid, not a flat card.
+		const face = new THREE.Vector3().crossVectors(p.shL.p.clone().sub(p.shR.p), p.neck.p.clone().sub(p.pelvis.p)).normalize();
+		if (face.dot(new THREE.Vector3(1, 0, 0).applyQuaternion(war.quaternion)) < 0) face.negate();
+		p.frontL.p.addScaledVector(face, 0.2);
+		p.frontH.p.addScaledVector(face, 0.24);
+		this.list = Object.values(p);
+		for (const q of this.list) q.prev.copy(q.p);
+		this.acc = 0;
+
+		// Links: [a, b, shortest, longest, stiffness].
+		this.links = [];
+		const d = (a, b) => p[a].p.distanceTo(p[b].p);
+		const link = (a, b, lo = 1, hi = 1, k = 1) => this.links.push([p[a], p[b], d(a, b) * lo, d(a, b) * hi, k]);
+		const solid = (names) => names.forEach((a, i) => names.slice(i + 1).forEach((b) => link(a, b)));
+		solid(['pelvis', 'spine', 'hipL', 'hipR', 'frontL']);
+		solid(['spine', 'chest', 'neck', 'shL', 'shR', 'frontH']);
+		// The waist bends a little.
+		for (const [a, b] of [['pelvis', 'chest'], ['frontL', 'frontH'], ['hipL', 'shL'], ['hipR', 'shR'], ['hipL', 'shR'], ['hipR', 'shL']]) link(a, b, 0.88, 1.06, 0.25);
+		link('neck', 'head');
+		for (const a of ['shL', 'shR', 'chest', 'frontH']) link('head', a, 0.9, 1.1, 0.5);
+		this.bones2 = [];
+		for (const s of ['L', 'R']) {
+			for (const [a, b] of [['sh', 'el'], ['el', 'ha'], ['hip', 'kn'], ['kn', 'ft']]) { link(a + s, b + s); this.bones2.push([p[a + s], p[b + s], d(a + s, b + s)]); }
+			// Elbows and knees can't shut completely.
+			this.links.push([p['sh' + s], p['ha' + s], (d('sh' + s, 'el' + s) + d('el' + s, 'ha' + s)) * 0.45, Infinity, 1]);
+			this.links.push([p['hip' + s], p['ft' + s], (d('hip' + s, 'kn' + s) + d('kn' + s, 'ft' + s)) * 0.55, Infinity, 1]);
+		}
+		// Limbs stay out of the body and apart.
+		const apart = (a, b, min) => this.links.push([p[a], p[b], Math.min(min, d(a, b)), Infinity, 0.5]);
+		for (const s of ['L', 'R']) {
+			apart('el' + s, 'chest', 0.24); apart('ha' + s, 'chest', 0.26); apart('ha' + s, 'pelvis', 0.2); apart('ha' + s, 'head', 0.3);
+			apart('kn' + s, 'chest', 0.3); apart('ft' + s, 'chest', 0.36); apart('ft' + s, 'head', 0.4);
+		}
+		apart('knL', 'knR', 0.15);
+		apart('ftL', 'ftR', 0.15);
+
+		// The bones, parents first, with the pose they start from.
+		this.pelvisF = this.frame('hipL', 'hipR', 'pelvis', 'spine').invert();
+		this.chestF = this.frame('shL', 'shR', 'spine', 'neck').invert();
+		const set = (b, from, to, base) => ({ b: bone(b), q: bone(b).getWorldQuaternion(new THREE.Quaternion()), from, to, base, d: from && p[to].p.clone().sub(p[from].p).normalize(), D: new THREE.Quaternion() });
+		this.bones = [set('hips', null, null, 'pelvis'), set('spine', null, null, 'chest'), set('chest', null, null, 'chest'), set('head', 'neck', 'head', 'chest')];
+		for (const [s, S] of [['l', 'L'], ['r', 'R']]) this.bones.push(
+			set('upperarm' + s, 'sh' + S, 'el' + S, 'chest'), set('lowerarm' + s, 'el' + S, 'ha' + S, 'upperarm' + s),
+			set('upperleg' + s, 'hip' + S, 'kn' + S, 'pelvis'), set('lowerleg' + s, 'kn' + S, 'ft' + S, 'upperleg' + s));
+
+		this.start = p.pelvis.p.clone();
+		this.strike(blow);
+	}
+
+	// A turn that follows three or four particles: right from a to b, up from c to d.
+	frame(a, b, c, d) {
+		const p = this.p;
+		const x = p[a].p.clone().sub(p[b].p).normalize(), y = p[d].p.clone().sub(p[c].p);
+		y.addScaledVector(x, -y.dot(x)).normalize();
+		return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, new THREE.Vector3().crossVectors(x, y)));
+	}
+
+	// The blow as starting speeds: each kind of weapon throws the body its own way.
+	strike({ kind, power, dir }) {
+		const p = this.p, up = new THREE.Vector3(0, 1, 0), d = dir.clone();
+		const side = new THREE.Vector3().crossVectors(up, d).multiplyScalar(Math.random() < 0.5 ? -1 : 1);
+		const k = power * rand(0.92, 1.08);
+		const mid = p.pelvis.p.clone().add(p.chest.p).multiplyScalar(0.5);
+		const legs = ['knL', 'knR', 'ftL', 'ftR'].map((n) => p[n]), arms = ['elL', 'elR', 'haL', 'haR'].map((n) => p[n]);
+		const top = ['chest', 'neck', 'head', 'frontH', 'shL', 'shR'].map((n) => p[n]), hips = ['pelvis', 'hipL', 'hipR', 'spine', 'frontL'].map((n) => p[n]);
+		const push = (list, v, s = 1) => { for (const q of list) q.v.addScaledVector(v, s * k); };
+		// Turn the whole body about its middle (rad/s).
+		const turn = (axis, w) => { for (const q of this.list) q.v.add(axis.clone().multiplyScalar(w * k).cross(q.p.clone().sub(mid))); };
+		const back = new THREE.Vector3().crossVectors(up, d); // turning about this tips the head away from the winner
+		this.topple = d.clone();
+		if (kind === 'blunt') {
+			push(this.list, d, 1.9); push(this.list, up, 3.7);
+			turn(back, rand(4.5, 5.5));
+		} else if (kind === 'sword') {
+			push(this.list, d, 0.95); push(this.list, up, 1.1);
+			turn(up, (side.dot(back) < 0 ? -1 : 1) * rand(6.5, 8));
+			push(top, side, 1.5); push(legs, side, -0.4);
+			this.topple.copy(side).addScaledVector(d, 0.4).normalize();
+		} else if (kind === 'scythe') {
+			push(legs, side, 3.6); push(legs, up, 2.4);
+			push(hips, up, 1.3); push(hips, side, 0.6);
+			push(top, side, -1.1); push(this.list, d, 0.7);
+			this.topple.copy(side).negate().addScaledVector(d, 0.3).normalize();
+		} else if (kind === 'axe') {
+			// Chopped down, face first. With the winner close it crumples past them, not into them.
+			const gap = Math.hypot(this.keep.x - p.pelvis.p.x, this.keep.z - p.pelvis.p.z);
+			const fwd = d.clone().negate().applyAxisAngle(up, (gap < 1.9 ? 1 : 0.25) * (Math.random() < 0.5 ? -1 : 1));
+			push(top, up, -2.6); push(top, fwd, 1.7);
+			push(hips, up, -1.2); push(hips, fwd, -0.3);
+			push([p.knL, p.knR], fwd, 1.2);
+			this.topple.copy(fwd);
+		} else if (kind === 'spear') {
+			push(hips, d, 2.6); push(hips, up, -0.6);
+			push(top, d, 1.3); push(legs, d, 0.3); push(arms, d, -0.5);
+			push([p.head], d, -1); push([p.head, p.chest], up, -0.6);
+			this.backward = true; // (doubled over, then it sits and goes over backwards)
+		} else if (kind === 'blast') {
+			push([...top, ...hips], d, 2.3); push([...top, ...hips], up, 3.1);
+			push(legs, d, 0.9); push(legs, up, 1.8); push(arms, d, 0.3); push(arms, up, 0.8);
+			turn(back, rand(1.5, 2.5));
+		} else if (kind === 'shot') {
+			push(top, d, 3.2); push(hips, d, 1.6); push(legs, d, 0.4); push(arms, d, 0.6);
+			push(this.list, up, 1.5);
+			turn(back, rand(2, 2.8));
+		} else {
+			// Burnt or poisoned: the knees give way and it slumps.
+			const fwd = d.clone().negate().applyAxisAngle(up, rand(-1.3, 1.3));
+			push([p.knL, p.knR], fwd, 1.1); push(hips, fwd, -0.4); push([p.head], fwd, 0.4);
+			this.topple.copy(fwd);
+		}
+		for (const q of this.list) q.v.x += rand(-0.15, 0.15), q.v.z += rand(-0.15, 0.15);
+		this.soft = kind === 'slump';
+	}
+
+	// Where it will come to rest: run to the end, then put everything back.
+	predict() {
+		const keep = this.list.map((q) => [q.p.clone(), q.v.clone()]), { t, still, fell } = this;
+		while (!this.asleep) this.substep(DOLL_STEP);
+		const rest = this.list.map((q) => q.p.clone());
+		this.list.forEach((q, i) => { q.p.copy(keep[i][0]); q.v.copy(keep[i][1]); });
+		Object.assign(this, { t, still, fell, asleep: false });
+		return rest;
+	}
+	// Run by the game's dt (so slow motion applies). onFall(soft) on the first
+	// time the trunk meets the floor.
+	step(dt, onFall) {
+		if (this.done || !(dt > 0)) return;
+		// Always the same small step (so predict() is exact), drawn in between two of them.
+		this.acc += Math.min(dt, 0.1);
+		while (this.acc >= DOLL_STEP && !this.asleep) {
+			for (const q of this.list) q.prev.copy(q.p);
+			this.substep(DOLL_STEP, onFall);
+			this.acc -= DOLL_STEP;
+		}
+		const k = this.asleep ? 1 : this.acc / DOLL_STEP;
+		for (const q of this.list) { q.now.copy(q.p); q.p.lerpVectors(q.prev, q.now, k); }
+		this.write();
+		for (const q of this.list) q.p.copy(q.now);
+		this.done = this.asleep;
+	}
+	substep(h, onFall) {
+		const p = this.p, list = this.list;
+		this.t += h;
+		const damp = Math.exp(-h * (0.6 + Math.max(0, this.t - 1.7) * 9));
+		for (const q of list) {
+			q.v.y -= 9.8 * h;
+			q.v.multiplyScalar(damp);
+			q.was.copy(q.p);
+			q.p.addScaledVector(q.v, h);
+		}
+		// Never left standing or sitting.
+		const up = this._up || (this._up = new THREE.Vector3());
+		up.subVectors(p.chest.p, p.pelvis.p).normalize();
+		if (this.t > (this.soft ? 0.25 : 0.45) && (up.y > 0.4 || (this.backward && up.y > -0.1 && up.dot(this.topple) < 0))) {
+			for (const q of [p.chest, p.head, p.shL, p.shR]) q.p.addScaledVector(this.topple, 9 * h * h);
+			p.pelvis.p.addScaledVector(this.topple, -5 * h * h);
+		}
+		for (let it = 0; it < 6; it++) {
+			for (const [a, b, lo, hi, k] of this.links) {
+				const x = b.p.x - a.p.x, y = b.p.y - a.p.y, z = b.p.z - a.p.z, len = Math.sqrt(x * x + y * y + z * z) || 1e-6;
+				const want = len < lo ? lo : len > hi ? hi : len;
+				if (want === len) continue;
+				const s = ((len - want) / len) * 0.5 * k;
+				a.p.x += x * s; a.p.y += y * s; a.p.z += z * s;
+				b.p.x -= x * s; b.p.y -= y * s; b.p.z -= z * s;
+			}
+			if (it < 2) this.joints();
+			for (const q of list) this.contain(q);
+		}
+		// Limbs exact: a last pass on the bones' own lengths.
+		for (let it = 0; it < 3; it++) for (const [a, b, l] of this.bones2) {
+			const x = b.p.x - a.p.x, y = b.p.y - a.p.y, z = b.p.z - a.p.z, len = Math.sqrt(x * x + y * y + z * z) || 1e-6, s = ((len - l) / len) * 0.5;
+			a.p.x += x * s; a.p.y += y * s; a.p.z += z * s;
+			b.p.x -= x * s; b.p.y -= y * s; b.p.z -= z * s;
+		}
+		let fast = 0;
+		for (const q of list) {
+			if (q.p.y < q.r) q.p.y = q.r;
+			const vy = q.v.y;
+			q.v.subVectors(q.p, q.was).divideScalar(h);
+			if (q.p.y <= q.r + 0.004) {
+				// On the floor: one low bounce, then friction.
+				q.v.y = vy < -1.8 ? -vy * 0.2 : Math.max(0, Math.min(q.v.y, 0.3));
+				const grip = Math.max(0, 1 - h * (Math.hypot(q.v.x, q.v.z) < 0.5 ? 25 : 7));
+				q.v.x *= grip; q.v.z *= grip;
+				if (!this.fell && vy < -0.5 && (q === p.pelvis || q === p.chest || q === p.head)) { this.fell = true; onFall?.(this.soft || vy > -2); }
+			}
+			const sp = q.v.length();
+			if (sp > 9) q.v.multiplyScalar(9 / sp);
+			fast = Math.max(fast, Math.min(sp, 9));
+		}
+		this.still = fast < 0.15 ? this.still + h : 0;
+		if ((this.t > 1 && this.still > 0.2) || this.t > 2.9) this.asleep = true;
+	}
+	contain(q) {
+		if (q.p.y < q.r) q.p.y = q.r;
+		// Not into the winner, not off the floor, not too far from where it was struck.
+		const x = q.p.x - this.keep.x, z = q.p.z - this.keep.z, g = Math.hypot(x, z), min = 0.4 + q.r;
+		if (g < min && g > 1e-3 && q.p.y < 1.7) this.ease(q, x / g, z / g, min - g);
+		const r = Math.hypot(q.p.x, q.p.z), max = this.radius - q.r;
+		if (r > max) this.ease(q, -q.p.x / r, -q.p.z / r, r - max);
+		if (q === this.p.pelvis) {
+			const ox = q.p.x - this.start.x, oz = q.p.z - this.start.z, o = Math.hypot(ox, oz);
+			if (o > 2.2) { q.p.x = this.start.x + ox * (2.2 / o); q.p.z = this.start.z + oz * (2.2 / o); }
+		}
+	}
+	// Back out along (nx, nz), a little at a time and adding no speed (the pose
+	// may start inside: toe to toe, or against the edge), and stop it going in.
+	ease(q, nx, nz, by) {
+		const s = Math.min(by, 0.004);
+		q.p.x += nx * s; q.p.z += nz * s;
+		q.was.x += nx * s; q.was.z += nz * s;
+		const into = (q.p.x - q.was.x) * nx + (q.p.z - q.was.z) * nz;
+		if (into < 0) { q.was.x += nx * into; q.was.z += nz * into; }
+	}
+	// Knees bend with the knee to the front, elbows with the elbow behind.
+	joints() {
+		const p = this.p;
+		const fwd = this._fwd || (this._fwd = new THREE.Vector3()), a = this._a || (this._a = new THREE.Vector3());
+		for (const s of ['L', 'R']) for (const [r, m, e, front, sign, k] of [['hip', 'kn', 'ft', 'frontL', 1, 0.3], ['sh', 'el', 'ha', 'frontH', -1, 0.04]]) {
+			const root = p[r + s].p, mid = p[m + s].p, end = p[e + s].p, chest = front === 'frontL' ? p.spine.p : p.chest.p;
+			fwd.subVectors(p[front].p, chest).normalize();
+			a.subVectors(end, root);
+			const t = clamp(((mid.x - root.x) * a.x + (mid.y - root.y) * a.y + (mid.z - root.z) * a.z) / (a.lengthSq() || 1), 0, 1);
+			const bend = ((mid.x - root.x - a.x * t) * fwd.x + (mid.y - root.y - a.y * t) * fwd.y + (mid.z - root.z - a.z * t) * fwd.z) * sign;
+			if (bend >= 0) continue;
+			const c = -bend * k * sign;
+			mid.addScaledVector(fwd, c);
+			root.addScaledVector(fwd, -c * 0.5);
+			end.addScaledVector(fwd, -c * 0.5);
+		}
+	}
+	// Particles back to bones. The fighter's group goes where the hips are, so
+	// the camera, the shadow and the thrown rubbish all find the body.
+	write() {
+		const p = this.p, war = this.war;
+		war.position.set(p.pelvis.p.x, 0, p.pelvis.p.z);
+		war.updateMatrixWorld(true);
+		const trunk = { pelvis: this.frame('hipL', 'hipR', 'pelvis', 'spine').multiply(this.pelvisF), chest: this.frame('shL', 'shR', 'spine', 'neck').multiply(this.chestF) };
+		const inv = this._inv || (this._inv = new THREE.Quaternion()), turn = this._turn || (this._turn = new THREE.Quaternion());
+		const now = this._now || (this._now = new THREE.Vector3()), was = this._was || (this._was = new THREE.Vector3());
+		for (const bn of this.bones) {
+			const base = trunk[bn.base] || this.bones.find((o) => o.b.name === bn.base).D;
+			if (!bn.from) bn.D.copy(base);
+			else {
+				now.subVectors(p[bn.to].p, p[bn.from].p).normalize();
+				was.copy(bn.d).applyQuaternion(base);
+				bn.D.copy(turn.setFromUnitVectors(was, now)).multiply(base);
+			}
+			const b = bn.b;
+			if (b.name === 'hips') b.position.copy(b.parent.worldToLocal(now.copy(p.pelvis.p)));
+			b.parent.getWorldQuaternion(inv).invert();
+			b.quaternion.copy(inv).multiply(bn.D).multiply(bn.q);
+			b.updateWorldMatrix(false, true);
+		}
+	}
+}
+
+// The loser's weapon on its own: thrown from the hand, then a sword or scythe
+// stabs into the sand and quivers, anything else bounces and lies flat.
+class WeaponDrop {
+	// spot: where it lands; along: the flat direction its axis lies.
+	constructor(w, { stick, spot, along, lean }) {
+		this.w = w;
+		this.stick = stick;
+		this.t = 0;
+		this.phase = 0;
+		this.done = false;
+		const up = new THREE.Vector3(0, 1, 0);
+		// Its real shape, scaled: a few hundred points are plenty.
+		const all = [], v = new THREE.Vector3();
+		for (const g of w.userData.geos) {
+			const a = g.attributes.position;
+			for (let i = 0; i < a.count; i++) all.push(v.fromBufferAttribute(a, i).clone().multiply(w.scale));
+		}
+		const c = (this.c = new THREE.Box3().setFromPoints(all).getCenter(new THREE.Vector3()));
+		const far = (f) => all.reduce((m, q) => (f(q) > f(m) ? q : m));
+		const ext = [far((q) => q.x), far((q) => -q.x), far((q) => q.y), far((q) => -q.y), far((q) => q.z), far((q) => -q.z)];
+		for (let i = 0; i < 24; i++) { const a = (i / 24) * Math.PI * 2, x = Math.cos(a), y = Math.sin(a); for (const z of [-1, 1]) ext.push(far((q) => q.x * x + q.y * y + q.z * z * 4)); }
+		this.pts = ext.concat(all.filter((_, i) => i % Math.ceil(all.length / 160) === 0));
+		const q1 = (this.q1 = new THREE.Quaternion());
+		const low = (q) => { let m = 0, at = null; for (const pt of all) { const y = v.copy(pt).applyQuaternion(q).y; if (!at || y < m) { m = y; at = pt; } } return { y: m, at }; };
+		if (stick) {
+			// The point: the tip, or a scythe's blade end out to the side.
+			const top = ext[2], out = far((q) => Math.abs(q.x));
+			const tip = Math.abs(out.x) > 0.15 * w.userData.length * w.scale.y && w.userData.type === 'scythe' ? out : top;
+			const down = tip.clone().sub(v.set(0, tip === top ? top.y * 0.3 : top.y * 0.2, 0));
+			down.z = 0;
+			q1.setFromUnitVectors(down.normalize(), new THREE.Vector3(0, -1, 0));
+			// Turn it so the haft leans along `along`, then tip it over by `lean`.
+			const haft = v.set(0, 1, 0).applyQuaternion(q1);
+			if (Math.hypot(haft.x, haft.z) > 0.05) q1.premultiply(new THREE.Quaternion().setFromAxisAngle(up, Math.atan2(along.x, along.z) - Math.atan2(haft.x, haft.z)));
+			else q1.premultiply(new THREE.Quaternion().setFromAxisAngle(up, rand(0, 6.28)));
+			q1.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3().crossVectors(up, along).normalize(), lean));
+			const at = low(q1);
+			this.tip = new THREE.Vector3(spot.x, -0.1, spot.z);
+			this.end = this.tip.clone().sub(at.at.clone().applyQuaternion(q1));
+		} else {
+			const flip = Math.random() < 0.5 ? -1 : 1;
+			const y = along.clone(), z = new THREE.Vector3(0, flip, 0), x = new THREE.Vector3().crossVectors(y, z);
+			q1.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
+			// Settle on the two points that carry it (head and butt): the lower
+			// hull of its side view, the edge under its weight.
+			const side = all.map((q) => [q.y, q.z * flip]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+			const hull = [];
+			for (const s of side) {
+				while (hull.length > 1) { const [a, b] = hull.slice(-2); if ((b[0] - a[0]) * (s[1] - a[1]) - (b[1] - a[1]) * (s[0] - a[0]) > 0) break; hull.pop(); }
+				hull.push(s);
+			}
+			const mass = side.reduce((n, s) => n + s[0], 0) / side.length;
+			const i = Math.max(1, hull.findIndex((s) => s[0] >= mass));
+			const a = hull[i - 1], b = hull[i] || a;
+			const slope = b[0] - a[0] > 1e-4 ? (b[1] - a[1]) / (b[0] - a[0]) : 0;
+			q1.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.atan(slope * flip)));
+			this.end = new THREE.Vector3(spot.x, 0, spot.z).sub(v.copy(c).applyQuaternion(q1).setY(0));
+			this.end.y = -low(q1).y;
+		}
+		this.q0 = w.quaternion.clone();
+		this.from = v.copy(c).applyQuaternion(this.q0).add(w.position).clone();
+		this.to = c.clone().applyQuaternion(q1).add(this.end);
+		const flight = this.to.clone().sub(this.from).setY(0);
+		this.slide = stick || flight.lengthSq() < 1e-4 ? new THREE.Vector3() : flight.normalize().multiplyScalar(0.12);
+		this.axis = new THREE.Vector3().crossVectors(up, flight.lengthSq() > 1e-4 ? flight : along).normalize();
+		this.T = stick ? 0.62 : 0.46;
+	}
+	// Straight to where it ends up (reduced motion).
+	rest() { this.w.position.copy(this.end); this.w.quaternion.copy(this.q1); this.done = true; }
+	lowest(q) { let m = 0; const v = this._v || (this._v = new THREE.Vector3()); for (const pt of this.pts) m = Math.min(m, v.subVectors(pt, this.c).applyQuaternion(q).y); return m; }
+	// onHit(second): it has met the floor (and again after its first bounce).
+	step(dt, onHit) {
+		if (this.done || !(dt > 0)) return;
+		this.t += dt;
+		const w = this.w, q = w.quaternion, T = this.T;
+		if (this.t < T) {
+			const u = this.t / T;
+			const centre = this.from.clone().lerp(this.stick ? this.to : this.to.clone().sub(this.slide), u);
+			centre.y += 4 * u * (1 - u) * (this.stick ? 0.55 : 0.28);
+			q.slerpQuaternions(this.q0, this.q1, this.stick ? ease(u) : u);
+			// A sword turns right over on the way up and comes down point first.
+			if (this.stick) q.premultiply(new THREE.Quaternion().setFromAxisAngle(this.axis, Math.PI * 2 * ease(u / 0.85)));
+			centre.y = Math.max(centre.y, lerp(0.02, -0.1, this.stick ? smoothstep(0.75, 1, u) : 0) - this.lowest(q));
+			w.position.copy(centre).sub(this.c.clone().applyQuaternion(q));
+			return;
+		}
+		if (!this.phase) { this.phase = 1; onHit?.(false); }
+		const s = this.t - T;
+		if (this.stick) {
+			// Planted: a quick quiver about the point, dying away.
+			const turn = new THREE.Quaternion().setFromAxisAngle(this.axis, 0.13 * Math.exp(-s * 7) * Math.sin(s * 40));
+			q.copy(turn).multiply(this.q1);
+			w.position.copy(this.end).sub(this.tip).applyQuaternion(turn).add(this.tip);
+			if (s > 0.7) this.rest();
+			return;
+		}
+		const first = 0.22, second = 0.13;
+		if (s >= first && this.phase === 1) { this.phase = 2; onHit?.(true); }
+		if (s >= first + second) { this.rest(); return; }
+		const u = s < first ? s / first : (s - first) / second, hop = (s < first ? 0.11 : 0.03) * 4 * u * (1 - u);
+		q.copy(new THREE.Quaternion().setFromAxisAngle(this.axis, hop * 1.4)).multiply(this.q1);
+		const centre = this.to.clone().addScaledVector(this.slide, -(1 - ease(s / (first + second))));
+		centre.y = Math.max(this.to.y + hop, -this.lowest(q));
+		w.position.copy(centre).sub(this.c.clone().applyQuaternion(q));
 	}
 }
 
@@ -5151,6 +5636,11 @@ export class ArenaView {
 		if (arena) this.setArena(arena);
 		for (const w of this.warriors) { this.scene.remove(w); disposeTree(w); }
 		for (const t of this.trails) { this.scene.remove(t.mesh); t.dispose(); }
+		// A dropped weapon left its hand, so it goes on its own.
+		for (const d of this.drops || []) if (d) { this.scene.remove(d.w); disposeTree(d.w); }
+		this.drops = [null, null];
+		this.blow = null; // the blow that ended the fight
+		this.timeUp = false;
 		const recs = [recA, recB];
 		this.warriors = [makeWarrior(recA.wielder), makeWarrior(recB.wielder)];
 		for (const a of this.ambients || []) { a?.group.removeFromParent(); a?.dispose(); }
@@ -5364,6 +5854,7 @@ export class ArenaView {
 			const dir = e.by === 0 ? 1 : -1;
 			const heavy = ['blunt', 'axe'].includes(this.types[e.by]) || e.crit;
 			const M = e.move ? MOVE_HIT[e.move] : null; // a newer signature move's blow
+			if (this.fight.over && this.fight.f[target].hp <= 0) this.blow = e; // (how the loser falls)
 			if (e.blocked) {
 				// A block: the blades ring off each other, both weapons jolt.
 				s.block = 0.45;
@@ -5430,7 +5921,7 @@ export class ArenaView {
 					if (!e.volley && !M) this.sprite(body, 'flame-01', { n: 8, colour: '#FFC24A', size: 0.9, life: 0.7, rise: 1.6, spread: 0.7 });
 					this.sprite(body, 'spark-01', { n: 14, colour: M?.tint || (e.volley ? '#CFE9FF' : '#FFF1B0'), size: 0.5, life: 0.5, rise: 0.4, spread: 1.2 });
 				}
-				this.onSound?.(e.crit && !M?.soft ? 'crit' : 'hit', { type: this.types[e.by], wood: this.woody[e.by], at });
+				this.onSound?.(e.crit && !M?.soft ? 'crit' : 'hit', { type: this.types[e.by], wood: this.woody[e.by], foeKey: this.rigs?.[target]?.key, at });
 			}
 			if (!calm) {
 				const F = HIT_FEEL[this.types[e.by]] || HIT_FEEL.sword;
@@ -5474,7 +5965,8 @@ export class ArenaView {
 		} else if (e.kind === 'shot') {
 			if (!this.sigShot(e.by)) this.loose(e);
 		} else if (e.kind === 'ko') {
-			this.onSound?.('ko', {});
+			this.timeUp = !!e.timeout; // (nobody was struck: the old fall, weapon in hand)
+			this.onSound?.('ko', { foeKey: this.rigs?.[1 - e.winner]?.key, timeout: !!e.timeout });
 			this.beat?.('ko', e.winner);
 		} else if (e.kind === 'miss' && e.dodged) {
 			const s = st[1 - e.by];
@@ -5533,6 +6025,77 @@ export class ArenaView {
 		p.x += h.off.x * k;
 		p.z += h.off.z * k;
 		if (k <= 0) s.held = null;
+	}
+	// The loser is struck down: a ragdoll thrown the way the last blow went,
+	// and the weapon leaves the hand.
+	knockOut(i) {
+		const war = this.warriors[i], rig = this.rigs[i], e = this.blow?.by === 1 - i ? this.blow : null;
+		const foe = this.warriors[1 - i].position;
+		const dir = war.position.clone().sub(foe).setY(0);
+		if (dir.lengthSq() < 1e-4) dir.set(i ? 1 : -1, 0, 0);
+		dir.normalize();
+		const type = e && this.types[e.by];
+		const kind = !e ? 'slump' : { blunt: 'blunt', sword: 'sword', scythe: 'scythe', axe: 'axe', spear: 'spear', staff: 'blast', wand: 'blast', bow: 'shot', gun: 'shot' }[type] || (Math.random() < 0.5 ? 'blunt' : 'sword');
+		const big = !e ? 1 : e.cin ? 1.5 : e.crit || e.sig ? 1.3 : 1;
+		const hard = e ? clamp(0.85 + 0.15 * (e.dmg || 0) / Math.max(1, this.fight.f[e.by].dmg || 1), 0.9, 1.1) : 1;
+		this.iceOff(i, true);
+		war.position.y = 0;
+		rig.doll = new Ragdoll(war, rig, { kind, power: big * hard * (e?.blocked ? 0.8 : 1), dir }, foe, floorRadius(this.env));
+		this.dropWeapon(i, rig.doll.topple, false, rig.doll.predict());
+	}
+	// Off the hand and onto the floor beside the body (at once with calm set).
+	// rest: where the body will lie (points), so the weapon misses it.
+	dropWeapon(i, fall, calm = false, rest = null) {
+		const w = this.weapons[i], rig = this.rigs[i], war = this.warriors[i], foe = this.warriors[1 - i].position;
+		war.updateMatrixWorld(true);
+		if (rig.bowFx) { rig.pull = 0; rig.bowFx.was = rig.bowFx.twang = 0; this.stepBow(i, rig, 0); rig.bowFx.arrow.visible = false; }
+		this.scene.attach(w);
+		const type = this.types[i], stick = type === 'sword' || type === 'scythe';
+		w.userData.type = type;
+		// (Death_A falls backwards: allow for where it ends.)
+		const body = rest || [0, 0.4, 0.8, 1.2, 1.6].map((d) => war.position.clone().addScaledVector(fall, d));
+		const mid = body.reduce((m, q) => m.add(q), new THREE.Vector3()).divideScalar(body.length).setY(0);
+		// Lying flat: half its longer side, and about half its shorter one. (A bow
+		// or a wide head can be broader than it is tall.)
+		const box = new THREE.Box3();
+		for (const g of w.userData.geos) { g.computeBoundingBox(); box.union(g.boundingBox); }
+		const size = box.getSize(new THREE.Vector3()).multiply(w.scale), across = size.x > size.y;
+		const half = stick ? 0 : Math.max(size.x, size.y) * 0.5, wide = stick ? 0 : Math.min(size.x, size.y) * 0.4;
+		const max = floorRadius(this.env) - 0.3;
+		// Beside the body: clear of it, of the winner, and inside the floor.
+		let best = null, score = -Infinity;
+		for (let n = 0; n < 60; n++) {
+			const a = rand(0, Math.PI * 2), spot = mid.clone().add(new THREE.Vector3(Math.cos(a), 0, Math.sin(a)).multiplyScalar(rand(0.55, 1.2)));
+			const along = fall.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), n < 30 ? rand(-0.6, 0.6) + (Math.random() < 0.5 ? Math.PI : 0) : rand(0, Math.PI * 2));
+			const gap = (q) => { const h = clamp((q.x - spot.x) * along.x + (q.z - spot.z) * along.z, -half, half); return Math.hypot(spot.x + along.x * h - q.x, spot.z + along.z * h - q.z); };
+			const clear = Math.min(...body.map(gap)) - wide, win = gap(foe);
+			const out = Math.max(0, Math.hypot(Math.abs(spot.x) + Math.abs(along.x) * half, Math.abs(spot.z) + Math.abs(along.z) * half) - max);
+			const v = Math.min(clear, 0.4) * 2 + Math.min(win, 0.7) - out * 4;
+			if (v > score) { score = v; best = { spot, along }; }
+			if (v >= 1.5) break;
+		}
+		const lean = type === 'scythe' ? rand(0, 0.12) : rand(0.18, 0.42);
+		if (across && !stick) best.along.applyAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2);
+		const drop = (this.drops[i] = new WeaponDrop(w, { stick, ...best, lean }));
+		if (calm) { drop.rest(); this.onSound?.('body-fall', {}); }
+		this.trails[i]?.push(null, null, false);
+	}
+	// A fighter down: the body, the eyes, the weapon still on its way.
+	stepFallen(i, rig, dt) {
+		const s = this.state[i];
+		rig.doll.step(dt, (soft) => this.onSound?.('body-fall', { soft }));
+		if (rig.doll.fell && !rig.doll.dusted) { rig.doll.dusted = true; const at = this.warriors[i].position; for (let n = 0; n < 6; n++) this.fx.puff(at.x + rand(-0.4, 0.4), 0.05, at.z + rand(-0.4, 0.4), rand(-0.5, 0.5), rand(0.2, 0.5), rand(-0.5, 0.5), 0.6, rand(0.18, 0.3), '#D8C8A8', 0.7); }
+		rig.koEyes(dt, false);
+		s.flash = Math.max(0, s.flash - dt * 5);
+		rig.tint(new THREE.Color(0xffffff), s.flash * 0.7);
+		this.trails[i].push(null, null, false);
+	}
+	stepDrops(dt) {
+		this.drops?.forEach((d, i) => d?.step(dt, (soft) => {
+			const at = d.stick ? d.tip : d.to;
+			for (let n = 0; n < (soft ? 2 : 5); n++) this.fx.puff(at.x + rand(-0.12, 0.12), 0.05, at.z + rand(-0.12, 0.12), rand(-0.6, 0.6), rand(0.2, 0.5), rand(-0.6, 0.6), 0.5, rand(0.12, 0.2), '#D8C8A8', 0.7);
+			this.onSound?.('weapon-drop', { type: this.types[i], wood: this.woody[i], stab: d.stick, ...(soft && { soft: true }) });
+		}));
 	}
 	stepShove(s, dt) {
 		if (s.slideT < 0) { s.slide = 0; s.lean = 0; return; }
@@ -7764,7 +8327,10 @@ export class ArenaView {
 	// A fighter's spot on the sand (or the middle, for -1 / no such fighter).
 	partyTarget(side) {
 		const w = side === 0 || side === 1 ? this.warriors[side] : null;
-		return w ? w.position.clone().setY(0) : new THREE.Vector3(0, 0, 0);
+		if (!w) return new THREE.Vector3(0, 0, 0);
+		// Where the body really is: a fallen fighter's hips.
+		const hips = this.rigs?.[side]?.model.getObjectByName('hips');
+		return (hips ? hips.getWorldPosition(new THREE.Vector3()) : w.position.clone()).setY(0);
 	}
 	// The thrower hops and cheers.
 	partyThrow(src) {
@@ -8176,14 +8742,19 @@ export class ArenaView {
 			s.recoilV += (-s.recoil * 180 - s.recoilV * 16) * dt;
 			s.recoil += s.recoilV * dt;
 			const wpn = this.weapons[i];
-			if (wpn) wpn.rotation.x = s.recoil;
+			if (wpn && !this.drops?.[i]) wpn.rotation.x = s.recoil;
 			const frozen = fi.frozen > 0;
 			const won = over && this.fight.winner === i;
 			const rig = this.rigs?.[i];
 			if (rig) {
+				if (rig.doll) { this.stepFallen(i, rig, dt); continue; }
+				// Struck down (not beaten on time): the ragdoll takes over once the hit-stop ends.
+				const struck = over && !won && !this.timeUp, calm = struck && reducedMotion();
+				if (struck && !calm && this.stop <= 0) { this.knockOut(i); this.stepFallen(i, rig, dt); continue; }
+				if (calm && !this.drops[i]) this.dropWeapon(i, new THREE.Vector3(-fx, 0, -fz), true);
 				const t = fi.phase === 'windup' ? fi.t / (fi.wl ?? fi.windup) : fi.phase === 'swing' ? fi.t / 0.24 : fi.phase === 'recover' ? fi.t / fi.recover : 0;
 				const speed = dt > 0 ? moved / dt : 0;
-				let drv = { type: fi.type, phase: over ? 'idle' : fi.phase, t, variant: s.variant, moving: speed, dying: over && !won, won };
+				let drv = { type: fi.type, phase: over ? 'idle' : fi.phase, t, variant: s.variant, moving: speed, dying: over && !won && (!struck || calm), won };
 				let rdt = frozen || this.stop > 0 ? 0 : dt; // (hit-stop holds both rigs)
 				const cine = this.cine, mine = cine?.by === i;
 				if (cine) {
@@ -8206,7 +8777,7 @@ export class ArenaView {
 				// const dazed = (over && !won) || (!over && (s.dizzy > 0.05 || fi.frozen > 0));
 				const dazed = (over && !won) || (!over && s.dizzy > 0.05); // staggered only, never frozen
 				if (dazed || rig.ko) rig.koEyes(dt, reducedMotion(), dazed);
-				if (rig.bowFx) this.stepBow(i, rig, dt);
+				if (rig.bowFx && !this.drops[i]) this.stepBow(i, rig, dt);
 				const lunge = ['windup', 'swing', 'recover'].includes(fi.phase) && !over && !fi.ranged ? pose(fi.type, fi.phase, clamp(t, 0, 1), s.variant).lunge * 0.6 : 0;
 				place(lunge);
 				this.holdHit(s, war, fx, fz, dt);
@@ -8218,7 +8789,7 @@ export class ArenaView {
 				if (mine && cine.aim) this.aimWeapon(i, cine);
 				if (Math.abs(moved) > 0.004 && Math.random() < 0.15) this.fx.dust(fi.x);
 				// (A newer move says itself when its blade trails; a thrown weapon leaves none.)
-				const swinging = !over && this.weapons[i].visible !== false && !(cine && cine.state !== 'act') && (mine && cine.move ? !!cine.trail : fi.phase === 'swing' || (fi.phase === 'windup' && t > 0.85) || (mine && !!cine.trail));
+				const swinging = !over && !this.drops[i] && this.weapons[i].visible !== false && !(cine && cine.state !== 'act') && (mine && cine.move ? !!cine.trail : fi.phase === 'swing' || (fi.phase === 'windup' && t > 0.85) || (mine && !!cine.trail));
 				const tip = this.tipOf(i), mid = this.tipOf(i, 0.45);
 				this.trails[i].push(this.sweepOf(i), mid, swinging);
 				if (swinging && this.colours[i] && Math.random() < 0.7) this.fx.shed(tip, this.colours[i]);
@@ -8280,6 +8851,7 @@ export class ArenaView {
 				for (const e of ud.eyes) e.scale.set(1, 0.2, 1.4); // x_x
 			}
 		}
+		this.stepDrops(dt);
 		// After the fighters have moved: the power reads "up" and the eye from
 		// the weapon's final pose this frame, not last frame's.
 		for (const a of this.ambients || []) a?.update(dt);
@@ -8448,11 +9020,13 @@ export class ArenaView {
 		// Lean the frame toward whoever is winding up.
 		let bias = 0;
 		for (let i = 0; i < 2; i++) if (f[i].phase === 'windup' || f[i].phase === 'swing') bias += (i === 0 ? -1 : 1) * 0.35;
-		const mid = (f[0].x + f[1].x) / 2 + bias;
+		// Once it's over, frame where they really are (the loser may have been thrown).
+		const [a, b] = this.fight.over && this.warriors.length === 2 ? this.warriors.map((w) => w.position) : f;
+		const mid = (a.x + b.x) / 2 + bias;
 		this.camMid += (mid - this.camMid) * Math.min(1, dt * 2.5);
-		const gap = Math.hypot(f[1].x - f[0].x, (f[1].z || 0) - (f[0].z || 0)) + 2.8;
+		const gap = Math.hypot(b.x - a.x, (b.z || 0) - (a.z || 0)) + 2.8;
 		// Follow them round the ring too, not just along it.
-		const midZ = ((f[0].z || 0) + (f[1].z || 0)) / 2;
+		const midZ = ((a.z || 0) + (b.z || 0)) / 2;
 		this.camMidZ = (this.camMidZ || 0) + (midZ - (this.camMidZ || 0)) * Math.min(1, dt * 2.5);
 		const vFov = (this.camera.fov * Math.PI) / 180;
 		const hFov = 2 * Math.atan(Math.tan(vFov / 2) * this.camera.aspect);
@@ -8533,7 +9107,7 @@ export class ArenaView {
 			const end = fin.hold + 0.9;
 			const p = ease(clamp(fin.t / 0.15, 0, 1)) * (1 - ease(clamp((fin.t - (end - 0.35)) / 0.35, 0, 1)));
 			const lx = this.warriors[fin.target]?.position.x ?? cx;
-			const span = Math.abs(f[1].x - f[0].x) + 2.4;
+			const span = Math.abs(b.x - a.x) + (this.fight.over ? 3.2 : 2.4);
 			const kt = clamp(Math.max(3.4, span / 2 / Math.tan(hFov / 2)) / d, 0.55, 1);
 			const rel = pos.clone().sub(look);
 			look.x += (lx - look.x) * 0.4 * p;
@@ -8550,10 +9124,21 @@ export class ArenaView {
 			// Start from wherever the camera already is, so there is no jump.
 			if (cel.a0 === null) cel.a0 = this.camPos ? Math.atan2(this.camPos.x - ox, this.camPos.z - oz) : 0;
 			const a = cel.a0 + (cel.t / ArenaView.CELEBRATE_TURN) * Math.PI * 2;
-			const rad = (w ? 3.4 : 6.4) * narrow;
+			let rad = (w ? 3.4 : 6.4) * narrow;
 			// (A fighter lying KO'd on the floor: the camera drops low and looks at the ground.)
-			pos.set(ox + Math.sin(a) * rad, w ? (cel.lying ? 0.6 : 0.85) : 2.4, oz + Math.cos(a) * rad);
-			look.set(ox, w ? (cel.lying ? 0.35 : 1.3) : 1.0, oz);
+			let cy = w ? (cel.lying ? 0.6 : 0.85) : 2.4, ly = w ? (cel.lying ? 0.35 : 1.3) : 1.0, lx = ox, lz = oz;
+			// A thrown body: circle a point between the two, high and far enough to hold both.
+			const down = w && this.rigs?.[cel.lying ? cel.side : 1 - cel.side]?.doll;
+			if (down) {
+				const other = this.warriors[1 - cel.side].position, apart = Math.hypot(other.x - ox, other.z - oz);
+				lx = lerp(ox, other.x, cel.lying ? 0.4 : 0.5);
+				lz = lerp(oz, other.z, cel.lying ? 0.4 : 0.5);
+				rad = Math.min(5.4, Math.max(3.4, 2.7 + apart) * narrow); // (never out past the wall)
+				cy = cel.lying ? 1.3 : 1.7;
+				ly = cel.lying ? 0.45 : 0.7;
+			}
+			pos.set(lx + Math.sin(a) * rad, cy, lz + Math.cos(a) * rad);
+			look.set(lx, ly, lz);
 			shot.cut = false;
 		}
 		// The ultimate: after the cut-in, a hard cut to one wide, high three-
@@ -9101,7 +9686,12 @@ export class BlessView {
 		if (this.rig) { this.rig.group.removeFromParent(); this.rig.dispose(); this.rig = null; }
 		this.key = key;
 		this.look = look;
-		if (!key || !look || !rigReady(look.rig)) return false;
+		if (!key || !look) return false;
+		if (!rigReady(look.rig)) {
+			// Not here yet: they step up as soon as their model arrives.
+			preloadRigs([look.rig]).then(() => { if (this.key === key && !this.rig) this.setBlesser(key, look); }).catch(() => {});
+			return false;
+		}
 		this.rig = new Rig(look.rig);
 		this.rig.dress(look);
 		// Blessers stand a good deal smaller than life beside the weapon,
@@ -9226,7 +9816,7 @@ const portraits = new Map();
 export function portrait(stage, look, size = 160) {
 	const key = JSON.stringify(look);
 	if (portraits.has(key)) return portraits.get(key);
-	if (!rigReady(look.rig)) return null;
+	if (!rigReady(look.rig)) { wanted.add(look.rig); return null; }
 	const scene = new THREE.Scene();
 	lights(scene);
 	const rig = new Rig(look.rig);
@@ -9238,8 +9828,10 @@ export function portrait(stage, look, size = 160) {
 	if (look.statue) rig.mixer.update(0);
 	const s = look.scale || 1;
 	const cam = new THREE.PerspectiveCamera(30, 1, 0.05, 20);
-	cam.position.set(0, 1.3 * s, 2.0 * s);
-	cam.lookAt(0, 1.18 * s, 0);
+	// (A little further back for those with horns or a crown.)
+	const back = RIG_FILE[look.rig]?.startsWith('folk/') ? 1.18 : 1;
+	cam.position.set(0, 1.3 * s, 2.0 * s * back);
+	cam.lookAt(0, (back > 1 ? 1.22 : 1.18) * s, 0);
 	const r = stage.renderer;
 	const prev = new THREE.Vector2();
 	r.getSize(prev);
@@ -9777,7 +10369,7 @@ export class HallView {
 		}
 		this.paperAway = false; // the page is flying a copy of the paper to his hands
 		this.records = [];
-		Promise.all([preloadSmithy(), preloadRigs(['brute']), loadScenery('weaponrack'), loadScenery('barrel'), loadScenery('crate-A-big')])
+		Promise.all([preloadSmithy(), preloadRigs(['smith']), loadScenery('weaponrack'), loadScenery('barrel'), loadScenery('crate-A-big')])
 			.then(([p, , rack, barrel, crate]) => this.build(p, { rack, barrel, crate }))
 			.catch((err) => console.warn('hall', err));
 	}
@@ -9830,9 +10422,8 @@ export class HallView {
 		// Fill the middle racks first: that's where the camera looks.
 		this.rackSpots.sort((p, q) => Math.abs(p.x + 0.3) - Math.abs(q.x + 0.3));
 		// The smith, hammer in hand.
-		if (rigReady('brute')) {
-			this.smith = new Rig('brute');
-			this.smith.dress({ parts: { Barbarian_Cape: ['#5C3F24', 0.8] } });
+		if (rigReady('smith')) {
+			this.smith = new Rig('smith');
 			this.smith.group.position.set(0.75, 0, 0.55);
 			this.smith.group.rotation.y = HallView.SPOTS.anvil.face;
 			this.scene.add(this.smith.group);
@@ -10072,46 +10663,40 @@ export class HallView {
 			box.union(m.geometry.boundingBox);
 		}
 		this.headBox = box;
-		this.findEyes(mesh);
+		this.findEyes();
 	}
-	// The eyes are the two dark ovals painted on the face. Give the head its
-	// own copy of the mesh so they can be squashed shut while he naps.
-	findEyes(mesh) {
-		const map = mesh.material.map, img = map?.image;
-		if (!img?.width) return;
-		const c = document.createElement('canvas');
-		c.width = img.width;
-		c.height = img.height;
-		const g = c.getContext('2d', { willReadFrequently: true });
-		g.drawImage(img, 0, 0);
-		const px = g.getImageData(0, 0, c.width, c.height).data;
+	// His eyes are their own mesh (eyes below, brows above). Give it its own
+	// copy of the geometry so the eyes can be squashed shut while he naps.
+	findEyes() {
+		const mesh = this.smith.meshes.find((m) => /eyes/i.test(m.name));
+		if (!mesh) return;
 		const geo = mesh.geometry.clone();
 		const hull = this.smith.hulls.find((h) => h.geometry === mesh.geometry);
 		mesh.geometry = geo;
 		if (hull) hull.geometry = geo;
-		const pos = geo.attributes.position, uv = geo.attributes.uv;
+		const pos = geo.attributes.position;
+		geo.computeBoundingBox();
+		const brow = geo.boundingBox.max.y - 0.1; // (the brows are about 0.09 tall)
 		const eyes = [[], []];
-		for (let i = 0; i < pos.count; i++) {
-			const x = Math.min(c.width - 1, Math.floor(uv.getX(i) * c.width));
-			const y = Math.min(c.height - 1, Math.floor(uv.getY(i) * c.height));
-			const o = (y * c.width + x) * 4;
-			if ((px[o] + px[o + 1] + px[o + 2]) / 3 < 45) eyes[pos.getX(i) < 0 ? 0 : 1].push(i);
-		}
+		for (let i = 0; i < pos.count; i++) if (pos.getY(i) < brow) eyes[pos.getX(i) < 0 ? 0 : 1].push(i);
 		this.eyeAttr = pos;
 		this.eyes = eyes.filter((e) => e.length).map((idx) => {
 			const c0 = new THREE.Vector3();
 			for (const i of idx) c0.add(new THREE.Vector3().fromBufferAttribute(pos, i));
 			c0.divideScalar(idx.length);
-			return { idx, c: c0, y: idx.map((i) => pos.getY(i)) };
+			return { idx, c: c0, x: idx.map((i) => pos.getX(i)), y: idx.map((i) => pos.getY(i)) };
 		});
 	}
-	// Shut (true) or open the eyes: each dark oval flattened to a line,
+	// Shut (true) or open the eyes: each dark oval flattened to a wider line,
 	// a touch low, like a lid come down.
 	closeEyes(shut) {
 		if (!this.eyes?.length || this.eyesShut === shut) return;
 		this.eyesShut = shut;
 		const attr = this.eyeAttr;
-		for (const e of this.eyes) e.idx.forEach((i, k) => attr.setY(i, shut ? e.c.y - 0.012 + (e.y[k] - e.c.y) * 0.12 : e.y[k]));
+		for (const e of this.eyes) e.idx.forEach((i, k) => {
+			attr.setX(i, shut ? e.c.x + (e.x[k] - e.c.x) * 1.5 : e.x[k]);
+			attr.setY(i, shut ? e.c.y - 0.012 + (e.y[k] - e.c.y) * 0.14 : e.y[k]);
+		});
 		attr.needsUpdate = true;
 	}
 
@@ -10374,9 +10959,11 @@ export class HallView {
 		this.sheet.scale.setScalar(0.6 + 0.4 * up);
 		const right = new THREE.Vector3(1, 0, 0).applyQuaternion(this.sheet.quaternion);
 		const down = new THREE.Vector3(0, -1, 0).applyQuaternion(this.sheet.quaternion);
-		const half = 0.27 * this.sheet.scale.x;
+		// His arms are short and his head wide: they reach up and out, so the
+		// hands show either side of it, presenting the sheet above.
+		const half = 1.5 * this.sheet.scale.x;
 		for (const [side, sgn] of [['l', 1], ['r', -1]]) {
-			const corner = centre.clone().addScaledVector(down, 0.36 * this.sheet.scale.x).addScaledVector(right, sgn * half);
+			const corner = centre.clone().addScaledVector(down, 0.5 * this.sheet.scale.x).addScaledVector(right, sgn * half);
 			this.ik(corner, up, side);
 		}
 	}
@@ -10792,13 +11379,15 @@ function hallSprite(kind) {
 // ------------------------------------------------------------ arenas -----
 // Where duels happen: a colosseum (tiers of stands, arches, banners, an
 // emperor's box) or a temple courtyard (a red-pillared hall, lanterns, a
-// drum, falling petals). Both have a crowd of the fighter models cheering,
+// drum, falling petals). Both have a crowd of townsfolk and fighters cheering,
 // and they shout in speech bubbles on big moments.
 
 const ARENA_FILES = ['wall-arched', 'banner-red', 'banner-thin-yellow', 'torch'];
 let arenaPromise = null;
 export function preloadArena() {
-	arenaPromise ||= Promise.all([...ARENA_FILES.map((f) => loadGlb(f).then((g) => [f, g.scene])), preloadRigs()]).then((r) => Object.fromEntries(r.slice(0, ARENA_FILES.length)));
+	// The crowd too; one that fails to load just leaves its seats empty.
+	const crowd = [...TOWNSFOLK, 'divine'].map((k) => preloadRigs([k]).catch(() => {}));
+	arenaPromise ||= Promise.all([...ARENA_FILES.map((f) => loadGlb(f).then((g) => [f, g.scene])), preloadRigs(FIGHTERS), ...crowd]).then((r) => Object.fromEntries(r.slice(0, ARENA_FILES.length)));
 	return arenaPromise;
 }
 
@@ -10806,6 +11395,21 @@ export const ARENAS = {
 	colosseum: { label: 'The Colosseum', shouts: ['Roma!', 'Again!', 'Ooooh!', 'Finish it!', 'Glory!', 'More!'] },
 	temple: { label: 'The Temple Courtyard', shouts: ['Hai-ya!', 'Hao!', 'Ho!', 'Again!', 'Kiai!', 'Ooh!'] },
 };
+
+// Who sits where: the same mix every time, none like the two before. `rare`
+// ones are spread evenly through it: { key: how many }.
+function crowdMix(n, bag, rare = {}) {
+	let s = 7;
+	const out = [];
+	for (let i = 0; i < n; i++) {
+		let k;
+		for (let tries = 0; tries < 20 && (!k || k === out[i - 1] || k === out[i - 2]); tries++) k = bag[(s = (s * 16807) % 2147483647) % bag.length];
+		out.push(k);
+	}
+	for (const [key, count] of Object.entries(rare)) for (let j = 0; j < count; j++) out[Math.floor(((j + 0.4) * n) / count)] = key;
+	return out;
+}
+const CROWD_DYES = ['#B5483A', '#3F6FA8', '#D49A35', '#5E8C4A', '#7E5A9B', '#D8CDB4', '#3E8C88', '#C26E4A'];
 
 // A ring-shaped step (outer and inner radius), height h, as an extruded slab.
 function ringSlab(rOut, rIn, h, from = 0, to = Math.PI * 2) {
@@ -10981,17 +11585,19 @@ class ArenaEnv {
 		for (const r of this.crowd) r.group.visible = r.group.position.x * cx + r.group.position.z * cz <= k;
 	}
 
-	// Cheering fighters, dressed in a few colours.
+	// The cheering crowd, one of `keys` per spot, their clothes dyed a little
+	// differently; the fighters among them wear a wash of one of `tints`.
 	addCrowd(spots, keys, tints) {
 		spots.forEach(([x, y, z], i) => {
 			const key = keys[i % keys.length];
 			if (!rigReady(key)) return;
-			const rig = new Rig(key);
+			const rig = new Rig(key, null, true);
 			rig.group.position.set(x, y, z);
 			// Rigs face +X at rest; turn each to face the middle.
 			rig.group.rotation.y = Math.atan2(z, -x);
-			rig.group.scale.setScalar(0.92);
-			rig.tint(new THREE.Color(tints[i % tints.length]), 0.35);
+			rig.group.scale.setScalar(0.86 + ((i * 5) % 8) * 0.02);
+			if (FIGHTERS.includes(key)) rig.tint(new THREE.Color(tints[i % tints.length]), 0.35);
+			else if (!key.startsWith('skeleton')) rig.cloth(CROWD_DYES[(i * 3) % CROWD_DYES.length], 0.45);
 			const a = rig.action(i % 3 ? 'Cheer' : 'Idle');
 			if (a) { a.setLoop(THREE.LoopRepeat, Infinity); a.play(); a.time = (i * 0.37) % a.getClip().duration; a.setEffectiveTimeScale(0.8 + (i % 4) * 0.12); }
 			this.group.add(rig.group);
@@ -11069,10 +11675,10 @@ class ArenaEnv {
 		const box = inked(new THREE.BoxGeometry(2.2, 1.1, 1.2), toon({ color: 0xe9dcc4 }), 0.03);
 		box.position.set(0, 1.4 + 3 * 0.75 + 0.55, -(rA - 0.8));
 		const canopy = inked(new THREE.BoxGeometry(2.6, 0.18, 1.6), toon({ color: 0xa32d2d }), 0.03);
-		canopy.position.set(0, 1.4 + 3 * 0.75 + 2.4, -(rA - 0.7));
+		canopy.position.set(0, 1.4 + 3 * 0.75 + 2.95, -(rA - 0.7));
 		for (const x of [-1.15, 1.15]) {
-			const post = inked(new THREE.CylinderGeometry(0.06, 0.06, 1.3, 8), toon({ color: 0xe2b33c }), 0.015);
-			post.position.set(x, 1.4 + 3 * 0.75 + 1.75, -(rA - 1.35));
+			const post = inked(new THREE.CylinderGeometry(0.06, 0.06, 1.85, 8), toon({ color: 0xe2b33c }), 0.015);
+			post.position.set(x, 1.4 + 3 * 0.75 + 2.02, -(rA - 1.35));
 			this.group.add(post);
 		}
 		this.group.add(box, canopy);
@@ -11088,10 +11694,16 @@ class ArenaEnv {
 				spots.push([Math.cos(a) * tier.r, tier.y, Math.sin(a) * tier.r]);
 			}
 		});
-		spots.push([0, 1.4 + 3 * 0.75 + 1.1, -(rA - 0.8)]); // the emperor
-		this.addCrowd(spots, ['knight', 'brute', 'duelist', 'mystic', 'monk'], ['#E8DCC8', '#C9A27A', '#B8C7D9', '#D9B8B8', '#C2D4B0']);
-		const emperor = this.crowd[this.crowd.length - 1];
-		if (emperor) emperor.tint(new THREE.Color('#7A3A8A'), 0.55);
+		const tints = ['#E8DCC8', '#C9A27A', '#B8C7D9', '#D9B8B8', '#C2D4B0'];
+		const bag = ['casual-bald', 'casual-female', 'casual-male', 'casual-bald', 'casual-female', 'casual-male', 'viking-male', 'viking-female', 'goblin-male', 'goblin-female', 'pirate', 'classy-female', 'wizard', 'knight', 'brute', 'duelist'];
+		this.addCrowd(spots, crowdMix(spots.length, bag, { 'skeleton-minion': 3 }), tints);
+		// The emperor, last in the crowd: full size, in a purple robe.
+		if (rigReady('divine')) {
+			this.addCrowd([[0, 1.4 + 3 * 0.75 + 1.1, -(rA - 0.8)]], ['divine'], tints);
+			const emperor = this.crowd[this.crowd.length - 1];
+			emperor.group.scale.setScalar(1);
+			emperor.cloth('#7A3A8A', 0.9);
+		}
 	}
 
 	buildTemple(p) {
@@ -11264,7 +11876,8 @@ class ArenaEnv {
 		}
 		// A row standing in front of the hall, behind the fight.
 		for (let i = 0; i < 9; i++) spots.push([-4.4 + i * 1.1, 0, -4.7 - (i % 2) * 0.35]);
-		this.addCrowd(spots, ['monk', 'duelist', 'brute', 'mystic', 'knight'], ['#E9A23B', '#C9D9E8', '#E8DCC8', '#D97A5A', '#B8D0A8']);
+		const bag = ['kimono-male', 'kimono-male', 'kimono-male', 'kimono-male', 'elf', 'elf', 'witch', 'witch', 'casual-bald', 'casual-female', 'casual-male', 'goblin-male', 'goblin-female', 'monk', 'mystic', 'duelist'];
+		this.addCrowd(spots, crowdMix(spots.length, bag, { 'skeleton-mage': 2 }), ['#E9A23B', '#C9D9E8', '#E8DCC8', '#D97A5A', '#B8D0A8']);
 		// Petals drifting down across the courtyard.
 		this.petals = [];
 		const petalMat = new THREE.MeshBasicMaterial({ color: 0xf4b6c8, side: THREE.DoubleSide });
@@ -11371,7 +11984,7 @@ class ArenaEnv {
 // plane clipping away a hood's brim or a fringe, the ink outline kept.
 // Rig keys: knight, duelist, brute, mystic, monk.
 export async function bakeEyes(opts = {}) {
-	const { keys = Object.keys(RIG_FILE), w = 1500, h = 450, ratio = 2, background = null, download = true, tune = {} } = opts;
+	const { keys = FIGHTERS, w = 1500, h = 450, ratio = 2, background = null, download = true, tune = {} } = opts;
 	await preloadRigs(keys);
 	const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
 	renderer.outputColorSpace = THREE.SRGBColorSpace;

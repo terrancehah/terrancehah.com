@@ -474,39 +474,37 @@ export const BLESSERS = {
 		label: 'The Priest', pool: ['secondWind', 'ironWill'], glow: '#FFE7A0',
 		line: 'Reads a long prayer from the book over it.',
 		look: {
-			rig: 'mystic', clip: 'Spellcast_Long', hide: ['Mage_Hat'],
-			tint: '#2A2630', amount: 0.85, parts: { Mage_Head: null, Mage_Cape: ['#F4EFE2', 0.85] },
+			rig: 'priest', clip: 'Spellcast_Long',
 			prop: { name: 'Spellbook_open', hand: 'l' },
 		},
 	},
 	nun: {
 		label: 'The Nun', pool: ['riposte', 'hawkEye'], glow: '#CFE2FF',
 		line: 'Lays a hand on it and asks it to be watchful.',
-		look: { rig: 'monk', clip: 'Interact', tint: '#2C2A34', amount: 1, parts: { Rogue_Cape: ['#F2EEE6', 0.9] } },
+		look: { rig: 'nun', clip: 'Interact' },
 	},
 	devil: {
 		label: 'The Devil', pool: ['reckless', 'thorns'], glow: '#FF4A2A',
 		line: 'Strikes a bargain. It always takes something back.',
-		look: { rig: 'brute', clip: 'Spellcast_Shoot', skin: false, tint: '#C42A1E', amount: 0.9, parts: { Barbarian_Hat: ['#2A1A1A', 0.9], Barbarian_Cape: ['#1E1414', 0.9] }, wings: 'bat', wingColour: '#3A1418' },
+		look: { rig: 'devil', clip: 'Spellcast_Shoot', wings: 'bat', wingColour: '#3A1418' },
 	},
 	divine: {
 		label: 'The Divine', pool: ['whetstone', 'secondWind', 'ironWill'], glow: '#FFFFFF',
 		line: 'Raises a hand. The light does the rest.',
 		look: {
-			rig: 'mystic', clip: 'Spellcast_Raise', speed: 0.7, scale: 1.18, hide: ['Mage_Hat'],
-			tint: '#FBF7EE', amount: 0.85, parts: { Mage_Head: null, Mage_Cape: ['#C9A24A', 0.8] },
+			rig: 'divine', clip: 'Spellcast_Raise', speed: 0.7, scale: 1.18,
 			halo: '#F3D27A', prop: { name: '2H_Staff', hand: 'r', tint: '#8A6A3A' },
 		},
 	},
 	hercules: {
 		label: 'Hercules', pool: ['whetstone', 'ironWill'], glow: '#F2B04A',
 		line: 'Flexes at it until it feels stronger too.',
-		look: { rig: 'brute', clip: 'Cheer', wide: 1.28, scale: 1.08, hide: ['Barbarian_Hat'], tint: '#B07A3A', amount: 0.35, parts: { Barbarian_Cape: ['#D9A441', 0.85], Barbarian_Head: null } },
+		look: { rig: 'hercules', clip: 'Cheer', scale: 1.08 },
 	},
 	angel: {
 		label: 'The Angel', pool: ['featherweight', 'hawkEye', 'secondWind'], glow: '#FFF4C8',
 		line: 'Hovers over it and hums. It feels lighter at once.',
-		look: { rig: 'duelist', clip: 'Spellcast_Raise', float: 0.18, tint: '#FFFFFF', amount: 0.8, parts: { Rogue_Head: ['#F7E7C8', 0.3], Rogue_Cape: ['#F3D27A', 0.7] }, halo: '#F3D27A', wings: 'feather', wingColour: '#FFFFFF' },
+		look: { rig: 'angel', clip: 'Spellcast_Raise', float: 0.18, halo: '#F3D27A', wings: 'feather', wingColour: '#FFFFFF' },
 	},
 };
 

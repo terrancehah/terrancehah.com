@@ -69,6 +69,23 @@ The corner button on the weapon view opens it nearly full screen (`.view-modal`)
 The live stage itself moves into the dialog and back (`expandShowcase()`), so it
 keeps its zoom and angle. The same button, a tap outside, Escape or Back closes it.
 
+## Characters
+
+- The five fighters are KayKit models. The smith, the six blessers and most of the crowd
+  are in `playground/onecraft-models/folk/`: Quaternius characters recoloured and re-fitted
+  to the KayKit skeleton by `scripts/onecraft-build-characters.mjs`, so every clip works on
+  them. No fighter's model doubles as the smith or a blesser. Credits go in `folk/CREDITS.txt`.
+- `TOWNSFOLK` lists the crowd. Each crowd model is merged into one mesh to keep phones fast.
+- Each fighter has their own wordless voice: `shout-`, `hurt-` and `fall-<fighter>`. Each
+  blesser has their own `bless-<blesser>` sound. No spoken words.
+
+## The losing fall
+
+- `Ragdoll` throws the loser the way the last weapon hits (`strike()` has one case per
+  kind). `WeaponDrop` stabs swords and scythes into the ground and lays the rest flat.
+- A loss on time keeps the plain fall and the weapon in hand. With reduced motion, the plain
+  fall plays and the weapon is simply placed.
+
 ## Relics
 
 A relic is a named weapon that unlocks when a drawing comes close enough. Its data

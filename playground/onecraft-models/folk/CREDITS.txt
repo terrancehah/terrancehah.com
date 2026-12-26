@@ -1,0 +1,11 @@
+Characters in this folder
+
+Source: Ultimate Animated Character Pack by Quaternius
+https://quaternius.com/packs/ultimatedanimatedcharacter.html
+Licence: CC0 1.0 (public domain).
+
+Changes: recoloured and re-fitted to the KayKit skeleton by
+scripts/onecraft-build-characters.mjs; apron, veil, horns and crown added.
+
+skeleton-minion.glb and skeleton-mage.glb: KayKit Skeletons by Kay Lousberg
+(https://kaylousberg.com), CC0 1.0.

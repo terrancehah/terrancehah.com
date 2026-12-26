@@ -42,27 +42,34 @@ music-hall     <- "Medieval: Exploration" by RandomMind
                https://opengameart.org/content/medieval-exploration
                License: CC0 1.0 (public domain). Converted to mono AAC.
 
-grunt-female-1..4 <- "Female Warrior Grunts" (Grunts HD Deep) by SkyRae, cut into four
-               https://opengameart.org/content/female-warrior-grunts
-               License: CC-BY 3.0. Attribution: SkyRae
 music-inn      <- "Medieval: The Old Tower Inn" by RandomMind (loop version)
                https://opengameart.org/content/medieval-the-old-tower-inn
                License: CC0 1.0
-bless-words    <- "Magic Words + Healing" (magic_words), trimmed
-               https://opengameart.org/content/magic-words-healing-sound-effect
-               License: CC0 1.0
-bless-magical  <- "Magic Spell SFX" (magical_6)
-               https://opengameart.org/content/magic-spell-sfx
-               License: CC0 1.0
-bless-roar     <- "CC0 Deep Monster Roar", trimmed
-               https://opengameart.org/content/cc0-deep-monster-roar
-               License: CC0 1.0
-shout-hercules-1..2 <- "Voiceover Pack: Fighter" by Kenney (fight, ready, kill_it, combo, begin, prepare_yourself, multi_kill, winner)
-               https://kenney.nl/assets/voiceover-pack-fighter
-               License: CC0 1.0
-shout-knight/brute/monk-1..2 <- "Male grunt/yelling sounds" by HaelDB (1yell13, 1yell16, 1yell5, 2yell11, 3grunt4, 1yell9)
+Fighter voices (shout-, hurt-, fall-<fighter>): trimmed, pitched, faded, levelled, light room reverb
+shout/hurt/fall-knight, -brute, -mystic
+            <- "Male grunt/yelling sounds" by HaelDB (knight: 3yell/3grunt takes; brute: 2yell; mystic: 1yell)
                https://opengameart.org/content/male-gruntyelling-sounds
                License: CC0 1.0 (also offered as OGA-BY 3.0)
+shout/hurt/fall-duelist, -monk
+            <- "Female Warrior Grunts" (Grunts HD Deep) by SkyRae, cut, pitched and layered
+               https://opengameart.org/content/female-warrior-grunts
+               License: CC-BY 3.0 (https://creativecommons.org/licenses/by/3.0/). Attribution: SkyRae
+
+Blessings (bless-<blesser>): trimmed, pitched, layered and levelled mixes of
+  bells (priest, nun, divine): "Basic Sound Effects", bell1_0/2_0/3_0
+      https://opengameart.org/content/basic-sound-effects  CC0 1.0
+  magic words shimmer, reversed (priest); health_restore chime (angel): "Magic Words + Healing" by Spring Spring
+      https://opengameart.org/content/magic-words-healing-sound-effect  CC0 1.0
+  choir (nun, angel, divine): "Heavenly Loop" by isaiah658
+      https://opengameart.org/content/heavenly-loop  CC0 1.0
+  shimmer (angel, divine, hercules): "Cure Magic" by Someoneman
+      https://opengameart.org/content/cure-magic  CC0 1.0
+  laugh (devil): "demon voice" by Tim Rockk
+      https://opengameart.org/content/demon-voice  CC0 1.0
+  roar (devil): "CC0 Deep Monster Roar"
+      https://opengameart.org/content/cc0-deep-monster-roar  CC0 1.0
+  shout (hercules): HaelDB male yell (above), CC0 1.0
+  thump (hercules): Kenney "Impact Sounds" (below), CC0 1.0
 
 music-defeat   <- "Medieval: The Bard's Tale" (loop version) by RandomMind (CC0)
                https://opengameart.org/content/medieval-the-bards-tale
