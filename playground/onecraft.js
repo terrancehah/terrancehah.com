@@ -3565,6 +3565,7 @@ function expandShowcase() {
 		btn.focus({ preventScroll: true });
 	}, { once: true });
 	dlg.showModal();
+	showcaseView?.burst();
 }
 $('view-modal').addEventListener('click', (e) => { if (e.target === $('view-modal')) $('view-modal').close(); });
 

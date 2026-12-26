@@ -10,6 +10,7 @@ import { MATERIALS, TRAITS, WIELDERS } from './onecraft-rules.js';
 import { swordOutline } from './onecraft-presets.js';
 import { ODDITIES } from './onecraft-oddities.js';
 import { glassPanes } from './onecraft-cutin.js';
+import { RelicScene, relicDisc } from './onecraft-relic-view.js';
 
 const INK = 0x1b140f;
 const PAPER = 0xf1e6cf;
@@ -85,7 +86,8 @@ function disposeTree(root) {
 // one. set() lays it out (width and the way across, per point), show() draws it
 // up to a share of its length.
 function ribbon(parent, n, colour, edge = 0.025, order = 9) {
-	const strips = [[INK, edge, order], [colour, 0, order + 1]].map(([tint, extra, at]) => {
+	// (edge 0: a stripe laid on another band, so no ink strip of its own.)
+	const strips = [...(edge ? [[INK, edge, order]] : []), [colour, 0, order + 1]].map(([tint, extra, at]) => {
 		const geo = new THREE.BufferGeometry();
 		geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 6), 3));
 		const ix = [];
@@ -116,6 +118,53 @@ function ribbon(parent, n, colour, edge = 0.025, order = 9) {
 		show(k) { for (const { m } of strips) m.geometry.setDrawRange(0, Math.floor(clamp(k, 0, 1) * (n - 1)) * 6); },
 		fade(o) { for (const { m } of strips) m.material.opacity = o; group.visible = o > 0.01; },
 	};
+}
+
+// The way across a ribbon that keeps it broad side to the viewer.
+function viewAcross(pts, eye) {
+	const side = new THREE.Vector3(), last = pts.length - 1;
+	return (i) => side.subVectors(pts[Math.min(i + 1, last)], pts[clamp(i - 1, 0, last)]).cross(eye).normalize();
+}
+
+// A flat ring of `sides` sides (8: the barrier's octagon) with an ink line
+// round both rims, lying in its own XY plane.
+function inkRing(parent, r, wide, colour, sides = 48, order = 8) {
+	const group = new THREE.Group();
+	for (const [tint, out, at] of [[INK, 0.032, order], [colour, 0, order + 1]]) {
+		const m = new THREE.Mesh(new THREE.RingGeometry(r - wide - out, r + out, sides, 1, TAU / 16), new THREE.MeshBasicMaterial({ color: tint, side: THREE.DoubleSide, transparent: true, depthWrite: false }));
+		m.renderOrder = at;
+		group.add(m);
+	}
+	parent.add(group);
+	return group;
+}
+const fadeRing = (ring, o) => { for (const m of ring.children) m.material.opacity = o; ring.visible = o > 0.01; };
+
+// A pool of light lying on the floor.
+function floorLight(parent, r, colour, opacity) {
+	const m = new THREE.Mesh(new THREE.CircleGeometry(r, 40), new THREE.MeshBasicMaterial({ color: colour, transparent: true, opacity, depthWrite: false }));
+	m.rotation.x = -Math.PI / 2;
+	m.position.y = 0.03;
+	m.renderOrder = 5;
+	parent.add(m);
+	return m;
+}
+
+// Two bands winding up round a point: r0 at the foot to r1 at the top. With a
+// stripe colour, each gets a lighter line along its middle.
+function helixRibbons(parent, colours, { r0, r1, high, turns, width, edge = 0.025, stripe = null, n = 48 }) {
+	const group = new THREE.Group(), up = () => new THREE.Vector3(0, 1, 0), bands = [];
+	colours.forEach((colour, j) => {
+		const pts = Array.from({ length: n }, (_, i) => { const f = i / (n - 1), a = j * Math.PI + f * TAU * turns, r = lerp(r0, r1, f); return new THREE.Vector3(Math.cos(a) * r, 0.1 + f * high, Math.sin(a) * r); });
+		for (const [tint, share, line, order] of [[colour, 1, edge, 9], ...(stripe ? [[stripe, 0.36, 0, 10]] : [])]) {
+			const band = ribbon(group, n, tint, line, order), across = up();
+			band.set(pts, (f) => width * share * Math.sin(f * Math.PI), () => across);
+			band.show(0);
+			bands.push(band);
+		}
+	});
+	parent.add(group);
+	return { group, show: (k) => { for (const b of bands) b.show(k); }, fade: (o) => { for (const b of bands) b.fade(o); } };
 }
 
 // Ragnarok's ending: a stained-glass window (the cut-in's panes) laid on the
@@ -153,7 +202,7 @@ function glassWindow(parent, T) {
 		panes.push({
 			at: n, colour, x: c[0] * R * 2, z: c[1] * R * 2, d: out * 2,
 			local: pts.map(([x, y]) => [(x - c[0]) * R * 2 * 0.94, (y - c[1]) * R * 2 * 0.94]),
-			vx: Math.cos(a) * v, vz: Math.sin(a) * v, vy: rand(2.2, 5), axis: new THREE.Vector3().randomDirection(), spin: rand(4, 10) * (Math.random() < 0.5 ? -1 : 1),
+			vx: Math.cos(a) * v, vz: Math.sin(a) * v, vy: Math.random() < 0.3 ? rand(5.5, 7.5) : rand(2.2, 5), axis: new THREE.Vector3().randomDirection(), spin: rand(4, 10) * (Math.random() < 0.5 ? -1 : 1), // (some go high)
 		});
 		n += pts.length;
 	}
@@ -191,7 +240,7 @@ function glassWindow(parent, T) {
 				// Opening: out from the middle, with a slight overshoot.
 				const k = clamp((t - from - s.d * 0.22) / 0.18, 0, 1) - 1;
 				let size = 1 + 2.7 * k * k * k + 1.7 * k * k;
-				if (since >= 0) size = 1 - clamp((u - 0.7) / 0.3, 0, 1);
+				if (since >= 0) size = (1 + 0.45 * clamp(tau / 0.1, 0, 1)) * (1 - clamp((u - 0.7) / 0.3, 0, 1)); // the shards swell as they break out
 				const way = tau - 0.35 * tau * tau; // slowing a little
 				q.setFromAxisAngle(s.axis, s.spin * tau);
 				// A ripple of white as the shots land.
@@ -942,7 +991,7 @@ function sprite(kind) {
 // belly, orange middle, yellow core); the rest are white/grey so a tint
 // colours them.
 const TAU = Math.PI * 2;
-const PIECE_VARIANTS = { fire: 4, ember: 2, smoke: 3, puff: 3, chip: 6, streak: 3, bubble: 3, pop: 1, goo: 3, petal: 2, star: 1 };
+const PIECE_VARIANTS = { fire: 4, ember: 2, smoke: 3, puff: 3, chip: 6, streak: 3, bubble: 3, pop: 1, goo: 3, petal: 2, star: 1, curl: 2 };
 const PIECE_TEX = new Set(['flame-01', 'spark-01', 'star-04', 'star-06', 'flake', 'twirl-01', 'circle-01', 'smoke-04', 'zig', 'drop', 'trace-01']);
 const pieceName = (kind) => `p-${kind}-${Math.floor(Math.random() * PIECE_VARIANTS[kind])}`;
 function pieceTexture(kind, v) {
@@ -991,6 +1040,15 @@ function pieceTexture(kind, v) {
 		for (const [x, y, r] of L) { circle(x, y, r); g.fill(); }
 		g.fillStyle = kind === 'smoke' ? '#B2AA9E' : '#FFFFFF';
 		for (const [x, y, r] of L) { circle(x - 2.5, y - 3, r - 3.5); g.fill(); }
+	} else if (kind === 'curl') {
+		// A cloud curl, as on a painted scroll: a thick spiral with a tail.
+		if (v) g.scale(-1, 1);
+		const path = () => {
+			g.beginPath(); g.moveTo(-25, 17); g.quadraticCurveTo(-4, 23, 10, 17);
+			for (let i = 0; i <= 30; i++) { const t = i / 30, a = 1.2 - t * TAU * 1.25, r = 19 - t * 14; g.lineTo(3 + Math.cos(a) * r, -1 + Math.sin(a) * r); }
+		};
+		path(); ink(18);
+		path(); g.lineWidth = 9; g.strokeStyle = '#FFFFFF'; g.stroke();
 	} else if (kind === 'chip') {
 		// A jagged shard: uneven spiky outline, a shaded facet, a crack.
 		const k = 5 + (v % 3), pts = [];
@@ -2641,192 +2699,6 @@ function runeTexture() {
 
 // Turntable: drag to turn, pinch or wheel to zoom, tap a part. Used by the
 // forge (fold-up from the drawing), the showcase and the armory.
-// ------------------------------------------------------- relic scene -----
-// A relic's own picture behind it, fitted to cover the view, and light rays
-// drawn over the whole scene (weapon too) along the picture's own beam: soft
-// edges, slow shimmering bands and dust drifting down through the light.
-
-const RELIC_BG_FRAG = `
-uniform sampler2D uTex; uniform float uAspect, uImg;
-varying vec2 vUv;
-vec2 cover(vec2 uv, float a, float img) {
-	return a > img ? vec2(uv.x, 0.5 + (uv.y - 0.5) * img / a) : vec2(0.5 + (uv.x - 0.5) * a / img, uv.y);
-}
-void main(){
-	vec3 col = texture2D(uTex, cover(vUv, uAspect, uImg)).rgb;
-	// Brightened and lifted toward the cream paper, so the scene sits light
-	// behind the dark weapon; only a faint darkening at the far corners.
-	col = mix(col * 1.25, vec3(0.98, 0.95, 0.88), 0.18);
-	float v = length((vUv - 0.5) * vec2(1.0, 1.2));
-	col = mix(col, col * 0.94, smoothstep(0.6, 0.95, v));
-	gl_FragColor = vec4(col, 1.0);
-}`;
-const RELIC_RAYS_FRAG = `
-uniform float uAspect, uImg, uTime, uW0, uW1;
-uniform vec2 uFrom, uTo;
-varying vec2 vUv;
-${NOISE_GLSL}
-vec2 cover(vec2 uv, float a, float img) {
-	return a > img ? vec2(uv.x, 0.5 + (uv.y - 0.5) * img / a) : vec2(0.5 + (uv.x - 0.5) * a / img, uv.y);
-}
-void main(){
-	vec2 p = cover(vUv, uAspect, uImg);
-	vec2 d = uTo - uFrom;
-	float L = length(d);
-	vec2 dir = d / L, nrm = vec2(-dir.y, dir.x);
-	vec2 q = p - uFrom;
-	float along = dot(q, dir) / L, across = dot(q, nrm);
-	float hw = mix(uW0, uW1, clamp(along, 0.0, 1.0)) * 0.5;
-	float edge = 1.0 - smoothstep(hw * 0.55, hw, abs(across));
-	float len = smoothstep(-0.05, 0.12, along) * (1.0 - smoothstep(0.85, 1.12, along));
-	// Bands of light moving slowly across the beam.
-	float bands = 0.7 + 0.3 * sin(across / hw * 7.0 + uTime * 0.6) * sin(along * 5.0 - uTime * 0.35);
-	float beam = edge * len * bands;
-	// Dust: small bright specks drifting down the beam.
-	vec2 g = vec2(across * 60.0, along * 40.0 + uTime * 0.25);
-	float n = snoise(vec3(floor(g), 0.0));
-	vec2 f = fract(g) - 0.5;
-	float dust = step(0.82, n) * (1.0 - smoothstep(0.08, 0.16, length(f))) * edge * len;
-	float a = beam * 0.32 + dust * 0.7;
-	gl_FragColor = vec4(vec3(1.0, 0.93, 0.7) * a, a);
-}`;
-
-// Pieces tumbling down a relic scene's beam, swaying across the light, in two
-// colours with an ink outline: petals (flat ovals that turn over as they fall)
-// or stars (slow to turn, twinkling, every third one with a tail of light).
-const RELIC_PETALS_FRAG = `
-uniform float uAspect, uImg, uTime, uW0, uW1;
-uniform vec2 uFrom, uTo;
-uniform float uCount, uSpeed, uStar;
-uniform vec3 uC1, uC2;
-varying vec2 vUv;
-vec2 cover(vec2 uv, float a, float img) {
-	return a > img ? vec2(uv.x, 0.5 + (uv.y - 0.5) * img / a) : vec2(0.5 + (uv.x - 0.5) * a / img, uv.y);
-}
-float hash(float n) { return fract(sin(n) * 43758.5453); }
-// Distance to a five-point star: r to its points, rf the inner corners' share.
-float star5(vec2 p, float r, float rf) {
-	const vec2 k1 = vec2(0.809016994, -0.587785252);
-	const vec2 k2 = vec2(-0.809016994, -0.587785252);
-	p.x = abs(p.x);
-	p -= 2.0 * max(dot(k1, p), 0.0) * k1;
-	p -= 2.0 * max(dot(k2, p), 0.0) * k2;
-	p.x = abs(p.x);
-	p.y -= r;
-	vec2 ba = rf * vec2(-k1.y, k1.x) - vec2(0.0, 1.0);
-	float h = clamp(dot(p, ba) / dot(ba, ba), 0.0, r);
-	return length(p - ba * h) * sign(p.y * ba.x - p.x * ba.y);
-}
-void main(){
-	vec2 p = cover(vUv, uAspect, uImg);
-	vec2 d = uTo - uFrom;
-	vec2 nrm = normalize(vec2(-d.y, d.x));
-	vec2 fall = normalize(d * vec2(uImg, 1.0));
-	vec4 col = vec4(0.0);
-	for (int i = 0; i < 28; i++) {
-		if (float(i) >= uCount) break;
-		float s = float(i) * 7.13;
-		float along = fract(hash(s) + uTime * (0.035 + 0.02 * hash(s + 1.0)) * uSpeed);
-		float hw = mix(uW0, uW1, along) * 0.5;
-		float across = (hash(s + 2.0) - 0.5) * hw * 1.4 + sin(uTime * 1.3 + s) * hw * 0.25;
-		vec2 c = uFrom + d * along + nrm * across;
-		// Square up the picture's space so a petal keeps its shape.
-		vec2 q = (p - c) * vec2(uImg, 1.0);
-		bool tail = uStar > 0.5 && mod(float(i), 3.0) < 0.5;
-		if (length(q) > (tail ? 0.065 : uStar > 0.5 ? 0.018 : 0.012)) continue; // nowhere near this one
-		float fade = smoothstep(0.0, 0.08, along) * (1.0 - smoothstep(0.85, 1.0, along));
-		vec3 c3 = hash(s + 4.0) > 0.5 ? uC1 : uC2;
-		if (uStar > 0.5) {
-			if (tail) {
-				float back = -dot(q, fall), k = 1.0 - back / 0.06;
-				if (back > 0.0 && k > 0.0) {
-					float a = 0.55 * k * (1.0 - smoothstep(0.0, 0.006 * k, length(q + fall * back))) * fade;
-					if (a > col.a) col = vec4(mix(c3, vec3(1.0), 0.4), a);
-				}
-			}
-			float size = 0.7 + 0.55 * hash(s + 5.0);
-			float ang = uTime * (0.4 + 0.33 * hash(s + 3.0)) + s;
-			q = mat2(cos(ang), -sin(ang), sin(ang), cos(ang)) * q;
-			// (A slightly smaller star grown outward, so the points are rounded.)
-			float e = star5(q, 0.0118 * size, 0.52) - 0.0012 * size;
-			float glint = 0.6 * pow(0.5 + 0.5 * sin(uTime * 3.0 + s * 5.0), 3.0);
-			if (e < 0.0) col = vec4(mix(mix(c3, vec3(1.0), glint), vec3(0.106, 0.078, 0.059), smoothstep(-0.0028 * size, -0.002 * size, e)), fade);
-			continue;
-		}
-		float ang = uTime * (1.2 + hash(s + 3.0)) + s;
-		q = mat2(cos(ang), -sin(ang), sin(ang), cos(ang)) * q;
-		float flip = 0.35 + 0.65 * abs(sin(uTime * 2.0 + s)); // it turns over as it falls
-		float r = length(q / vec2(0.011, 0.0055 * flip));
-		if (r < 1.0) col = vec4(mix(c3, vec3(0.106, 0.078, 0.059), smoothstep(0.62, 0.8, r)), fade);
-	}
-	gl_FragColor = col;
-}`;
-
-class RelicScene {
-	constructor() {
-		this.loader = new THREE.TextureLoader();
-		this.bg = new THREE.ShaderMaterial({
-			uniforms: { uTex: { value: null }, uAspect: { value: 1 }, uImg: { value: 0.8 } },
-			vertexShader: BACKDROP_VERT, fragmentShader: RELIC_BG_FRAG, depthWrite: false, depthTest: false,
-		});
-		this.rays = new THREE.ShaderMaterial({
-			uniforms: {
-				uAspect: { value: 1 }, uImg: { value: 0.8 }, uTime: { value: 0 }, uW0: { value: 0.07 }, uW1: { value: 0.2 },
-				uFrom: { value: new THREE.Vector2() }, uTo: { value: new THREE.Vector2() },
-			},
-			vertexShader: BACKDROP_VERT, fragmentShader: RELIC_RAYS_FRAG, depthWrite: false, depthTest: false,
-			transparent: true, blending: THREE.AdditiveBlending,
-		});
-		this.petals = new THREE.ShaderMaterial({
-			uniforms: { ...this.rays.uniforms, uC1: { value: new THREE.Color() }, uC2: { value: new THREE.Color() }, uCount: { value: 9 }, uSpeed: { value: 1 }, uStar: { value: 0 } },
-			vertexShader: BACKDROP_VERT, fragmentShader: RELIC_PETALS_FRAG, depthWrite: false, depthTest: false, transparent: true,
-		});
-		const petals = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.petals);
-		petals.frustumCulled = false;
-		petals.renderOrder = 51;
-		const back = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.bg);
-		back.frustumCulled = false;
-		back.renderOrder = -101;
-		const front = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.rays);
-		front.frustumCulled = false;
-		front.renderOrder = 50; // over the weapon: the light falls on it too
-		this.group = new THREE.Group();
-		this.group.add(back, front, petals);
-		this.group.visible = false;
-		this.file = null;
-	}
-	// scene: an oddity's scene ({ image, aspect, rays, petals, fall }) or null to
-	// hide. fall: what drops in those colours ({ kind: 'petal' | 'star', count, speed }).
-	// Resolves true once its picture is showing.
-	set(scene) {
-		if (!scene) { this.group.visible = false; this.file = null; return Promise.resolve(false); }
-		const u = this.rays.uniforms, r = scene.rays;
-		this.bg.uniforms.uImg.value = u.uImg.value = scene.aspect;
-		u.uFrom.value.set(...r.from);
-		u.uTo.value.set(...r.to);
-		u.uW0.value = r.w0;
-		u.uW1.value = r.w1;
-		this.petals.visible = !!scene.petals;
-		if (scene.petals) { this.petals.uniforms.uC1.value.set(scene.petals[0]); this.petals.uniforms.uC2.value.set(scene.petals[1]); }
-		const fall = { kind: 'petal', count: 9, speed: 1, ...scene.fall }, p = this.petals.uniforms;
-		p.uCount.value = fall.count;
-		p.uSpeed.value = fall.speed;
-		p.uStar.value = fall.kind === 'star' ? 1 : 0;
-		if (this.file === scene.image && this.bg.uniforms.uTex.value) { this.group.visible = true; return Promise.resolve(true); }
-		this.file = scene.image;
-		return new Promise((resolve) => this.loader.load(new URL(`./onecraft-fx/${scene.image}`, import.meta.url).href, (tex) => {
-			if (this.file !== scene.image) { tex.dispose(); return resolve(false); }
-			tex.colorSpace = THREE.SRGBColorSpace;
-			this.bg.uniforms.uTex.value?.dispose();
-			this.bg.uniforms.uTex.value = tex;
-			this.group.visible = true;
-			resolve(true);
-		}, undefined, () => resolve(false)));
-	}
-	resize(w, h) { this.bg.uniforms.uAspect.value = this.rays.uniforms.uAspect.value = w / (h || 1); }
-	update(dt) { this.rays.uniforms.uTime.value += reducedMotion() ? dt * 0.2 : dt; }
-}
-
 export class WeaponView {
 	constructor({ onPartTap, ambient = false, pedestal = false } = {}) {
 		this.scene = new THREE.Scene();
@@ -2861,7 +2733,7 @@ export class WeaponView {
 			this.scene.add(this.painted.group);
 			this.bakeCam = this.camera.clone();
 			// A relic with its own picture shows that instead.
-			this.relicScene = new RelicScene();
+			this.relicScene = new RelicScene({ sprite, reduced: reducedMotion });
 			this.scene.add(this.relicScene.group);
 		}
 		this._handlers = {
@@ -2911,9 +2783,12 @@ export class WeaponView {
 			this.pedestal.scale.setScalar(ud.length * 0.9);
 			this.pedestal.position.y = -ud.length * 0.52;
 			// A relic stands on a gold ring in its own scene, whatever its power.
-			const ringCol = record.oddity ? '#E2B33C' : TRAITS[record.trait]?.colour || '#C8442A';
+			// A relic's ring has its own floor art; other weapons get the runes back.
+			const disc = ODDITIES[record.oddity]?.scene?.disc, floor = disc ? relicDisc(disc) : null;
+			const ringCol = floor?.ring || (record.oddity ? '#E2B33C' : TRAITS[record.trait]?.colour || '#C8442A');
 			this.pedestal.userData.body.material.color.set(ringCol);
-			this.runes.material.color.set(ringCol);
+			this.runes.material.map = floor?.map || runeTexture();
+			this.runes.material.color.set(floor?.colour || ringCol);
 			// No pulsing glow on a relic: its scene and rays do the work.
 			this.glow = record.oddity ? null : new THREE.Color(TRAITS[record.trait]?.colour || '#000000');
 			if (record.oddity) this.weapon.userData.mat.emissive.set(0x000000);
@@ -2934,6 +2809,9 @@ export class WeaponView {
 		}
 		this.frame();
 	}
+
+	// A relic's opening flourish again (the view has just been opened up).
+	burst() { this.relicScene?.burst(); }
 
 	release() {
 		this.waiting = false;
@@ -5253,7 +5131,7 @@ export class ArenaView {
 	// Build (or keep) the arena: 'colosseum' or 'temple'.
 	setArena(kind) {
 		if (this.env?.kind === kind) return;
-		if (this.env) { this.scene.remove(this.env.group); this.env.dispose(); this.env = null; this.occluders = []; }
+		if (this.env) { this.undim(); this.scene.remove(this.env.group); this.env.dispose(); this.env = null; this.occluders = []; }
 		this.arenaKind = kind;
 		this.plain.visible = true;
 		const want = kind;
@@ -5268,6 +5146,7 @@ export class ArenaView {
 
 	setFighters(recA, recB, fight, arena = null) {
 		this.clearCine(); // a move still playing puts everything back first
+		this.undim();
 		if (arena) this.setArena(arena);
 		for (const w of this.warriors) { this.scene.remove(w); disposeTree(w); }
 		for (const t of this.trails) { this.scene.remove(t.mesh); t.dispose(); }
@@ -5449,7 +5328,10 @@ export class ArenaView {
 		// when it lands (the same event, marked cin).
 		if (e.kind === 'hit' && e.sig && !e.cin && !e.blocked && !calm && !this.cine && (!this.fight.over || this.fight.f[1 - e.by].hp <= 0) && this.intro >= 1 && this.rigs?.[e.by]) {
 			// (A killing ultimate plays in full too: kill marks it, so the KO waits for the blow.)
-			this.cine = { e, by: e.by, t: 0, state: 'eyes', hit: false, y: 0, adv: 0, ring: false, kill: !!this.fight.over };
+			this.undim(); // (the last one may still be lifting)
+			this.cine = { e, by: e.by, t: 0, state: 'wake', w: 0, hit: false, y: 0, adv: 0, ring: false, kill: !!this.fight.over };
+			this.dimStart(this.cine);
+			this.shot = { kind: 'wide', t: 0, dur: Infinity, side: 0, cut: false };
 			return;
 		}
 		if (e.kind === 'parry') {
@@ -6002,6 +5884,7 @@ export class ArenaView {
 				if (p.orbit) {
 					const o = p.orbit;
 					o.a += o.w * dt;
+					if (o.dr) o.r = Math.max(0, o.r + o.dr * dt); // a spiral closing in
 					m.position.y += p.v.y * dt;
 					m.position.x = o.c.x + Math.cos(o.a) * o.r;
 					m.position.z = o.c.z + Math.sin(o.a) * o.r * 0.7;
@@ -6415,7 +6298,9 @@ export class ArenaView {
 	}
 	// The ultimate's timeline, in seconds after the cut-in: rise, hang, dive,
 	// the blow lands, the aftermath.
-	static CINE = { dive: 0.85, hit: 1.0, end: 1.35, peak: 1.8, rise: 0.5 };
+	// wake: the trigger before the close-up (seconds). dim: what the arena
+	// sinks toward while the move plays, and how far.
+	static CINE = { wake: 0.5, dim: ['#0E3326', 0.72], dive: 0.85, hit: 1.0, end: 1.35, peak: 1.8, rise: 0.5 };
 	// Relics with a move of their own, by signature name (a relic with no entry
 	// gets the plain leap and cut, CINE). 'volley': a rising flurry (to rise),
 	// a charge in the air (to fire), shots of light that all land by hit, where
@@ -6426,11 +6311,11 @@ export class ArenaView {
 	// 'lance': a thrown spear held by a barrier, then through it. 'moon': a
 	// slow turn, ribbons, light that closes round the foe. All in seconds.
 	static CINES = {
-		Ragnarok: { kind: 'volley', cutIn: 'glass', rise: 0.9, fire: 1.45, hit: 2.05, end: 2.7, peak: 1.7 },
-		Braver: { kind: 'braver', cutIn: 'steel', stance: 0.45, leap: 0.55, top: 0.92, hang: 1.12, hit: 1.24, wrench: 1.45, end: 1.75, peak: 3.1 },
-		'Sea Pillar': { kind: 'pillar', cutIn: 'scroll', spin: 0.12, toss: 0.45, gone: 0.62, fall: 1.53, hit: 1.65, shrink: 1.9, fly: 2.1, end: 2.4 },
-		Longinus: { kind: 'lance', cutIn: 'alert', draw: 0.45, stop: 0.65, crack: 1.2, hit: 1.32, gone: 1.55, end: 1.95 },
-		'Moon Healing Escalation': { kind: 'moon', cutIn: 'locket', arc: 1.2, send: 1.55, hit: 2.1, end: 2.6 },
+		Ragnarok: { kind: 'volley', cutIn: 'glass', wake: 0.55, dim: ['#14204E', 0.78], rise: 0.9, fire: 1.45, hit: 2.05, end: 2.7, peak: 1.7 },
+		Braver: { kind: 'braver', cutIn: 'steel', wake: 0.5, dim: ['#0E3326', 0.72], stance: 0.45, leap: 0.55, top: 0.92, hang: 1.12, hit: 1.24, wrench: 1.45, end: 1.75, peak: 3.1 },
+		'Sea Pillar': { kind: 'pillar', cutIn: 'scroll', wake: 0.55, dim: ['#3A2A14', 0.62], spin: 0.12, toss: 0.45, gone: 0.62, fall: 1.53, hit: 1.65, shrink: 1.9, fly: 2.1, end: 2.4 },
+		Longinus: { kind: 'lance', cutIn: 'alert', wake: 0.5, dim: ['#3A060C', 0.85], draw: 0.45, stop: 0.65, crack: 1.2, hit: 1.32, gone: 1.55, end: 1.95 },
+		'Moon Healing Escalation': { kind: 'moon', cutIn: 'locket', wake: 0.55, dim: ['#3B2A66', 0.6], arc: 1.2, send: 1.55, hit: 2.1, end: 2.6 },
 	};
 	cineT(c) { return ArenaView.CINES[c.e.sig] || ArenaView.CINE; }
 
@@ -6556,7 +6441,12 @@ export class ArenaView {
 			// The baked picture of this fighter's eyes (onecraft-fx/eyes/<rigKey>)
 			// when it has loaded; the live snapshot only if there is none.
 			let eyes = this.eyeImgs?.[this.rigs?.[c.by]?.key] || null;
-			if (!eyes) try { eyes = this.snapshotEyes(c.by, renderer); } catch (err) { console.warn('OneCraft: eyes snapshot failed', err); }
+			if (!eyes) {
+				const hide = [c.wake, ...(this.sprites || []).map((p) => p.m)].filter(Boolean); // not across his face
+				for (const o of hide) o.visible = false;
+				try { eyes = this.snapshotEyes(c.by, renderer); } catch (err) { console.warn('OneCraft: eyes snapshot failed', err); }
+				for (const o of hide) o.visible = true;
+			}
 			const go = () => { if (this.cine === c && c.state === 'cut') c.state = 'act'; };
 			// The view holds until the page says the overlay is done (or 2.5 s).
 			Promise.resolve(this.onCutIn?.({ side: c.by, name: c.e.verb || c.e.sig, eyes, style: this.cineT(c).cutIn })).catch(() => {}).then(go);
@@ -6564,9 +6454,214 @@ export class ArenaView {
 		}
 		renderer.render(this.scene, this.camera);
 	}
+	// The trigger: before the close-up the arena darkens and the relic's own
+	// power wakes on the striker. Real time; the world is already held.
+	stepWake(c, T, dt) {
+		const first = !c.wake, war = this.warriors[c.by];
+		if (first) {
+			Object.assign(c, { wake: new THREE.Group(), done: {}, rot: this.weapons[c.by].rotation.clone(), cloak: !!this.cloaked?.[c.by] });
+			this.scene.add(c.wake);
+		}
+		c.w += dt;
+		const w = c.w, at = war.position.clone().setY(0), up = (y) => new THREE.Vector3(0, y, 0);
+		const around = (r, y, a = rand(0, TAU)) => new THREE.Vector3(at.x + Math.cos(a) * r, y, at.z + Math.sin(a) * r);
+		if (c.cloak) {
+			// A cloaked relic gives nothing away: the dark and a little smoke.
+			if (first) for (let i = 0; i < 7; i++) this.bit(around(rand(0.2, 0.7), rand(0.1, 0.9)), 'smoke', { size: rand(0.4, 0.7), life: rand(0.7, 1), v: up(rand(0.3, 0.8)), s0: 0.5, s1: 1.3, tint: i % 2 ? '#2A2420' : '#4A433C', alpha: 0.85 });
+		} else if (T.kind === 'braver') {
+			const greens = ['#6FE3B4', '#2E9E7A', '#6FE3B4', '#EFFFF8'];
+			// The blade is dragged back low behind him.
+			const toFoe = this.warriors[1 - c.by].position.clone().sub(war.position).setY(0).normalize();
+			c.aim = { dir: toFoe.multiplyScalar(Math.sin(-1.9)).setY(Math.cos(-1.9)), k: ease(w / 0.25) };
+			if (first) {
+				this.onSound?.('swing', { type: this.types[c.by] });
+				for (let i = 0; i < 14; i++) {
+					const a = (i / 14) * TAU;
+					this.bit(around(0.45, 0.15, a), 'goo', { size: rand(0.36, 0.6), life: rand(0.4, 0.6), v: new THREE.Vector3(Math.cos(a) * 1.6, rand(1, 2.2), Math.sin(a) * 1.6), drag: 2.5, rot: 0, s1: 0.3, flick: true, tint: greens[i % 4] });
+				}
+				// Small stones lift off the floor and hang there.
+				for (let i = 0; i < 9; i++) this.bit(around(rand(0.6, 1.5), 0.06), 'chip', { size: rand(0.12, 0.24), life: rand(1.1, 1.4), v: up(rand(2, 4.5)), drag: 6, spin: rand(-1.5, 1.5), tint: '#8A7A66' });
+			}
+			if (this.tick(c, 'climb', 0.045, dt)) for (let i = 0; i < 3; i++) {
+				const a = w * 9 + (i * TAU) / 3, r = rand(0.35, 0.55);
+				this.bit(around(r, rand(0.05, 0.3), a), i === 2 ? 'streak' : 'goo', { size: rand(0.3, 0.55), life: rand(0.35, 0.5), v: up(rand(2.2, 3.4)), rot: i === 2 ? Math.PI / 2 : 0, orbit: { c: at, r, a, w: 6 }, s1: 0.3, flick: true, tint: greens[Math.floor(Math.random() * 4)] });
+			}
+		} else if (T.kind === 'volley') {
+			if (first) {
+				this.onSound?.('swing', { type: this.types[c.by] });
+				c.disc = new THREE.Group();
+				floorLight(c.disc, 1.15, 0xcfe9ff, 0.55);
+				floorLight(c.disc, 0.7, 0xffffff, 0.45).position.y = 0.032;
+				const rim = inkRing(c.disc, 1.2, 0.07, 0xffffff);
+				rim.rotation.x = -Math.PI / 2;
+				rim.position.y = 0.035;
+				c.wake.add(c.disc);
+			}
+			c.disc.position.copy(at);
+			c.disc.scale.setScalar(Math.max(0.01, ease(w / 0.25)));
+			c.knot = this.tipOf(c.by);
+			if (this.tick(c, 'spiral', 0.03, dt)) {
+				const a = w * 11 + rand(-0.4, 0.4), r = rand(0.7, 1), y = rand(0.05, 0.35), life = rand(0.34, 0.42);
+				const kind = Math.random() < 0.5 ? 'star' : 'ember';
+				this.bit(around(r, y, a), kind, { size: rand(0.16, 0.3), life, v: up((c.knot.y - y) / life), spin: rand(-4, 4), orbit: { c: c.knot, r, a, w: 9, dr: -r / life }, s1: 0.5, tint: ['#CFE9FF', '#FFFFFF', '#FFF1B0'][Math.floor(Math.random() * 3)] });
+			}
+		} else if (T.kind === 'pillar') {
+			// Held upright; it lifts, then its butt comes down.
+			c.aim = { dir: up(1), k: ease(w / 0.15) };
+			if (first) {
+				c.ring = inkRing(c.wake, 1, 0.14, 0xf4c542);
+				c.ring.rotation.x = -Math.PI / 2;
+				fadeRing(c.ring, 0);
+			}
+			const s = (w - 0.24) / (T.wake - 0.24);
+			if (s >= 0) {
+				c.ring.position.copy(at).setY(0.04);
+				c.ring.scale.setScalar(lerp(0.3, 2, ease(s)));
+				fadeRing(c.ring, 1 - smoothstep(0.55, 1, s));
+				if (!c.done.stamp) {
+					c.done.stamp = true;
+					this.onSound?.('block', { type: this.types[c.by] });
+					for (let i = 0; i < 12; i++) this.bit(around(rand(0.2, 1.3), rand(0.05, 0.4)), 'ember', { size: rand(0.14, 0.26), life: rand(0.6, 0.9), v: up(rand(0.8, 1.8)), spin: rand(-3, 3), tint: '#F4C542' });
+				}
+			}
+			// Cloud curls roll in low from both sides.
+			if (this.tick(c, 'curls', 0.06, dt)) for (const side of [-1, 1]) {
+				this.bit(at.clone().add(new THREE.Vector3(side * rand(1.7, 2.3), rand(0.12, 0.35), rand(-0.4, 0.5))), 'curl', { size: rand(0.55, 0.85), life: rand(0.55, 0.75), v: new THREE.Vector3(-side * rand(2, 3), 0, 0), drag: 1.8, rot: 0, s0: 0.5, s1: 1.1, tint: '#FFF3C4' });
+			}
+		} else if (T.kind === 'lance') {
+			// Three hard steps: an octagon snaps outward with each.
+			c.steps ||= [];
+			while (c.steps.length < 3 && w >= c.steps.length * 0.15) {
+				if (c.steps.length !== 1) this.onSound?.(c.steps.length ? 'dodge' : 'block', { type: this.types[c.by] });
+				const ring = inkRing(c.wake, 1, 0.1, 0xe0283c, 8);
+				c.steps.push({ ring, at: c.steps.length * 0.15 });
+			}
+			for (const o of c.steps) {
+				const s = clamp((w - o.at) / 0.24, 0, 1);
+				o.ring.position.copy(at).setY(1.05);
+				o.ring.quaternion.copy(this.camera.quaternion);
+				o.ring.scale.setScalar(lerp(0.3, 1.7, ease(s)));
+				fadeRing(o.ring, 1 - smoothstep(0.6, 1, s));
+			}
+			// Dark drops rising off the floor, the wrong way.
+			if (this.tick(c, 'drops', 0.035, dt)) this.bit(around(rand(0.3, 1.6), rand(0.02, 0.2)), 'goo', { size: rand(0.14, 0.28), life: rand(0.8, 1.1), v: up(rand(0.5, 1.2)), grav: 0.8, rot: Math.PI, tint: '#8E0F22' });
+		} else if (T.kind === 'moon') {
+			if (first) {
+				this.onSound?.('swing', { type: this.types[c.by] });
+				c.disc = new THREE.Group();
+				floorLight(c.disc, 1.3, 0xfff3c4, 0.45);
+				floorLight(c.disc, 0.8, 0xffffff, 0.35).position.y = 0.032;
+				c.wake.add(c.disc);
+				c.winding = helixRibbons(c.wake, [0xf7a8c4, 0xfff3c4], { r0: 1.15, r1: 0.9, high: 2.4, turns: 2, width: 0.14 });
+			}
+			c.disc.position.copy(at);
+			c.disc.scale.setScalar(Math.max(0.01, ease(w / 0.35)));
+			c.winding.group.position.copy(at);
+			c.winding.group.rotation.y = w * 2.6;
+			c.winding.show(0.6 * (w / T.wake));
+			if (this.tick(c, 'rise', 0.045, dt)) {
+				const a = w * 7 + rand(-0.5, 0.5), r = rand(0.6, 1.1);
+				this.bit(around(r, rand(0.05, 0.3), a), Math.random() < 0.5 ? 'star' : 'petal', { size: rand(0.15, 0.27), life: rand(0.6, 0.9), v: up(rand(0.9, 1.6)), spin: rand(-3, 3), orbit: { c: at, r, a, w: 3 }, tint: ['#F7A8C4', '#F4C542', '#FFF3C4', '#CDB4F0'][Math.floor(Math.random() * 4)] });
+			}
+		}
+		if (w >= T.wake) c.state = 'eyes';
+	}
+	// The striker's pose as the power wakes.
+	wakePose(drv, c, rig) {
+		const T = this.cineT(c), k = ease(c.w / T.wake);
+		let clip = '2H_Melee_Attack_Slice', at = 0.12 * k;
+		if (c.cloak) [clip, at] = ['2H_Melee_Idle', 0]; // (the pose would give it away too)
+		else if (T.kind === 'volley') [clip, at] = ['Spellcast_Raise', 0.6 * k];
+		else if (T.kind === 'pillar') [clip, at] = ['Spellcast_Raise', 0.5 * (c.w < 0.16 ? ease(c.w / 0.16) : 1 - ease((c.w - 0.16) / 0.08))];
+		else if (T.kind === 'lance') [clip, at] = ['1H_Melee_Attack_Chop', 0.15 * k];
+		else if (T.kind === 'moon') [clip, at] = ['Spellcast_Raise', 0.4 * k];
+		const found = rig.clips[clip];
+		return found ? { ...drv, won: false, dying: false, moving: 0, phase: 'idle', clip, clipTime: at * found.duration } : drv;
+	}
+	// The wake's own props go as the move starts, or when it is cut short.
+	dropWake(c) {
+		this.scene.remove(c.wake);
+		disposeTree(c.wake);
+		c.wake = null;
+		c.aim = null;
+		this.weapons[c.by]?.rotation.copy(c.rot);
+	}
+	// Collects, once, the arena's colours (never the fighters', the weapons' or
+	// the effects'), so the ultimate can sink them and put them back exactly.
+	dimStart(c) {
+		const seen = new Set(), items = [];
+		const take = (col) => { if (col?.isColor && !seen.has(col) && col.r + col.g + col.b > 0.06) { seen.add(col); items.push([col, col.clone()]); } }; // (black: ink lines)
+		for (const root of [this.env?.group, this.plain]) root?.traverse((o) => {
+			if (!o.isMesh) return;
+			for (const m of [].concat(o.material)) {
+				if (!m || m.side === THREE.BackSide && !m.map) continue; // ink hulls
+				take(m.color);
+				for (const u of Object.values(m.uniforms || {})) take(u.value);
+			}
+		});
+		take(this.scene.background);
+		take(this.scene.fog?.color);
+		const [tint, depth] = this.cloaked?.[c.by] ? ['#0d0b0a', 0.7] : this.cineT(c).dim;
+		this.dim = { items, tint: new THREE.Color(tint), depth, k: 0, out: 0, t: 0 };
+	}
+	setDim(k) {
+		const d = this.dim;
+		if (Math.abs(k - d.k) < 0.002 && k !== 0) return;
+		d.k = k;
+		// (Colours are linear: this makes the depth read about as dark as it says.)
+		const f = 1 - Math.pow(1 - k, 1.6);
+		for (let i = 0; i < d.items.length; i++) d.items[i][0].copy(d.items[i][1]).lerp(d.tint, f);
+	}
+	// Puts the arena's colours back at once.
+	undim() {
+		if (!this.dim) return;
+		this.setDim(0);
+		this.dim = null;
+	}
+	stageDim(dt) {
+		const d = this.dim, c = this.cine;
+		if (!d) return;
+		if (!c) {
+			// After a move that ran its course: the daylight comes back.
+			d.t += dt;
+			const k = d.out * (1 - d.t / 0.35);
+			return k > 0 ? this.setDim(k) : this.undim();
+		}
+		const T = this.cineT(c);
+		let k = d.depth;
+		if (c.state === 'wake') k *= T.kind === 'lance' && !c.cloak ? Math.min(3, Math.floor(c.w / 0.15) + 1) / 3 : smoothstep(0, 0.25, c.w);
+		else if (c.hit) {
+			// The blow lifts the dark, which then drains away.
+			const since = c.t - T.hit;
+			k = since < 0.08 ? lerp(d.depth, 0.35, clamp(since / 0.08, 0, 1)) : lerp(0.35, 0.12, smoothstep(T.hit + 0.2, T.end, c.t));
+		}
+		this.setDim(k);
+	}
+	// The wake's camera: the wide shot leaning in on the striker, never so far
+	// that either fighter leaves the frame.
+	wakeCam(c, pos, look, hFov, vFov) {
+		const k = smoothstep(0, this.cineT(c).wake, c.w), a = this.warriors[c.by].position;
+		look.x += (a.x - look.x) * 0.25 * k;
+		const rel = pos.clone().sub(look), far = rel.length();
+		const points = this.warriors.flatMap((w) => [-0.4, 0.4].flatMap((x) => [new THREE.Vector3(w.position.x + x, 0, w.position.z), new THREE.Vector3(w.position.x + x, 1.9, w.position.z)]));
+		const need = this.fitBack(points, look, rel.normalize(), hFov, vFov);
+		pos.copy(look).addScaledVector(rel, far * Math.max(1 - 0.14 * k, Math.min(1, need / far)));
+	}
+	// The least distance from `look` along `back` at which every point is in view.
+	fitBack(points, look, back, hFov, vFov, least = 0) {
+		const right = new THREE.Vector3(0, 1, 0).cross(back).normalize(), up = new THREE.Vector3().crossVectors(back, right);
+		const th = Math.tan(hFov / 2) * 0.94, tv = Math.tan(vFov / 2) * 0.94;
+		let d = least;
+		for (const p of points) {
+			p.sub(look);
+			d = Math.max(d, p.dot(back) + Math.max(Math.abs(p.dot(right)) / th, Math.abs(p.dot(up)) / tv));
+		}
+		return d;
+	}
 	// Runs the leap and the cut. dt is the (hit-stop scaled) frame time.
 	stepCine(dt) {
 		const c = this.cine, T = this.cineT(c);
+		if (c.wake) this.dropWake(c);
 		c.t += dt;
 		if (T.kind === 'volley') { this.cineStart(c, T); return this.stepVolley(dt); }
 		const move = { braver: this.stepBraver, pillar: this.stepPillar, lance: this.stepLance, moon: this.stepMoon }[T.kind];
@@ -6607,7 +6702,7 @@ export class ArenaView {
 	}
 	endCine(war) {
 		war.position.y = 0;
-		this.clearCine();
+		this.clearCine(true);
 		this.shot = { kind: 'wide', t: 0, dur: Infinity, side: 0, cut: false };
 	}
 	// The volley: three rising slashes, a hang drawing back while light gathers
@@ -6639,10 +6734,17 @@ export class ArenaView {
 			c.adv = -0.5 * (1 - k);
 		}
 		c.slashes ||= 0;
+		c.blades ||= [];
 		while (c.slashes < 3 && t >= (c.slashes + 0.55) * each) {
-			const at = body.clone();
-			at.z += 0.3;
-			this.fx.marks.slash(at, this.camera, c.slashes % 2 ? '#BFE4FF' : '#FFFFFF', 1.6, [0.6, -0.5, 1.2][c.slashes]);
+			// A crescent of his swing, each at its own tilt.
+			const tilt = new THREE.Euler(...[[0.8, 0.2, -0.7], [-0.5, -0.3, 0.6], [0.3, 0.4, 1.9]][c.slashes]);
+			const spin = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), tilt.x).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), tilt.y)).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), tilt.z));
+			const radial = Array.from({ length: 24 }, (_, i) => { const a = dir * (-1.9 + (i / 23) * 3.8); return new THREE.Vector3(Math.cos(a) * dir, Math.sin(a), 0).applyQuaternion(spin); });
+			const centre = war.position.clone().addScaledVector(c.dir, 0.55).setY(c.y + 1.15);
+			const pts = radial.map((v) => centre.clone().addScaledVector(v, 0.92));
+			const bands = [[ribbon(c.props, 24, 0x9fd4ff, 0.04, 11), 0.34], [ribbon(c.props, 24, 0xffffff, 0, 13), 0.13]];
+			for (const [band, wide] of bands) { band.set(pts, (f) => wide * Math.sin(f * Math.PI), (i) => radial[i]); band.show(0); }
+			c.blades.push({ bands, at: t });
 			this.sprite(body, 'spark-01', { n: 4, colour: '#CFE9FF', size: 0.4, life: 0.4, rise: 0.3, spread: 0.3 });
 			s.flash = 0.7;
 			s.knock += dir * 0.06;
@@ -6651,19 +6753,50 @@ export class ArenaView {
 			this.shakeBias = [1, 1];
 			c.slashes++;
 		}
+		for (const b of c.blades) {
+			const age = t - b.at;
+			for (const [band] of b.bands) { band.show(age / 0.08 + 0.1); band.fade(1 - smoothstep(0.16, 0.32, age)); }
+		}
 		if (t >= T.rise && t < T.fire) {
-			// Light streams into the tip.
-			if (!c.charged) { c.charged = true; this.onSound?.('flash'); }
+			// A knot of light grows at the tip: streaks orbit it, rings close on it.
+			if (!c.charged) {
+				c.charged = true;
+				this.onSound?.('flash');
+				c.knot = new THREE.Vector3();
+				c.core = new THREE.Group();
+				c.core.add(new THREE.Mesh(new THREE.CircleGeometry(0.16, 20), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false, depthTest: false })));
+				c.core.children[0].renderOrder = 12;
+				inkRing(c.core, 0.21, 0.06, 0xcfe9ff, 24, 10);
+				c.props.add(c.core);
+				c.halos = [0, 1, 2].map(() => inkRing(c.props, 1, 0.055, 0xcfe9ff, 40, 10));
+			}
 			c.gather = (c.gather || 0) + dt;
 			while (c.gather >= 0.04) {
 				c.gather -= 0.04;
 				const tip = this.tipOf(c.by);
 				for (let i = 0; i < 2 && (this.sprites?.length || 0) < SPRITE_CAP.soft; i++) {
-					const from = new THREE.Vector3().randomDirection().multiplyScalar(rand(0.6, 1)).add(tip);
+					const from = new THREE.Vector3().randomDirection().multiplyScalar(rand(0.7, 1.2)).add(tip);
 					const life = rand(0.22, 0.28), kind = Math.random() < 0.6 ? 'streak' : 'ember';
-					this.piece(from, kind, { size: rand(0.14, 0.26), life, v: tip.clone().sub(from).divideScalar(life), face: kind === 'streak', s1: 0.5, tint: ['#CFE9FF', '#FFFFFF', '#FFF1B0'][Math.floor(Math.random() * 3)] });
+					this.piece(from, kind, { size: rand(0.18, 0.34), life, v: tip.clone().sub(from).divideScalar(life), face: kind === 'streak', s1: 0.5, tint: ['#CFE9FF', '#FFFFFF', '#FFF1B0'][Math.floor(Math.random() * 3)] });
 				}
+				const a = rand(0, TAU), r = rand(0.28, 0.55);
+				this.bit(tip, 'streak', { size: rand(0.24, 0.4), life: 0.2, v: new THREE.Vector3(), rot: -a + Math.PI / 2, orbit: { c: c.knot, r, a, w: 16, dr: -r * 3 }, tint: '#FFFFFF' }, SPRITE_CAP.soft);
 			}
+		}
+		if (c.core) {
+			const on = t < T.fire + 0.05, k = clamp((t - T.rise) / (T.fire - T.rise), 0, 1);
+			c.knot.copy(this.tipOf(c.by));
+			c.core.visible = on;
+			c.core.position.copy(c.knot);
+			c.core.quaternion.copy(this.camera.quaternion);
+			c.core.scale.setScalar(0.35 + 0.9 * k + 0.08 * Math.sin(t * 40));
+			c.halos.forEach((ring, i) => {
+				const p = ((t - T.rise) / 0.27 + i / 3) % 1;
+				ring.position.copy(c.knot);
+				ring.quaternion.copy(this.camera.quaternion);
+				ring.scale.setScalar(lerp(0.85, 0.12, p));
+				fadeRing(ring, on ? smoothstep(0, 0.3, p) : 0);
+			});
 		}
 		// The volley: fanned round the line to the foe, landing one after
 		// another, the last exactly on the hit.
@@ -6680,10 +6813,12 @@ export class ArenaView {
 			const via = from.clone().lerp(to, 0.5).addScaledVector(up, Math.cos(a) * r).addScaledVector(side, Math.sin(a) * r);
 			via.y = Math.max(0.3, via.y);
 			const m = new THREE.Sprite(inkSpriteMaterial('star-04', ['#FFFFFF', '#CFE9FF', '#FFF1B0'][i % 3], { depthTest: false }));
-			m.scale.setScalar(0.5);
+			m.scale.setScalar(1);
 			m.position.copy(from);
 			m.renderOrder = 13;
 			this.scene.add(m);
+			// Its ribbon tail (shorter on phones).
+			(c.tails ||= []).push({ m, band: ribbon(c.props, SPRITE_CAP.hard <= 90 ? 7 : 11, [0xffffff, 0x9fd4ff, 0xffe27a][i % 3], 0.03, 10), pts: Array.from({ length: SPRITE_CAP.hard <= 90 ? 7 : 11 }, () => from.clone()), age: 0 });
 			const land = () => {
 				if (this.cine !== c) return;
 				this.sprite(to, 'spark-01', { n: 3, colour: '#CFE9FF', size: 0.4, life: 0.35, rise: 0.3, spread: 0.2 });
@@ -6694,11 +6829,17 @@ export class ArenaView {
 			(this.shots ||= []).push({ m, from, via, to, t: -dt, dur: Math.max(0.05, T.hit - (n - 1 - i) * 0.025 - t), kind: 'bolt', land });
 			if (i % 3 === 0) this.onSound?.('shot', { type: this.types[c.by], shot: 'bolt', by: c.by });
 		}
-		// Their tails.
-		c.tail = (c.tail || 0) + dt;
-		if (c.tail >= 0.04) {
-			c.tail = 0;
-			for (const shot of this.shots || []) if (shot.via) this.sprite(shot.m.position, 'star-04', { n: 1, colour: '#CFE9FF', size: 0.3, life: 0.25, rise: 0, spread: 0.04, soft: true });
+		// Their tails: the head follows the shot; a landed one draws in and is gone.
+		for (const tail of c.tails || []) {
+			tail.age += dt;
+			const { pts } = tail;
+			if (tail.age >= 0.022) {
+				tail.age = 0;
+				pts.push(pts.shift().copy(pts[pts.length - 1]));
+			}
+			pts[pts.length - 1].copy(tail.m.position);
+			tail.band.set(pts, (f) => 0.3 * f, viewAcross(pts, this.camera.position.clone().sub(tail.m.position).normalize()));
+			tail.band.group.visible = pts[0].distanceTo(pts[pts.length - 1]) > 0.04;
 		}
 		if (!c.hit && t >= T.hit) {
 			c.hit = true;
@@ -6775,21 +6916,26 @@ export class ArenaView {
 		const war = this.warriors[c.by], foe = this.warriors[1 - c.by];
 		const dx = foe.position.x - war.position.x, dz = foe.position.z - war.position.z, gap = Math.hypot(dx, dz) || 1;
 		Object.assign(c, {
-			move: T.kind === 'volley' ? null : T.kind, props: new THREE.Group(), mats: [], done: {}, rot: this.weapons[c.by].rotation.clone(),
+			move: T.kind === 'volley' ? null : T.kind, props: new THREE.Group(), mats: [], done: {}, rot: c.rot || this.weapons[c.by].rotation.clone(),
 			gap, dir: new THREE.Vector3(dx / gap, 0, dz / gap), from: war.position.clone().setY(0), to: foe.position.clone().setY(0),
 		});
 		this.scene.add(c.props);
 	}
-	// Undoes all a move added or changed, at its end or cut short.
-	clearCine() {
+	// Undoes all a move added or changed, at its end or cut short. ran: it
+	// played to the end, so the arena may brighten gently.
+	clearCine(ran = false) {
 		const c = this.cine;
 		if (!c) return;
 		this.cine = null;
 		const war = this.warriors[c.by], foe = this.warriors[1 - c.by], w = this.weapons[c.by];
 		if (war) war.position.y = 0;
+		if (c.wake) this.dropWake(c);
+		if (w && c.rot) w.rotation.copy(c.rot);
+		if (ran && this.dim) this.dim.out = this.dim.k;
+		else this.undim();
 		if (!c.props) return;
 		if (foe) { foe.position.y = 0; foe.scale.set(1, 1, 1); }
-		if (w) { w.visible = true; w.rotation.copy(c.rot); }
+		if (w) w.visible = true;
 		this.scene.remove(c.props);
 		disposeTree(c.props);
 		for (const m of c.mats) m.dispose();
@@ -6892,26 +7038,36 @@ export class ArenaView {
 			this.onSound?.('swing', { type: this.types[c.by] });
 			this.sprite(c.from.clone().setY(0.1), 'smoke-04', { n: 5, colour: '#D9C7A0', size: 0.8, life: 0.6, rise: 0.3, spread: 0.5 });
 		}
-		// The aura: tongues of green climbing him, motes, stones off the ground.
+		// The aura: a column of mako flame climbing him, motes, stones off the ground.
+		if (this.once(c, 'column', 0)) c.column = helixRibbons(c.props, [0x2e9e7a, 0x6fe3b4], { r0: 0.7, r1: 0.4, high: 2.8, turns: 1.6, width: 0.3, stripe: 0xefffff });
+		c.column.group.position.copy(war.position).setY(c.y);
+		c.column.group.rotation.y = -t * 9;
+		c.column.show(ease(t / 0.3));
+		c.column.fade(1 - smoothstep(T.leap, T.leap + 0.16, t));
 		if (t < T.leap && this.tick(c, 'aura', 0.035, dt)) {
 			const greens = ['#6FE3B4', '#2E9E7A', '#6FE3B4', '#EFFFF8'];
 			for (let i = 0; i < 3; i++) {
 				const a = rand(0, TAU), r = rand(0.25, 0.65);
-				this.bit(war.position.clone().add(new THREE.Vector3(Math.cos(a) * r, rand(0.1, 0.9), Math.sin(a) * r)), 'goo', { size: rand(0.2, 0.42), life: rand(0.3, 0.5), v: new THREE.Vector3(0, rand(1.2, 2.6), 0), rot: rand(-0.2, 0.2), s1: 0.25, flick: true, tint: greens[Math.floor(Math.random() * 4)] });
+				this.bit(war.position.clone().add(new THREE.Vector3(Math.cos(a) * r, rand(0.1, 0.9), Math.sin(a) * r)), 'goo', { size: rand(0.36, 0.76), life: rand(0.3, 0.5), v: new THREE.Vector3(0, rand(1.6, 3.2), 0), rot: rand(-0.2, 0.2), s1: 0.25, flick: true, tint: greens[Math.floor(Math.random() * 4)] });
 			}
 			const a = rand(0, TAU), r = rand(0.4, 1.3);
 			this.bit(war.position.clone().add(new THREE.Vector3(Math.cos(a) * r, 0.1, Math.sin(a) * r)), 'chip', { size: rand(0.12, 0.24), life: 0.55, v: new THREE.Vector3(0, rand(0.5, 1.3), 0), spin: rand(-4, 4), tint: '#8A7A66' });
-			this.bit(war.position.clone().add(new THREE.Vector3(rand(-0.6, 0.6), rand(0.2, 1.4), rand(-0.4, 0.4))), 'streak', { size: rand(0.14, 0.24), life: 0.35, v: new THREE.Vector3(0, rand(2, 3), 0), rot: Math.PI / 2, tint: '#EFFFF8' });
+			this.bit(war.position.clone().add(new THREE.Vector3(rand(-0.6, 0.6), rand(0.2, 1.4), rand(-0.4, 0.4))), 'streak', { size: rand(0.18, 0.3), life: 0.35, v: new THREE.Vector3(0, rand(2, 3), 0), rot: Math.PI / 2, tint: '#EFFFF8' });
 		}
-		// The green streak behind the blade.
+		// The green streak behind the blade: dark outer, bright inner, white core.
 		if (t >= T.leap) {
 			const tip = this.tipOf(c.by), eye = this.camera.position.clone().sub(tip).normalize();
-			if (!c.streak) { c.streak = ribbon(c.props, 12, 0x6fe3b4); c.path = []; }
+			if (!c.streak) {
+				c.streak = [[0x17694c, 0.42, 0.025, 9], [0x6fe3b4, 0.26, 0, 11], [0xffffff, 0.09, 0, 12]].map(([colour, wide, edge, order]) => ({ band: ribbon(c.props, 12, colour, edge, order), wide }));
+				c.path = [];
+			}
 			c.path.push(tip);
 			while (c.path.length > 12) c.path.shift();
-			const side = new THREE.Vector3();
-			c.streak.set(c.path, (f) => 0.24 * f, (i) => side.subVectors(c.path[Math.min(i + 1, c.path.length - 1)], c.path[Math.max(0, Math.min(i, c.path.length - 1) - 1)]).cross(eye).normalize());
-			c.streak.fade(1 - smoothstep(T.hit + 0.02, T.hit + 0.18, t));
+			const across = viewAcross(c.path, eye), gone = 1 - smoothstep(T.hit + 0.02, T.hit + 0.18, t);
+			for (const { band, wide } of c.streak) {
+				band.set(c.path, (f) => wide * f, across);
+				band.fade(gone);
+			}
 		}
 		// The breath at the top: everything is drawn into the blade.
 		if (t >= T.top && t < T.hang && this.tick(c, 'suck', 0.03, dt)) {
@@ -6926,7 +7082,7 @@ export class ArenaView {
 		if (this.once(c, 'ghosts', T.hang)) {
 			this.onSound?.('swing', { type: this.types[c.by] });
 			c.ghosts = [0.05, 0.25, 0.45, 0.7].map((k) => {
-				const mat = new THREE.MeshBasicMaterial({ color: 0x2e9e7a, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
+				const mat = new THREE.MeshBasicMaterial({ color: 0x3fc08e, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
 				c.mats.push(mat);
 				const g = this.ghostWeapon(c, mat), dir = aimAt(lerp(-0.08, 2.3, easeIn(k)));
 				g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
@@ -6936,7 +7092,7 @@ export class ArenaView {
 			});
 		}
 		for (const a of c.ghosts || []) {
-			a.mat.opacity = t < a.at ? 0 : 0.55 * (1 - clamp((t - a.at) / 0.3, 0, 1));
+			a.mat.opacity = t < a.at ? 0 : 0.8 * (1 - clamp((t - a.at) / 0.4, 0, 1));
 			a.g.visible = a.mat.opacity > 0.01;
 		}
 		if (!c.hit && t >= T.hit) this.splitGround(c, foe);
@@ -6947,10 +7103,17 @@ export class ArenaView {
 			c.crack[0].fade(1 - smoothstep(T.end - T.hit - 0.15, T.end - T.hit, k));
 			for (const s of c.slabs) {
 				const up = ease(clamp((k - s.wait) / 0.1, 0, 1)) * (1 - easeIn(clamp((t - (T.end - 0.2)) / 0.2, 0, 1)));
-				s.m.scale.setScalar(Math.max(0.001, up));
-				s.m.position.y = 0.11 * up;
+				s.m.scale.setScalar(Math.max(0.001, up * s.size));
+				s.m.position.y = 0.3 * s.size * up;
 				s.m.quaternion.setFromAxisAngle(s.axis, s.tilt * up);
 			}
+			for (const f of c.forks) {
+				f.band.show((k - f.wait) / 0.1);
+				f.band.fade(1 - smoothstep(T.end - T.hit - 0.15, T.end - T.hit, k));
+			}
+			// Green light stands up out of the crack, briefly.
+			c.curtain.group.scale.y = Math.max(0.01, ease(k / 0.05));
+			c.curtain.fade(1 - smoothstep(0.14, 0.26, k));
 			// Driven down, then he comes back up.
 			foe.scale.set(1, 1 - 0.3 * Math.max(0, 1 - k / 0.25), 1);
 			if (k < 0.3 && this.tick(c, 'seep', 0.04, dt)) {
@@ -6970,25 +7133,47 @@ export class ArenaView {
 		const n = 14;
 		c.cracks = Array.from({ length: n }, (_, i) => start.clone().addScaledVector(c.dir, (length * i) / (n - 1)).addScaledVector(side, i ? (i % 2 ? 1 : -1) * rand(0.07, 0.24) : 0).setY(0.025));
 		c.crack = [ribbon(c.props, n, INK, 0.02, 2), ribbon(c.props, n, 0x6fe3b4, 0.02, 4)];
-		c.crack[0].set(c.cracks, (f) => 0.55 * (1 - f * 0.85), () => side);
-		c.crack[1].set(c.cracks.map((p) => p.clone().setY(0.035)), (f) => 0.2 * (1 - f * 0.9), () => side);
-		const geo = new THREE.BoxGeometry(0.42, 0.14, 0.3);
+		c.crack[0].set(c.cracks, (f) => 0.95 * (1 - f * 0.8), () => side);
+		c.crack[1].set(c.cracks.map((p) => p.clone().setY(0.035)), (f) => 0.36 * (1 - f * 0.85), () => side);
+		// Side cracks forking off it.
+		const phone = SPRITE_CAP.hard <= 90;
+		c.forks = [2, 5, 8, 10].slice(0, phone ? 3 : 4).map((from, j) => {
+			const s = j % 2 ? -1 : 1, long = rand(0.8, 1.35);
+			const pts = Array.from({ length: 5 }, (_, i) => c.cracks[from].clone().addScaledVector(side, s * long * (i / 4)).addScaledVector(c.dir, long * 0.6 * (i / 4) + (i % 2 ? 0.1 : 0)).setY(0.04));
+			const band = ribbon(c.props, 5, 0x6fe3b4, 0.07, 3);
+			band.set(pts, (f) => 0.16 * (1 - f), () => c.dir);
+			band.show(0);
+			return { band, wait: (from / n) * 0.14 };
+		});
+		// The curtain of light: a low jagged band standing on the crack.
+		const upright = new THREE.Vector3(0, 1, 0), tall = [];
+		const wall = Array.from({ length: n * 2 - 1 }, (_, i) => {
+			const h = (i % 2 ? rand(0.6, 1.1) : rand(0.16, 0.34)) * (1 - (i / (n * 2)) * 0.5);
+			tall.push(h);
+			return c.cracks[i >> 1].clone().lerp(c.cracks[(i + 1) >> 1], 0.5).setY(h / 2);
+		});
+		c.curtain = ribbon(c.props, wall.length, 0x9ff2d0, 0.035, 6);
+		c.curtain.set(wall, (f) => tall[Math.round(f * (wall.length - 1))], () => upright);
+		c.curtain.group.scale.y = 0.01;
+		const geo = new THREE.BoxGeometry(0.65, 0.18, 0.44);
 		const earth = [toon({ color: 0xc9a46a }), toon({ color: 0x8a6a48 })];
 		c.slabs = [];
-		for (let i = 1; i < n - 1; i += 2) for (const s of [-1, 1]) {
-			const m = inked(geo, earth[(i + s + 1) % 2], 0.022);
-			m.position.copy(c.cracks[i]).addScaledVector(side, s * rand(0.3, 0.5));
+		// Staggered away from the blade.
+		for (let i = 1; i < n - 1; i += phone ? 3 : 2) for (const s of [-1, 1]) {
+			const m = inked(geo, earth[(i + s + 1) % 2], 0.025);
+			m.position.copy(c.cracks[i]).addScaledVector(side, s * rand(0.4, 0.75));
 			m.scale.setScalar(0.001);
 			c.props.add(m);
-			c.slabs.push({ m, wait: (i / n) * 0.14, axis: c.dir.clone(), tilt: -s * rand(0.45, 0.85) });
+			c.slabs.push({ m, size: rand(0.65, 1.2), wait: (i / n) * 0.26, axis: c.dir.clone(), tilt: -s * rand(0.45, 0.85) });
 		}
-		for (let i = 0; i < n; i += 2) {
-			this.sprite(c.cracks[i], 'smoke-04', { n: 2, colour: '#D9C7A0', size: 0.8, life: 0.8, rise: 0.5, spread: 0.35 });
-			this.sprite(c.cracks[i], 'trace-01', { n: 2, colour: '#8A7A66', size: 0.5, life: 0.7, rise: 2.4, spread: 0.3 });
+		for (let i = 0; i < n; i += phone ? 4 : 2) {
+			this.sprite(c.cracks[i], 'smoke-04', { n: phone ? 1 : 2, colour: '#D9C7A0', size: 0.8, life: 0.8, rise: 0.5, spread: 0.35 });
+			if (!phone) this.sprite(c.cracks[i], 'trace-01', { n: 2, colour: '#8A7A66', size: 0.5, life: 0.7, rise: 2.4, spread: 0.3 });
 		}
-		for (let i = 0; i < 14; i++) {
-			const at = c.to.clone().add(new THREE.Vector3(rand(-1.6, 1.6), rand(1.2, 2.6), rand(-0.6, 0.9)));
-			this.bit(at, 'petal', { size: rand(0.14, 0.24), life: rand(1.2, 1.8), v: new THREE.Vector3(rand(-0.2, 0.2), rand(-0.7, -0.3), 0), spin: rand(-3, 3), sway: { a: 0.6, f: rand(3, 5) }, tint: '#F4C542' });
+		// Petals from high up: they drift into view as the light dies down.
+		for (let i = 0; i < (phone ? 10 : 16); i++) {
+			const at = c.to.clone().add(new THREE.Vector3(rand(-1.6, 1.6), rand(2.2, 3.6), rand(-0.6, 0.9)));
+			this.bit(at, 'petal', { size: rand(0.16, 0.28), life: rand(1.3, 1.9), v: new THREE.Vector3(rand(-0.2, 0.2), rand(-1, -0.5), 0), spin: rand(-3, 3), sway: { a: 0.6, f: rand(3, 5) }, tint: '#F4C542' });
 		}
 		this.cineBlow(c); // (after the ground's own pieces, so phones keep those)
 		this.fx.marks.ring(foe.position.x, 3.6, foe.position.z);
@@ -7013,11 +7198,40 @@ export class ArenaView {
 		if (c.staff && !c.done.thrown) {
 			const spin = ease(clamp((t - T.spin) / (T.toss - T.spin), 0, 1)), up = clamp((t - T.toss) / (T.gone - T.toss), 0, 1);
 			c.staff.position.copy(c.hand);
-			c.staff.position.y += 14 * easeIn(up);
+			c.staff.scale.setScalar(1 + 0.8 * spin); // it swells as it spins
+			c.staff.position.y += 0.8 * c.staff.userData.half * spin + 14 * easeIn(up);
 			c.staff.rotation.set(0, 0, -Math.sign(c.dir.x || 1) * TAU * spin);
 			if (this.once(c, 'thrown', T.gone)) c.staff.visible = false;
 		}
 		if (this.once(c, 'toss', T.toss)) this.onSound?.('swing', { type: this.types[c.by] });
+		if (c.staff) {
+			// The round blur of the spin, then a gold streak up after it.
+			const half = c.staff.userData.half;
+			if (!c.blur) {
+				c.blur = ribbon(c.props, 32, 0xfff1b0, 0.03, 9);
+				const radial = Array.from({ length: 32 }, (_, i) => { const a = (i / 31) * TAU; return new THREE.Vector3(Math.cos(a), Math.sin(a), 0); });
+				c.hub = c.hand.clone().setY(c.hand.y + 0.8 * half);
+				c.blur.set(radial.map((v) => c.hub.clone().addScaledVector(v, half * 1.65)), (f) => 0.3 * Math.sin(f * Math.PI), (i) => radial[i]);
+				c.soar = ribbon(c.props, 8, 0xf4c542, 0.035, 9);
+				c.soar.show(0);
+			}
+			c.blur.show((t - T.spin) / (T.toss - T.spin));
+			c.blur.fade(1 - smoothstep(T.toss, T.toss + 0.1, t));
+			if (t >= T.toss) {
+				const head = Math.min(c.staff.position.y, 9), across = new THREE.Vector3(1, 0, 0);
+				c.soar.set(Array.from({ length: 8 }, (_, i) => c.hub.clone().setY(lerp(c.hub.y, head, i / 7))), (f) => 0.34 * f, () => across);
+				c.soar.show(1);
+				c.soar.fade(1 - smoothstep(T.gone, T.gone + 0.22, t));
+			}
+			// A ring of cloud where it pierces the sky.
+			if (!c.done.pierce && t >= T.toss && c.staff.position.y >= 4.3) {
+				c.done.pierce = true;
+				for (let i = 0; i < 10; i++) {
+					const a = (i / 10) * TAU;
+					this.bit(c.hand.clone().setY(4.3), 'curl', { size: rand(0.45, 0.65), life: 0.6, v: new THREE.Vector3(Math.cos(a) * 2.2, Math.sin(a) * 0.5, Math.sin(a) * 1.2), drag: 3, rot: 0, s0: 0.5, s1: 1.2, tint: '#FFF3C4' });
+				}
+			}
+		}
 		// The silence: only the shadow, falling specks, and the foe looking up.
 		if (this.once(c, 'shadow', T.gone)) {
 			c.shadow = new THREE.Mesh(new THREE.CircleGeometry(1, 32), new THREE.MeshBasicMaterial({ color: INK, transparent: true, opacity: 0.2, depthWrite: false }));
@@ -7031,8 +7245,47 @@ export class ArenaView {
 			c.shadow.material.opacity = 0.2 + 0.35 * k;
 			c.shadow.visible = t < T.shrink;
 		}
-		if (t >= T.gone && t < T.fall && this.tick(c, 'speck', 0.07, dt)) {
-			this.bit(c.to.clone().add(new THREE.Vector3(rand(-1.2, 1.2), rand(2.2, 3.2), rand(-0.4, 0.6))), 'star', { size: rand(0.08, 0.15), life: 0.9, v: new THREE.Vector3(0, -1.1, 0), spin: rand(-3, 3), tint: '#F4C542' }, SPRITE_CAP.soft);
+		if (t >= T.gone && t < T.fall && this.tick(c, 'speck', 0.04, dt)) {
+			this.bit(c.to.clone().add(new THREE.Vector3(rand(-1.2, 1.2), rand(2.2, 3.4), rand(-0.4, 0.6))), 'star', { size: rand(0.1, 0.18), life: 0.8, v: new THREE.Vector3(0, -2.4, 0), spin: rand(-3, 3), tint: '#F4C542' }, SPRITE_CAP.soft);
+		}
+		// Dread: wind rings creep out on the floor, stones tremble and hop, and
+		// at the last, lines rush down on him.
+		const phone = SPRITE_CAP.hard <= 90;
+		if (this.once(c, 'dread', T.gone)) {
+			c.winds = Array.from({ length: phone ? 2 : 3 }, () => { const ring = inkRing(c.props, 1, 0.05, 0xd9c7a0); ring.rotation.x = -Math.PI / 2; ring.position.copy(c.to).setY(0.03); fadeRing(ring, 0); return ring; });
+			const geo = new THREE.DodecahedronGeometry(0.09), rock = toon({ color: 0x8a6a48 });
+			c.stones = Array.from({ length: phone ? 4 : 7 }, (_, i) => {
+				const m = inked(geo, rock, 0.018), a = (i / (phone ? 4 : 7)) * TAU + rand(-0.3, 0.3), r = rand(0.75, 1.5);
+				m.position.set(c.to.x + Math.cos(a) * r, 0.07, c.to.z + Math.sin(a) * r);
+				m.scale.setScalar(rand(0.7, 1.3));
+				c.props.add(m);
+				return m;
+			});
+		}
+		(c.winds || []).forEach((ring, i) => {
+			const p = ((t - T.gone) / 0.6 + i / c.winds.length) % 1;
+			ring.scale.setScalar(lerp(0.4, 3, p));
+			fadeRing(ring, t < T.hit - 0.2 ? Math.sin(p * Math.PI) * smoothstep(T.gone, T.gone + 0.2, t) : 0);
+		});
+		(c.stones || []).forEach((m, i) => {
+			const k = clamp((t - T.gone) / (T.hit - T.gone), 0, 1);
+			m.position.y = 0.07 + Math.abs(Math.sin(t * (13 + i * 2) + i)) * 0.22 * k * k;
+			m.position.x += Math.sin(t * 70 + i * 3) * 0.004 * k;
+			m.visible = t < T.hit; // (then they are thrown, as pieces)
+		});
+		if (this.once(c, 'lines', T.hit - 0.18)) {
+			const across = new THREE.Vector3(1, 0, 0);
+			c.lines = Array.from({ length: phone ? 3 : 6 }, (_, i) => {
+				const a = ((i + 0.5) / (phone ? 3 : 6)) * TAU, out = new THREE.Vector3(Math.cos(a), 0, Math.sin(a) * 0.5);
+				const top = c.to.clone().addScaledVector(out, 2).setY(6), low = c.to.clone().addScaledVector(out, 0.9).setY(0.9);
+				const band = ribbon(c.props, 10, 0xfff3c4, 0.02, 12);
+				band.set(Array.from({ length: 10 }, (_, j) => top.clone().lerp(low, j / 9)), (f) => 0.07 * Math.sin(f * Math.PI), () => across);
+				return band;
+			});
+		}
+		for (const band of c.lines || []) {
+			band.show((t - T.hit + 0.18) / 0.12);
+			band.fade(t < T.hit ? 1 : 0);
 		}
 		c.tilt = t < T.hit ? 0.17 * ease(clamp((t - T.gone - 0.3) / 0.25, 0, 1)) : 0;
 		if (this.once(c, 'pillar', T.fall)) {
@@ -7065,19 +7318,38 @@ export class ArenaView {
 				if (t >= T.end - 0.06) { c.pillar.visible = false; w.visible = true; }
 			}
 		}
+		// A wave of cloud curls rolling out from its foot.
+		const wave = (speed) => {
+			const n = phone ? 8 : 18;
+			for (let i = 0; i < n; i++) {
+				const a = (i / n) * TAU + speed, out = new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
+				this.bit(c.to.clone().addScaledVector(out, R).setY(0.32), 'curl', { size: rand(0.8, 1.2), life: rand(0.6, 0.75), v: out.multiplyScalar(speed).setY(rand(0.1, 0.5)), drag: 2, rot: 0, s0: 0.6, s1: 1.3, tint: i % 2 ? '#FFF3C4' : '#EBDDBB' });
+			}
+		};
 		if (!c.hit && t >= T.hit) {
 			c.pillar.position.y = H / 2;
 			this.fx.marks.ring(c.to.x, 3.4, c.to.z);
-			for (let i = 0; i < 18; i++) {
-				const a = (i / 18) * TAU, out = new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
-				const at = c.to.clone().addScaledVector(out, R).setY(0.2);
-				this.bit(at, 'chip', { size: rand(0.18, 0.34), life: rand(0.5, 0.8), v: out.clone().multiplyScalar(rand(2, 4)).setY(rand(2, 4.5)), grav: -9, spin: rand(-10, 10), tint: '#C9A46A' });
-				this.bit(at, 'puff', { size: rand(0.6, 1.1), life: rand(0.7, 1.1), v: out.clone().multiplyScalar(rand(1.6, 3)).setY(rand(0.1, 0.5)), drag: 1.6, s0: 0.5, s1: 1.4, tint: '#EBDDBB' });
+			for (let i = 0, n = phone ? 6 : 12; i < n; i++) {
+				const a = (i / n) * TAU, out = new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
+				this.bit(c.to.clone().addScaledVector(out, R).setY(0.2), 'chip', { size: rand(0.22, 0.42), life: rand(0.55, 0.85), v: out.clone().multiplyScalar(rand(2, 4.5)).setY(rand(2.5, 5)), grav: -9, spin: rand(-10, 10), tint: '#C9A46A' });
 			}
-			// Curls of cloud winding out from its foot.
-			for (let i = 0; i < 8; i++) this.bit(c.to.clone().setY(rand(0.3, 1)), 'puff', { size: rand(0.35, 0.6), life: rand(0.6, 0.9), v: new THREE.Vector3(0, rand(0.3, 0.9), 0), orbit: { c: c.to, r: R + rand(0.2, 0.7), a: (i / 8) * TAU, w: 3.5 }, s0: 0.5, s1: 1.2, tint: '#FFF3C4' });
+			// Cracks radiating across the floor.
+			const rays = phone ? 6 : 8;
+			c.rays = Array.from({ length: rays }, (_, i) => {
+				const a = (i / rays) * TAU + rand(-0.2, 0.2), out = new THREE.Vector3(Math.cos(a), 0, Math.sin(a)), side = new THREE.Vector3(-out.z, 0, out.x), long = rand(1.2, 1.9);
+				const band = ribbon(c.props, 6, 0x4a3520, 0.035, 3);
+				band.set(Array.from({ length: 6 }, (_, j) => c.to.clone().addScaledVector(out, R * 0.8 + long * (j / 5)).addScaledVector(side, j % 2 ? rand(0.06, 0.18) : 0).setY(0.03)), (f) => 0.14 * (1 - f), () => side);
+				band.show(0);
+				return band;
+			});
+			wave(4.6); // two waves: the slower one rolls in behind
+			wave(2.3);
 			this.cineBlow(c); // (after the dust, so phones keep it)
 			this.roll = 0;
+		}
+		for (const band of c.rays || []) {
+			band.show((t - T.hit) / 0.14);
+			band.fade(1 - smoothstep(T.end - 0.2, T.end, t));
 		}
 		if (c.hit && this.once(c, 'ring2', T.hit + 0.06)) this.fx.marks.ring(c.to.x, 5.5, c.to.z);
 		if (c.hit) {
@@ -7115,33 +7387,68 @@ export class ArenaView {
 			c.lance.position.copy(at);
 			c.lance.quaternion.setFromUnitVectors(UP, aim).multiply(new THREE.Quaternion().setFromAxisAngle(UP, t < T.draw ? 0 : t * 24));
 		}
+		// A glint off the point as he winds up.
+		if (c.lance && this.once(c, 'glint', T.draw - 0.14)) {
+			const tip = c.lance.position.clone().addScaledVector(aim, c.lance.userData.half);
+			for (let i = 0; i < 6; i++) {
+				const a = (i / 6) * TAU;
+				this.bit(tip, 'streak', { size: i % 3 ? 0.35 : 0.6, life: 0.16, v: new THREE.Vector3(Math.cos(a) * 1.8, Math.sin(a) * 1.8, 0), face: true, drag: 4, tint: '#FFFFFF' });
+			}
+			this.bit(tip, 'star', { size: 0.3, life: 0.16, spin: 8, tint: '#FFF1EA' });
+		}
+		// Its trail: two thin red bands twisting round the path behind it.
+		if (c.lance && t >= T.draw && t < T.gone + 0.12) {
+			c.twist ||= [0xc2203a, 0xff6a55].map((colour) => ribbon(c.props, 20, colour, 0.02, 9));
+			const head = c.lance.position, long = clamp(head.distanceTo(shoulder) + 0.5, 0.1, 3);
+			const u = new THREE.Vector3().crossVectors(aim, UP).normalize(), v = new THREE.Vector3().crossVectors(aim, u);
+			c.twist.forEach((band, j) => {
+				const pts = Array.from({ length: 20 }, (_, i) => {
+					const back = (1 - i / 19) * long, a = back * 7 - t * 24 + j * Math.PI;
+					return head.clone().addScaledVector(aim, -back).addScaledVector(u, Math.cos(a) * 0.2).addScaledVector(v, Math.sin(a) * 0.2);
+				});
+				band.set(pts, (f) => 0.13 * f, viewAcross(pts, this.camera.position.clone().sub(head).normalize()));
+				band.fade(1 - smoothstep(T.gone - 0.06, T.gone + 0.12, t));
+			});
+		} else for (const band of c.twist || []) band.fade(0);
 		if (this.once(c, 'wall', T.stop)) {
 			this.onSound?.('block', { type: this.types[c.by], foe: this.types[1 - c.by], at: wall });
 			this.shake = 0.15;
 			this.shakeBias = [1, 1];
 			// Octagons facing the throw, turned a little so the camera sees them.
 			const face = aim.clone().negate().add(new THREE.Vector3(0, 0, 0.9)).normalize();
-			const flat = (colour) => new THREE.MeshBasicMaterial({ color: colour, side: THREE.DoubleSide, transparent: true, depthWrite: false });
-			const orange = flat(0xff8a1e), ink = flat(INK);
-			c.rings = [0, 1, 2, 3].map((i) => {
-				const r = 0.28 + i * 0.3, g = new THREE.Group();
-				const under = new THREE.Mesh(new THREE.RingGeometry(r - 0.11, r + 0.03, 8, 1, TAU / 16), ink);
-				const over = new THREE.Mesh(new THREE.RingGeometry(r - 0.075, r - 0.005, 8, 1, TAU / 16), orange);
-				under.renderOrder = 8;
-				over.renderOrder = 9;
-				g.add(under, over);
-				g.position.copy(wall).addScaledVector(aim, 0.03 * i);
+			const octagon = (r, wide) => {
+				const g = inkRing(c.props, r, wide, 0xff8a1e, 8);
+				g.position.copy(wall);
 				g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), face);
-				c.props.add(g);
-				return { g, r, at: T.stop + i * 0.08 };
-			});
+				return g;
+			};
+			c.rings = Array.from({ length: SPRITE_CAP.hard <= 90 ? 4 : 6 }, () => octagon(1, 0.075));
+			c.inner = octagon(0.38, 0.1);
 			c.face = face;
 		}
-		// The rings ripple out from the tip; a slow pulse of size, no flashing.
-		for (const ring of c.rings || []) {
-			const k = ease(clamp((t - ring.at) / 0.16, 0, 1));
-			ring.g.visible = t >= ring.at && t < T.crack;
-			ring.g.scale.setScalar(Math.max(0.01, k * (1 + 0.07 * Math.sin((t - ring.at) * 15))));
+		// They ripple out from the tip for as long as it grinds; no flashing.
+		(c.rings || []).forEach((ring, i) => {
+			const u = (t - T.stop) / 0.4 - i / c.rings.length + 0.45, p = u % 1;
+			ring.scale.setScalar(Math.max(0.01, 0.25 + 1.3 * ease(p)));
+			fadeRing(ring, u >= 0 && t < T.crack ? 1 - smoothstep(0.7, 1, p) : 0);
+		});
+		if (c.inner) {
+			c.inner.visible = t < T.crack;
+			c.inner.scale.setScalar(ease((t - T.stop) / 0.12) * (1 + 0.07 * Math.sin((t - T.stop) * 15)));
+		}
+		// The innermost cracks before it gives.
+		if (this.once(c, 'crazed', T.crack - 0.2)) {
+			const right = new THREE.Vector3().crossVectors(UP, c.face).normalize(), top = new THREE.Vector3().crossVectors(c.face, right);
+			c.crazes = [0.4, 2.5, 4.4].map((a) => {
+				const pts = Array.from({ length: 6 }, (_, i) => wall.clone().addScaledVector(c.face, 0.06).addScaledVector(right, Math.cos(a) * i * 0.1).addScaledVector(top, Math.sin(a) * i * 0.1 + (i % 2 ? 0.07 : 0)));
+				const band = ribbon(c.props, 6, 0xfff1ea, 0.025, 12);
+				band.set(pts, (f) => 0.045 * (1 - f * 0.6), viewAcross(pts, c.face));
+				return band;
+			});
+		}
+		for (const band of c.crazes || []) {
+			band.show((t - T.crack + 0.2) / 0.14 + 0.2);
+			band.fade(t < T.crack ? 1 : 0);
 		}
 		if (t >= T.stop && t < T.crack && this.tick(c, 'spark', 0.045, dt)) {
 			for (let i = 0; i < 2; i++) {
@@ -7155,7 +7462,8 @@ export class ArenaView {
 			const orange = new THREE.MeshBasicMaterial({ color: 0xff8a1e, side: THREE.DoubleSide, transparent: true, depthWrite: false });
 			const ink = new THREE.MeshBasicMaterial({ color: INK, side: THREE.DoubleSide, transparent: true, depthWrite: false });
 			const right = new THREE.Vector3().crossVectors(UP, c.face).normalize(), top = new THREE.Vector3().crossVectors(c.face, right);
-			const count = SPRITE_CAP.hard <= 90 ? 14 : 22;
+			const count = SPRITE_CAP.hard <= 90 ? 12 : 22;
+			const near = this.camera.position.clone().sub(wall).normalize();
 			c.shards = Array.from({ length: count }, (_, i) => {
 				const a = (i / count) * TAU + rand(-0.2, 0.2), r = rand(0.2, 1.15);
 				const out = right.clone().multiplyScalar(Math.cos(a)).addScaledVector(top, Math.sin(a));
@@ -7167,7 +7475,10 @@ export class ArenaView {
 				g.position.copy(wall).addScaledVector(out, r);
 				g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), c.face);
 				c.props.add(g);
-				return { g, v: out.multiplyScalar(rand(1.4, 3.4)), spin: rand(-12, 12), size: rand(0.7, 1.4) };
+				// Every third one flies past the viewer's side.
+				const v = out.multiplyScalar(rand(1.4, 3.4));
+				if (i % 3 === 0) v.addScaledVector(near, rand(5, 8));
+				return { g, v, spin: rand(-12, 12), size: rand(0.8, 1.6) };
 			});
 		}
 		for (const s of c.shards || []) {
@@ -7179,31 +7490,55 @@ export class ArenaView {
 			s.g.visible = k < 1;
 		}
 		if (!c.hit && t >= T.hit) {
-			this.cineBlow(c);
-			this.sprite(chest, 'spark-01', { n: 10, colour: '#F3E9DC', size: 0.5, life: 0.45, rise: 0.3, spread: 0.3 });
+			// Red-white streaks through him and out of his back.
+			for (let i = 0; i < 12; i++) {
+				const v = aim.clone().multiplyScalar(rand(4, 9)).add(new THREE.Vector3(rand(-0.6, 0.6), rand(-1, 1), rand(-0.6, 0.6)));
+				this.bit(chest.clone().addScaledVector(aim, rand(-0.3, 0.3)), 'streak', { size: rand(0.5, 0.95), life: rand(0.28, 0.45), v, face: true, drag: 2.5, s1: 0.4, tint: i % 3 ? '#E0283C' : '#FFF1EA' });
+			}
+			this.cineBlow(c); // (after the streaks, so phones keep them)
+			this.sprite(chest, 'spark-01', { n: 6, colour: '#F3E9DC', size: 0.5, life: 0.45, rise: 0.3, spread: 0.3 });
 			this.sprite(chest.clone().addScaledVector(c.dir, 0.4), 'drop', { n: 7, colour: '#C2203A', size: 0.22, life: 0.6, rise: 0.8, spread: 0.3 });
-			// A tall thin cross of red-white light behind him.
-			const arm = (wide, high, y, colour, z) => {
-				const mat = new THREE.MeshBasicMaterial({ color: colour, transparent: true, depthWrite: false, side: THREE.DoubleSide });
-				const m = new THREE.Mesh(new THREE.PlaneGeometry(wide, high), mat);
-				m.position.set(0, y, z);
-				m.renderOrder = z ? 7 : 6;
-				c.cross.add(m);
+			// A great cross of red-white light standing square behind him.
+			const away = c.to.clone().sub(this.camera.position).setY(0).normalize();
+			const slab = (parent, geo, colour, order) => {
+				const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: colour, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+				m.renderOrder = order;
+				parent.add(m);
+				return m;
+			};
+			// An arm: ink edge, red body, white heart, each end flaring to a hard point.
+			const arm = (thin, long) => {
+				const g = new THREE.Group(), h = long / 2;
+				for (const [w, r, colour, order] of [[thin / 2 + 0.05, thin * 0.8 + 0.09, INK, 5], [thin / 2, thin * 0.8, 0xc2203a, 6], [thin * 0.17, thin * 0.34, 0xfff1ea, 7]]) {
+					const shape = new THREE.Shape([[0, h + r], [r, h], [w, h - r * 0.6], [w, r * 0.6 - h], [r, -h], [0, -h - r], [-r, -h], [-w, r * 0.6 - h], [-w, h - r * 0.6], [-r, h]].map(([x, y]) => new THREE.Vector2(x, y)));
+					slab(g, new THREE.ShapeGeometry(shape), colour, order);
+				}
+				return g;
 			};
 			c.cross = new THREE.Group();
-			arm(0.34, 5, 2.5, 0xc2203a, 0);
-			arm(1.9, 0.34, 3, 0xc2203a, 0);
-			arm(0.12, 4.9, 2.5, 0xfff1ea, 0.01);
-			arm(1.8, 0.12, 3, 0xfff1ea, 0.01);
-			c.cross.position.copy(c.to).addScaledVector(c.dir, 0.55);
-			c.cross.position.z -= 0.45;
+			c.post = new THREE.Group();
+			const post = arm(0.6, 4.4);
+			post.position.y = 2.2;
+			c.post.add(post);
+			c.bar = new THREE.Group();
+			const across = arm(0.58, 2.9);
+			across.rotation.z = Math.PI / 2;
+			c.bar.add(across);
+			c.bar.position.y = 2.75;
+			c.cross.add(c.post, c.bar);
+			c.cross.position.copy(c.to).addScaledVector(away, 0.75);
+			c.cross.rotation.y = Math.atan2(-away.x, -away.z);
 			c.props.add(c.cross);
 		}
 		if (c.cross) {
+			// It shoots up, and the arms open a moment later.
 			const k = t - T.hit;
-			c.cross.scale.set(1, Math.max(0.01, ease(k / 0.08)), 1);
-			for (const m of c.cross.children) m.material.opacity = 1 - smoothstep(0.26, 0.42, k);
-			c.cross.visible = k < 0.42;
+			c.post.scale.set(1, Math.max(0.01, ease(k / 0.08)), 1);
+			c.bar.scale.set(Math.max(0.01, ease((k - 0.05) / 0.09)), 1, 1);
+			c.bar.visible = k >= 0.05;
+			const o = 1 - smoothstep(0.3, 0.48, k);
+			c.cross.traverse((m) => { if (m.isMesh) m.material.opacity = o; });
+			c.cross.visible = k < 0.48;
 		}
 		// Back down into his hand, a short straight fall.
 		if (c.lance && t >= T.gone) {
@@ -7229,45 +7564,39 @@ export class ArenaView {
 		c.spin = TAU * smoothstep(0, T.arc, t); // one full turn
 		if (this.once(c, 'start', 0)) {
 			this.onSound?.('swing', { type: this.types[c.by] }); // ('flash' would whiten the screen: this move has no jolts)
-			c.helix = [0, Math.PI].map((phase, j) => {
-				const r = ribbon(c.props, 64, j ? 0xfff3c4 : 0xf7a8c4);
-				const pts = Array.from({ length: 64 }, (_, i) => { const f = i / 63, a = phase + f * TAU * 2; return new THREE.Vector3(Math.cos(a) * (0.85 - 0.2 * f), 0.1 + f * 2.5, Math.sin(a) * (0.85 - 0.2 * f)); });
-				r.set(pts, (f) => 0.18 * Math.sin(f * Math.PI), () => UP);
-				r.group.position.copy(c.from);
-				r.show(0);
-				return r;
-			});
+			c.helix = helixRibbons(c.props, [0xf7a8c4, 0xfff3c4], { r0: 1.15, r1: 0.85, high: 2.5, turns: 2, width: 0.36, edge: 0.03, stripe: 0xffffff, n: 64 });
+			c.helix.group.position.copy(c.from);
 		}
-		for (const r of c.helix) {
-			r.show(smoothstep(0.05, T.arc, t));
-			r.group.rotation.y = t * 2.2;
-			r.fade(1 - smoothstep(T.send, T.send + 0.4, t));
-		}
+		c.helix.show(smoothstep(0.05, T.arc, t));
+		c.helix.group.rotation.y = t * 2.2;
+		c.helix.fade(1 - smoothstep(T.send, T.send + 0.4, t));
 		const colours = ['#F7A8C4', '#F4C542', '#FFF3C4', '#CDB4F0'];
 		const any = () => colours[Math.floor(Math.random() * colours.length)];
 		if (t < T.send && this.tick(c, 'drift', 0.06, dt)) {
 			const a = rand(0, TAU), r = rand(0.5, 1.1);
 			this.bit(c.from.clone().add(new THREE.Vector3(Math.cos(a) * r, rand(0.1, 1.6), Math.sin(a) * r)), Math.random() < 0.5 ? 'star' : 'petal', { size: rand(0.13, 0.22), life: rand(0.8, 1.2), v: new THREE.Vector3(0, rand(0.3, 0.8), 0), spin: rand(-2, 2), sway: { a: 0.3, f: rand(3, 5) }, tint: any() }, SPRITE_CAP.soft);
 		}
-		// The crescent, drawn in the air above him.
-		const crown = c.from.clone().addScaledVector(c.dir, 0.3).setY(2.55);
+		// The crescent, drawn in the air above him, a sparkle riding its end.
+		const crown = c.from.clone().addScaledVector(c.dir, 0.3).setY(2.3);
 		if (this.once(c, 'crescent', T.arc)) {
 			this.onSound?.('swing', { type: this.types[c.by] });
-			c.crescent = ribbon(c.props, 40, 0xf4c542, 0.035);
-			const radial = Array.from({ length: 40 }, (_, i) => { const a = 2.1 + (i / 39) * TAU * 0.72; return new THREE.Vector3(Math.cos(a), Math.sin(a), 0); });
-			c.crescent.set(radial.map((v) => crown.clone().addScaledVector(v, 0.62)), (f) => 0.32 * Math.sin(f * Math.PI), (i) => radial[i]);
+			c.crescent = ribbon(c.props, 40, 0xf4c542, 0.045);
+			c.radial = Array.from({ length: 40 }, (_, i) => { const a = 2.1 + (i / 39) * TAU * 0.72; return new THREE.Vector3(Math.cos(a), Math.sin(a), 0); });
+			c.crescent.set(c.radial.map((v) => crown.clone().addScaledVector(v, 0.93)), (f) => 0.48 * Math.sin(f * Math.PI), (i) => c.radial[i]);
 		}
 		if (c.crescent) {
-			c.crescent.show((t - T.arc) / (T.send - T.arc - 0.05));
+			const k = clamp((t - T.arc) / (T.send - T.arc - 0.05), 0, 1);
+			c.crescent.show(k);
 			c.crescent.fade(1 - smoothstep(T.send + 0.15, T.send + 0.45, t));
+			if (t < T.send && this.tick(c, 'glitter', 0.035, dt)) this.bit(crown.clone().addScaledVector(c.radial[Math.round(k * 39)], 0.93), 'star', { size: 0.42, life: 0.16, spin: 9, s1: 0.3, tint: '#FFFFFF' });
 		}
 		// The light: across to him, then round and round, closing in.
 		if (this.once(c, 'send', T.send)) {
 			this.onSound?.('shot', { type: this.types[c.by], shot: 'bolt', by: c.by });
 			const n = 96, cross = 28, a0 = Math.atan2(c.from.z - c.to.z, c.from.x - c.to.x);
 			const entry = c.to.clone().add(new THREE.Vector3(Math.cos(a0) * 1.25, 0.5, Math.sin(a0) * 1.25));
-			c.beam = ribbon(c.props, n, 0xfff3c4, 0.02);
-			c.beam.set(Array.from({ length: n }, (_, i) => {
+			c.beam = ribbon(c.props, n, 0xfff3c4, 0.03);
+			c.beamPath = Array.from({ length: n }, (_, i) => {
 				if (i < cross) {
 					const f = i / cross, p = crown.clone().lerp(entry, f);
 					p.y += Math.sin(f * Math.PI) * 0.7;
@@ -7275,12 +7604,19 @@ export class ArenaView {
 				}
 				const f = (i - cross) / (n - 1 - cross), a = a0 + f * TAU * 2.5, r = lerp(1.25, 0.55, f);
 				return c.to.clone().add(new THREE.Vector3(Math.cos(a) * r, 0.5 + f * 1.5, Math.sin(a) * r));
-			}), (f) => 0.24 * Math.sin(Math.min(1, f * 1.04) * Math.PI), () => UP);
+			});
+			c.beam.set(c.beamPath, (f) => 0.48 * Math.sin(Math.min(1, f * 1.04) * Math.PI), () => UP);
 			c.beam.show(0);
 		}
 		if (c.beam) {
-			c.beam.show((t - T.send) / (T.hit - T.send - 0.05));
+			const k = clamp((t - T.send) / (T.hit - T.send - 0.05), 0, 1);
+			c.beam.show(k);
 			c.beam.fade(1 - smoothstep(T.hit, T.hit + 0.2, t));
+			// Stars streaming along it.
+			if (t < T.hit && this.tick(c, 'stream', 0.03, dt)) {
+				const i = Math.floor(rand(0.1, 1) * k * 93), from = c.beamPath[i];
+				this.bit(from, 'star', { size: rand(0.18, 0.3), life: 0.2, v: c.beamPath[i + 2].clone().sub(from).multiplyScalar(6), spin: rand(-6, 6), s1: 0.4, tint: '#FFFFFF' });
+			}
 		}
 		if (t >= T.send + 0.15 && t < T.hit && this.tick(c, 'close', 0.04, dt)) {
 			const k = clamp((t - T.send) / (T.hit - T.send), 0, 1);
@@ -7289,11 +7625,29 @@ export class ArenaView {
 		foe.position.y = 0.1 * smoothstep(T.send + 0.2, T.hit, t) * (1 - smoothstep(T.hit + 0.1, T.end - 0.05, t));
 		if (!c.hit && t >= T.hit) {
 			this.cineBlow(c);
-			const heart = c.to.clone().setY(1.15), count = SPRITE_CAP.hard <= 90 ? 24 : 40;
+			c.pool = new THREE.Group();
+			floorLight(c.pool, 1.4, 0xfff3c4, 0.5);
+			floorLight(c.pool, 0.85, 0xffffff, 0.4).position.y = 0.032;
+			c.pool.position.copy(c.to);
+			c.props.add(c.pool);
+		}
+		if (c.pool) {
+			const k = t - T.hit;
+			c.pool.scale.setScalar(Math.max(0.01, ease(k / 0.15)));
+			for (const m of c.pool.children) m.material.opacity = 0.5 * (1 - smoothstep(T.end - T.hit - 0.2, T.end - T.hit, k));
+		}
+		// The bloom: three rings of petals and stars, one after the other.
+		const phone = SPRITE_CAP.hard <= 90;
+		for (let j = 0; j < 3; j++) if (c.hit && this.once(c, 'bloom' + j, T.hit + j * 0.11)) {
+			const heart = c.to.clone().setY(1.15), count = phone ? 13 : 22, sp = 2.6 + j * 0.9;
 			for (let i = 0; i < count; i++) {
-				const a = (i / count) * TAU + rand(-0.15, 0.15), sp = rand(1.4, 3.2);
-				this.bit(heart, i % 3 ? 'petal' : 'star', { size: rand(0.2, 0.36), life: rand(0.6, 1), v: new THREE.Vector3(Math.cos(a) * sp, Math.sin(a) * sp, rand(-0.6, 0.6)), drag: 1.8, grav: -0.8, spin: rand(-4, 4), tint: any() });
+				const a = ((i + j * 0.5) / count) * TAU;
+				this.bit(heart, (i + j) % 3 ? 'petal' : 'star', { size: rand(0.24, 0.38), life: rand(0.55, 0.75), v: new THREE.Vector3(Math.cos(a) * sp, Math.sin(a) * sp, 0), drag: 2.2, grav: -0.6, spin: rand(-4, 4), tint: colours[(j + (i % 2)) % 4] });
 			}
+		}
+		// Then petals drifting down.
+		if (c.hit && this.once(c, 'fall', T.hit + 0.3)) for (let i = 0; i < (phone ? 12 : 22); i++) {
+			this.bit(c.to.clone().add(new THREE.Vector3(rand(-1.4, 1.4), rand(1.4, 2.8), rand(-0.5, 0.7))), 'petal', { size: rand(0.16, 0.26), life: rand(1, 1.5), v: new THREE.Vector3(0, rand(-0.8, -0.4), 0), spin: rand(-3, 3), sway: { a: 0.5, f: rand(3, 5) }, tint: any() });
 		}
 	}
 	// The newer moves' poses: a clip scrubbed to a share of its length.
@@ -7361,19 +7715,12 @@ export class ArenaView {
 			az = side * (0.2 - 0.21 * Math.sin(Math.PI * clamp(t / T.end, 0, 1)));
 			el = 0.2;
 			look.y = 1.35;
-			high = 3.1;
-			wide = 1.2;
+			high = 2.85; // (room for the crescent over him)
+			wide = 0.8;
 		}
 		for (const p of [a, b]) for (const x of [-wide, wide]) extra.push(new THREE.Vector3(p.x + x, 0, p.z), new THREE.Vector3(p.x + x, high, p.z));
-		// The least distance along this view line at which every point is inside.
 		const back = new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
-		const right = new THREE.Vector3(Math.cos(az), 0, -Math.sin(az)), up = new THREE.Vector3().crossVectors(back, right);
-		const th = Math.tan(hFov / 2) * 0.94, tv = Math.tan(vFov / 2) * 0.94;
-		let d = 6.5;
-		for (const p of extra) {
-			p.sub(look);
-			d = Math.max(d, p.dot(back) + Math.max(Math.abs(p.dot(right)) / th, Math.abs(p.dot(up)) / tv));
-		}
+		const d = this.fitBack(extra, look, back, hFov, vFov, T.kind === 'moon' ? 5.5 : 6.5);
 		pos.copy(look).addScaledVector(back, Math.min(d, 26) * (1.08 - punch));
 	}
 	// After a KO: the camera slowly circles the winner (one turn in
@@ -7383,6 +7730,7 @@ export class ArenaView {
 	static CELEBRATE_TURN = 8;
 	celebrate(winnerSide = -1, lying = false) {
 		this.clearCine(); // never leave the leaper in the air or the world held
+		this.undim();
 		this.stop = 0;
 		this.hitTL = [];
 		this.fin = null;
@@ -7747,7 +8095,11 @@ export class ArenaView {
 		}
 		dt *= tsc;
 		// The ultimate runs at full speed, ahead of the hit-stop it ends with.
-		if (this.cine?.state === 'act') this.stepCine(dt);
+		if (this.cine?.state === 'wake') {
+			dt = rawDt; // (the trigger plays in real time)
+			this.stepWake(this.cine, this.cineT(this.cine), dt);
+		} else if (this.cine?.state === 'act') this.stepCine(dt);
+		this.stageDim(rawDt);
 		this.time += dt;
 		this.fx.update(dt, this.camera);
 		this.stepCloth(dt);
@@ -7835,8 +8187,10 @@ export class ArenaView {
 				const cine = this.cine, mine = cine?.by === i;
 				if (cine) {
 					// Held: all but the leaper stand still until the blow lands.
-					if (cine.state !== 'act' || (!cine.hit && !mine)) rdt = 0;
-					if (mine && cine.state === 'act') drv = this.cinePose(drv, cine, rig);
+					const waking = mine && cine.state === 'wake';
+					if (!waking && (cine.state !== 'act' || (!cine.hit && !mine))) rdt = 0;
+					if (waking) drv = this.wakePose(drv, cine, rig);
+					else if (mine && cine.state === 'act') drv = this.cinePose(drv, cine, rig);
 				} else if (this.stop > 0 && s.held?.t < 0.05 && !frozen) {
 					// The struck one snaps into the flinch before the freeze takes hold.
 					rdt = rawDt;
@@ -7863,7 +8217,7 @@ export class ArenaView {
 				if (mine && cine.aim) this.aimWeapon(i, cine);
 				if (Math.abs(moved) > 0.004 && Math.random() < 0.15) this.fx.dust(fi.x);
 				// (A newer move says itself when its blade trails; a thrown weapon leaves none.)
-				const swinging = !over && this.weapons[i].visible !== false && (mine && cine.move ? !!cine.trail : fi.phase === 'swing' || (fi.phase === 'windup' && t > 0.85) || (mine && !!cine.trail));
+				const swinging = !over && this.weapons[i].visible !== false && !(cine && cine.state !== 'act') && (mine && cine.move ? !!cine.trail : fi.phase === 'swing' || (fi.phase === 'windup' && t > 0.85) || (mine && !!cine.trail));
 				const tip = this.tipOf(i), mid = this.tipOf(i, 0.45);
 				this.trails[i].push(this.sweepOf(i), mid, swinging);
 				if (swinging && this.colours[i] && Math.random() < 0.7) this.fx.shed(tip, this.colours[i]);
@@ -8206,6 +8560,9 @@ export class ArenaView {
 		// cranes up slowly as he rises, hangs wide at the apex, and on the cut
 		// punches in a few percent with a big shake. Never a close-up.
 		const cin = this.cine?.state === 'act' ? this.cine : null;
+		// Before the close-up: a slight lean in on the striker.
+		const wk = this.cine && !cin ? this.cine : null;
+		if (wk) this.wakeCam(wk, pos, look, hFov, vFov);
 		if (cin && cin.move) {
 			this.moveCam(cin, this.cineT(cin), pos, look, hFov, vFov);
 			if (!cin.cut) { cin.cut = true; shot.cut = true; }
@@ -8243,13 +8600,13 @@ export class ArenaView {
 			shot.cut = false;
 		} else {
 			// (The victory orbit runs on real time, through the slow-motion KO.)
-			const r = cin ? 1 : fin ? Math.min(1, (this.rawDt || dt) * 14) : this.celeb ? Math.min(1, (this.rawDt || dt) * (2 + 5 * ease(clamp(this.celeb.t / 1.5, 0, 1)))) : Math.min(1, dt * (shot.kind === 'crane' ? 2.2 : 3.5));
+			const r = cin ? 1 : wk ? Math.min(1, (this.rawDt || dt) * 9) : fin ? Math.min(1, (this.rawDt || dt) * 14) : this.celeb ? Math.min(1, (this.rawDt || dt) * (2 + 5 * ease(clamp(this.celeb.t / 1.5, 0, 1)))) : Math.min(1, dt * (shot.kind === 'crane' ? 2.2 : 3.5));
 			const py = this.camPos.y, ly = this.camLook.y;
 			this.camPos.lerp(pos, r);
 			this.camLook.lerp(look, r);
 			// Vertical calm: the height and the look height change at a bounded rate
 			// (except in the cinematics), so no shot ever swings the frame up or down.
-			if (!cin && !fin && !this.celeb && this.intro >= 1) {
+			if (!cin && !wk && !fin && !this.celeb && this.intro >= 1) {
 				this.camPos.y = py + clamp(this.camPos.y - py, -1.5 * dt, 1.5 * dt);
 				this.camLook.y = ly + clamp(this.camLook.y - ly, -1.0 * dt, 1.0 * dt);
 			}

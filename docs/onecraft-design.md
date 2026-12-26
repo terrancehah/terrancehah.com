@@ -76,21 +76,24 @@ the online server, so nothing about looks or timing goes in it beyond names.
 
 ### Every relic has its own signature animation
 
-A signature has two halves, and both belong to the relic: the **eye close-up** that
-announces it and the **move** itself. **Never ship a relic that plays another
-relic's close-up or move.** A new name and a new colour do not count as new.
+A signature has three beats, and all belong to the relic: the **trigger**, where the
+arena darkens and its power wakes on the striker; the **eye close-up** that announces
+it; and the **move** itself. **Never ship a relic that plays another
+relic's trigger, close-up or move.** A new name and a new colour do not count as new.
 
-| Relic | Eye close-up | Move | What happens | The blow |
-|---|---|---|---|---|
-| Buster Sword | The eyes reflected in the flat of the huge steel blade, two glowing orbs in its holes, chiselled shout; swung away in one diagonal wipe | Braver | A crouch while green mako climbs off him, a very high leap, a breath of stillness, a heavy dive | One overhead cut that splits the ground, mako green and yellow petals |
-| Kingdom Key | A round stained-glass window assembles round the eyes, then shatters; upright title below | Ragnarok | Three rising slashes, a drift back in the air while light gathers at the key's tip | A volley of light shots that fan out and home in, white and pale blue; a stained-glass window lights up under the foe and bursts upward in light (no ground slam) |
+| Relic | Trigger | Eye close-up | Move | What happens | The blow |
+|---|---|---|---|---|---|
+| Buster Sword | Green tongues of mako burst out and climb him, stones lift and hang, the blade is dragged back low | The eyes reflected in the flat of the huge steel blade, two glowing orbs in its holes, chiselled shout; swung away in one diagonal wipe | Braver | A crouch while green mako climbs off him, a very high leap, a breath of stillness, a heavy dive | One overhead cut that splits the ground, mako green and yellow petals |
+| Kingdom Key | A pale disc of light opens under him, stars and embers spiral up into the raised tip | A round stained-glass window assembles round the eyes, then shatters; upright title below | Ragnarok | Three rising slashes, a drift back in the air while light gathers at the key's tip | A volley of light shots with ribbon tails that fan out and home in, white and pale blue; a stained-glass window lights up under the foe and bursts upward in light (no ground slam) |
 
 Some relics have no row here because they are a surprise for Terrance too: read their
 `CINES` entries before designing a new one, so it does not repeat them.
 
 Before building one, write its row for this table. The close-up needs its own art
 style: a different frame shape, material, lettering, and way in and out. Take it from
-the relic's own world, keep the eyes easy to read, and keep the thick ink lines. The
+the relic's own world, keep the eyes easy to read, and keep the thick ink lines. It
+should never sit still: it arrives, the eyes **light up** at about 0.95 seconds while the
+picture pushes in, then it leaves in its own way. The
 move must differ from every row above in at least three of these:
 
 - **Path:** where the striker goes (leaps, dashes through, stays put, circles).
@@ -109,6 +112,11 @@ All in `ArenaView` in `playground/onecraft-3d.js`:
 - `CINES`: one entry per move, keyed by the signature's name, with its timeline in
   seconds. A relic with no entry falls back to `CINE`, Braver's leap and cut, so a
   missing entry is a bug, not a default to rely on.
+- `wake` and `dim` in the entry: how long the trigger lasts (0.45 to 0.6 seconds) and
+  the colour and depth the arena sinks to. `stepWake()` draws the trigger and
+  `wakePose()` poses it; the fight is held meanwhile. `stageDim()` keeps the arena dark
+  through the move, lifts it at the blow and puts every colour back. Effects drawn on
+  the bright sand get lost without it.
 - `stepCine()` hands over to the move's own step function (`stepVolley()` is
   Ragnarok's): the path, the effects and the sounds.
 - `cinePose()` picks the body clips. Only clips in
@@ -119,7 +127,7 @@ The close-up is `playCutIn()` in `playground/onecraft-cutin.js` (styles in
 `onecraft-cutin.css`). `cutIn` in the move's `CINES` entry picks its style; with none
 it is the plain torn black strip. It must finish within 2.2 seconds, because the fight moves
 on at 2.5. A cloaked foe's relic always gets the torn strip with a blurred name, so
-the close-up never gives the secret away.
+the close-up never gives the secret away. Its trigger is the dark and a little smoke.
 
 What every move must keep:
 
@@ -132,6 +140,20 @@ What every move must keep:
 - Effects follow the look above: many small inked pieces, and fewer on phones
   (`SPRITE_CAP`).
 - Reduced motion skips the whole cinematic.
+
+### The relic's own weapon view
+
+`playground/onecraft-relic-view.js` draws what surrounds a relic in the weapon view: its
+picture, the live beam, the pieces that drop through it and the art inside its ring.
+`scene` in the relic's `ODDITIES` entry says which (`fall.kind`, `disc`) and where the
+picture's floor, sea or flower bed are; `RECIPES` says how the pieces behave.
+
+- Pieces come in three layers: small and pale behind the weapon, sharp beside it, a few
+  large soft ones at the sides. Only three may cross in front of the weapon at once.
+- Each relic's pieces behave in their own way: they land, pop, hang in the air or
+  circle. Recolouring another relic's recipe does not count.
+- Opening the view plays a short burst. Phones get fewer pieces, and reduced motion
+  gets a few slow ones and no burst.
 
 ### The smith's hints
 
@@ -152,9 +174,9 @@ only then.
 3. **Words** in `onecraft-i18n.js`: the Chinese name and shout, and the smith's
    sleep-talk hints from vague to plain.
 4. **Scene picture** in `playground/onecraft-fx/`, credited in its `CREDITS.txt`
-   and on the Smith page.
-5. **Signature:** the table row first, then the eye close-up in its own art style,
-   then the move's `CINES` entry, step, pose and camera.
+   and on the Smith page, with its own falling pieces and ring art.
+5. **Signature:** the table row first, then the trigger, the eye close-up in its own
+   art style, then the move's `CINES` entry, step, pose and camera.
 6. **Balance:** relics are meant to be overpowered. The best counters should still
    win about 35 to 50% of the time. Set the levels first, then fine-tune with the
    relic's own health (`fx: { hpAdd }`). Test with `oddity` set on the weapon, or the
