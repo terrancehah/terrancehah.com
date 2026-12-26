@@ -1,7 +1,7 @@
 // The relic ultimate's cut-in: a Persona-style torn black strip slams across
 // the screen with the striker's eyes in it, the skill's name shouted above in
 // a big inked comic word over a burst of speed lines. A move may name its own
-// style instead ('glass': a round stained-glass window). Styles: onecraft-cutin.css.
+// style instead (see STYLES at the end). Styles: onecraft-cutin.css.
 
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -70,11 +70,11 @@ export function maskedWord(name, colour = '#ffd36a', variant = BLUR_VARIANT) {
 // Plays the cut-in inside root. eyes: a canvas, an image or a data URL (may be
 // null: the strip then shows the name only). name: the skill's shout.
 // colour: the accent (the relic's glow). masked: show the name as a censor
-// mosaic instead (a cloaked relic's skill stays secret). style: 'glass' plays
-// the stained-glass window (never when masked). Resolves when it has cleared away.
+// mosaic instead (a cloaked relic's skill stays secret). style: a key of STYLES
+// (never when masked). Resolves when it has cleared away.
 export function playCutIn({ root, eyes = null, name = '', colour = '#ffd36a', masked = false, style } = {}) {
 	if (!root) return Promise.resolve();
-	if (style === 'glass' && !masked) return playGlassCutIn({ root, eyes, name });
+	if (!masked && Object.hasOwn(STYLES, style)) return STYLES[style]({ root, eyes, name });
 	const el = document.createElement('div');
 	el.className = 'cutin';
 	el.style.setProperty('--cutin-colour', colour);
@@ -506,3 +506,830 @@ function playGlassCutIn({ root, eyes, name }) {
 		}
 	});
 }
+
+// -------------------------------------------- what the painted styles share ---
+
+// An offscreen canvas and its context.
+function sheet(w, h) {
+	const c = document.createElement('canvas');
+	c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h));
+	return [c, c.getContext('2d')];
+}
+const drawable = (pic) => !!pic && (pic.naturalWidth ?? pic.width) > 0 && pic.complete !== false;
+const isCjk = (s) => /[\u2e80-\u9fff\uff00-\uffef]/.test(s);
+// A long shout breaks in two at the space nearest its middle.
+function shoutLines(name) {
+	const text = String(name).toUpperCase();
+	const gaps = [...text.matchAll(/ /g)].map((m) => m.index).sort((a, b) => Math.abs(a - text.length / 2) - Math.abs(b - text.length / 2));
+	return text.length > 9 && gaps.length ? [text.slice(0, gaps[0]), text.slice(gaps[0] + 1)] : [text];
+}
+// The widest line's width in ems.
+function emWidth(g, lines, font) {
+	g.font = font(100);
+	return Math.max(0.6, ...lines.map((l) => g.measureText(l).width / 100));
+}
+// How far down the strip the pupils are (the fighters differ, 0.34 to 0.6).
+function eyeLine(pic) {
+	try {
+		const w = 300, h = 91, [, g] = sheet(w, h);
+		g.drawImage(pic, 0, 0, w, h);
+		const d = g.getImageData(0, 0, w, h).data, rows = [];
+		for (const cx of [0.372, 0.628]) {
+			for (let y = 0; y < h; y++) for (let x = Math.round((cx - 0.035) * w); x < (cx + 0.035) * w; x++) {
+				const i = (y * w + x) * 4;
+				if (d[i + 3] > 200 && d[i] < 40 && d[i + 1] < 50 && d[i + 2] < 55 && d[i + 2] >= d[i]) rows.push(y);
+			}
+		}
+		rows.sort((a, b) => a - b);
+		if (rows.length > 40) return Math.max(0.3, Math.min(0.65, rows[rows.length >> 1] / h));
+	} catch { /* a picture that cannot be read: the usual place */ }
+	return 0.52;
+}
+// The eyes on their own canvas, w wide, faded to nothing round an oval.
+function softEyes(pic, w, tint) {
+	const h = w * ((pic.naturalHeight || pic.height) / (pic.naturalWidth || pic.width));
+	const [c, g] = sheet(w, h);
+	g.drawImage(pic, 0, 0, w, h);
+	if (tint) {
+		g.globalCompositeOperation = 'source-atop';
+		g.fillStyle = tint; g.fillRect(0, 0, w, h);
+	}
+	g.globalCompositeOperation = 'destination-in';
+	g.translate(w / 2, h / 2);
+	g.scale(w * 0.36, h * 0.53);
+	const fade = g.createRadialGradient(0, 0, 0, 0, 0, 1);
+	fade.addColorStop(0, '#000'); fade.addColorStop(0.72, '#000'); fade.addColorStop(1, 'rgba(0,0,0,0)');
+	g.fillStyle = fade;
+	g.fillRect(-2, -2, 4, 4);
+	return c;
+}
+function poly(g, pts) {
+	g.beginPath();
+	pts.forEach(([x, y], i) => g[i ? 'lineTo' : 'moveTo'](x, y));
+	g.closePath();
+}
+function sparkle(g, x, y, r, turn = 0) {
+	g.beginPath();
+	for (let k = 0; k < 8; k++) {
+		const a = turn + (k * Math.PI) / 4, d = k % 2 ? r * 0.3 : r;
+		g.lineTo(x + d * Math.cos(a), y + d * Math.sin(a));
+	}
+	g.closePath();
+}
+
+// The overlay, the eyes once loaded, the frame loop, the reduced-motion still
+// and every way of ending. build() gets the canvas in device pixels (px is one
+// CSS pixel) and returns paint() (the art drawn once) and frame(t in ms).
+function playScene(key, build, { root, eyes, name }) {
+	const TOTAL = 1850, HELD = 1100;
+	const still = reduced();
+	return new Promise((resolve) => {
+		let el = null, raf = 0, timer = 0, over = false;
+		const done = () => {
+			if (over) return;
+			over = true;
+			cancelAnimationFrame(raf); clearTimeout(timer);
+			el?.remove();
+			resolve();
+		};
+		const fail = (err) => { console.warn('OneCraft: cut-in failed', err); done(); };
+		try {
+			const sw = root.clientWidth || innerWidth, sh = root.clientHeight || innerHeight;
+			const px = Math.min(2, devicePixelRatio || 1);
+			el = document.createElement('div');
+			el.className = `cutin is-${key}`;
+			el.setAttribute('aria-hidden', 'true');
+			const [cv, g] = sheet(Math.round(sw * px), Math.round(sh * px));
+			cv.className = 'cutin-sheet';
+			el.append(cv);
+			let pic = typeof eyes === 'string' ? null : eyes;
+			if (typeof eyes === 'string' && eyes) { pic = new Image(); pic.src = eyes; }
+			const scene = build({ g, W: cv.width, H: cv.height, px, name: String(name), still });
+			const paint = () => scene.paint(drawable(pic) ? pic : null);
+			const show = (t) => { g.clearRect(0, 0, cv.width, cv.height); g.save(); scene.frame(t); g.restore(); };
+			paint();
+			root.append(el);
+			timer = setTimeout(done, still ? 1100 : TOTAL + 100);
+			if (pic && pic.complete === false) pic.onload = () => {
+				if (over) return;
+				try { paint(); if (still) show(HELD); } catch (err) { fail(err); }
+			};
+			if (still) {
+				show(HELD);
+				const a = el.animate([{ opacity: 0 }, { opacity: 1, offset: 0.25 }, { opacity: 1, offset: 0.75 }, { opacity: 0 }], { duration: 1000, easing: 'linear' });
+				a.onfinish = done;
+				a.oncancel = done;
+				return;
+			}
+			const start = performance.now();
+			let shown = false;
+			const tick = () => {
+				try {
+					const t = performance.now() - start;
+					if (t >= TOTAL || (shown && el.isConnected === false)) return done();
+					show(t);
+					shown = true;
+					raf = requestAnimationFrame(tick);
+				} catch (err) { fail(err); }
+			};
+			tick();
+		} catch (err) { fail(err); }
+	});
+}
+
+// --------------------------------- 'scroll': a handscroll (Ruyi Jingu Bang) ---
+
+function scrollScene({ g, W, H, px, name }) {
+	const cx = W / 2, cy = H / 2;
+	const rw = Math.max(12 * px, Math.min(30 * px, W * 0.035));
+	const Pw = Math.min((W - 2 * rw - 8 * px) / 1.05, H * 1.9, 1150 * px);
+	const Ph = Math.min(H - 4.4 * rw, H * 0.72, Pw * 1.15, 620 * px);
+	const top = cy - Ph / 2, band = Ph * 0.085;
+	const x0 = Pw * 0.025, x1 = Pw * 0.975, y0 = band * 1.25, y1 = Ph - band * 1.25, iw = x1 - x0, ih = y1 - y0;
+	const font = (s) => `900 ${s}px "STKaiti","KaiTi","Kaiti SC",serif`;
+	const [art, a] = sheet(Pw, Ph), [words, w] = sheet(Pw, Ph), [rod, r] = sheet(rw * 1.6, Ph + 3.4 * rw);
+	const upright = isCjk(name);
+	// Where the shout goes, and what is left for the eyes.
+	let area = { x: x0, y: y0, w: iw, h: ih }, lines, size, cols;
+	if (upright) {
+		const chars = Array.from(name);
+		const tallOf = (ch) => (ch === '！' || ch === '!' ? 0.6 : 1);
+		const per = chars.length > 8 ? Math.ceil(chars.length / 2) : chars.length;
+		cols = [chars.slice(0, per), chars.slice(per)].filter((c) => c.length);
+		size = Math.min((ih * 0.96) / Math.max(...cols.map((c) => c.reduce((n, ch) => n + tallOf(ch), 0))), (iw * 0.22) / cols.length);
+		area.w = iw - size * 1.2 * cols.length;
+	} else {
+		lines = shoutLines(name);
+		size = Math.min((iw * 0.9) / emWidth(w, lines, font), (ih * 0.34) / lines.length, ih * 0.22);
+		area.h = ih - size * (lines.length * 1.02 + 0.3);
+	}
+	// The wording, on its own sheet so it can be brushed on.
+	w.textAlign = 'center'; w.textBaseline = 'middle'; w.lineJoin = 'round';
+	const brush = (text, x, y) => {
+		w.font = font(size);
+		w.strokeStyle = 'rgba(248,236,200,0.9)'; w.lineWidth = size * 0.2; w.strokeText(text, x, y);
+		w.strokeStyle = w.fillStyle = INK; w.lineWidth = size * 0.055;
+		w.strokeText(text, x, y); w.fillText(text, x, y);
+	};
+	if (upright) {
+		cols.forEach((col, c) => {
+			const x = x1 - size * 1.2 * (c + 0.5), tallOf = (ch) => (ch === '！' || ch === '!' ? 0.6 : 1);
+			let y = y0 + (ih - size * col.reduce((n, ch) => n + tallOf(ch), 0)) / 2;
+			for (const ch of col) { brush(ch, x, y + (size * tallOf(ch)) / 2); y += size * tallOf(ch); }
+		});
+	} else {
+		lines.forEach((line, i) => brush(line, Pw / 2, y0 + area.h + size * (i * 1.02 + 0.55)));
+		// One brush stroke under it: a fat start, a thin flick.
+		const half = Math.min(iw * 0.47, (emWidth(w, lines, font) * size) / 2 + size * 0.2), y = y1 - size * 0.12;
+		w.fillStyle = INK;
+		w.beginPath();
+		w.moveTo(Pw / 2 - half, y);
+		w.quadraticCurveTo(Pw / 2 - half * 0.4, y - size * 0.17, Pw / 2 + half, y - size * 0.1);
+		w.quadraticCurveTo(Pw / 2, y - size * 0.02, Pw / 2 - half * 0.9, y + size * 0.1);
+		w.closePath(); w.fill();
+	}
+
+	// A curl of auspicious cloud: thin at the tail, thick round the eye.
+	const curl = (x, y, s, dir) => {
+		a.strokeStyle = INK; a.lineCap = 'round';
+		let last = [x - dir * s * 2.2, y + s * 0.9];
+		const to = (p, i, n) => {
+			a.lineWidth = s * (0.03 + 0.15 * (i / n));
+			a.beginPath(); a.moveTo(...last); a.lineTo(...p); a.stroke();
+			last = p;
+		};
+		for (let i = 1; i <= 12; i++) to([x - dir * s * 2.2 * (1 - i / 12), y + s * 0.9 + s * 0.1 * Math.sin(i / 2)], i, 30);
+		for (let i = 0; i <= 18; i++) {
+			const t = (i / 18) * Math.PI * 2.4, d = s * (0.9 - 0.62 * (i / 18));
+			to([x + dir * d * Math.sin(t), y + d * Math.cos(t)], i + 12, 30);
+		}
+	};
+	const cloud = (x, y, s) => {
+		a.fillStyle = 'rgba(255,249,228,0.85)';
+		a.beginPath();
+		for (const [dx, dy, d] of [[-1.3, 0.35, 0.65], [0, 0, 1], [1.3, 0.35, 0.7]]) { a.moveTo(x + dx * s + d * s, y + dy * s); a.arc(x + dx * s, y + dy * s, d * s, 0, Math.PI * 2); }
+		a.fill();
+		curl(x - s * 0.15, y, s * 0.95, 1); curl(x + s * 1.35, y + s * 0.3, s * 0.65, -1);
+	};
+	const paintPaper = (pic) => {
+		const base = a.createLinearGradient(0, 0, Pw, 0);
+		base.addColorStop(0, '#cfb57c'); base.addColorStop(0.12, '#ecdcae'); base.addColorStop(0.5, '#f5e8c2'); base.addColorStop(0.88, '#ecdcae'); base.addColorStop(1, '#cfb57c');
+		a.fillStyle = base; a.fillRect(0, 0, Pw, Ph);
+		// Silk fibres.
+		a.lineWidth = px;
+		for (let i = 0; i < 260; i++) {
+			const x = rand(i) * Pw, y = rand(i + 300) * Ph;
+			a.strokeStyle = i % 2 ? 'rgba(120,90,40,0.14)' : 'rgba(255,255,240,0.3)';
+			a.beginPath(); a.moveTo(x, y); a.lineTo(x + (6 + 14 * rand(i + 600)) * px, y + (rand(i + 900) - 0.5) * 2 * px); a.stroke();
+		}
+		// Ink-wash hills: three washes, each with a brushed crest.
+		[[0.6, 0.16, 0], [0.72, 0.24, 40], [0.85, 0.36, 90]].forEach(([level, dark, seed], k) => {
+			const pts = [];
+			for (let i = 0; i <= 14; i++) pts.push([(i / 14) * Pw, Ph * level - Ph * 0.2 * rand(seed + i) * (i % 2) * (1 - k * 0.2) + Ph * 0.04 * rand(seed + i + 20)]);
+			const wash = a.createLinearGradient(0, Ph * (level - 0.2), 0, y1);
+			wash.addColorStop(0, `rgba(36,58,66,${dark + 0.12})`); wash.addColorStop(1, 'rgba(36,58,66,0.03)');
+			a.fillStyle = wash;
+			// Round each point off through the midpoints of its neighbours.
+			const mids = pts.slice(1).map(([x, y], i) => [(x + pts[i][0]) / 2, (y + pts[i][1]) / 2]);
+			a.beginPath(); a.moveTo(...mids[0]);
+			for (let i = 1; i < mids.length; i++) a.quadraticCurveTo(...pts[i], ...mids[i]);
+			a.lineTo(Pw, y1); a.lineTo(0, y1); a.closePath(); a.fill();
+			a.strokeStyle = `rgba(27,20,15,${0.35 + dark})`; a.lineCap = 'round';
+			for (let i = 1; i < mids.length; i++) {
+				a.lineWidth = Ph * (0.003 + 0.008 * rand(seed + i + 40));
+				a.beginPath(); a.moveTo(...mids[i - 1]); a.quadraticCurveTo(...pts[i], ...mids[i]); a.stroke();
+			}
+		});
+		const s = Math.min(Ph * 0.085, Pw * 0.065);
+		cloud(x0 + s * 2.6, y0 + s * 1.3, s);
+		cloud(area.x + area.w - s * 2.6, y0 + s * 1.6, s * 0.8);
+		cloud(x0 + s * 3, y1 - s * 1.5, s * 0.85);
+		// Pale gold leaf.
+		for (let i = 0; i < 70; i++) {
+			const x = x0 + rand(i + 5) * iw, y = y0 + rand(i + 105) * ih, d = (1.5 + 4 * rand(i + 205) ** 2) * px;
+			a.fillStyle = i % 3 ? 'rgba(203,161,54,0.6)' : 'rgba(255,226,130,0.8)';
+			poly(a, [[x - d, y], [x - d * 0.2, y - d * 0.8], [x + d, y - d * 0.1], [x + d * 0.3, y + d * 0.7]]); a.fill();
+		}
+		// The eyes, painted over a soft wash.
+		const eh = Math.min((area.w * 1.6) / 3.3, area.h * 1.15), ew = eh * 3.3;
+		const ex = area.x + area.w / 2, ey = area.y + area.h * 0.5;
+		a.save();
+		a.beginPath(); a.rect(0, band, Pw, Ph - band * 2); a.clip();
+		for (let i = 0; i < 6; i++) {
+			const x = ex + (rand(i + 11) - 0.5) * ew * 0.34, y = ey + (rand(i + 31) - 0.5) * eh * 0.4, d = eh * (0.45 + 0.3 * rand(i));
+			const blot = a.createRadialGradient(x, y, 0, x, y, d);
+			blot.addColorStop(0, 'rgba(40,52,66,0.3)'); blot.addColorStop(0.7, 'rgba(40,52,66,0.2)'); blot.addColorStop(1, 'rgba(40,52,66,0)');
+			a.fillStyle = blot; a.fillRect(x - d, y - d, d * 2, d * 2);
+		}
+		if (pic) {
+			const face = softEyes(pic, ew, 'rgba(206,160,80,0.16)');
+			a.drawImage(face, ex - ew / 2, ey - face.height * eyeLine(pic));
+		}
+		a.restore();
+		// Brocade edges: a key-fret in gold on deep blue, inked top and bottom.
+		for (const y of [0, Ph - band]) {
+			a.fillStyle = '#2c4764'; a.fillRect(0, y, Pw, band);
+			const u = (band * 0.62) / 4, oy = y + band * 0.19;
+			a.strokeStyle = '#d9b65a'; a.lineWidth = Math.max(px, u * 0.55); a.lineCap = 'butt';
+			a.beginPath();
+			for (let x = 0; x < Pw; x += u * 5) {
+				[[0, 4], [0, 0], [4, 0], [4, 3], [2, 3], [2, 2]].forEach(([i, j], n) => a[n ? 'lineTo' : 'moveTo'](x + i * u, oy + j * u));
+				a.moveTo(x, oy + 4 * u); a.lineTo(x + 5 * u, oy + 4 * u);
+			}
+			a.stroke();
+			a.fillStyle = INK; a.fillRect(0, y, Pw, px * 3); a.fillRect(0, y + band - px * 3, Pw, px * 3);
+		}
+	};
+	// One roller: dark wood, gold knobs.
+	const paintRod = () => {
+		const mid = rod.width / 2, knob = rw * 1.25;
+		const wood = r.createLinearGradient(mid - rw / 2, 0, mid + rw / 2, 0);
+		wood.addColorStop(0, '#2a150b'); wood.addColorStop(0.35, '#7a472a'); wood.addColorStop(1, '#241209');
+		const gold = r.createLinearGradient(0, 0, rod.width, 0);
+		gold.addColorStop(0, '#8a6420'); gold.addColorStop(0.35, '#ffe59a'); gold.addColorStop(1, '#a87b26');
+		r.strokeStyle = INK; r.lineWidth = 2.5 * px;
+		r.fillStyle = wood;
+		r.fillRect(mid - rw / 2, knob, rw, rod.height - knob * 2); r.strokeRect(mid - rw / 2, knob, rw, rod.height - knob * 2);
+		for (const [y, up] of [[knob, -1], [rod.height - knob, 1]]) {
+			r.fillStyle = gold;
+			r.beginPath(); r.rect(mid - rw * 0.68, y - rw * 0.2, rw * 1.36, rw * 0.4); r.fill(); r.stroke();
+			r.beginPath(); r.arc(mid, y + up * rw * 0.62, rw * 0.46, 0, Math.PI * 2); r.fill(); r.stroke();
+		}
+	};
+	return {
+		paint(pic) { paintPaper(pic); paintRod(); },
+		frame(t) {
+			const shut = clamp01((t - 1450) / 230), lift = clamp01((t - 1660) / 190);
+			const p = clamp01(t / 450), over = 0.04 * Math.sin(Math.PI * clamp01((p - 0.6) / 0.4));
+			const open = 0.03 + 0.97 * (p * p * (3 - 2 * p) + over) * (1 - shut * shut);
+			g.globalAlpha = clamp01(t / 100) * (1 - lift);
+			g.fillStyle = 'rgba(22,16,12,0.78)'; g.fillRect(0, 0, W, H);
+			g.translate(0, -lift * lift * H * 0.45);
+			const shown = Pw * open, part = Pw * Math.min(1, open), sx = (Pw - part) / 2, left = cx - shown / 2;
+			g.drawImage(art, sx, 0, part, Ph, left, top, shown, Ph);
+			const k = clamp01((t - 360) / 420);
+			if (k > 0) {
+				g.save();
+				g.beginPath();
+				if (upright) g.rect(0, top, W, Ph * k); else g.rect(cx - Pw / 2, top, Pw * k, Ph);
+				g.clip();
+				g.drawImage(words, sx, 0, part, Ph, left, top, shown, Ph);
+				g.restore();
+			}
+			g.strokeStyle = INK; g.lineWidth = 3 * px; g.strokeRect(left, top, shown, Ph);
+			for (const x of [left - rw * 0.4, left + shown + rw * 0.4]) g.drawImage(rod, x - rod.width / 2, cy - rod.height / 2);
+		},
+	};
+}
+
+// -------------------------- 'alert': a control-room warning (Longinus spear) ---
+
+function alertScene({ g, W, H, px, name }) {
+	const R = Math.max(22 * px, Math.min(W, H) / 12), m = Math.max(12 * px, W * 0.03);
+	const stripe = Math.max(7 * px, H * 0.018);
+	// The slot the eyes show through, and the strip of picture in it.
+	const ew = Math.min(W * (H > W ? 1.45 : 0.98), ((H * 0.4) / 0.68) * 3.3);
+	const slot = (ew / 3.3) * 0.68, sy = H * 0.54;
+	const upright = isCjk(name), squeeze = upright ? 0.78 : 0.64;
+	const font = (s) => (upright ? `900 ${s}px "Songti SC","STSong","SimSun",serif` : `900 ${s}px "Times New Roman","Noto Serif",Georgia,serif`);
+	const lines = shoutLines(name);
+	const room = sy - slot / 2 - stripe - m * 1.6;
+	const size = Math.min((W - m * 2.4) / (emWidth(g, lines, font) * squeeze + 0.1), room / (lines.length * 1.02 + 0.1), H * 0.22);
+	const hex = (x, y, r) => Array.from({ length: 6 }, (_, k) => [x + r * Math.cos((k * Math.PI) / 3), y + r * Math.sin((k * Math.PI) / 3)]);
+	const cells = [];
+	for (let c = 0, x = 0; x < W + R; c++, x = c * R * 1.5) {
+		for (let y = (c % 2) * R * 0.866; y < H + R; y += R * 1.732) {
+			const i = cells.length, edge = Math.min(x, W - x, y, H - y) / (Math.min(W, H) / 2);
+			const pick = rand(i + 3) + edge * 0.55;
+			cells.push({ x, y, delay: Math.max(0, edge) * 260 + rand(i) * 80, fill: pick < 0.16 ? '#FF8A1E' : pick < 0.36 ? '#C2203A' : null, drop: rand(i + 9) * 110 });
+		}
+	}
+	const tile = (c, wide, fill, line) => {
+		g.fillStyle = fill; g.strokeStyle = line; g.lineWidth = 2 * px;
+		poly(g, hex(0, 0, R * 0.9).map(([hx, hy]) => [c.x + hx * wide, c.y + hy]));
+		g.fill(); g.stroke();
+	};
+	const [eyesArt, e] = sheet(ew, slot), [scan, s] = sheet(W, H), [title, tg] = sheet(W, H);
+	const paintEyes = (pic) => {
+		e.globalCompositeOperation = 'source-over';
+		e.fillStyle = '#000'; e.fillRect(0, 0, ew, slot);
+		if (pic) {
+			const h = ew * ((pic.naturalHeight || pic.height) / (pic.naturalWidth || pic.width));
+			e.drawImage(pic, 0, slot / 2 - h * eyeLine(pic), ew, h);
+			// Grey, harder, then red: two tones of red and black.
+			e.globalCompositeOperation = 'saturation';
+			e.fillStyle = '#808080'; e.fillRect(0, 0, ew, slot);
+			e.globalCompositeOperation = 'overlay';
+			e.drawImage(eyesArt, 0, 0);
+			e.globalCompositeOperation = 'multiply';
+			e.fillStyle = '#ff2b36'; e.fillRect(0, 0, ew, slot);
+			e.globalCompositeOperation = 'source-over';
+			const side = e.createLinearGradient(0, 0, ew, 0);
+			side.addColorStop(0.16, '#000'); side.addColorStop(0.24, 'rgba(0,0,0,0)'); side.addColorStop(0.76, 'rgba(0,0,0,0)'); side.addColorStop(0.84, '#000');
+			e.fillStyle = side; e.fillRect(0, 0, ew, slot);
+		}
+	};
+	const paintType = () => {
+		// Scan lines.
+		s.fillStyle = 'rgba(0,0,0,0.34)';
+		for (let y = 0; y < H; y += 4 * px) s.fillRect(0, y, W, 1.6 * px);
+		// The title card: tight, squeezed, flush to the top-left corner.
+		const wide = emWidth(tg, lines, font) * squeeze * size;
+		tg.fillStyle = '#000';
+		tg.fillRect(0, stripe, wide + m * 1.7, size * (lines.length * 1.02) + m * 0.9);
+		tg.save();
+		tg.translate(m, stripe + m * 0.45);
+		tg.scale(squeeze, 1);
+		tg.font = font(size); tg.textAlign = 'left'; tg.textBaseline = 'top'; tg.lineJoin = 'miter';
+		tg.fillStyle = tg.strokeStyle = '#fff'; tg.lineWidth = size * 0.035;
+		lines.forEach((l, i) => { tg.strokeText(l, 0, i * size * 1.02 + size * 0.06); tg.fillText(l, 0, i * size * 1.02 + size * 0.06); });
+		tg.restore();
+		// Made-up readouts.
+		const mono = Math.max(9 * px, Math.min(16 * px, W * 0.016));
+		tg.font = `700 ${mono}px Menlo,Consolas,"Courier New",monospace`; tg.textBaseline = 'top';
+		const block = (rows, x, y, align) => {
+			const w = Math.max(...rows.map((l) => tg.measureText(l).width));
+			tg.fillStyle = '#000'; tg.fillRect(align === 'right' ? x - w - px * 6 : x - px * 6, y - px * 4, w + px * 12, rows.length * mono * 1.35 + px * 6);
+			tg.textAlign = align; tg.fillStyle = '#FF8A1E';
+			rows.forEach((l, i) => tg.fillText(l, x, y + i * mono * 1.35));
+		};
+		block(['PATTERN  CRIMSON', 'SYNC     087.4', 'DEPTH    13500'], m, sy + slot / 2 + m * 0.8, 'left');
+		block(['FIELD BREACH 03', 'SEQ  7-A-19', 'LOCK ■■■■■□'], W - m, H - stripe - m * 0.5 - mono * 4.1, 'right');
+		// Hazard stripes.
+		for (const y of [0, H - stripe]) {
+			tg.fillStyle = '#000'; tg.fillRect(0, y, W, stripe);
+			tg.fillStyle = '#FF8A1E';
+			for (let x = -stripe; x < W; x += stripe * 2.4) { poly(tg, [[x, y + stripe], [x + stripe, y], [x + stripe * 2.2, y], [x + stripe * 1.2, y + stripe]]); tg.fill(); }
+		}
+	};
+	const slit = (h) => {
+		const y = sy - h / 2;
+		g.fillStyle = '#000'; g.fillRect(0, y - 8 * px, W, h + 16 * px);
+		if (h > 4 * px) {
+			g.save();
+			g.beginPath(); g.rect(0, y, W, h); g.clip();
+			g.drawImage(eyesArt, (W - ew) / 2, sy - slot / 2);
+			g.restore();
+		} else { g.fillStyle = '#fff'; g.fillRect(0, sy - 1.5 * px, W, 3 * px); }
+		g.fillStyle = '#C2203A';
+		g.fillRect(0, y - 4 * px, W, 4 * px); g.fillRect(0, y + h, W, 4 * px);
+		g.fillStyle = INK;
+		g.fillRect(0, y - 8 * px, W, 4 * px); g.fillRect(0, y + h + 4 * px, W, 4 * px);
+	};
+	return {
+		paint(pic) { paintEyes(pic); tg.clearRect(0, 0, W, H); s.clearRect(0, 0, W, H); paintType(); },
+		frame(t) {
+			if (t >= 1540) {
+				// Black tiles drop away, the line shortens to nothing.
+				for (const c of cells) {
+					const p = clamp01((t - 1540 - c.drop) / 190);
+					if (p < 1) tile({ x: c.x, y: c.y + p * p * H * 1.2 }, 1.13, '#000', '#3a0710');
+				}
+				const left = 1 - clamp01((t - 1540) / 220);
+				g.fillStyle = '#fff'; g.fillRect((W * (1 - left)) / 2, sy - 1.5 * px, W * left, 3 * px);
+				return;
+			}
+			g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
+			for (const c of cells) {
+				const step = Math.floor((t - c.delay) / 40); // a flip in three hard steps
+				if (step >= 0) tile(c, [0.12, 0.6, 1][Math.min(2, step)], c.fill || '#07070a', '#6d0f1c');
+			}
+			if (t >= 90) slit(slot * (1 - clamp01((t - 1390) / 110)));
+			if (t >= 200) g.drawImage(title, 0, 0);
+			g.drawImage(scan, 0, 0);
+		},
+	};
+}
+
+// ------------------------- 'locket': a transformation card (the Moon Stick) ---
+
+function locketScene({ g, W, H, px, name }) {
+	const upright = isCjk(name);
+	const Ow = Math.min(W * 0.9, (H - 16 * px) / 1.22, 860 * px);
+	const cx = W / 2, cy = H / 2 - Ow * 0.14; // the heart's own centre
+	const font = (s) => (upright ? `900 ${s}px "OneCraft ZH Shout","Yuanti SC","YouYuan","PingFang SC",sans-serif`
+		: `700 ${s}px "Arial Rounded MT Bold","Shantell Sans",ui-rounded,sans-serif`);
+	const lines = H > W ? shoutLines(name) : [name.toUpperCase()];
+	const longest = Math.max(...lines.map((l) => l.length));
+	const size = Math.min(Ow * 0.15, (W * 0.88) / (emWidth(g, lines, font) + 0.06 * longest + 0.4));
+	// The heart as one closed line of points, from the notch round by the right.
+	const curves = [[[0, -0.24], [0.1, -0.47], [0.5, -0.45], [0.5, -0.13]], [[0.5, -0.13], [0.5, 0.13], [0.2, 0.27], [0, 0.43]],
+		[[0, 0.43], [-0.2, 0.27], [-0.5, 0.13], [-0.5, -0.13]], [[-0.5, -0.13], [-0.5, -0.45], [-0.1, -0.47], [0, -0.24]]];
+	const heart = curves.flatMap((c) => Array.from({ length: 24 }, (_, i) => {
+		const t = i / 24, u = 1 - t, k = [u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t];
+		return [0, 1].map((d) => c.reduce((sum, p, j) => sum + p[d] * k[j], 0) * Ow);
+	}));
+	const [back, b] = sheet(W, H), [face, f] = sheet(Ow * 1.2, Ow * 1.2);
+	const bokeh = Array.from({ length: 16 }, (_, i) => ({ x: rand(i) * W, y: rand(i + 20) * H, r: (10 + 34 * rand(i + 40)) * px }));
+	const stars = Array.from({ length: 22 }, (_, i) => ({ x: rand(i + 60) * W, y: rand(i + 90) * H, r: (6 + 14 * rand(i + 130) ** 2) * px }));
+	const paintBack = () => {
+		const sky = b.createLinearGradient(0, 0, 0, H);
+		sky.addColorStop(0, '#ffc4de'); sky.addColorStop(0.55, '#e9b6ee'); sky.addColorStop(1, '#a99be8');
+		b.fillStyle = sky; b.fillRect(0, 0, W, H);
+		// Screentone: dots that swell toward the foot.
+		b.fillStyle = 'rgba(126,60,150,0.22)';
+		const gap = 13 * px;
+		for (let y = 0, row = 0; y < H; y += gap * 0.87, row++) {
+			const r = gap * (0.06 + 0.3 * (y / H) ** 2);
+			b.beginPath();
+			for (let x = (row % 2) * gap * 0.5; x < W; x += gap) { b.moveTo(x + r, y); b.arc(x, y, r, 0, Math.PI * 2); }
+			b.fill();
+		}
+	};
+	const paintFace = (pic) => {
+		const half = face.width / 2;
+		f.setTransform(1, 0, 0, 1, 0, 0);
+		f.clearRect(0, 0, face.width, face.height);
+		f.translate(half, half);
+		f.save();
+		poly(f, heart); f.clip();
+		const glow = f.createRadialGradient(0, -Ow * 0.08, 0, 0, -Ow * 0.08, Ow * 0.6);
+		glow.addColorStop(0, '#fffaf0'); glow.addColorStop(1, '#ffb3d6');
+		f.fillStyle = glow; f.fillRect(-half, -half, face.width, face.height);
+		const ew = Ow / 0.66, at = 0;
+		if (pic) {
+			const line = eyeLine(pic), eh = ew * ((pic.naturalHeight || pic.height) / (pic.naturalWidth || pic.width));
+			f.drawImage(softEyes(pic, ew), -ew / 2, at - eh * line);
+			for (const side of [-1, 1]) {
+				// A blush under each eye, and two big soft lights in it.
+				const x = side * ew * 0.128;
+				f.save();
+				f.translate(x + side * ew * 0.035, at + eh * 0.24);
+				f.scale(1, 0.5);
+				const blush = f.createRadialGradient(0, 0, 0, 0, 0, ew * 0.075);
+				blush.addColorStop(0, 'rgba(255,70,130,0.6)'); blush.addColorStop(1, 'rgba(255,70,130,0)');
+				f.fillStyle = blush; f.fillRect(-ew * 0.08, -ew * 0.08, ew * 0.16, ew * 0.16);
+				f.restore();
+				f.fillStyle = 'rgba(255,255,255,0.95)';
+				f.beginPath(); f.arc(x - ew * 0.011, at - eh * 0.055, ew * 0.015, 0, Math.PI * 2); f.fill();
+				sparkle(f, x + ew * 0.014, at + eh * 0.045, ew * 0.013); f.fill();
+			}
+		}
+		f.restore();
+	};
+	// The frame up to share p of its way round: ink, gold rim, pink ribbon.
+	const outline = (p) => {
+		const pts = heart.slice(0, Math.max(2, Math.round(p * heart.length) + 1));
+		if (p >= 1) pts.push(heart[0]);
+		g.lineJoin = g.lineCap = 'round';
+		for (const [width, colour] of [[0.074, INK], [0.052, '#f2c14e'], [0.026, '#ff6fae'], [0.006, '#ffd7ea']]) {
+			g.strokeStyle = colour; g.lineWidth = Ow * width;
+			g.beginPath();
+			pts.forEach(([x, y], i) => g[i ? 'lineTo' : 'moveTo'](cx + x, cy + y));
+			if (p >= 1) g.closePath();
+			g.stroke();
+		}
+		return pts.at(-1);
+	};
+	const inked = (fill, width = 2.5) => { g.fillStyle = fill; g.fill(); g.strokeStyle = INK; g.lineWidth = width * px; g.stroke(); };
+	const crescent = (x, y, r, turn) => {
+		g.save();
+		g.translate(x, y); g.rotate(turn);
+		g.beginPath();
+		g.arc(0, 0, r, 0.45, Math.PI * 2 - 0.45);
+		g.bezierCurveTo(-r * 0.75, -r * 0.8, -r * 0.75, r * 0.8, r * Math.cos(0.45), r * Math.sin(0.45));
+		g.closePath();
+		inked('#ffd24a', 3);
+		g.restore();
+	};
+	const bow = (x, y, s) => {
+		g.lineJoin = 'round';
+		for (const d of [-1, 1]) {
+			poly(g, [[x, y], [x + d * s * 0.35, y + s * 0.85], [x + d * s * 0.55, y + s * 0.62], [x + d * s * 0.85, y + s * 0.72]]); inked('#e8488f');
+			g.beginPath(); g.moveTo(x, y);
+			g.bezierCurveTo(x + d * s * 0.5, y - s * 0.8, x + d * s * 1.4, y - s * 0.45, x + d * s * 1.1, y + s * 0.1);
+			g.bezierCurveTo(x + d * s * 0.9, y + s * 0.5, x + d * s * 0.35, y + s * 0.3, x, y);
+			inked('#ff6fae');
+		}
+		g.beginPath(); g.arc(x, y, s * 0.24, 0, Math.PI * 2); inked('#f2c14e');
+	};
+	const locket = () => {
+		g.drawImage(face, cx - face.width / 2, cy - face.height / 2);
+		outline(1);
+		for (let i = 6; i < heart.length; i += 8) {
+			g.beginPath(); g.arc(cx + heart[i][0], cy + heart[i][1], Ow * 0.014, 0, Math.PI * 2); inked('#fffaf0', 1.5);
+		}
+		crescent(cx - Ow * 0.4, cy - Ow * 0.33, Ow * 0.095, -0.5);
+		bow(cx, cy + Ow * 0.43, Ow * 0.11);
+	};
+	// The shout, curved along an arc under the frame.
+	const word = (t) => {
+		g.font = font(size); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+		let count = 0;
+		lines.forEach((line, row) => {
+			const letters = Array.from(line);
+			const widths = letters.map((ch) => g.measureText(ch).width + size * 0.06);
+			const total = widths.reduce((x, y) => x + y, 0), radius = Math.max(Ow * 0.85, total / 0.95);
+			const low = cy + Ow * 0.43 + Ow * 0.09 + size * (0.75 + row * 1.3);
+			let along = -total / 2;
+			letters.forEach((ch, i) => {
+				const a = (along + widths[i] / 2) / radius, p = still(t) ? 1 : clamp01((t - 520 - count++ * 22) / 200);
+				along += widths[i];
+				if (!p) return;
+				g.save();
+				g.translate(cx + radius * Math.sin(a), low - radius * (1 - Math.cos(a)));
+				g.rotate(-a);
+				g.scale(easeBack(p), easeBack(p));
+				g.strokeStyle = INK; g.lineWidth = size * 0.34; g.strokeText(ch, 0, 0);
+				g.strokeStyle = '#ff5fa8'; g.lineWidth = size * 0.2; g.strokeText(ch, 0, 0);
+				g.fillStyle = '#fff3d6'; g.fillText(ch, 0, 0);
+				g.restore();
+			});
+		});
+	};
+	const still = (t) => t >= 1000; // the lettering has all popped in by then
+	return {
+		paint(pic) { paintBack(); paintFace(pic); },
+		frame(t) {
+			const u = clamp01((t - 1450) / 400);
+			g.globalAlpha = clamp01(t / 110) * (1 - clamp01((u - 0.35) / 0.65));
+			g.drawImage(back, 0, 0);
+			for (const c of bokeh) {
+				const y = c.y - (t / 1000) * c.r * 0.6;
+				g.fillStyle = 'rgba(255,255,255,0.22)'; g.beginPath(); g.arc(c.x, y, c.r, 0, Math.PI * 2); g.fill();
+				g.strokeStyle = 'rgba(255,255,255,0.55)'; g.lineWidth = 2 * px; g.stroke();
+			}
+			stars.forEach((c, i) => {
+				sparkle(g, c.x, c.y, c.r * (0.8 + 0.2 * Math.sin(t / 160 + i)), i);
+				inked(i % 3 ? '#fff' : '#fff3a8', 1.5);
+			});
+			g.globalAlpha = 1;
+			if (t < 430) {
+				// The ribbon draws the heart, the gold moon riding its end.
+				const [x, y] = outline(clamp01(t / 420));
+				crescent(cx + x, cy + y, Ow * 0.095, (t / 420) * Math.PI * 2 - 0.5);
+			} else if (t < 1450) {
+				const fill = clamp01((t - 430) / 180);
+				const beat = 1 + 0.035 * Math.sin(fill * Math.PI);
+				g.save();
+				g.translate(cx, cy); g.scale(beat, beat); g.translate(-cx, -cy);
+				locket();
+				if (fill < 1) { g.globalAlpha = 1 - fill; poly(g, heart.map(([x, y]) => [cx + x, cy + y])); g.fillStyle = '#ffd7ea'; g.fill(); }
+				g.restore();
+				word(t);
+			} else {
+				// The two halves swing open and it all turns to petals and stars.
+				if (u < 0.6) for (const d of [-1, 1]) {
+					g.save();
+					g.globalAlpha = 1 - u / 0.6;
+					g.translate(cx, cy + Ow * 0.43); g.rotate(d * u * u * 2.2); g.translate(-cx, -cy - Ow * 0.43);
+					g.beginPath(); g.rect(d < 0 ? cx - Ow : cx, cy - Ow, Ow, Ow * 2); g.clip();
+					locket();
+					g.restore();
+				}
+				g.globalAlpha = 1 - clamp01((u - 0.6) / 0.4);
+				for (let i = 0; i < 70; i++) {
+					const from = heart[(i * 11) % heart.length], reach = 0.3 + 0.7 * rand(i + 2);
+					const x = cx + from[0] * (reach + u * 0.6) + Math.sin(u * 6 + i) * 9 * px;
+					const y = cy + from[1] * reach - u * (0.3 + rand(i + 5)) * H * 0.45;
+					const r = (7 + 11 * rand(i + 8)) * px * clamp01(u * 8);
+					if (i % 3) {
+						g.save(); g.translate(x, y); g.rotate(u * 5 * (rand(i + 4) - 0.5) + i);
+						g.beginPath(); g.moveTo(0, -r); g.bezierCurveTo(r, -r * 0.4, r * 0.6, r, 0, r); g.bezierCurveTo(-r * 0.6, r, -r, -r * 0.4, 0, -r);
+						inked(i % 2 ? '#ff8fc0' : '#ffd7ea', 1.5);
+						g.restore();
+					} else { sparkle(g, x, y, r * 1.2, u * 3 + i); inked('#ffe27a', 1.5); }
+				}
+				if (u < 0.4) { g.globalAlpha = 1 - u / 0.4; word(1400); }
+			}
+		},
+	};
+}
+
+// ------------------------------- 'steel': in the flat of the blade (Buster) ---
+
+function steelScene({ g, W, H, px, name }) {
+	const tall = H > W * 1.15, th = ((tall ? 58 : 24) * Math.PI) / 180, cos = Math.cos(th), sin = Math.sin(th);
+	// The eyes stay level with the screen; the shout takes the room left over.
+	const ew = tall ? W * 1.25 : Math.min(W * 0.64, H * 1.42), eh = ew / 3.3;
+	const eye = tall ? [W / 2, H * 0.6] : [W * 0.42, H * 0.5];
+	const room = tall ? [0, H * 0.02, W, eye[1] - eh * 0.34] : [eye[0] + ew * 0.31, H * 0.02, W, H * 0.98];
+	const at = [(room[0] + room[2]) / 2, tall ? (room[1] + room[3]) / 2 : H * 0.44];
+	const C = [(eye[0] + at[0]) / 2, (eye[1] + at[1]) / 2];
+	const Bw = tall ? W * 1.08 : H * 1.02, diag = Math.hypot(W, H);
+	// Screen to blade: u along it (to the tip), v across it (the edge is -v).
+	const toBlade = ([x, y]) => [(x - C[0]) * cos - (y - C[1]) * sin, (x - C[0]) * sin + (y - C[1]) * cos];
+	// The two holes, and the blade's guard end just beyond them: low on the
+	// left, clear of the face.
+	const lift = Bw * 0.23, near = [C[0] + lift * sin, C[1] + lift * cos];
+	const [holeU, holeV] = tall ? [Bw * 0.11 - Math.min((H * 0.96 - near[1]) / sin, (near[0] - W * 0.03) / cos), lift] : toBlade([W * 0.09, H * 0.76]);
+	const guard = holeU - Bw * 0.11;
+	const upright = isCjk(name);
+	const font = (s) => (upright ? `900 ${s}px "PingFang SC","Noto Sans SC","Microsoft YaHei",sans-serif`
+		: `900 ${s}px "Rockwell Extra Bold",Rockwell,"Roboto Slab","Arial Black",serif`);
+	const lines = shoutLines(name), em = emWidth(g, lines, font) + 0.2, tallEm = lines.length * 1.08 + 0.42;
+	// The biggest size whose tilted box stays in the room.
+	const half = [Math.max(1, Math.min(at[0] - room[0], room[2] - at[0]) - 6 * px), Math.max(1, Math.min(at[1] - room[1], room[3] - at[1]))];
+	const size = Math.min((2 * half[0]) / (cos * em + sin * tallEm), (2 * half[1]) / (sin * em + cos * tallEm), 190 * px);
+	const u0 = guard - Bw * 0.5, u1 = diag * 1.1, v0 = -Bw * 0.56, len = u1 - u0;
+	const k = Math.min(1, Math.sqrt(4.5e6 / (len * Bw * 1.12)));
+	const [blade, b] = sheet(len * k, Bw * 1.12 * k), [word, w] = sheet(em * size + size, tallEm * size + size * 0.4);
+	// The slab's outline, with two bites out of the edge.
+	const top = -Bw / 2, nick = (u, d) => [[u - d, top], [u - d * 0.2, top + d * 0.8], [u + d * 0.2, top + d * 0.35], [u + d * 0.9, top]];
+	const shape = [[guard, top], ...nick(guard + Bw * 0.55, Bw * 0.035), ...nick(guard + Bw * 1.25, Bw * 0.022), [u1, top], [u1, Bw / 2], [guard, Bw / 2]];
+	const paintBlade = (pic) => {
+		b.setTransform(1, 0, 0, 1, 0, 0);
+		b.clearRect(0, 0, blade.width, blade.height);
+		b.setTransform(k, 0, 0, k, -u0 * k, -v0 * k);
+		b.lineJoin = 'round'; b.lineCap = 'round';
+		// The grip, wrapped, and its collar below the guard end.
+		b.fillStyle = '#3b2a22'; b.fillRect(u0, -Bw * 0.09, guard - u0, Bw * 0.18);
+		b.strokeStyle = INK; b.lineWidth = 5 * px;
+		for (let u = u0; u < guard; u += Bw * 0.07) { b.beginPath(); b.moveTo(u, -Bw * 0.09); b.lineTo(u + Bw * 0.05, Bw * 0.09); b.stroke(); }
+		b.fillStyle = '#585f69'; b.fillRect(guard - Bw * 0.1, -Bw * 0.3, Bw * 0.1, Bw * 0.6); b.strokeRect(guard - Bw * 0.1, -Bw * 0.3, Bw * 0.1, Bw * 0.6);
+		b.save();
+		poly(b, shape); b.clip();
+		const steel = b.createLinearGradient(0, top, 0, Bw / 2);
+		steel.addColorStop(0, '#8fa3b8'); steel.addColorStop(0.45, '#aebfce'); steel.addColorStop(0.7, '#7a8da4'); steel.addColorStop(1, '#4b5c73');
+		b.fillStyle = steel; b.fillRect(guard, top, u1 - guard, Bw);
+		// Brushed grain and scratches.
+		for (let i = 0; i < 520; i++) {
+			const u = guard + rand(i) * (u1 - guard), v = top + rand(i + 700) * Bw;
+			b.strokeStyle = i % 2 ? 'rgba(255,255,255,0.2)' : 'rgba(20,32,50,0.18)';
+			b.lineWidth = (0.6 + 1.6 * rand(i + 900)) * px;
+			b.beginPath(); b.moveTo(u, v); b.lineTo(u + Bw * (0.1 + 0.3 * rand(i + 1100)), v); b.stroke();
+		}
+		for (let i = 0; i < 9; i++) {
+			const u = guard + Bw * (0.2 + 2 * rand(i + 40)), v = top + Bw * (0.2 + 0.75 * rand(i + 50)), d = Bw * (0.04 + 0.09 * rand(i + 60));
+			for (const [off, colour] of [[0, 'rgba(20,28,40,0.7)'], [2.5 * px, 'rgba(255,255,255,0.6)']]) {
+				b.strokeStyle = colour; b.lineWidth = 2 * px;
+				b.beginPath(); b.moveTo(u, v + off); b.lineTo(u + d, v - d * 0.3 + off); b.stroke();
+			}
+		}
+		// The eyes, mirrored in the flat and cooled.
+		if (pic) {
+			const face = softEyes(pic, ew * k, 'rgba(40,110,180,0.3)');
+			b.save();
+			b.translate(...toBlade(eye));
+			b.rotate(th);
+			b.globalAlpha = 0.95;
+			b.drawImage(face, -ew / 2, (-face.height * eyeLine(pic)) / k, ew, face.height / k);
+			b.restore();
+		}
+		// The bevel: a bright edge with its ink line.
+		const bevel = Bw * 0.11;
+		b.fillStyle = 'rgba(232,244,255,0.88)'; b.fillRect(guard, top, u1 - guard, bevel);
+		b.fillStyle = '#fff'; b.fillRect(guard, top + bevel * 0.18, u1 - guard, bevel * 0.16);
+		b.strokeStyle = INK; b.lineWidth = 5 * px;
+		b.beginPath(); b.moveTo(guard, top + bevel); b.lineTo(u1, top + bevel); b.stroke();
+		b.restore();
+		b.strokeStyle = INK; b.lineWidth = 12 * px;
+		poly(b, shape); b.stroke();
+		// Two holes by the guard, a glass orb in each.
+		[['#eafff0', '#3fd47a', '#0d5b38'], ['#fffbe0', '#f4c93a', '#8a5a08']].forEach(([hi, mid, low], i) => {
+			const u = holeU + i * Bw * 0.19, v = holeV, r = Bw * 0.07;
+			b.fillStyle = '#141b26'; b.beginPath(); b.arc(u, v, r, 0, Math.PI * 2); b.fill();
+			b.strokeStyle = INK; b.lineWidth = 7 * px; b.stroke();
+			const orb = b.createRadialGradient(u - r * 0.25, v - r * 0.3, 0, u, v, r * 0.76);
+			orb.addColorStop(0, hi); orb.addColorStop(0.4, mid); orb.addColorStop(1, low);
+			b.fillStyle = orb; b.beginPath(); b.arc(u, v, r * 0.76, 0, Math.PI * 2); b.fill();
+			b.lineWidth = 3 * px; b.stroke();
+			b.fillStyle = '#fff'; b.beginPath(); b.arc(u - r * 0.28, v - r * 0.3, r * 0.13, 0, Math.PI * 2); b.fill();
+		});
+	};
+	// The shout, cut into the steel: a lit lower lip under a dark groove.
+	const paintWord = () => {
+		w.clearRect(0, 0, word.width, word.height);
+		w.font = font(size); w.textAlign = 'center'; w.textBaseline = 'middle'; w.lineJoin = 'miter';
+		lines.forEach((line, i) => {
+			const x = word.width / 2, y = size * (0.74 + i * 1.08);
+			const cut = (dy, colour, width) => { w.fillStyle = w.strokeStyle = colour; w.lineWidth = size * width; w.strokeText(line, x, y + dy); w.fillText(line, x, y + dy); };
+			cut(size * 0.06, '#f2f8ff', 0.09);
+			cut(-size * 0.025, INK, 0.09);
+			cut(size * 0.012, '#27364a', 0.02);
+		});
+	};
+	const gauge = (p) => {
+		const n = 14, wide = Math.min(em * size, size * 3.6), x = -wide / 2, y = (tallEm / 2 - 0.3) * size;
+		for (let i = 0; i < n; i++) {
+			const on = i < Math.round(p * n);
+			g.fillStyle = on ? '#8dffb4' : '#22303f';
+			if (on) { g.shadowColor = '#35e07e'; g.shadowBlur = 8 * px; }
+			g.fillRect(x + (i * wide) / n, y, (wide / n) * 0.72, size * 0.17);
+			g.shadowBlur = 0;
+			g.strokeStyle = INK; g.lineWidth = 2 * px; g.strokeRect(x + (i * wide) / n, y, (wide / n) * 0.72, size * 0.17);
+		}
+	};
+	const back = (t, alpha) => {
+		if (alpha <= 0) return;
+		g.globalAlpha = alpha;
+		const mako = g.createRadialGradient(C[0], C[1], 0, C[0], C[1], diag * 0.62);
+		mako.addColorStop(0, '#1d6b45'); mako.addColorStop(0.55, '#0a2a1d'); mako.addColorStop(1, '#020806');
+		g.fillStyle = mako; g.fillRect(0, 0, W, H);
+		g.strokeStyle = INK; g.lineWidth = px;
+		for (let i = 0; i < 40; i++) {
+			const x = rand(i + 3) * W + Math.sin(t / 420 + i) * 8 * px, r = (2 + 4 * rand(i + 43)) * px;
+			const y = (((rand(i + 23) * H - (t / 1000) * (30 + 70 * rand(i + 63)) * px) % H) + H) % H;
+			g.fillStyle = i % 3 ? '#57e394' : '#c9ffd9';
+			g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); g.stroke();
+		}
+		g.globalAlpha = 1;
+	};
+	return {
+		paint(pic) { paintBlade(pic); paintWord(); },
+		frame(t) {
+			const out = clamp01((t - 1480) / 170), slam = clamp01(t / 230);
+			back(t, clamp01(t / 90) * (1 - out));
+			// In along its own length, a hard stop, a shudder; out sideways.
+			const shake = t > 230 && t < 460 ? Math.sin((t - 230) / 17) * 11 * px * (1 - (t - 230) / 230) : 0;
+			const slide = -(1 - slam ** 2.4) * diag * 2 + shake, swing = out * out * (Bw + diag);
+			const ox = slide * cos + swing * sin, oy = -slide * sin + swing * cos;
+			if (out < 1) {
+				g.save();
+				g.translate(C[0] + ox, C[1] + oy);
+				g.rotate(-th);
+				g.drawImage(blade, u0, v0, len, Bw * 1.12);
+				// One slanting band of light across the metal.
+				const s = (t - 280) / 620;
+				if (s > 0 && s < 1) {
+					const u = guard + s * (diag * 0.9 - guard), d = Bw * 0.2;
+					g.beginPath(); g.rect(guard, top, u1 - guard, Bw); g.clip();
+					g.globalCompositeOperation = 'lighter';
+					const light = g.createLinearGradient(u - d, -d * 0.6, u + d, d * 0.6);
+					light.addColorStop(0, 'rgba(160,210,255,0)'); light.addColorStop(0.5, 'rgba(200,230,255,0.42)'); light.addColorStop(1, 'rgba(160,210,255,0)');
+					g.fillStyle = light; g.fillRect(guard, top, u1 - guard, Bw);
+				}
+				g.restore();
+				if (t >= 250) {
+					g.save();
+					g.translate(at[0] + ox, at[1] + oy);
+					g.rotate(-th);
+					g.globalAlpha = clamp01((t - 250) / 90);
+					g.drawImage(word, -word.width / 2, -(tallEm * size) / 2);
+					gauge(clamp01((t - 300) / 500));
+					// Sparks off the chisel.
+					const sp = (t - 260) / 320;
+					if (sp > 0 && sp < 1) {
+						g.lineCap = 'round';
+						for (let i = 0; i < 26; i++) {
+							const x = (rand(i) - 0.5) * (em - 0.2) * size, y = (rand(i + 9) - 0.5) * (tallEm - 0.5) * size;
+							const a = rand(i + 19) * Math.PI * 2, far = size * (0.2 + 0.7 * rand(i + 29)) * sp, tail = size * 0.2 * (1 - sp);
+							g.strokeStyle = i % 2 ? '#fff6c2' : '#ffb13b'; g.lineWidth = 3 * px * (1 - sp);
+							g.beginPath(); g.moveTo(x + Math.cos(a) * far, y + Math.sin(a) * far); g.lineTo(x + Math.cos(a) * (far + tail), y + Math.sin(a) * (far + tail)); g.stroke();
+						}
+					}
+					g.restore();
+				}
+			}
+			// The line of light the swing leaves, which snaps shut.
+			const left = 1 - clamp01((t - 1700) / 140);
+			if (t >= 1510 && left > 0) {
+				const d = diag * left ** 2;
+				g.lineCap = 'round';
+				for (const [width, colour] of [[11, 'rgba(90,240,160,0.35)'], [4, '#f4fff8']]) {
+					g.strokeStyle = colour; g.lineWidth = width * px * left;
+					g.beginPath(); g.moveTo(C[0] - d * cos, C[1] + d * sin); g.lineTo(C[0] + d * cos, C[1] - d * sin); g.stroke();
+				}
+			}
+		},
+	};
+}
+
+// The close-ups a move may name; without one (or when masked) it is the strip.
+const STYLES = {
+	glass: playGlassCutIn,
+	scroll: (o) => playScene('scroll', scrollScene, o),
+	alert: (o) => playScene('alert', alertScene, o),
+	locket: (o) => playScene('locket', locketScene, o),
+	steel: (o) => playScene('steel', steelScene, o),
+};

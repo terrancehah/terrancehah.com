@@ -20,6 +20,55 @@ const KEY = [
 	[183, 590], [175, 573], [140, 562], [127, 538], [138, 472], [154, 445], [180, 441], [180, 420], [187, 416],
 ];
 
+// The Ruyi Jingu Bang's outline, point up, hand at (196, 495): a straight
+// round rod with a wider gold hoop at each end.
+const RUYI = [
+	[205, 56], [215, 64], [215, 118], [219, 120], [219, 132], [207, 134], [207, 506], [219, 508],
+	[219, 520], [215, 522], [215, 576], [205, 584], [187, 584], [177, 576], [177, 522], [173, 520],
+	[173, 508], [185, 506], [185, 134], [173, 132], [173, 120], [177, 118], [177, 64], [187, 56],
+];
+
+// The Spear of Longinus's outline, point up: two twisted strands that open
+// into a two-pronged fork.
+const LONGINUS = [
+	[196, 602], [201.5, 584], [201.5, 432], [201.5, 430], [205.1, 425], [208.5, 420],
+	[211.4, 415], [213.6, 410], [215, 405], [215.5, 400], [215, 395], [213.6, 390],
+	[211.4, 385], [208.5, 380], [205.1, 375], [201.5, 370], [205.1, 365], [208.5, 360],
+	[211.4, 355], [213.6, 350], [215, 345], [215.5, 340], [215, 335], [213.6, 330],
+	[211.4, 325], [208.5, 320], [205.1, 315], [201.5, 310], [205.1, 305], [208.5, 300],
+	[211.4, 295], [213.6, 290], [215, 285], [215.5, 280], [215, 275], [213.6, 270],
+	[211.4, 265], [208.5, 260], [205.1, 255], [201.5, 250], [209, 240], [220, 222],
+	[229, 200], [233, 175], [232, 145], [228, 110], [222, 78], [215, 48],
+	[212, 80], [217, 112], [220, 145], [220, 175], [216, 198], [208, 216],
+	[196, 230], [184, 216], [176, 198], [172, 175], [172, 145], [175, 112],
+	[180, 80], [177, 48], [170, 78], [164, 110], [160, 145], [159, 175],
+	[163, 200], [172, 222], [183, 240], [190.5, 250], [186.9, 255], [183.5, 260],
+	[180.6, 265], [178.4, 270], [177, 275], [176.5, 280], [177, 285], [178.4, 290],
+	[180.6, 295], [183.5, 300], [186.9, 305], [190.5, 310], [186.9, 315], [183.5, 320],
+	[180.6, 325], [178.4, 330], [177, 335], [176.5, 340], [177, 345], [178.4, 350],
+	[180.6, 355], [183.5, 360], [186.9, 365], [190.5, 370], [186.9, 375], [183.5, 380],
+	[180.6, 385], [178.4, 390], [177, 395], [176.5, 400], [177, 405], [178.4, 410],
+	[180.6, 415], [183.5, 420], [186.9, 425], [190.5, 430], [190.5, 432], [190.5, 584],
+];
+
+// The Moon Stick's outline, point up: a slim handle topped by a crescent
+// that opens away from it.
+const MOON = [
+	[196, 158], [203.9, 157.5], [211.6, 155.9], [219.1, 153.4], [226.2, 149.9], [232.7, 145.4],
+	[238.7, 140.2], [243.8, 134.2], [248.2, 127.6], [251.6, 120.5], [254.1, 113], [255.6, 105.2],
+	[256, 97.3], [255.4, 89.5], [253.8, 81.7], [260, 90.9], [264.8, 100.8], [268.1, 111.4],
+	[269.8, 122.3], [269.8, 133.4], [268.2, 144.4], [264.9, 155], [260.1, 164.9], [253.9, 174.1],
+	[246.4, 182.2], [237.7, 189.1], [228.1, 194.7], [217.8, 198.7], [210, 203], [215, 212],
+	[215, 224], [210, 232], [203, 238], [203, 536], [210, 542], [212, 556],
+	[205, 570], [196, 574], [187, 570], [180, 556], [182, 542], [189, 536],
+	[189, 238], [182, 232], [177, 224], [177, 212], [182, 203], [174.2, 198.7],
+	[163.9, 194.7], [154.3, 189.1], [145.6, 182.2], [138.1, 174.1], [131.9, 164.9], [127.1, 155],
+	[123.8, 144.4], [122.2, 133.4], [122.2, 122.3], [123.9, 111.4], [127.2, 100.8], [132, 90.9],
+	[138.2, 81.7], [136.6, 89.5], [136, 97.3], [136.4, 105.2], [137.9, 113], [140.4, 120.5],
+	[143.8, 127.6], [148.2, 134.2], [153.3, 140.2], [159.3, 145.4], [165.8, 149.9], [172.9, 153.4],
+	[180.4, 155.9], [188.1, 157.5],
+];
+
 export const ODDITIES = {
 	buster: {
 		name: 'Buster Sword',
@@ -46,7 +95,7 @@ export const ODDITIES = {
 		// light rays drawn live along the picture's beam (image space, 0 to 1
 		// from the bottom-left: where the beam enters, where it lands, and
 		// its width at each end).
-		scene: { image: 'relic-buster.webp', aspect: 1122 / 1402, rays: { from: [0.25, 1.02], to: [0.62, 0.33], w0: 0.07, w1: 0.2 }, petals: ['#F4C542', '#FBF6EA'] },
+		scene: { image: 'relic-buster.webp', aspect: 1122 / 1402, rays: { from: [0.25, 1.02], to: [0.62, 0.33], w0: 0.07, w1: 0.2 }, petals: ['#F4C542', '#FBF6EA'], fall: { count: 24, speed: 1.5 } },
 		signature: { name: 'Braver', verb: 'BRAVER!', every: 5, mul: 1.6 },
 		// How close a drawing must be (lower is closer), the width/length band
 		// its blade must fall in, and how clipped its point must be (an even
@@ -58,6 +107,8 @@ export const ODDITIES = {
 		widthBand: [0.1, 0.28],
 		clipBand: [0.4, 1.5],
 		minBroad: 0.5,
+		// What the smith mumbles in his sleep, from vague to plain (onecraft-i18n.js).
+		hints: ['hint.e1', 'hint.e2', 'hint.e3', 'hint.e4'],
 	},
 	kingdomKey: {
 		name: 'Kingdom Key',
@@ -90,7 +141,7 @@ export const ODDITIES = {
 			],
 			edge: [[205, 412], [205, 146], [262, 142], [262, 74]],
 		},
-		scene: { image: 'relic-2.webp', aspect: 1122 / 1402, rays: { from: [0.08, 1.02], to: [0.58, 0.25], w0: 0.11, w1: 0.2 }, petals: ['#F4C542', '#F6E7C8'] },
+		scene: { image: 'relic-2.webp', aspect: 1122 / 1402, rays: { from: [0.08, 1.02], to: [0.58, 0.25], w0: 0.11, w1: 0.2 }, petals: ['#F4C542', '#FFF8E0'], fall: { kind: 'star', count: 24, speed: 1.5 } },
 		signature: { name: 'Ragnarok', verb: 'RAGNAROK!', every: 5, mul: 1.6 },
 		// Matching: the shape's parts do most of the work (see keyOf), so the
 		// overall score can be looser than the Buster's.
@@ -98,7 +149,109 @@ export const ODDITIES = {
 		widthBand: [0.12, 0.5],
 		key: true,
 		// What the smith mumbles in his sleep, from vague to plain (onecraft-i18n.js).
-		hints: ['hint.a1', 'hint.a2', 'hint.a3'],
+		hints: ['hint.a1', 'hint.a2', 'hint.a3', 'hint.a4'],
+	},
+	ruyi: {
+		name: 'Ruyi Jingu Bang',
+		outline: RUYI.map(([x, y]) => ({ x, y })),
+		weapon: {
+			type: 'blunt',
+			colours: { head: 'gold', haft: 'iron', grip: 'gold' },
+			bands: { gripEnd: 0.244, headStart: 0.86, gripTilt: 0, headTilt: 0 },
+			trait: 'tempered', rarity: 'legendary', strength: 2,
+			blessing: 'riposte', blesser: null,
+		},
+		// Immovable: never cracks, turns blows aside and hits very hard, but
+		// slow and heavy (quick shots can keep away from it).
+		levels: { power: 6, durability: 6, block: 6, crit: 4, speed: 4, magic: 5 },
+		model: {
+			thin: true,
+			rods: [{ from: [196, 584], to: [196, 56], r: 11 }, { from: [196, 134], to: [196, 58], r: 19 }, { from: [196, 582], to: [196, 506], r: 19 }, { from: [196, 133], to: [196, 119], r: 23 }, { from: [196, 521], to: [196, 507], r: 23 }],
+			paint: [
+				{ colour: '#B3261E', pts: [[166, 134], [226, 134], [226, 506], [166, 506]] },
+				{ colour: '#93691A', pts: [[166, 64], [226, 64], [226, 70], [166, 70]] },
+				{ colour: '#93691A', pts: [[166, 92], [226, 92], [226, 98], [166, 98]] },
+				{ colour: '#93691A', pts: [[166, 542], [226, 542], [226, 548], [166, 548]] },
+				{ colour: '#93691A', pts: [[166, 570], [226, 570], [226, 576], [166, 576]] },
+				{ colour: '#F6DE8A', pts: [[166, 119], [226, 119], [226, 133], [166, 133]] },
+				{ colour: '#F6DE8A', pts: [[166, 507], [226, 507], [226, 521], [166, 521]] },
+			],
+			edge: [[207, 500], [207, 140], [215, 116], [215, 62]],
+		},
+		scene: { image: 'relic-3.webp', aspect: 1122 / 1402, rays: { from: [0.17, 1.02], to: [0.55, 0.16], w0: 0.1, w1: 0.28 }, petals: ['#F4C542', '#BFE8DC'] },
+		signature: { name: 'Sea Pillar', verb: 'GROW!', every: 5, mul: 1.6 },
+		// Matching: an even rod with a short, wider cap at both ends (ruyiFit).
+		maxScore: 0.06,
+		widthBand: [0.03, 0.2],
+		shape: 'ruyi',
+		hints: ['hint.b1', 'hint.b2', 'hint.b3', 'hint.b4'],
+	},
+	longinus: {
+		name: 'Spear of Longinus',
+		outline: LONGINUS.map(([x, y]) => ({ x, y })),
+		weapon: {
+			type: 'spear',
+			colours: { head: 'ruby', haft: 'ruby', grip: 'ruby' },
+			trait: 'vampiric', rarity: 'legendary', strength: 1.75,
+			blessing: 'reckless', blesser: null,
+		},
+		// It pierces: very quick, hard criticals, no guard at all.
+		levels: { power: 3, durability: 4, block: 0, crit: 4, speed: 6, magic: 3 },
+		model: {
+			windows: [
+				[[196.6, 422], [198.9, 418.3], [201, 414.7], [202.6, 411], [203.9, 407.3], [204.6, 403.7], [204.9, 400], [204.6, 396.3], [203.9, 392.7], [202.6, 389], [201, 385.3], [198.9, 381.7], [196.6, 378], [193.1, 381.7], [191, 385.3], [189.4, 389], [188.1, 392.7], [187.4, 396.3], [187.1, 400], [187.4, 403.7], [188.1, 407.3], [189.4, 411], [191, 414.7], [193.1, 418.3]],
+				[[196.6, 362], [198.9, 358.3], [201, 354.7], [202.6, 351], [203.9, 347.3], [204.6, 343.7], [204.9, 340], [204.6, 336.3], [203.9, 332.7], [202.6, 329], [201, 325.3], [198.9, 321.7], [196.6, 318], [193.1, 321.7], [191, 325.3], [189.4, 329], [188.1, 332.7], [187.4, 336.3], [187.1, 340], [187.4, 343.7], [188.1, 347.3], [189.4, 351], [191, 354.7], [193.1, 358.3]],
+				[[196.6, 302], [198.9, 298.3], [201, 294.7], [202.6, 291], [203.9, 287.3], [204.6, 283.7], [204.9, 280], [204.6, 276.3], [203.9, 272.7], [202.6, 269], [201, 265.3], [198.9, 261.7], [196.6, 258], [193.1, 261.7], [191, 265.3], [189.4, 269], [188.1, 272.7], [187.4, 276.3], [187.1, 280], [187.4, 283.7], [188.1, 287.3], [189.4, 291], [191, 294.7], [193.1, 298.3]],
+			],
+			rods: [{ from: [196, 584], to: [196, 428], r: 5.5 }],
+			paint: [],
+			edge: [[233, 175], [228, 110], [215, 48]],
+		},
+		scene: { image: 'relic-4.webp', aspect: 1122 / 1402, rays: { from: [0.17, 1.02], to: [0.6, 0.3], w0: 0.13, w1: 0.2 }, petals: ['#C2203A', '#F3E9DC'] },
+		signature: { name: 'Longinus', verb: 'LONGINUS!', every: 5, mul: 1.6 },
+		// Matching: a thin shaft that opens into two long prongs (longinusFit); the
+		// twist is optional.
+		maxScore: 0.06,
+		widthBand: [0.04, 0.36],
+		shape: 'longinus',
+		hints: ['hint.c1', 'hint.c2', 'hint.c3', 'hint.c4'],
+	},
+	moonStick: {
+		name: 'Moon Stick',
+		outline: MOON.map(([x, y]) => ({ x, y })),
+		weapon: {
+			type: 'staff',
+			colours: { head: 'meteorgold', haft: 'ruby', grip: 'meteorgold' },
+			bands: { gripEnd: 0.242, headStart: 0.68, gripTilt: 0, headTilt: 0 },
+			trait: 'lucky', rarity: 'legendary', strength: 2,
+			blessing: 'secondWind', blesser: null,
+		},
+		// Magic and luck: soft hits from range, lucky criticals, heals back.
+		// The levels are high so only the best-made weapons get through.
+		levels: { power: 6, durability: 6, block: 6, crit: 5, speed: 6, magic: 6 },
+		model: {
+			thin: true,
+			swell: 2.4,
+			rods: [{ from: [196, 566], to: [196, 200], r: 7.5 }, { from: [196, 234], to: [196, 204], r: 17 }, { from: [196, 568], to: [196, 540], r: 14 }],
+			paint: [
+				{ colour: '#F4C542', pts: [[106, 70], [286, 70], [286, 238], [106, 238]] },
+				{ colour: '#F08DB4', pts: [[172, 240], [220, 240], [220, 538], [172, 538]] },
+				{ colour: '#D8304F', pts: [[166, 208], [226, 208], [226, 230], [166, 230]] },
+				{ colour: '#F4C542', pts: [[166, 540], [226, 540], [226, 576], [166, 576]] },
+				{ colour: '#FFF3C4', pts: [[172, 290], [220, 290], [220, 298], [172, 298]] },
+				{ colour: '#FFF3C4', pts: [[172, 480], [220, 480], [220, 488], [172, 488]] },
+				{ colour: '#D8304F', pts: [[209, 180], [207.7, 185.6], [204.1, 190.2], [198.9, 192.7], [193.1, 192.7], [187.9, 190.2], [184.3, 185.6], [183, 180], [184.3, 174.4], [187.9, 169.8], [193.1, 167.3], [198.9, 167.3], [204.1, 169.8], [207.7, 174.4]] },
+			],
+			edge: [[236, 190], [266, 150], [268, 115], [253.8, 81.7]],
+		},
+		scene: { image: 'relic-5.webp', aspect: 1122 / 1402, rays: { from: [0.25, 1.02], to: [0.58, 0.22], w0: 0.11, w1: 0.26 }, petals: ['#F7A8C4', '#FFF3C4'] },
+		signature: { name: 'Moon Healing Escalation', verb: 'MOON HEALING!', every: 5, mul: 1.6 },
+		// Matching: a slim handle topped by a deep crescent open away from it
+		// (moonFit).
+		maxScore: 0.07,
+		widthBand: [0.14, 0.58],
+		shape: 'moonStick',
+		hints: ['hint.d1', 'hint.d2', 'hint.d3', 'hint.d4'],
 	},
 };
 
@@ -246,6 +399,143 @@ function keyOf(pts) {
 }
 const keyFit = (k) => (k ? (k.shaft <= 0.42) + (k.reach >= 0.18 && k.reach <= 1.1) + (k.other <= 0.3) + (k.both >= 0.2) + (k.teeth >= 2 && k.teeth <= 5) : 0);
 
+// The newer relics read the outline as level slices: at each height, the
+// stretches of metal from left to right (two prongs make two). Slice 0 is one
+// end of the upright outline; every test tries it both ways up.
+const SLICES = 100;
+
+function slicesOf(pts) {
+	let minY = Infinity, maxY = -Infinity;
+	for (const q of pts) { minY = Math.min(minY, q.y); maxY = Math.max(maxY, q.y); }
+	const len = maxY - minY || 1;
+	const xs = Array.from({ length: SLICES }, () => []);
+	for (let i = 0; i < pts.length; i++) {
+		const a = pts[i], b = pts[(i + 1) % pts.length];
+		const ya = ((a.y - minY) / len) * SLICES - 0.5, yb = ((b.y - minY) / len) * SLICES - 0.5;
+		for (let k = Math.max(0, Math.ceil(Math.min(ya, yb))); k < Math.max(ya, yb) && k < SLICES; k++) xs[k].push((a.x + ((k - ya) / (yb - ya)) * (b.x - a.x)) / len);
+	}
+	return xs.map((x) => {
+		x.sort((p, q) => p - q);
+		const segs = [];
+		for (let i = 0; i + 1 < x.length; i += 2) {
+			const last = segs[segs.length - 1];
+			// A shaky line crossing itself leaves hairline gaps: join them.
+			if (last && x[i] - last[1] < 0.012) last[1] = x[i + 1];
+			else segs.push([x[i], x[i + 1]]);
+		}
+		const solid = segs.filter(([a, b]) => b - a > 0.004);
+		const w = segs.length ? segs[segs.length - 1][1] - segs[0][0] : 0;
+		return { segs: solid, w };
+	});
+}
+
+// The width below which `q` of the slices from t0 to t1 (shares of the length) fall.
+function widthAt(rows, t0, t1, q) {
+	const w = rows.slice(Math.floor(t0 * SLICES), Math.ceil(t1 * SLICES)).map((r) => r.w).sort((a, b) => a - b);
+	return w.length ? w[Math.min(w.length - 1, Math.floor(q * w.length))] : 0;
+}
+
+// A wider cap at the start of the slices: how long it is and how wide, as
+// shares of the length and of the rod's width m.
+function capOf(rows, m, min) {
+	const wide = (k) => rows[k].w >= m * min;
+	let k = 0;
+	while (k < 8 && !wide(k)) k++;
+	if (!wide(k)) return { len: 0, width: 1 };
+	const w = [];
+	let end = k;
+	for (let gap = 0; k < 45 && gap < 3; k++) {
+		if (wide(k)) { w.push(rows[k].w); end = k + 1; gap = 0; } else gap++;
+	}
+	w.sort((a, b) => a - b);
+	return { len: end / SLICES, width: w[Math.floor(w.length * 0.6)] / m };
+}
+
+// An even rod with a short, clearly wider cap at both ends.
+function ruyiFit(rows) {
+	const m = widthAt(rows, 0.3, 0.7, 0.5);
+	const slim = m > 0 && m <= 0.13 && widthAt(rows, 0.3, 0.7, 0.92) <= m * 1.45 && widthAt(rows, 0.3, 0.7, 0.08) >= m * 0.6;
+	if (!slim) return { match: false, near: false };
+	const ends = [rows, [...rows].reverse()];
+	const [a, b] = ends.map((r) => capOf(r, m, 1.25));
+	const caps = [a, b].every((c) => c.len >= 0.025 && c.len <= 0.27 && c.width >= 1.32 && c.width <= 2.9)
+		&& Math.max(a.width, b.width) <= 1.45 * Math.min(a.width, b.width)
+		// Nothing bulges between the caps.
+		&& widthAt(rows, a.len + 0.04, 0.96 - b.len, 0.95) <= m * 1.45;
+	// Nearly: both ends flare (the typical width there, so a shaky line's
+	// bumps don't count).
+	const near = ends.every((r) => { const w = widthAt(r, 0.01, 0.07, 0.5); return w >= m * 1.18 && w <= m * 3.2; });
+	return { match: caps, near };
+}
+
+// The stretch of two-part slices that starts at this end (a fork, or a pair of
+// horns): where it starts and stops, the typical and widest gap, the outer
+// width, and how far off centre the gap sits from `mid`. Only a narrow tip may
+// come before it.
+function forkOf(rows, mid, tip) {
+	let start = 0;
+	while (start < 20 && rows[start].segs.length !== 2) {
+		// Only a small piece of metal (one horn's tip) may come first.
+		const [one] = rows[start].segs;
+		if (rows[start].segs.length === 1 && one[1] - one[0] > tip) return null;
+		start++;
+	}
+	let end = start;
+	const gaps = [];
+	let off = 0, width = 0;
+	for (let k = start, miss = 0; k < 65 && miss < 3; k++) {
+		const s = rows[k].segs;
+		if (s.length !== 2) { miss++; continue; }
+		miss = 0;
+		end = k + 1;
+		gaps.push(s[1][0] - s[0][1]);
+		off += (s[1][0] + s[0][1]) / 2 - mid;
+		width = Math.max(width, rows[k].w);
+	}
+	if (gaps.length < 4) return null;
+	gaps.sort((a, b) => a - b);
+	return { depth: end / SLICES, gap: gaps[gaps.length >> 1], widest: gaps[gaps.length - 1], width, off: Math.abs(off / gaps.length) };
+}
+const many = (rows) => rows.filter((r) => r.segs.length > 2).length;
+const centreOf = (rows, t) => { const s = rows[Math.floor(t * SLICES)].segs; return s.length ? (s[0][0] + s[s.length - 1][1]) / 2 : 0; };
+
+// A thin shaft that opens at one end into two long prongs with a gap between.
+function longinusFit(rows) {
+	const out = { match: false, near: false };
+	for (const r of [rows, [...rows].reverse()]) {
+		const f = forkOf(r, centreOf(r, 0.75), 0.12);
+		if (!f || many(r) > 3) continue;
+		const from = Math.min(0.75, f.depth + 0.12);
+		// A twist or a wave swells the shaft in places: it need only stay slim,
+		// and narrower than the fork.
+		const m = widthAt(r, from, 0.92, 0.5);
+		const thin = m > 0 && m <= 0.09 && f.width >= m * 1.5 && widthAt(r, from, 0.92, 0.9) <= 0.13;
+		const prongs = f.width <= 0.32 && f.width <= f.depth * 1.12 && f.gap >= Math.max(0.018, f.width * 0.18);
+		if (thin && prongs && f.depth >= 0.17 && f.depth <= 0.53) out.match = true;
+		if (thin && f.depth >= 0.1 && f.depth <= 0.62 && f.width <= 0.4) out.near = true;
+	}
+	return out;
+}
+
+// A slim handle topped by a crescent: two horns open away from the handle,
+// round a deep hollow.
+function moonFit(rows) {
+	const out = { match: false, near: false };
+	for (const r of [rows, [...rows].reverse()]) {
+		const m = widthAt(r, 0.55, 0.85, 0.5);
+		const W = widthAt(r, 0, 0.45, 0.97);
+		if (!(m > 0 && m <= 0.11 && widthAt(r, 0.55, 0.85, 0.9) <= m * 1.8 && W >= m * 2.6) || many(r) > 3) continue;
+		const f = forkOf(r, centreOf(r, 0.7), W * 0.36);
+		if (!f || f.off > W * 0.16) continue;
+		const head = W >= 0.17 && W <= 0.57 && W >= m * 3.4;
+		if (head && f.depth >= Math.max(0.05, W * 0.25) && f.depth <= W * 0.9 && f.widest >= W * 0.4) out.match = true;
+		if (W >= 0.16 && f.depth >= W * 0.1 && f.depth <= W && f.widest >= W * 0.25) out.near = true;
+	}
+	return out;
+}
+
+const SHAPES = { ruyi: ruyiFit, longinus: longinusFit, moonStick: moonFit };
+
 // $P greedy cloud distance, both match directions, a few start points.
 function cloudDistance(a, b, start) {
 	const n = a.length, used = new Array(n).fill(false);
@@ -274,42 +564,80 @@ const variants = (p) => [p, p.map((q) => ({ x: -q.x, y: -q.y })), p.map((q) => (
 
 const prepared = Object.fromEntries(Object.entries(ODDITIES).map(([k, o]) => [k, normalise(resample(o.outline))]));
 
-// How close an outline is to each oddity: { key: { score, ratio } }.
-export function oddityScores(outline) {
+// What the checks read off an outline.
+function measure(outline) {
 	const me = normalise(resample(outline));
 	// The tip and broadness need more points than the match does.
 	const dense = normalise(resample(outline, 240));
 	me.clip = dense.clip;
 	me.broad = dense.broad;
 	me.key = keyOf(dense.pts);
-	const ratio = me.width / (me.length || 1);
+	const rows = slicesOf(dense.pts);
+	me.fit = Object.fromEntries(Object.entries(SHAPES).map(([k, f]) => [k, f(rows)]));
+	// A slab: one solid stretch all through the middle, most of the full width
+	// (a bow or a snaking line is wide only overall).
+	me.slab = rows.slice(30, 60).every((r) => r.segs.length === 1) && widthAt(rows, 0.3, 0.6, 0.5) >= me.width * 0.55;
+	me.ratio = me.width / (me.length || 1);
+	return me;
+}
+const scoreOf = (me, k) => Math.min(...variants(me.pts).map((v) => greedy(v, prepared[k].pts)));
+const inBand = (x, [lo, hi]) => x >= lo && x <= hi;
+
+// How close an outline is to each oddity: { key: { score, ratio } }.
+export function oddityScores(outline) {
+	const me = measure(outline);
 	const out = {};
-	for (const [k, t] of Object.entries(prepared)) {
-		out[k] = { score: Math.min(...variants(me.pts).map((v) => greedy(v, t.pts))), ratio, clip: me.clip, broad: me.broad, ...(ODDITIES[k].key && { key: me.key }) };
+	for (const [k, o] of Object.entries(ODDITIES)) {
+		out[k] = { score: scoreOf(me, k), ratio: me.ratio, clip: me.clip, broad: me.broad, ...(o.key && { key: me.key }), ...(o.shape && { fit: me.fit[k] }) };
 	}
 	return out;
+}
+
+// Each relic's own parts, cheapest first: the overall score is only worked out
+// for an outline that already has them.
+function hasParts(me, k, o) {
+	if (!inBand(me.ratio, o.widthBand)) return false;
+	if (o.shape) return me.fit[k].match;
+	return o.key ? keyFit(me.key) === 5 : inBand(me.clip, o.clipBand) && me.broad >= o.minBroad;
+}
+// The relics with a shape test of their own come first: it asks for more than
+// the key's does (a wavy spear can pass for a key).
+const ORDER = Object.entries(ODDITIES).sort(([, a], [, b]) => !!b.shape - !!a.shape);
+function matchOf(me) {
+	for (const [k, o] of ORDER) if (hasParts(me, k, o) && scoreOf(me, k) <= o.maxScore) return k;
+	return null;
 }
 
 // The oddity this outline draws, or null.
 export function matchOddity(outline) {
 	if (!outline || outline.length < 8) return null;
-	const scores = oddityScores(outline);
-	for (const [k, o] of Object.entries(ODDITIES)) {
-		const s = scores[k];
-		// if (s.score <= o.maxScore && s.ratio >= o.widthBand[0] && s.ratio <= o.widthBand[1] && s.clip >= o.clipBand[0] && s.clip <= o.clipBand[1] && s.broad >= o.minBroad) return k;
-		if (s.score > o.maxScore || s.ratio < o.widthBand[0] || s.ratio > o.widthBand[1]) continue;
-		if (o.key ? keyFit(s.key) === 5 : s.clip >= o.clipBand[0] && s.clip <= o.clipBand[1] && s.broad >= o.minBroad) return k;
-	}
-	return null;
+	return matchOf(measure(outline));
 }
 
-// Not a match, but on the right track: the hinted relic this outline nearly
-// draws, or null. For the smith's "I've seen one like this" (onecraft.js).
-export function nearOddity(outline) {
-	if (!outline || outline.length < 8 || matchOddity(outline)) return null;
-	const scores = oddityScores(outline);
+// Most of a relic's parts, though not all of them.
+function nearParts(me, k, o) {
+	if (o.shape) return me.fit[k].near;
+	if (o.key) return keyFit(me.key) >= 4 && me.key.both >= 0.25 && me.key.reach >= 0.18 && me.key.shaft <= 0.35;
+	// The Buster: a broad slab, with the point half clipped, or clipped right
+	// and a little too thin or too wide. A centred or square end is neither.
+	if (!me.slab) return false;
+	const [lo, hi] = o.widthBand;
+	return me.broad >= o.minBroad && me.clip >= o.clipBand[0] / 2 && me.clip <= o.clipBand[1]
+		&& me.ratio >= lo * 0.8 && me.ratio <= hi * 1.3 && (me.clip < o.clipBand[0] || !inBand(me.ratio, o.widthBand));
+}
+
+// Not a match, but on the right track: the hinted relic this outline comes
+// closest to, or null. For the smith's "I've seen one like this" (onecraft.js).
+// skip(key) leaves out relics the player already owns.
+export function nearOddity(outline, skip = () => false) {
+	if (!outline || outline.length < 8) return null;
+	const me = measure(outline);
+	if (matchOf(me)) return null;
+	let best = null, closest = 1.3; // the score, as a share of the relic's own limit
 	for (const [k, o] of Object.entries(ODDITIES)) {
-		if (o.hints && o.key && keyFit(scores[k].key) >= 4 && scores[k].key.both >= 0.25 && scores[k].key.reach >= 0.18 && scores[k].key.shaft <= 0.35 && scores[k].score <= o.maxScore) return k;
+		if (!o.hints || skip(k) || !nearParts(me, k, o)) continue;
+		const d = scoreOf(me, k) / o.maxScore;
+		if (d <= closest) { best = k; closest = d; }
 	}
-	return null;
+	return best;
 }

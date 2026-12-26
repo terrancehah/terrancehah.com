@@ -19,3 +19,15 @@ VII, (c) Square Enix: a fan tribute, not affiliated or for profit.
 relic-2.webp: the Kingdom Key's island scene, made for OneCraft by Terrance
 with an AI image generator. The Kingdom Key is from Kingdom Hearts, (c)
 Disney and Square Enix: a fan tribute, not affiliated or for profit.
+
+relic-3.webp: the Ruyi Jingu Bang's undersea palace scene, made for OneCraft by
+Terrance with an AI image generator. The staff is from Journey to the West, a
+16th-century Chinese novel in the public domain.
+
+relic-4.webp: the Spear of Longinus's crimson sea scene, made for OneCraft by
+Terrance with an AI image generator. The spear is from Neon Genesis Evangelion,
+(c) khara: a fan tribute, not affiliated or for profit.
+
+relic-5.webp: the Moon Stick's moon garden scene, made for OneCraft by Terrance
+with an AI image generator. The Moon Stick is from Sailor Moon, (c) Naoko
+Takeuchi: a fan tribute, not affiliated or for profit.

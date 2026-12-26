@@ -89,3 +89,5 @@
 	text-shadow: 0.12em 0.12em 0 #2F5FC8;
 }
 .cutin.is-glass .cutin-glass-word span { display: inline-block; white-space: pre; text-indent: 0; }
+/* The painted cut-ins ('scroll', 'alert', 'locket', 'steel'): one full canvas. */
+.cutin > canvas.cutin-sheet { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }

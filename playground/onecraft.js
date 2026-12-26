@@ -16,6 +16,7 @@ import { playCutIn, maskedWord } from './onecraft-cutin.js';
 import { finishOf, fightSummary as summaryOf } from './onecraft-summary.js';
 import { ODDITIES, matchOddity, nearOddity, oddityScores } from './onecraft-oddities.js';
 import * as onlineApi from './onecraft-online.js';
+import { visitHint, noteNear } from './onecraft-hints.js';
 import { POWER_ICON, BLESSING_ICON, inkIcon } from './onecraft-icons.js';
 // `tx` is the translator (the `t` in many scopes below is a trait).
 import { t as tx, getLang, setLang, onLangChange, applyStatic, nm, word, describeL, describeEventL, pureTextL, randomNameL } from './onecraft-i18n.js';
@@ -407,6 +408,7 @@ function show(name, { still = false } = {}) {
 	const lost = name === 'result' && document.querySelector('[data-screen="result"]')?.classList.contains('is-loss');
 	sfx.music(lost ? 'music-defeat' : name === 'home' ? 'music-hall' : name === 'arena' ? 'music-battle' : name === 'fighter' ? 'music-inn' : null, { volume: name === 'home' ? 0.16 : name === 'fighter' ? 0.14 : 0.2 });
 	if (name !== 'armory') { pickingDuel = false; pickSlot = null; }
+	if (name !== 'home') hintVisit = null; // coming back to the hall is a new visit
 	if (name === 'duels' && current !== 'duels') { rk.stale = true; duelOpps = null; }
 	current = name;
 	keepDraft();
@@ -461,22 +463,26 @@ function renderHome() {
 	});
 }
 
-// The smith talks in his sleep about a relic nobody has drawn yet: a line at
-// a time, plainer as more weapons are forged. Once it's found he stops.
-const HINT_AFTER = [0, 2, 5]; // weapons forged since the first hint, per line
-function hintLines() {
-	const key = Object.keys(ODDITIES).find((k) => ODDITIES[k].hints && !ownedRelic(k));
-	if (!key) return [];
-	const h = store.data.hint?.key === key ? store.data.hint : (store.data.hint = { key, since: Date.now() });
-	const forged = store.data.weapons.filter((w) => w.created > h.since).length;
-	return ODDITIES[key].hints.filter((_, i) => forged >= HINT_AFTER[i]);
-}
+// The smith talks in his sleep about a relic nobody has drawn yet: one relic a
+// visit, a line at a time, plainer as more weapons are forged (onecraft-hints.js).
+let hintVisit = null; // this visit's lines, chosen at his first mumble
 let sleepSaid = null;
+function hintLines() {
+	if (!hintVisit) {
+		hintVisit = visitHint(store.data.hintState, {
+			relics: ODDITIES, owned: ownedRelic, created: store.data.weapons.map((w) => w.created),
+			now: Date.now(), old: store.data.hint,
+		});
+		store.data.hintState = hintVisit.state;
+		store.save();
+		sleepSaid = null;
+	}
+	return hintVisit.lines;
+}
 function sleepTalk(on) {
 	const el = $('sleep-bubble');
 	const lines = on && current === 'home' ? hintLines() : [];
 	if (!lines.length) { el.hidden = true; return; }
-	store.save(); // when the hints began
 	// The plainest line first, then any he knows but not the same one twice.
 	const others = lines.filter((l) => l !== sleepSaid);
 	sleepSaid = sleepSaid === null || !others.length ? lines[lines.length - 1] : pick(others);
@@ -935,7 +941,11 @@ function goRead() {
 	// A relic still being hinted at keeps its name out of the console.
 	try { console.info('OneCraft oddity check', oddKey, Object.fromEntries(Object.entries(oddityScores(draw.outline)).filter(([k]) => !ODDITIES[k].hints || ownedRelic(k)))); } catch { /* never block the read */ }
 	if (oddKey) makeOddity(oddKey);
-	else { const near = nearOddity(draw.outline); draft.near = !!near && !ownedRelic(near); }
+	else {
+		const near = nearOddity(draw.outline, ownedRelic); // skips the ones he has made
+		draft.near = !!near && !ownedRelic(near);
+		if (draft.near) { store.data.hintState = noteNear(store.data.hintState, near); store.save(); } // he'll mumble about it
+	}
 	refreshDraft();
 	paperFlight = fly || null;
 	renderRead();

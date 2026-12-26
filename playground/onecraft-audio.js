@@ -84,14 +84,27 @@ function context() {
 	musicBus = ctx.createGain();
 	musicBus.gain.value = musicMuted ? 0 : musicVol;
 	musicBus.connect(ctx.destination);
+	ctx.addEventListener('statechange', showState);
+	showState();
 	return ctx;
 }
 
-// Start (or resume) audio on the first tap or key: browsers require it.
-function unlock() {
-	const c = context();
-	if (c && c.state === 'suspended') c.resume().catch(() => {});
+// Until then nothing can be heard, so the sound buttons show off.
+const blocked = () => !!ctx && ctx.state !== 'running';
+let waking = false; // the current tap or key is the one that starts the audio
+function showState() {
+	for (const fn of listeners) fn(muted || blocked());
+	for (const fn of musicListeners) fn(musicMuted || blocked());
 }
+
+// Start (or resume) audio on the first tap or key: browsers require it.
+function unlock(e) {
+	const c = context();
+	if (e.type !== 'touchend') waking = blocked();
+	if (c && c.state !== 'running') c.resume().catch(() => {});
+}
+// Runs after the game's own click handling.
+window.addEventListener('click', () => { if (waking) { waking = false; showState(); } });
 for (const type of ['pointerdown', 'keydown', 'touchend']) window.addEventListener(type, unlock, { capture: true, passive: true });
 
 function fileBuffer(file) {
@@ -210,7 +223,9 @@ export function setMusicVolume(v) {
 	ramp(musicBus, musicMuted ? 0 : musicVol);
 }
 
-export function isMuted() { return muted; }
+// The tap that starts the audio still finds it off, so on a sound button it
+// turns sound on rather than muting it.
+export function isMuted() { return muted || waking; }
 
 export function setMuted(on) {
 	muted = !!on;
@@ -221,7 +236,7 @@ export function setMuted(on) {
 
 export function onMuteChange(fn) { listeners.add(fn); fn(muted); }
 
-export function isMusicMuted() { return musicMuted; }
+export function isMusicMuted() { return musicMuted || waking; }
 export function setMusicMuted(on) {
 	musicMuted = !!on;
 	try { localStorage.setItem(MUSIC_MUTE_KEY, musicMuted ? '1' : '0'); } catch { /* private mode */ }

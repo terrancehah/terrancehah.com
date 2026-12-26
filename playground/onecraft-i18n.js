@@ -273,10 +273,28 @@ const STRINGS = {
 	'mastery.mystic': ['magic staffs (and every quench is stronger)', '法杖（淬火力量也更强）'],
 	'mastery.monk': ['bows, guns and light weapons', '弓、枪和轻兵器'],
 
-	// ---- the smith's sleep-talk (home): what he remembers of a relic not found yet
+	// ---- the smith's sleep-talk (home): what he remembers of a relic not found
+	// yet. One set of four per relic (a..e), from vague to a near give-away.
 	'hint.a1': ['…zzz… salt in the air… he left home the night the stars went out…', '…呼…海风咸咸的…星星熄灭那晚，他离开了家…'],
 	'hint.a2': ['…mmm… they swung it like a sword… never needed an edge, though…', '…嗯…他们拿它当剑使…可它压根不用开刃…'],
 	'hint.a3': ['…snrk… it had teeth… only on the one side… right at the end…', '…呼噜…它长着牙…只长在一边…就在顶头…'],
+	'hint.a4': ['…zzz… long round stick… guard round the hand… and a crown’s teeth, one side only, up top…', '…呼…一根长长的圆棍…护手圈住手…顶上只在一边…长着皇冠样的齿…'],
+	'hint.b1': ['…zzz… deep water… something down there kept the whole sea from stirring…', '…呼…好深的水…底下有个东西，镇得整片海都不敢动…'],
+	'hint.b2': ['…mmm… heavier than a mountain… and yet someone tucked it behind his ear…', '…嗯…比一座山还沉…可有人把它塞在耳朵后头…'],
+	'hint.b3': ['…snrk… both ends the same… each one fatter than the middle…', '…呼噜…两头一个样…都比中间粗一圈…'],
+	'hint.b4': ['…zzz… one straight thin rod… then a short thick band on the top… and another on the bottom…', '…呼…画一根直直的细棍…上头套一截短短的粗箍…下头也套一截…'],
+	'hint.c1': ['…zzz… red… red as the sea after… and something thrown clear up to the moon…', '…呼…好红…事后的海那么红…有个东西，一扔扔到了月亮上…'],
+	'hint.c2': ['…mmm… two strands wound round each other… no wall of light could stop it…', '…嗯…两股绞在一块儿…什么光墙都挡不住它…'],
+	'hint.c3': ['…snrk… at the top it splits… two long points, side by side…', '…呼噜…到了顶上就分岔…两个长长的尖，并排着…'],
+	'hint.c4': ['…zzz… a thin long shaft… then it parts in two… long prongs, a gap between, nearly closing at the tips…', '…呼…一根细长的杆子…往上分成两股…长长的叉，中间空着，尖儿快要合拢…'],
+	'hint.d1': ['…zzz… pink ribbons… a girl late for school… she fought at night, though…', '…呼…粉色的缎带…有个老迟到的小姑娘…可她夜里打架…'],
+	'hint.d2': ['…mmm… never cut a thing with it… it only made them better…', '…嗯…她从不拿它伤人…一挥，反倒把人治好了…'],
+	'hint.d3': ['…snrk… a moon on top… the thin kind, both horns pointing up…', '…呼噜…顶上有个月亮…弯弯的那种，两个角朝上…'],
+	'hint.d4': ['…zzz… a slim little handle… on it a big crescent, scooped deep, open to the sky…', '…呼…一根细细的小柄…上面顶个大月牙…挖得深深的，口朝天…'],
+	'hint.e1': ['…zzz… flowers in an old church… and a lad who said he used to be a soldier…', '…呼…破教堂里开着花…有个小子，说自己从前当过兵…'],
+	'hint.e2': ['…mmm… too big to be called a sword, really… he wore it on his back…', '…嗯…那么大，都不好意思叫剑了…他就背在背上…'],
+	'hint.e3': ['…snrk… one side runs straight to the point… the other cuts across to meet it…', '…呼噜…一边直直地通到尖…另一边斜着切过去凑它…'],
+	'hint.e4': ['…zzz… a slab wide as a door… top sliced off on a slant… tiny guard… long plain grip…', '…呼…刃宽得像门板…顶上斜着削一刀…护手小小的…握把长长的，啥花样没有…'],
 	'read.noteNear': ["he squints: “I've seen one like this… once. Not quite, though.”", '他眯起眼：“这样的我见过一回…就差那么一点。”'],
 
 	// ---- showcase
@@ -467,6 +485,13 @@ const STRINGS = {
 	'settings.music': [null, '音乐'],
 	'settings.shake': [null, '画面震动'],
 	'smith.hRecord': [null, '你的战绩'],
+	'smith.hRelics': [null, '寻找神器'],
+	'smith.hunt1': [null, '<b>画</b> 有些形状会唤醒神器。没有清单，也没有配方，得靠你自己画出来'],
+	'smith.hunt2': [null, '<b>听</b> 铁匠会在锻造页打瞌睡，说梦话，说的都是你还没找到的神器'],
+	'smith.hunt3': [null, '<b>锻</b> 武器锻得越多，他的梦话就越明白'],
+	'smith.hunt4': [null, '<b>差一点</b> 差点就画对了？他会更常提起它'],
+	'smith.hunt5': [null, '<b>对决</b> 你没有的神器会裹着黑烟出战，倒下时才现出真身'],
+	'smith.hunt6': [null, '<b>秘密</b> 新神器是什么，连做游戏的人都不知道'],
 	'smith.hRead': [null, '铁匠怎么看图'],
 	'smith.sword': [null, '<b>剑</b> 长长的刃，常带护手'],
 	'smith.axe': [null, '<b>斧</b> 宽宽的刃，伸向一侧'],
@@ -496,6 +521,9 @@ const STRINGS = {
 	'credit.fontBy': [null, '作者'],
 	'credit.buster': [null, '破坏剑出自《最终幻想 VII》，© Square Enix：粉丝致敬，与官方无关，也不盈利。它的教堂场景是为本游戏用 AI 图像生成器做的。'],
 	'credit.relic2': [null, '王国之钥出自《王国之心》，© Disney 与 Square Enix：粉丝致敬，与官方无关，也不盈利。它的海岛场景是为本游戏用 AI 图像生成器做的。'],
+	'credit.relic3': [null, '如意金箍棒出自《西游记》，一部成书于十六世纪、早已进入公有领域的小说。它的海底龙宫场景是为本游戏用 AI 图像生成器做的。'],
+	'credit.relic4': [null, '朗基努斯之枪出自《新世纪福音战士》，© khara：粉丝致敬，与官方无关，也不盈利。它的赤海场景是为本游戏用 AI 图像生成器做的。'],
+	'credit.relic5': [null, '月光棒出自《美少女战士》，© 武内直子：粉丝致敬，与官方无关，也不盈利。它的月下玫瑰园场景是为本游戏用 AI 图像生成器做的。'],
 
 	// ---- dialogs
 	'share.aria': [null, '分享这把武器'],
@@ -522,7 +550,7 @@ const ZH = {
 	type: { sword: '剑', axe: '斧头', blunt: '重锤', spear: '长矛', scythe: '镰刀', staff: '魔杖', bow: '弓', gun: '枪', oddity: '怪玩意儿' },
 	typeA: { sword: '一把剑', axe: '一把斧头', blunt: '一把重锤', spear: '一杆长矛', scythe: '一把镰刀', staff: '一根魔杖', bow: '一张弓', gun: '一把枪', oddity: '一个怪玩意儿' },
 	typeStyle: { sword: '唰唰挥砍', axe: '咔咔猛劈', blunt: '轰轰重砸', spear: '嗖嗖突刺', scythe: '勾魂收割', staff: '甩魔法弹', bow: '嗖嗖射箭', gun: '突突开火', oddity: '乱挥一气' },
-	verb: { 'SLASH!': '唰！', 'CHOP!': '咔嚓！', 'SMASH!': '轰！', 'THRUST!': '嗖！', 'HOOK!': '勾！', 'ZAP!': '啪！', 'TWANG!': '嘣！', 'BANG!': '砰！', 'WHAT?!': '啥？！', 'BRAVER!': '勇者斩！', 'RAGNAROK!': '诸神黄昏！' },
+	verb: { 'SLASH!': '唰！', 'CHOP!': '咔嚓！', 'SMASH!': '轰！', 'THRUST!': '嗖！', 'HOOK!': '勾！', 'ZAP!': '啪！', 'TWANG!': '嘣！', 'BANG!': '砰！', 'WHAT?!': '啥？！', 'BRAVER!': '勇者斩！', 'RAGNAROK!': '诸神黄昏！', 'GROW!': '长！长！长！', 'LONGINUS!': '朗基努斯！', 'MOON HEALING!': '月光治愈！' },
 	trait: { frostbite: '冰霜', fiery: '烈焰', venom: '剧毒', storm: '唤雷', keen: '锋利', lucky: '幸运', swift: '迅捷', heavy: '沉重', vampiric: '吸血', berserk: '狂暴', tempered: '淬钢', glass: '玻璃刃' },
 	traitKind: { Element: '元素', Edge: '锋刃', Fortune: '运气', Tempo: '节奏', Force: '蛮力', Curse: '诅咒', Fury: '狂怒', Steel: '钢铁', Gamble: '赌一把' },
 	blurb: {
@@ -551,7 +579,7 @@ const ZH = {
 	blesser: { priest: '牧师', nun: '修女', devil: '恶魔', divine: '神明', hercules: '大力神', angel: '天使' },
 	wielder: { knight: '布兰诺克爵士', duelist: '薇丝娜', brute: '奥格', mystic: '伊尔莎', monk: '佩尔修士' },
 	role: { knight: '骑士', duelist: '剑客', brute: '莽汉', mystic: '秘法师', monk: '武僧' },
-	oddity: { buster: '破坏剑', kingdomKey: '王国之钥' },
+	oddity: { buster: '破坏剑', kingdomKey: '王国之钥', ruyi: '如意金箍棒', longinus: '朗基努斯之枪', moonStick: '月光棒' },
 	preset: { 'Old Reliable': '老伙计', 'Woodsman’s Regret': '樵夫的后悔', 'Knuckle Moon': '指节月亮', 'Long Goodbye': '漫长的告别', 'The Wobble': '晃晃' },
 	bonus: { wildArc: '狂野弧线', quickWobble: '抖得飞快', sturdy: '莫名结实', jinx: '衰神附体' },
 	aspect: { power: '威力', crit: '暴击', durability: '耐久', block: '格挡', speed: '速度', magic: '魔力', weight: '重量', reach: '攻距' },

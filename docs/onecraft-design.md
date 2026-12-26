@@ -82,8 +82,11 @@ relic's close-up or move.** A new name and a new colour do not count as new.
 
 | Relic | Eye close-up | Move | What happens | The blow |
 |---|---|---|---|---|
-| Buster Sword | A torn black paper strip slams across, slanted shout, speed lines | Braver | One high leap, a hang, a straight dive | One huge downward cut, gold |
-| Kingdom Key | A round stained-glass window assembles round the eyes, then shatters; upright title below | Ragnarok | Three rising slashes, a drift back in the air while light gathers at the key's tip | A volley of light shots that fan out and home in, white and pale blue |
+| Buster Sword | The eyes reflected in the flat of the huge steel blade, two glowing orbs in its holes, chiselled shout; swung away in one diagonal wipe | Braver | A crouch while green mako climbs off him, a very high leap, a breath of stillness, a heavy dive | One overhead cut that splits the ground, mako green and yellow petals |
+| Kingdom Key | A round stained-glass window assembles round the eyes, then shatters; upright title below | Ragnarok | Three rising slashes, a drift back in the air while light gathers at the key's tip | A volley of light shots that fan out and home in, white and pale blue; a stained-glass window lights up under the foe and bursts upward in light (no ground slam) |
+
+Some relics have no row here because they are a surprise for Terrance too: read their
+`CINES` entries before designing a new one, so it does not repeat them.
 
 Before building one, write its row for this table. The close-up needs its own art
 style: a different frame shape, material, lettering, and way in and out. Take it from
@@ -114,7 +117,7 @@ All in `ArenaView` in `playground/onecraft-3d.js`:
 
 The close-up is `playCutIn()` in `playground/onecraft-cutin.js` (styles in
 `onecraft-cutin.css`). `cutIn` in the move's `CINES` entry picks its style; with none
-it is Buster's torn strip. It must finish within 2.2 seconds, because the fight moves
+it is the plain torn black strip. It must finish within 2.2 seconds, because the fight moves
 on at 2.5. A cloaked foe's relic always gets the torn strip with a blurred name, so
 the close-up never gives the secret away.
 
@@ -129,6 +132,16 @@ What every move must keep:
 - Effects follow the look above: many small inked pieces, and fewer on phones
   (`SPRITE_CAP`).
 - Reduced motion skips the whole cinematic.
+
+### The smith's hints
+
+The sleeping smith in the Forge Hall mumbles about relics the player has not crafted
+(`playground/onecraft-hints.js`). One relic per visit: the ones not yet found take
+turns, and one the player has nearly drawn comes up every other visit. Each relic has
+four lines, from vague to a near give-away. **Only crafting more weapons unlocks the
+next line** (after 2, 5 and 8 weapons), never time, because it is a reason to keep
+forging. A crafted relic gets no more hints, and its credit on the Smith page shows
+only then.
 
 ### Steps for a new relic
 

@@ -1,4 +1,4 @@
-/* Offline tests for playground/onecraft-oddities.js: the Buster Sword is
+/* Offline tests for playground/onecraft-oddities.js: each relic is
    recognised in any orientation, mirrored, at any size and drawn shakily,
    and nothing else is.
 
@@ -10,6 +10,9 @@ import { ODDITIES, matchOddity, nearOddity } from '../playground/onecraft-odditi
 import * as P from '../playground/onecraft-presets.js';
 import * as S from '../playground/onecraft-shape.js';
 import * as R from '../playground/onecraft-rules.js';
+import { readFileSync } from 'node:fs';
+
+const STRINGS_SRC = readFileSync(new URL('../playground/onecraft-i18n.js', import.meta.url), 'utf8');
 
 let passed = 0;
 function test(name, fn) {
@@ -115,6 +118,7 @@ test('ordinary weapons never unlock or hint at the second relic; a near miss onl
 	assert.equal(matchOddity(plain), null);
 	assert.equal(nearOddity(plain), 'kingdomKey');
 	assert.equal(nearOddity(K), null, 'a match is not a near miss');
+	assert.equal(nearOddity(plain, (k) => k === 'kingdomKey'), null, 'an owned relic is skipped');
 });
 
 test('the second relic comes ready, and its hints have words', async () => {
@@ -125,7 +129,153 @@ test('the second relic comes ready, and its hints have words', async () => {
 	assert.ok(w.stats.mass > 3 && w.stats.mass < 12, `${w.stats.mass.toFixed(1)} kg`);
 	const r = R.simulate(w, R.presetWeapon('sword', R.makeRng(2)), 5);
 	assert.ok(r.time > 0 && r.winner >= 0);
-	assert.equal(o.hints.length, 3);
+	assert.equal(o.hints.length, 4);
+});
+
+// ---- the newer relics: plainly drawn ones, built from a few numbers
+// A rod with a cap at each end: rod and cap widths, cap length, whole length.
+const drawnRod = ({ rod = 22, cap = 38, capB = cap, cl = 70, clB = cl, len = 520, hoop = 0, round = false } = {}) => {
+	const top = 60, end = top + len, tip = round ? 10 : 0;
+	const half = [
+		[cap / 2 - tip / 2, top], [cap / 2, top + tip], [cap / 2, top + cl - 8], [cap / 2 + hoop, top + cl - 6], [cap / 2 + hoop, top + cl + 4], [rod / 2, top + cl + 6],
+		[rod / 2, end - clB - 6], [capB / 2 + hoop, end - clB - 4], [capB / 2 + hoop, end - clB + 6], [capB / 2, end - clB + 8], [capB / 2, end - tip], [capB / 2 - tip / 2, end],
+	];
+	return [...half.map(([x, y]) => ({ x: 196 + x, y })), ...half.map(([x, y]) => ({ x: 196 - x, y })).reverse()];
+};
+// A shaft that opens into two prongs: fork width and depth, prong and shaft
+// width, whole length, a twist or a wave down the shaft, a butt cap.
+const drawnFork = ({ fork = 76, depth = 185, prong = 17, shaft = 11, len = 550, twist = 7, wave = 0, pom = 0, sharp = false } = {}) => {
+	const top = 50, join = top + depth, end = top + len, half = fork / 2;
+	// One side of the outline, from the prong's tip down to the butt.
+	const side = (s) => {
+		const pts = [[half * 0.55, top]];
+		for (let i = 1; i <= 8; i++) { const t = i / 8; pts.push([half * (sharp ? 1 : 0.8 + 0.2 * Math.sin(t * Math.PI)), top + t * (depth - 45)]); }
+		pts.push([shaft / 2, join]);
+		for (let y = join + 12; y < end - 14; y += 8) pts.push([shaft / 2 + twist * Math.max(0, Math.sin(((y - join) / 60) * Math.PI * 2)) + s * wave * Math.sin((y - join) / 45), y]);
+		pts.push([pom || shaft / 2, end - 10], [pom || shaft / 2, end]);
+		return pts.map(([x, y]) => ({ x: 196 + s * x, y }));
+	};
+	// The gap between the prongs, from the left tip round the bottom to the right.
+	const gap = Array.from({ length: 9 }, (_, i) => { const t = i / 8; return [Math.max(1, (half - prong) * (t < 0.6 ? 1 : 1 - (t - 0.6) * 2.4)), top + 20 + t * (depth - 40)]; });
+	return [...side(1), ...side(-1).reverse(), ...gap.map(([x, y]) => ({ x: 196 - x, y })), ...gap.map(([x, y]) => ({ x: 196 + x, y })).reverse()];
+};
+// A crescent on a handle: head width and depth, how thick the crescent is,
+// handle width, whole length, a collar and a pommel.
+const drawnMoon = ({ W = 148, H = 122, thick = 46, grip = 15, len = 500, collar = 46, pom = 32, horn = 0.62 } = {}) => {
+	const top = 70, R = W / 2, base = top + H, end = top + len, cx = 196;
+	// The crescent's two edges: from a horn's tip down to the middle.
+	const outer = (s) => Array.from({ length: 12 }, (_, i) => { const t = i / 12; return { x: cx + s * R * (t < 0.45 ? horn + (1 - horn) * Math.sin((t / 0.45) * Math.PI / 2) : Math.cos(((t - 0.45) / 0.55) * Math.PI / 2)), y: top + t * H }; });
+	const inner = (s) => Array.from({ length: 10 }, (_, i) => { const t = i / 10, b = (H - thick) * t; return { x: cx + s * R * (t < 0.4 ? horn + (0.72 - horn) * (t / 0.4) : 0.72 * Math.cos(((t - 0.4) / 0.6) * Math.PI / 2)), y: top + 4 + b }; });
+	const stem = [[collar / 2, base + 2], [collar / 2, base + 24], [grip / 2, base + 30], [grip / 2, end - 34], [pom / 2, end - 22]];
+	return [
+		...outer(1), ...stem.map(([x, y]) => ({ x: cx + x, y })), { x: cx, y: end }, ...stem.map(([x, y]) => ({ x: cx - x, y })).reverse(),
+		...outer(-1).reverse(), ...inner(-1), { x: cx, y: top + 4 + H - thick }, ...inner(1).reverse(),
+	];
+};
+
+const NEW = {
+	ruyi: {
+		build: drawnRod,
+		variants: [{}, { rod: 30, cap: 48 }, { rod: 16, cap: 30 }, { cap: 46 }, { cap: 32 }, { cl: 45 }, { cl: 105 }, { len: 420 }, { len: 600 }, { hoop: 6 }, { round: true }, { capB: 44 }, { cl: 60, clB: 90 }, { rod: 40, cap: 64 }],
+		kit: ['blunt', 'tempered', 'riposte'],
+	},
+	longinus: {
+		build: drawnFork,
+		variants: [{}, { twist: 0 }, { wave: 10, twist: 0 }, { shaft: 22 }, { shaft: 8 }, { len: 460 }, { len: 650 }, { fork: 60 }, { fork: 110 }, { depth: 140 }, { depth: 230 }, { prong: 12 }, { prong: 24, fork: 90 }, { pom: 16 }, { sharp: true }],
+		kit: ['spear', 'vampiric', 'reckless'],
+	},
+	moonStick: {
+		build: drawnMoon,
+		variants: [{}, { W: 120, H: 100 }, { W: 180, H: 145 }, { grip: 24 }, { grip: 10 }, { len: 420 }, { len: 600 }, { collar: 15 }, { pom: 15 }, { collar: 60, pom: 44 }, { thick: 35 }, { thick: 60 }, { horn: 0.5 }, { horn: 0.75 }],
+		kit: ['staff', 'lucky', 'secondWind'],
+	},
+};
+
+for (const [key, n] of Object.entries(NEW)) {
+	const T = ODDITIES[key].outline;
+	test(`${key} is recognised however it is drawn`, () => {
+		for (const deg of [0, 30, 90, 135, 180, 200, 270]) assert.equal(matchOddity(rot(T, deg)), key, `turned ${deg}°`);
+		assert.equal(matchOddity(flip(T)), key, 'mirrored');
+		assert.equal(matchOddity(scale(T, 0.4)), key, 'small');
+		assert.equal(matchOddity(scale(T, 1.8)), key, 'big');
+		assert.equal(matchOddity(shift(S.resample(T, 160, true), 37)), key, 'started elsewhere');
+		for (const a of [2, 3, 4]) assert.equal(matchOddity(rot(wobble(T, a), 50)), key, `shaky (${a})`);
+	});
+	test(`plainly drawn ${key} variants unlock it`, () => {
+		assert.ok(n.variants.length >= 12);
+		const missed = [];
+		for (const v of n.variants) for (const a of [0, 3]) {
+			const p = rot(a ? wobble(n.build(v), a) : n.build(v), 25);
+			if (matchOddity(p) !== key) missed.push(`${JSON.stringify(v)} shaky ${a}: ${matchOddity(p)}`);
+		}
+		assert.deepEqual(missed, []);
+	});
+	test(`${key} comes ready: its fixed kit can fight`, () => {
+		const o = ODDITIES[key];
+		const w = R.weaponFromOutline(o.outline, { x: 196, y: 495 }, { ...o.weapon, name: o.name, sheet: P.SHEET, oddity: key });
+		assert.deepEqual([w.type, w.trait, w.blessing], n.kit);
+		assert.equal(w.rarity, 'legendary');
+		const r = R.simulate(w, R.presetWeapon('sword', R.makeRng(2)), 5);
+		assert.ok(r.time > 0 && r.winner >= 0);
+	});
+}
+
+test('every hinted relic has four lines, and every signature verb and name has words', () => {
+	for (const [k, o] of Object.entries(ODDITIES)) {
+		assert.equal(o.hints?.length, 4, k);
+		for (const h of o.hints) assert.ok(STRINGS_SRC.includes(`'${h}': ['`), h);
+		assert.ok(STRINGS_SRC.includes(`'${o.signature.verb}': '`), o.signature.verb);
+		assert.ok(STRINGS_SRC.includes(`${k}: '`), `${k} name`);
+	}
+});
+
+test('no relic is taken for another', () => {
+	for (const [k, o] of Object.entries(ODDITIES)) for (const deg of [0, 90, 180]) for (const a of [0, 3]) {
+		const p = rot(a ? wobble(o.outline, a) : o.outline, deg);
+		assert.equal(matchOddity(p), k, `${k} at ${deg}° shaky ${a}`);
+		assert.equal(nearOddity(p), null, `${k} hints`);
+	}
+});
+
+test('lookalikes never unlock a relic, and ordinary shapes never hint at any', () => {
+	const poly = (a) => a.map(([x, y]) => ({ x, y }));
+	const both = (half) => poly([...half.map(([x, y]) => [196 + x, y]), ...half.map(([x, y]) => [196 - x, y]).reverse()]);
+	const look = {
+		plainStaff: both([[11, 60], [11, 580]]),
+		oneHeadedMace: both([[35, 60], [35, 150], [10, 155], [10, 560]]),
+		hammer: both([[80, 80], [80, 170], [12, 171], [12, 560]]),
+		barbell: both([[55, 70], [60, 100], [55, 140], [10, 145], [10, 495], [55, 500], [60, 540], [55, 570]]),
+		bone: drawnRod({ cap: 25 }),
+		trident: poly([[140, 60], [156, 60], [158, 200], [188, 200], [188, 50], [204, 50], [204, 200], [234, 200], [236, 60], [252, 60], [250, 225], [202, 228], [202, 570], [190, 570], [190, 228], [142, 225]]),
+		notchedWrench: poly([[170, 60], [186, 60], [186, 100], [206, 100], [206, 60], [222, 60], [222, 130], [203, 145], [203, 560], [189, 560], [189, 145], [170, 130]]),
+		doubleAxe: both([[8, 85], [80, 60], [95, 120], [80, 180], [8, 160], [8, 560]]),
+		anchor: poly([[189, 60], [203, 60], [203, 500], [250, 480], [262, 420], [275, 500], [230, 555], [196, 570], [162, 555], [117, 500], [130, 420], [142, 480], [189, 500]]),
+		broadPointed: P.profile(200, [{ y: 540, l: 4 }, { y: 450, l: 4 }, { y: 447, l: 40 }, { y: 423, l: 40 }, { y: 420, l: 35 }, { y: 120, l: 35 }, { y: 60, l: 0 }]),
+		cleaver: P.profile(200, [{ y: 540, l: 4 }, { y: 440, l: 4 }, { y: 437, l: 36 }, { y: 100, l: 36 }, { y: 96, l: 0 }]),
+	};
+	for (const [k, f] of Object.entries(P)) if (/Outline$/.test(k)) look[k] = f();
+	const bad = [];
+	for (const [k, o] of Object.entries(look)) for (const deg of [0, 45, 90, 180]) for (const a of [0, 3, 4]) {
+		const p = rot(a ? wobble(o, a) : o, deg), m = matchOddity(p);
+		if (m) bad.push(`${k} ${deg}° shaky ${a} unlocks ${m}`);
+		// The made-up lookalikes may be hinted at; the presets and plain blades never.
+		if ((/Outline$/.test(k) || ['plainStaff', 'broadPointed', 'cleaver'].includes(k)) && nearOddity(p)) bad.push(`${k} ${deg}° shaky ${a} hints ${nearOddity(p)}`);
+	}
+	assert.deepEqual(bad, []);
+});
+
+test('near misses of the newer relics and the Buster only hint, unless it is owned', () => {
+	const slab = (cut) => P.profile(200, [{ y: 546, l: 14 }, { y: 446, l: 14 }, { y: 445.9, l: 40 }, { y: 440, l: 40 }, { y: 439.9, l: 34 }, { y: 110, l: 34 }, { y: 60, l: 34, r: -34 + 68 - cut }]);
+	for (const [name, p, key] of [
+		['caps a little slight', drawnRod({ cap: 28 }), 'ruyi'],
+		['prongs too shallow', drawnFork({ depth: 80, fork: 60 }), 'longinus'],
+		['a shallow crescent', drawnMoon({ H: 60, thick: 30 }), 'moonStick'],
+		['a tip barely clipped', slab(28), 'buster'],
+	]) {
+		assert.equal(matchOddity(p), null, name);
+		assert.equal(nearOddity(p), key, name);
+		assert.equal(nearOddity(p, (k) => k === key), null, `${name}, owned`);
+	}
 });
 
 console.log(process.exitCode ? `${passed} passed, some failed` : `${passed} passed`);

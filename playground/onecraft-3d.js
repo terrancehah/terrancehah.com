@@ -9,6 +9,7 @@ import { TYPES, analyse, smooth, partBands, partAt, partOf, seamLine, cuttingEdg
 import { MATERIALS, TRAITS, WIELDERS } from './onecraft-rules.js';
 import { swordOutline } from './onecraft-presets.js';
 import { ODDITIES } from './onecraft-oddities.js';
+import { glassPanes } from './onecraft-cutin.js';
 
 const INK = 0x1b140f;
 const PAPER = 0xf1e6cf;
@@ -78,6 +79,143 @@ function disposeTree(root) {
 			}
 		}
 	});
+}
+
+// A flat inked band along a path: a coloured strip over a slightly wider dark
+// one. set() lays it out (width and the way across, per point), show() draws it
+// up to a share of its length.
+function ribbon(parent, n, colour, edge = 0.025, order = 9) {
+	const strips = [[INK, edge, order], [colour, 0, order + 1]].map(([tint, extra, at]) => {
+		const geo = new THREE.BufferGeometry();
+		geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 6), 3));
+		const ix = [];
+		for (let i = 0; i < n - 1; i++) ix.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+		geo.setIndex(ix);
+		const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: tint, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+		m.renderOrder = at;
+		m.frustumCulled = false;
+		return { m, extra };
+	});
+	const group = new THREE.Group();
+	for (const s of strips) group.add(s.m);
+	parent.add(group);
+	return {
+		group,
+		set(pts, width, across) {
+			for (const { m, extra } of strips) {
+				const a = m.geometry.attributes.position;
+				for (let i = 0; i < n; i++) {
+					const p = pts[Math.min(i, pts.length - 1)], f = i / (n - 1), x = across(i, f), w = width(f);
+					const h = w > 0.001 ? w / 2 + extra : 0;
+					a.setXYZ(i * 2, p.x - x.x * h, p.y - x.y * h, p.z - x.z * h);
+					a.setXYZ(i * 2 + 1, p.x + x.x * h, p.y + x.y * h, p.z + x.z * h);
+				}
+				a.needsUpdate = true;
+			}
+		},
+		show(k) { for (const { m } of strips) m.geometry.setDrawRange(0, Math.floor(clamp(k, 0, 1) * (n - 1)) * 6); },
+		fade(o) { for (const { m } of strips) m.material.opacity = o; group.visible = o > 0.01; },
+	};
+}
+
+// Ragnarok's ending: a stained-glass window (the cut-in's panes) laid on the
+// floor, which bursts upward as glass shards through a column of light.
+// follow() keeps it under the foe until the hit; step() draws it at time t.
+function glassWindow(parent, T) {
+	const R = 1.35, group = new THREE.Group(), from = T.fire + 0.15, white = new THREE.Color(0xffffff);
+	const flat = (geo, y, order, o) => {
+		const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, ...o }));
+		m.position.y = y;
+		m.renderOrder = order;
+		m.frustumCulled = false;
+		group.add(m);
+		return m;
+	};
+	// Vertex alpha, from each point's own position.
+	const faded = (geo, alpha) => {
+		const p = geo.attributes.position, a = new Float32Array(p.count * 4);
+		for (let i = 0; i < p.count; i++) a.set([1, 1, 1, alpha(p.getX(i), p.getY(i))], i * 4);
+		geo.setAttribute('color', new THREE.BufferAttribute(a, 4));
+		return geo;
+	};
+	// A dark pool under it, so the glass seems to glow, and the lead.
+	const pool = flat(faded(new THREE.RingGeometry(0, R * 1.6, 48, 5), (x, y) => clamp((R * 1.6 - Math.hypot(x, y)) / (R * 0.6), 0, 1)), 0.02, 2, { color: 0x101a3a, vertexColors: true });
+	const lead = flat(new THREE.CircleGeometry(R * 1.05, 64), 0.028, 3, { color: INK });
+	pool.rotation.x = lead.rotation.x = -Math.PI / 2;
+	// All the panes in one mesh, each a little short of its neighbours.
+	const panes = [], ix = [];
+	let n = 0;
+	for (const { pts, c, fill } of glassPanes()) {
+		const rgba = fill.match(/[\d.]+/g); // the face's clear tints: a pale glass here
+		const colour = fill[0] === '#' ? new THREE.Color(fill) : new THREE.Color(0xcfe9ff).lerp(new THREE.Color(`rgb(${rgba.slice(0, 3)})`), 0.45);
+		for (const tri of THREE.ShapeUtils.triangulateShape(pts.map(([x, y]) => new THREE.Vector2(x, y)), [])) ix.push(...tri.map((i) => n + i));
+		const out = Math.hypot(c[0], c[1]), a = out > 0.01 ? Math.atan2(c[1], c[0]) : rand(0, TAU), v = rand(0.3, 1.1);
+		panes.push({
+			at: n, colour, x: c[0] * R * 2, z: c[1] * R * 2, d: out * 2,
+			local: pts.map(([x, y]) => [(x - c[0]) * R * 2 * 0.94, (y - c[1]) * R * 2 * 0.94]),
+			vx: Math.cos(a) * v, vz: Math.sin(a) * v, vy: rand(2.2, 5), axis: new THREE.Vector3().randomDirection(), spin: rand(4, 10) * (Math.random() < 0.5 ? -1 : 1),
+		});
+		n += pts.length;
+	}
+	const sheet = (colour) => {
+		const geo = new THREE.BufferGeometry();
+		geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+		if (colour) geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+		geo.setIndex(ix);
+		return geo;
+	};
+	const glass = flat(sheet(true), 0.036, 4, { vertexColors: true });
+	const ink = flat(sheet(false), 0.036, 3, { color: INK }); // the shards' outline in flight
+	// The column of light: two open tubes, thinning to nothing at the top.
+	const beams = [[1.1, 0xcfe9ff, 0.5], [0.85, 0xffffff, 0.6]].map(([r, color, peak], i) => {
+		const geo = new THREE.CylinderGeometry(r, r, 5, 40, 8, true).translate(0, 2.5, 0);
+		const m = flat(faded(geo, (x, y) => Math.pow(clamp(1 - y / 5, 0, 1), 1.5)), 0.03, 10 + i * 0.5, { color, vertexColors: true });
+		return { m, peak };
+	});
+	parent.add(group);
+	const q = new THREE.Quaternion(), p = new THREE.Vector3(), tint = new THREE.Color();
+	return {
+		follow(at) { group.position.set(at.x, 0, at.z); },
+		step(t) {
+			const since = t - T.hit, tau = Math.max(0, since), u = tau / (T.end - T.hit);
+			const open = ease(clamp((t - from) / 0.32, 0, 1)), gone = 1 - clamp(tau / 0.3, 0, 1);
+			lead.scale.setScalar(Math.max(0.001, open));
+			lead.material.opacity = gone;
+			pool.material.opacity = 0.45 * open * gone;
+			glass.visible = t >= from;
+			ink.visible = since >= 0;
+			glass.renderOrder = since >= 0 ? 12.5 : 4; // flying: over the light
+			ink.renderOrder = since >= 0 ? 12 : 3;
+			const pos = glass.geometry.attributes.position, col = glass.geometry.attributes.color, rim = ink.geometry.attributes.position;
+			for (const s of panes) {
+				// Opening: out from the middle, with a slight overshoot.
+				const k = clamp((t - from - s.d * 0.22) / 0.18, 0, 1) - 1;
+				let size = 1 + 2.7 * k * k * k + 1.7 * k * k;
+				if (since >= 0) size = 1 - clamp((u - 0.7) / 0.3, 0, 1);
+				const way = tau - 0.35 * tau * tau; // slowing a little
+				q.setFromAxisAngle(s.axis, s.spin * tau);
+				// A ripple of white as the shots land.
+				const lit = since < 0 ? smoothstep(T.hit - 0.25, T.hit, t) * (0.3 + 0.2 * Math.sin(t * 30 - s.d * 8)) : 0.5 * Math.max(0, 1 - tau / 0.25);
+				tint.copy(s.colour).lerp(white, lit);
+				for (let i = 0; i < s.local.length; i++) {
+					const [x, z] = s.local[i];
+					for (const [to, grow] of [[pos, size], [rim, size * 1.16]]) {
+						p.set(x * grow, 0, z * grow).applyQuaternion(q);
+						to.setXYZ(s.at + i, p.x + s.x + s.vx * way, p.y + s.vy * way, p.z + s.z + s.vz * way);
+					}
+					col.setXYZ(s.at + i, tint.r, tint.g, tint.b);
+				}
+			}
+			pos.needsUpdate = col.needsUpdate = rim.needsUpdate = true;
+			// The light shoots up, then narrows away.
+			for (const { m, peak } of beams) {
+				m.visible = since >= 0 && since < 0.5;
+				const wide = 1 - 0.7 * smoothstep(0.1, 0.5, since);
+				m.scale.set(wide, clamp(since / 0.1, 0.001, 1), wide);
+				m.material.opacity = peak * (1 - smoothstep(0.2, 0.5, since));
+			}
+		},
+	};
 }
 
 // ------------------------------------------------------ weapon mesh -----
@@ -285,10 +423,11 @@ export function buildWeapon(record) {
 	// Its open windows, drawn in the outline's own sheet pixels.
 	const onSheet = (p) => { const [u, v] = sheetToLocal(a, p); return new THREE.Vector2(u / P, v / P); };
 	for (const w of relic?.windows || []) shape.holes.push(new THREE.Path(w.map(onSheet)));
-	const ex = type.blade ? EXTRUDE.blade : EXTRUDE.blunt;
+	// (thin: a relic whose round rods carry the body, so its outline stays flat.)
+	const ex = type.blade || relic?.thin ? EXTRUDE.blade : EXTRUDE.blunt;
 	let geo = new THREE.ExtrudeGeometry(shape, { ...ex, steps: 1, curveSegments: 1 });
 	geo.translate(0, 0, -ex.depth / 2);
-	const swell = HEAD_SWELL[record.type] ?? 1;
+	const swell = relic?.swell ?? (relic?.thin ? 1 : HEAD_SWELL[record.type] ?? 1);
 	if (swell !== 1) {
 		// Thicken everything past the head seam, the player's own seam, at
 		// whatever angle it was drawn. The flat faces are long triangles
@@ -803,7 +942,7 @@ function sprite(kind) {
 // belly, orange middle, yellow core); the rest are white/grey so a tint
 // colours them.
 const TAU = Math.PI * 2;
-const PIECE_VARIANTS = { fire: 4, ember: 2, smoke: 3, puff: 3, chip: 6, streak: 3, bubble: 3, pop: 1, goo: 3 };
+const PIECE_VARIANTS = { fire: 4, ember: 2, smoke: 3, puff: 3, chip: 6, streak: 3, bubble: 3, pop: 1, goo: 3, petal: 2, star: 1 };
 const PIECE_TEX = new Set(['flame-01', 'spark-01', 'star-04', 'star-06', 'flake', 'twirl-01', 'circle-01', 'smoke-04', 'zig', 'drop', 'trace-01']);
 const pieceName = (kind) => `p-${kind}-${Math.floor(Math.random() * PIECE_VARIANTS[kind])}`;
 function pieceTexture(kind, v) {
@@ -888,6 +1027,18 @@ function pieceTexture(kind, v) {
 		g.save(); path(); g.clip(); circle(-6, -8, 21); fill('#FFFFFF'); g.restore();
 		g.restore();
 		circle(-7, -5, 3.5); fill('#fff');
+	} else if (kind === 'petal') {
+		// A flower petal with a notch at its wide end.
+		const w = v ? 13 : 17;
+		g.beginPath(); g.moveTo(0, 25);
+		g.bezierCurveTo(-w, 10, -w - 4, -18, -5, -24); g.lineTo(0, -17); g.lineTo(5, -24);
+		g.bezierCurveTo(w + 4, -18, w, 10, 0, 25); g.closePath();
+		ink(6); fill('#FFFFFF');
+		g.beginPath(); g.moveTo(0, 18); g.quadraticCurveTo(3, 0, 0, -11); g.lineWidth = 2.5; g.strokeStyle = 'rgba(27,20,15,0.45)'; g.stroke();
+	} else if (kind === 'star') {
+		g.beginPath();
+		for (let i = 0; i < 10; i++) { const a = (i / 10) * TAU - TAU / 4, r = i % 2 ? 11 : 26; g.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
+		g.closePath(); ink(7); fill('#FFFFFF');
 	} else {
 		circle(0, 0, 20); ink(6); fill('#fff');
 	}
@@ -2540,36 +2691,72 @@ void main(){
 	gl_FragColor = vec4(vec3(1.0, 0.93, 0.7) * a, a);
 }`;
 
-// Petals tumbling down a relic scene's beam: flat ovals in two colours with
-// an ink outline, each turning as it falls and swaying across the light.
+// Pieces tumbling down a relic scene's beam, swaying across the light, in two
+// colours with an ink outline: petals (flat ovals that turn over as they fall)
+// or stars (slow to turn, twinkling, every third one with a tail of light).
 const RELIC_PETALS_FRAG = `
 uniform float uAspect, uImg, uTime, uW0, uW1;
 uniform vec2 uFrom, uTo;
+uniform float uCount, uSpeed, uStar;
 uniform vec3 uC1, uC2;
 varying vec2 vUv;
 vec2 cover(vec2 uv, float a, float img) {
 	return a > img ? vec2(uv.x, 0.5 + (uv.y - 0.5) * img / a) : vec2(0.5 + (uv.x - 0.5) * a / img, uv.y);
 }
 float hash(float n) { return fract(sin(n) * 43758.5453); }
+// Distance to a five-point star: r to its points, rf the inner corners' share.
+float star5(vec2 p, float r, float rf) {
+	const vec2 k1 = vec2(0.809016994, -0.587785252);
+	const vec2 k2 = vec2(-0.809016994, -0.587785252);
+	p.x = abs(p.x);
+	p -= 2.0 * max(dot(k1, p), 0.0) * k1;
+	p -= 2.0 * max(dot(k2, p), 0.0) * k2;
+	p.x = abs(p.x);
+	p.y -= r;
+	vec2 ba = rf * vec2(-k1.y, k1.x) - vec2(0.0, 1.0);
+	float h = clamp(dot(p, ba) / dot(ba, ba), 0.0, r);
+	return length(p - ba * h) * sign(p.y * ba.x - p.x * ba.y);
+}
 void main(){
 	vec2 p = cover(vUv, uAspect, uImg);
 	vec2 d = uTo - uFrom;
 	vec2 nrm = normalize(vec2(-d.y, d.x));
+	vec2 fall = normalize(d * vec2(uImg, 1.0));
 	vec4 col = vec4(0.0);
-	for (int i = 0; i < 9; i++) {
+	for (int i = 0; i < 28; i++) {
+		if (float(i) >= uCount) break;
 		float s = float(i) * 7.13;
-		float along = fract(hash(s) + uTime * (0.035 + 0.02 * hash(s + 1.0)));
+		float along = fract(hash(s) + uTime * (0.035 + 0.02 * hash(s + 1.0)) * uSpeed);
 		float hw = mix(uW0, uW1, along) * 0.5;
 		float across = (hash(s + 2.0) - 0.5) * hw * 1.4 + sin(uTime * 1.3 + s) * hw * 0.25;
 		vec2 c = uFrom + d * along + nrm * across;
 		// Square up the picture's space so a petal keeps its shape.
 		vec2 q = (p - c) * vec2(uImg, 1.0);
+		bool tail = uStar > 0.5 && mod(float(i), 3.0) < 0.5;
+		if (length(q) > (tail ? 0.065 : uStar > 0.5 ? 0.018 : 0.012)) continue; // nowhere near this one
+		float fade = smoothstep(0.0, 0.08, along) * (1.0 - smoothstep(0.85, 1.0, along));
+		vec3 c3 = hash(s + 4.0) > 0.5 ? uC1 : uC2;
+		if (uStar > 0.5) {
+			if (tail) {
+				float back = -dot(q, fall), k = 1.0 - back / 0.06;
+				if (back > 0.0 && k > 0.0) {
+					float a = 0.55 * k * (1.0 - smoothstep(0.0, 0.006 * k, length(q + fall * back))) * fade;
+					if (a > col.a) col = vec4(mix(c3, vec3(1.0), 0.4), a);
+				}
+			}
+			float size = 0.7 + 0.55 * hash(s + 5.0);
+			float ang = uTime * (0.4 + 0.33 * hash(s + 3.0)) + s;
+			q = mat2(cos(ang), -sin(ang), sin(ang), cos(ang)) * q;
+			// (A slightly smaller star grown outward, so the points are rounded.)
+			float e = star5(q, 0.0118 * size, 0.52) - 0.0012 * size;
+			float glint = 0.6 * pow(0.5 + 0.5 * sin(uTime * 3.0 + s * 5.0), 3.0);
+			if (e < 0.0) col = vec4(mix(mix(c3, vec3(1.0), glint), vec3(0.106, 0.078, 0.059), smoothstep(-0.0028 * size, -0.002 * size, e)), fade);
+			continue;
+		}
 		float ang = uTime * (1.2 + hash(s + 3.0)) + s;
 		q = mat2(cos(ang), -sin(ang), sin(ang), cos(ang)) * q;
 		float flip = 0.35 + 0.65 * abs(sin(uTime * 2.0 + s)); // it turns over as it falls
 		float r = length(q / vec2(0.011, 0.0055 * flip));
-		float fade = smoothstep(0.0, 0.08, along) * (1.0 - smoothstep(0.85, 1.0, along));
-		vec3 c3 = hash(s + 4.0) > 0.5 ? uC1 : uC2;
 		if (r < 1.0) col = vec4(mix(c3, vec3(0.106, 0.078, 0.059), smoothstep(0.62, 0.8, r)), fade);
 	}
 	gl_FragColor = col;
@@ -2591,7 +2778,7 @@ class RelicScene {
 			transparent: true, blending: THREE.AdditiveBlending,
 		});
 		this.petals = new THREE.ShaderMaterial({
-			uniforms: { ...this.rays.uniforms, uC1: { value: new THREE.Color() }, uC2: { value: new THREE.Color() } },
+			uniforms: { ...this.rays.uniforms, uC1: { value: new THREE.Color() }, uC2: { value: new THREE.Color() }, uCount: { value: 9 }, uSpeed: { value: 1 }, uStar: { value: 0 } },
 			vertexShader: BACKDROP_VERT, fragmentShader: RELIC_PETALS_FRAG, depthWrite: false, depthTest: false, transparent: true,
 		});
 		const petals = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.petals);
@@ -2608,7 +2795,8 @@ class RelicScene {
 		this.group.visible = false;
 		this.file = null;
 	}
-	// scene: an oddity's scene ({ image, aspect, rays }) or null to hide.
+	// scene: an oddity's scene ({ image, aspect, rays, petals, fall }) or null to
+	// hide. fall: what drops in those colours ({ kind: 'petal' | 'star', count, speed }).
 	// Resolves true once its picture is showing.
 	set(scene) {
 		if (!scene) { this.group.visible = false; this.file = null; return Promise.resolve(false); }
@@ -2620,6 +2808,10 @@ class RelicScene {
 		u.uW1.value = r.w1;
 		this.petals.visible = !!scene.petals;
 		if (scene.petals) { this.petals.uniforms.uC1.value.set(scene.petals[0]); this.petals.uniforms.uC2.value.set(scene.petals[1]); }
+		const fall = { kind: 'petal', count: 9, speed: 1, ...scene.fall }, p = this.petals.uniforms;
+		p.uCount.value = fall.count;
+		p.uSpeed.value = fall.speed;
+		p.uStar.value = fall.kind === 'star' ? 1 : 0;
 		if (this.file === scene.image && this.bg.uniforms.uTex.value) { this.group.visible = true; return Promise.resolve(true); }
 		this.file = scene.image;
 		return new Promise((resolve) => this.loader.load(new URL(`./onecraft-fx/${scene.image}`, import.meta.url).href, (tex) => {
@@ -5011,6 +5203,16 @@ function buildCloth(weapon) {
 	return cloth;
 }
 
+// How each newer move's blow reads in event(): its tint, how far the foe is
+// thrown, the shake and the hit-stop. soft: no starburst, jolt or flash.
+const MOVE_HIT = {
+	braver: { tint: '#6FE3B4', knock: 0.7, shake: 0.8, bias: [0.6, 1], stop: 0.35 },
+	pillar: { tint: '#F4C542', knock: 0, shake: 0.65, bias: [0.25, 1], stop: 0.45 },
+	lance: { tint: '#FF5A4A', knock: 0.2, shake: 0.3, bias: [1, 0.6], stop: 0.25 },
+	moon: { tint: '#F7A8C4', knock: 0, shake: 0.05, bias: [1, 1], stop: 0, soft: true },
+	light: { tint: '#CFE9FF', knock: 0.2, shake: 0.1, bias: [1, 1], stop: 0.2, soft: true }, // Ragnarok
+};
+
 export class ArenaView {
 	constructor() {
 		this.scene = new THREE.Scene();
@@ -5065,6 +5267,7 @@ export class ArenaView {
 	}
 
 	setFighters(recA, recB, fight, arena = null) {
+		this.clearCine(); // a move still playing puts everything back first
 		if (arena) this.setArena(arena);
 		for (const w of this.warriors) { this.scene.remove(w); disposeTree(w); }
 		for (const t of this.trails) { this.scene.remove(t.mesh); t.dispose(); }
@@ -5277,6 +5480,7 @@ export class ArenaView {
 			const target = 1 - e.by, s = st[target];
 			const dir = e.by === 0 ? 1 : -1;
 			const heavy = ['blunt', 'axe'].includes(this.types[e.by]) || e.crit;
+			const M = e.move ? MOVE_HIT[e.move] : null; // a newer signature move's blow
 			if (e.blocked) {
 				// A block: the blades ring off each other, both weapons jolt.
 				s.block = 0.45;
@@ -5293,27 +5497,28 @@ export class ArenaView {
 				// A clean hit: a white flash, a slash across the body, and
 				// the blow pushes them back.
 				s.flash = 1;
-				this.rigs?.[target]?.react(Math.random() < 0.5 ? 'Hit_A' : 'Hit_B');
+				if (!M?.soft) this.rigs?.[target]?.react(Math.random() < 0.5 ? 'Hit_A' : 'Hit_B');
 				s.flinch = e.crit ? 1 : 0.6;
 				s.spinHit = e.crit ? 0.6 * (Math.random() < 0.5 ? -1 : 1) : 0;
 				s.knock += dir * (e.crit ? 0.6 : heavy ? 0.38 : 0.24);
 				s.knock = clamp(s.knock, -0.9, 0.9);
+				if (M) { s.knock = dir * M.knock; s.spinHit = 0; }
 				this.popNumber(target, e.dmg, e.sig ? 'sig' : e.crit ? 'crit' : 'hit');
-				const at = this.ranged?.[e.by] || e.volley ? this.warriors[target].position.clone().setY(1.1) : this.strikePoint(e.by, target);
-				this.fx.hit(at, { crit: e.crit, blocked: false, heavy, colour: this.colours[e.by], dir });
+				const at = this.ranged?.[e.by] || e.volley || M ? this.warriors[target].position.clone().setY(1.1) : this.strikePoint(e.by, target);
+				if (!M?.soft) this.fx.hit(at, { crit: e.crit, blocked: false, heavy, colour: M?.tint || this.colours[e.by], dir });
 				const body = this.warriors[target].position.clone().setY(1.0);
 				body.z += 0.25;
-				if (!e.volley) this.fx.marks.slash(body, this.camera, e.crit ? '#FFD36A' : this.colours[e.by] || '#FFFFFF', e.crit ? 2.3 : 1.1);
+				if (!e.volley && !M) this.fx.marks.slash(body, this.camera, e.crit ? '#FFD36A' : this.colours[e.by] || '#FFFFFF', e.crit ? 2.3 : 1.1);
 				const F = HIT_FEEL[this.types[e.by]] || HIT_FEEL.sword;
 				const tx = this.warriors[target].position.x;
-				if (heavy || e.crit) this.fx.marks.ring(tx, Math.max(e.crit ? 1.8 : 0.9, this.types[e.by] === 'blunt' ? 1.7 : 0));
-				if (this.types[e.by] === 'blunt') {
+				if ((heavy || e.crit) && !M) this.fx.marks.ring(tx, Math.max(e.crit ? 1.8 : 0.9, this.types[e.by] === 'blunt' ? 1.7 : 0));
+				if (this.types[e.by] === 'blunt' && !M) {
 					// The floor takes the blow: an ink dust ring and puffs thrown out.
 					for (let k = 0; k < 4; k++) this.fx.dust(tx);
 					this.sprite(this.warriors[target].position.clone().setY(0.1), 'smoke-04', { n: 6, colour: '#D8C8A8', size: 0.7, life: 0.6, rise: 0.3, spread: 0.55, add: false });
 					s.dizzy = Math.max(s.dizzy, F.dizzy * (e.crit ? 1.3 : 1)); // longer dizzy stars
 				}
-				if (this.types[e.by] === 'wand') {
+				if (this.types[e.by] === 'wand' && !e.volley) {
 					// A ring of light round the target.
 					this.fx.marks.ring(tx, 1.3);
 					this.sprite(body, 'spark-01', { n: 10, colour: '#CFE9FF', size: 0.45, life: 0.45, rise: 0.2, spread: 0.5 });
@@ -5327,22 +5532,22 @@ export class ArenaView {
 					const healed = Math.round(e.dmg * this.fight.f[e.by].lifesteal);
 					if (healed > 0) this.popNumber(e.by, `+${healed}`, 'heal', 0.2);
 				}
-				if (e.crit) {
+				if (e.crit && !M?.soft) {
 					// A crit: a big white star, gold sparks everywhere, and the page flashes.
 					this.sprite(body, 'star-06', { colour: '#FFF6C0', size: 3.2, life: 0.35, rise: 0, spread: 0 });
-					this.sprite(body, 'star-04', { n: 10, colour: '#FFD36A', size: 0.45, life: 0.6, rise: 1.2, spread: 0.6 });
+					this.sprite(body, 'star-04', { n: 10, colour: M?.tint || '#FFD36A', size: 0.45, life: 0.6, rise: 1.2, spread: 0.6 });
 					this.onSound?.('flash');
 				}
-				if (e.sig) {
+				if (e.sig && !M?.soft) {
 					// A signature move: a gold shockwave, a second giant star, gold
 					// flames rising and sparks thrown wide. (A volley of light stays
 					// pale blue, with no flames.)
-					this.fx.marks.ring(this.warriors[target].position.x, 3);
-					this.sprite(body, 'star-06', { colour: e.volley ? '#CFE9FF' : '#FFD36A', size: 5, life: 0.5, rise: 0, spread: 0 });
-					if (!e.volley) this.sprite(body, 'flame-01', { n: 8, colour: '#FFC24A', size: 0.9, life: 0.7, rise: 1.6, spread: 0.7 });
-					this.sprite(body, 'spark-01', { n: 14, colour: e.volley ? '#CFE9FF' : '#FFF1B0', size: 0.5, life: 0.5, rise: 0.4, spread: 1.2 });
+					if (!M) this.fx.marks.ring(this.warriors[target].position.x, 3);
+					this.sprite(body, 'star-06', { colour: M?.tint || (e.volley ? '#CFE9FF' : '#FFD36A'), size: 5, life: 0.5, rise: 0, spread: 0 });
+					if (!e.volley && !M) this.sprite(body, 'flame-01', { n: 8, colour: '#FFC24A', size: 0.9, life: 0.7, rise: 1.6, spread: 0.7 });
+					this.sprite(body, 'spark-01', { n: 14, colour: M?.tint || (e.volley ? '#CFE9FF' : '#FFF1B0'), size: 0.5, life: 0.5, rise: 0.4, spread: 1.2 });
 				}
-				this.onSound?.(e.crit ? 'crit' : 'hit', { type: this.types[e.by], wood: this.woody[e.by], at });
+				this.onSound?.(e.crit && !M?.soft ? 'crit' : 'hit', { type: this.types[e.by], wood: this.woody[e.by], at });
 			}
 			if (!calm) {
 				const F = HIT_FEEL[this.types[e.by]] || HIT_FEEL.sword;
@@ -5366,6 +5571,12 @@ export class ArenaView {
 				}
 				// (Old: this.hitTL = F.tl.map((g) => ({ ...g }));)
 				if (e.sig) { this.shake = e.cin ? 0.42 : 0.34; this.punch = 2; }
+				if (M) {
+					this.shake = M.shake;
+					this.shakeBias = M.bias;
+					this.stop = M.stop;
+					if (M.soft) { this.punch = 0; this.roll = 0; }
+				}
 				// The finishing blow: a strong hit-stop, then slow motion and a tight
 				// punch-in on the pair (update / camUpdate run it on real time).
 				if (!e.blocked && this.fight.over && this.fight.f[target].hp <= 0 && !this.fin) {
@@ -5374,11 +5585,11 @@ export class ArenaView {
 				}
 				// The struck fighter stays on the blade, shaking, until the freeze ends (holdHit).
 				const at = this.warriors[target].position;
-				s.held = { x: at.x, z: at.z, t: 0, total: this.stop, amp: clamp(this.stop * 0.5, 0.035, 0.11) * (e.blocked ? 0.5 : 1), off: null };
+				s.held = M?.soft ? null : { x: at.x, z: at.z, t: 0, total: this.stop, amp: clamp(this.stop * 0.5, 0.035, 0.11) * (e.blocked ? 0.5 : 1), off: null };
 			}
 			this.beat?.(e.crit ? 'crit' : e.blocked ? 'block' : 'hit', target);
 		} else if (e.kind === 'shot') {
-			this.loose(e);
+			if (!this.sigShot(e.by)) this.loose(e);
 		} else if (e.kind === 'ko') {
 			this.onSound?.('ko', {});
 			this.beat?.('ko', e.winner);
@@ -6207,9 +6418,20 @@ export class ArenaView {
 	static CINE = { dive: 0.85, hit: 1.0, end: 1.35, peak: 1.8, rise: 0.5 };
 	// Relics with a move of their own, by signature name (a relic with no entry
 	// gets the plain leap and cut, CINE). 'volley': a rising flurry (to rise),
-	// a charge in the air (to fire), shots of light that all land by hit.
+	// a charge in the air (to fire), shots of light that all land by hit, where
+	// a stained-glass window under the foe bursts upward.
 	// cutIn: which close-up style plays (onecraft-cutin.js); none is the torn strip.
-	static CINES = { Ragnarok: { kind: 'volley', cutIn: 'glass', rise: 0.9, fire: 1.45, hit: 2.05, end: 2.7, peak: 1.7 } };
+	// 'braver': a stance, a great leap, a hang, a dive that splits the ground.
+	// 'pillar': the staff thrown up, silence, a giant one lands on the foe.
+	// 'lance': a thrown spear held by a barrier, then through it. 'moon': a
+	// slow turn, ribbons, light that closes round the foe. All in seconds.
+	static CINES = {
+		Ragnarok: { kind: 'volley', cutIn: 'glass', rise: 0.9, fire: 1.45, hit: 2.05, end: 2.7, peak: 1.7 },
+		Braver: { kind: 'braver', cutIn: 'steel', stance: 0.45, leap: 0.55, top: 0.92, hang: 1.12, hit: 1.24, wrench: 1.45, end: 1.75, peak: 3.1 },
+		'Sea Pillar': { kind: 'pillar', cutIn: 'scroll', spin: 0.12, toss: 0.45, gone: 0.62, fall: 1.53, hit: 1.65, shrink: 1.9, fly: 2.1, end: 2.4 },
+		Longinus: { kind: 'lance', cutIn: 'alert', draw: 0.45, stop: 0.65, crack: 1.2, hit: 1.32, gone: 1.55, end: 1.95 },
+		'Moon Healing Escalation': { kind: 'moon', cutIn: 'locket', arc: 1.2, send: 1.55, hit: 2.1, end: 2.6 },
+	};
 	cineT(c) { return ArenaView.CINES[c.e.sig] || ArenaView.CINE; }
 
 	// Fetches the baked eye strips for these rig keys (see bakeEyes at the end
@@ -6346,7 +6568,14 @@ export class ArenaView {
 	stepCine(dt) {
 		const c = this.cine, T = this.cineT(c);
 		c.t += dt;
-		if (T.kind === 'volley') return this.stepVolley(dt);
+		if (T.kind === 'volley') { this.cineStart(c, T); return this.stepVolley(dt); }
+		const move = { braver: this.stepBraver, pillar: this.stepPillar, lance: this.stepLance, moon: this.stepMoon }[T.kind];
+		if (move) {
+			this.cineStart(c, T);
+			move.call(this, c, T, dt);
+			if (c.t >= T.end) this.endCine(this.warriors[c.by]);
+			return;
+		}
 		const t = c.t;
 		const lift = t < T.dive ? ease(Math.min(1, t / T.rise)) * T.peak + (t > T.rise ? Math.sin((t - T.rise) * 9) * 0.06 : 0) : t < T.hit ? T.peak * (1 - easeIn((t - T.dive) / (T.hit - T.dive))) : 0;
 		c.y = lift;
@@ -6378,17 +6607,21 @@ export class ArenaView {
 	}
 	endCine(war) {
 		war.position.y = 0;
-		this.cine = null;
+		this.clearCine();
 		this.shot = { kind: 'wide', t: 0, dur: Infinity, side: 0, cut: false };
 	}
 	// The volley: three rising slashes, a hang drawing back while light gathers
-	// at the tip, then shots of light that curve out and home in on the foe.
+	// at the tip, then shots of light that curve out and home in on the foe,
+	// while a window lights up under it and bursts upward as they land.
 	stepVolley(dt) {
 		const c = this.cine, T = this.cineT(c), t = c.t;
 		const war = this.warriors[c.by], foe = this.warriors[1 - c.by];
 		const dir = c.by === 0 ? 1 : -1, s = this.state[1 - c.by];
 		const body = foe.position.clone().setY(1.1);
 		const each = T.rise / 3;
+		c.glass ||= glassWindow(c.props, T);
+		if (!c.hit) c.glass.follow(foe.position); // (the slashes nudge the foe)
+		c.glass.step(t);
 		c.trail = t < T.rise;
 		if (t < T.rise) {
 			// The flurry: one step up per slash.
@@ -6469,20 +6702,23 @@ export class ArenaView {
 		}
 		if (!c.hit && t >= T.hit) {
 			c.hit = true;
-			this.event({ ...c.e, cin: true, volley: true });
+			this.event({ ...c.e, cin: true, volley: true, move: 'light' });
+			// (A soft blow skips the body's reaction and the flash sound.)
+			this.rigs?.[1 - c.by]?.react('Hit_B');
+			this.onSound?.('flash');
 			for (const fn of c.after || []) fn(); // the KO the page held back
 			c.after = null;
 			this.sprite(body, 'star-06', { colour: '#FFFFFF', size: 4, life: 0.4, rise: 0, spread: 0 });
 			this.sprite(body, 'spark-01', { n: 16, colour: '#CFE9FF', size: 0.55, life: 0.55, rise: 0.8, spread: 1.4 });
-			this.sprite(foe.position.clone().setY(0.15), 'smoke-04', { n: 8, colour: '#DCE8F2', size: 1.1, life: 0.9, rise: 0.5, spread: 1, add: false });
-			this.fx.marks.ring(foe.position.x, 4.5);
-			s.knock += dir * 0.5;
-			s.flinch = 1;
-			this.shakeBias = [1, 1];
-			this.shake = 0.5;
-			this.roll = (Math.random() < 0.5 ? -1 : 1) * 0.07;
+			// Stars and streaks rising with the light.
+			for (let i = 0; i < 14; i++) {
+				const a = rand(0, TAU), r = rand(0.4, 1.2);
+				this.bit(new THREE.Vector3(foe.position.x + Math.cos(a) * r, rand(0.1, 0.6), foe.position.z + Math.sin(a) * r), i % 2 ? 'streak' : 'star', { size: rand(0.16, 0.32), life: rand(0.45, 0.65), v: new THREE.Vector3(0, rand(2, 4.5), 0), rot: i % 2 ? Math.PI / 2 : 0, drag: 0.8, s1: 0.3, tint: ['#CFE9FF', '#FFFFFF', '#F4C542'][i % 3] });
+			}
+			s.flinch = 0.6;
 		}
-		if (c.hit && !c.ring && t >= T.hit + 0.06) { c.ring = true; this.fx.marks.ring(foe.position.x, 7); }
+		// Lifted softly, and set down.
+		if (c.hit) foe.position.y = 0.4 * Math.sin(Math.PI * clamp((t - T.hit) / (T.end - 0.05 - T.hit), 0, 1));
 		if (t >= T.end) this.endCine(war);
 	}
 	// The leaper's pose: the jump scrubbed through the rise and hang, the
@@ -6490,6 +6726,7 @@ export class ArenaView {
 	cinePose(drv, c, rig) {
 		const T = this.cineT(c), v = chopVariant(drv.type);
 		if (T.kind === 'volley') return this.volleyPose(drv, c, rig, T, v);
+		if (T.kind) return this.movePose(drv, c, rig, T, v);
 		if (c.t < T.dive) {
 			const jump = rig.clips.Jump_Full_Short;
 			if (jump) return { ...drv, phase: 'idle', clip: 'Jump_Full_Short', clipTime: (c.t / T.dive) * jump.duration * 0.6 };
@@ -6523,17 +6760,629 @@ export class ArenaView {
 		if (!found) return { ...drv, phase: 'windup', t: clamp(t / T.fire, 0, 1), variant: v };
 		return { ...drv, won: false, phase: 'idle', clip, clipTime: at * found.duration }; // (a killing volley: no cheering until he has landed)
 	}
+	// ---- the newer signature moves ------------------------------------
+	// A staff relic's signature shot looses no bolt: the move is the shot. The
+	// sim counts a swing when the shot lands, so count the ones still in the air.
+	sigShot(by) {
+		const f = this.fight.f[by];
+		if (ArenaView.CINES[f.signature?.name]?.kind !== 'moon' || reducedMotion() || this.intro < 1 || !this.rigs?.[by]) return false;
+		const flying = (this.fight.shots || []).filter((s) => s.by === by).length;
+		return (f.swings + flying) % f.signature.every === 0;
+	}
+	// The first frame: where the two stand, and a group for all the move adds.
+	cineStart(c, T) {
+		if (c.props) return;
+		const war = this.warriors[c.by], foe = this.warriors[1 - c.by];
+		const dx = foe.position.x - war.position.x, dz = foe.position.z - war.position.z, gap = Math.hypot(dx, dz) || 1;
+		Object.assign(c, {
+			move: T.kind === 'volley' ? null : T.kind, props: new THREE.Group(), mats: [], done: {}, rot: this.weapons[c.by].rotation.clone(),
+			gap, dir: new THREE.Vector3(dx / gap, 0, dz / gap), from: war.position.clone().setY(0), to: foe.position.clone().setY(0),
+		});
+		this.scene.add(c.props);
+	}
+	// Undoes all a move added or changed, at its end or cut short.
+	clearCine() {
+		const c = this.cine;
+		if (!c) return;
+		this.cine = null;
+		const war = this.warriors[c.by], foe = this.warriors[1 - c.by], w = this.weapons[c.by];
+		if (war) war.position.y = 0;
+		if (!c.props) return;
+		if (foe) { foe.position.y = 0; foe.scale.set(1, 1, 1); }
+		if (w) { w.visible = true; w.rotation.copy(c.rot); }
+		this.scene.remove(c.props);
+		disposeTree(c.props);
+		for (const m of c.mats) m.dispose();
+	}
+	// True once, on the first frame at or past time t.
+	once(c, name, t) {
+		if (c.done[name] || c.t < t) return false;
+		return (c.done[name] = true);
+	}
+	// True every `every` seconds of the move, for steady trickles.
+	tick(c, name, every, dt) {
+		c.done[name] = (c.done[name] || 0) + dt;
+		if (c.done[name] < every) return false;
+		c.done[name] %= every;
+		return true;
+	}
+	// A piece, only while there is room for it.
+	bit(at, kind, o, cap = SPRITE_CAP.hard) {
+		if ((this.sprites?.length || 0) < cap) this.piece(at, kind, o);
+	}
+	// The one blow the fight sees.
+	cineBlow(c) {
+		c.hit = true;
+		this.event({ ...c.e, cin: true, move: c.move });
+		for (const fn of c.after || []) fn(); // the KO the page held back
+		c.after = null;
+	}
+	// The wielded weapon's look as a second object, sharing its geometry and
+	// materials (or one flat material, without the ink hull). The holder's
+	// origin is the weapon's middle, +Y its tip. A cloaked one stays cloaked.
+	ghostWeapon(c, flat = null) {
+		const w = this.weapons[c.by], skip = this.ambients?.[c.by]?.group;
+		const copy = (o) => {
+			let m;
+			if (o.isMesh) {
+				if (flat && o.material.side === THREE.BackSide) return null;
+				m = new THREE.Mesh(o.geometry, flat || o.material);
+				m.userData.shared = true;
+				m.renderOrder = o.renderOrder;
+			} else m = new THREE.Group();
+			m.position.copy(o.position);
+			m.quaternion.copy(o.quaternion);
+			m.scale.copy(o.scale);
+			for (const k of o.children) {
+				const x = k !== skip && k.visible && (k.isMesh || k.isGroup) ? copy(k) : null;
+				if (x) m.add(x);
+			}
+			return m;
+		};
+		w.updateWorldMatrix(true, false);
+		const s = w.getWorldScale(new THREE.Vector3()), ud = w.userData;
+		const body = copy(w), holder = new THREE.Group();
+		holder.userData.mid = ((ud.yMin + ud.tipY) / 2) * s.y; // grip to middle
+		holder.userData.half = ((ud.tipY - ud.yMin) / 2) * s.y;
+		body.position.set(0, -holder.userData.mid, 0);
+		body.quaternion.identity();
+		body.scale.copy(s);
+		holder.add(body);
+		c.props.add(holder);
+		return holder;
+	}
+	// Turns the held blade to c.aim.dir (world), c.aim.k of the way from the
+	// clip's own pose, its leading side to the foe.
+	aimWeapon(i, c) {
+		const w = this.weapons[i];
+		w.rotation.set(w.rotation.x, c.rot.y, c.rot.z);
+		if (c.aim.k <= 0 || !w.parent) return;
+		const up = new THREE.Vector3(0, 1, 0);
+		const yaw = new THREE.Quaternion().setFromAxisAngle(up, this.warriors[i].rotation.y + Math.PI + c.rot.y);
+		const want = new THREE.Quaternion().setFromUnitVectors(up, c.aim.dir).multiply(yaw);
+		w.parent.updateWorldMatrix(true, false);
+		w.quaternion.slerp(w.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(want), c.aim.k);
+	}
+	// Braver: a low stance in a mako aura, one great leap, a breath at the top
+	// with the blade straight up, and a dive whose cut splits the ground.
+	stepBraver(c, T, dt) {
+		const t = c.t, war = this.warriors[c.by], foe = this.warriors[1 - c.by];
+		const reach = Math.max(0, c.gap - 1.15); // he lands a sword's length short
+		const rise = clamp((t - T.leap) / (T.top - T.leap), 0, 1), dive = clamp((t - T.hang) / (T.hit - T.hang), 0, 1);
+		const heightAt = (k) => T.peak * (1 - easeIn(k)), advAt = (k) => reach * lerp(0.72, 1, k);
+		if (t < T.hang) {
+			c.y = T.peak * ease(rise);
+			c.adv = lerp(0.12 * reach * smoothstep(T.stance, T.leap, t), 0.72 * reach, rise);
+		} else if (t < T.wrench) {
+			c.y = heightAt(dive);
+			c.adv = advAt(dive);
+		} else {
+			// The blade comes free and he springs back.
+			const k = smoothstep(T.wrench + 0.08, T.end - 0.02, t);
+			c.y = Math.sin(k * Math.PI) * 0.45;
+			c.adv = reach * (1 - k);
+		}
+		// Where the blade points: radians from straight up, + toward the foe.
+		const aimAt = (a) => c.dir.clone().multiplyScalar(Math.sin(a)).setY(Math.cos(a));
+		const angle = t < T.leap ? -1.75 : t < T.hang ? lerp(-1.75, -0.08, ease(rise)) : t < T.wrench ? lerp(-0.08, 2.3, easeIn(dive)) : lerp(2.3, 0.5, ease((t - T.wrench) / 0.15));
+		c.aim = { dir: aimAt(angle), k: ease(clamp(t / 0.18, 0, 1)) * (1 - smoothstep(T.wrench + 0.1, T.end - 0.05, t)) };
+		c.trail = t >= T.leap && t < T.hit + 0.04;
+		if (this.once(c, 'draw', 0)) this.onSound?.('swing', { type: this.types[c.by] });
+		if (this.once(c, 'leap', T.leap)) {
+			this.onSound?.('swing', { type: this.types[c.by] });
+			this.sprite(c.from.clone().setY(0.1), 'smoke-04', { n: 5, colour: '#D9C7A0', size: 0.8, life: 0.6, rise: 0.3, spread: 0.5 });
+		}
+		// The aura: tongues of green climbing him, motes, stones off the ground.
+		if (t < T.leap && this.tick(c, 'aura', 0.035, dt)) {
+			const greens = ['#6FE3B4', '#2E9E7A', '#6FE3B4', '#EFFFF8'];
+			for (let i = 0; i < 3; i++) {
+				const a = rand(0, TAU), r = rand(0.25, 0.65);
+				this.bit(war.position.clone().add(new THREE.Vector3(Math.cos(a) * r, rand(0.1, 0.9), Math.sin(a) * r)), 'goo', { size: rand(0.2, 0.42), life: rand(0.3, 0.5), v: new THREE.Vector3(0, rand(1.2, 2.6), 0), rot: rand(-0.2, 0.2), s1: 0.25, flick: true, tint: greens[Math.floor(Math.random() * 4)] });
+			}
+			const a = rand(0, TAU), r = rand(0.4, 1.3);
+			this.bit(war.position.clone().add(new THREE.Vector3(Math.cos(a) * r, 0.1, Math.sin(a) * r)), 'chip', { size: rand(0.12, 0.24), life: 0.55, v: new THREE.Vector3(0, rand(0.5, 1.3), 0), spin: rand(-4, 4), tint: '#8A7A66' });
+			this.bit(war.position.clone().add(new THREE.Vector3(rand(-0.6, 0.6), rand(0.2, 1.4), rand(-0.4, 0.4))), 'streak', { size: rand(0.14, 0.24), life: 0.35, v: new THREE.Vector3(0, rand(2, 3), 0), rot: Math.PI / 2, tint: '#EFFFF8' });
+		}
+		// The green streak behind the blade.
+		if (t >= T.leap) {
+			const tip = this.tipOf(c.by), eye = this.camera.position.clone().sub(tip).normalize();
+			if (!c.streak) { c.streak = ribbon(c.props, 12, 0x6fe3b4); c.path = []; }
+			c.path.push(tip);
+			while (c.path.length > 12) c.path.shift();
+			const side = new THREE.Vector3();
+			c.streak.set(c.path, (f) => 0.24 * f, (i) => side.subVectors(c.path[Math.min(i + 1, c.path.length - 1)], c.path[Math.max(0, Math.min(i, c.path.length - 1) - 1)]).cross(eye).normalize());
+			c.streak.fade(1 - smoothstep(T.hit + 0.02, T.hit + 0.18, t));
+		}
+		// The breath at the top: everything is drawn into the blade.
+		if (t >= T.top && t < T.hang && this.tick(c, 'suck', 0.03, dt)) {
+			const mid = this.tipOf(c.by, 0.7);
+			for (let i = 0; i < 3; i++) {
+				const from = new THREE.Vector3().randomDirection().multiplyScalar(rand(0.8, 1.4)).add(mid);
+				const life = rand(0.14, 0.2);
+				this.bit(from, 'streak', { size: rand(0.16, 0.3), life, v: mid.clone().sub(from).divideScalar(life), face: true, s1: 0.4, tint: i ? '#6FE3B4' : '#EFFFF8' }, SPRITE_CAP.soft);
+			}
+		}
+		// Afterimages of the blade down the dive (flat green silhouettes).
+		if (this.once(c, 'ghosts', T.hang)) {
+			this.onSound?.('swing', { type: this.types[c.by] });
+			c.ghosts = [0.05, 0.25, 0.45, 0.7].map((k) => {
+				const mat = new THREE.MeshBasicMaterial({ color: 0x2e9e7a, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
+				c.mats.push(mat);
+				const g = this.ghostWeapon(c, mat), dir = aimAt(lerp(-0.08, 2.3, easeIn(k)));
+				g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+				g.position.copy(c.from).addScaledVector(c.dir, advAt(k)).addScaledVector(dir, g.userData.mid);
+				g.position.y += heightAt(k) + 1.1;
+				return { g, mat, k, at: T.hang + k * (T.hit - T.hang) };
+			});
+		}
+		for (const a of c.ghosts || []) {
+			a.mat.opacity = t < a.at ? 0 : 0.55 * (1 - clamp((t - a.at) / 0.3, 0, 1));
+			a.g.visible = a.mat.opacity > 0.01;
+		}
+		if (!c.hit && t >= T.hit) this.splitGround(c, foe);
+		if (c.crack) {
+			const k = t - T.hit;
+			for (const r of c.crack) r.show(k / 0.14);
+			c.crack[1].fade(1 - smoothstep(0.2, 0.42, k));
+			c.crack[0].fade(1 - smoothstep(T.end - T.hit - 0.15, T.end - T.hit, k));
+			for (const s of c.slabs) {
+				const up = ease(clamp((k - s.wait) / 0.1, 0, 1)) * (1 - easeIn(clamp((t - (T.end - 0.2)) / 0.2, 0, 1)));
+				s.m.scale.setScalar(Math.max(0.001, up));
+				s.m.position.y = 0.11 * up;
+				s.m.quaternion.setFromAxisAngle(s.axis, s.tilt * up);
+			}
+			// Driven down, then he comes back up.
+			foe.scale.set(1, 1 - 0.3 * Math.max(0, 1 - k / 0.25), 1);
+			if (k < 0.3 && this.tick(c, 'seep', 0.04, dt)) {
+				const p = c.cracks[Math.floor(rand(0, c.cracks.length))];
+				this.bit(p, 'streak', { size: rand(0.2, 0.4), life: rand(0.25, 0.4), v: new THREE.Vector3(rand(-0.2, 0.2), rand(2, 3.6), 0), rot: Math.PI / 2, s1: 0.3, tint: Math.random() < 0.7 ? '#6FE3B4' : '#EFFFF8' });
+			}
+		}
+	}
+	// Braver's blow: the crack runs from the blade past the foe, slabs tip up on
+	// both sides, dust, and a few yellow petals drifting down.
+	splitGround(c, foe) {
+		const T = this.cineT(c);
+		c.y = 0;
+		const start = c.from.clone().addScaledVector(c.dir, Math.max(0, c.gap - 1.15) + 0.6);
+		const length = c.to.clone().addScaledVector(c.dir, 2).sub(start).dot(c.dir);
+		const side = new THREE.Vector3(-c.dir.z, 0, c.dir.x);
+		const n = 14;
+		c.cracks = Array.from({ length: n }, (_, i) => start.clone().addScaledVector(c.dir, (length * i) / (n - 1)).addScaledVector(side, i ? (i % 2 ? 1 : -1) * rand(0.07, 0.24) : 0).setY(0.025));
+		c.crack = [ribbon(c.props, n, INK, 0.02, 2), ribbon(c.props, n, 0x6fe3b4, 0.02, 4)];
+		c.crack[0].set(c.cracks, (f) => 0.55 * (1 - f * 0.85), () => side);
+		c.crack[1].set(c.cracks.map((p) => p.clone().setY(0.035)), (f) => 0.2 * (1 - f * 0.9), () => side);
+		const geo = new THREE.BoxGeometry(0.42, 0.14, 0.3);
+		const earth = [toon({ color: 0xc9a46a }), toon({ color: 0x8a6a48 })];
+		c.slabs = [];
+		for (let i = 1; i < n - 1; i += 2) for (const s of [-1, 1]) {
+			const m = inked(geo, earth[(i + s + 1) % 2], 0.022);
+			m.position.copy(c.cracks[i]).addScaledVector(side, s * rand(0.3, 0.5));
+			m.scale.setScalar(0.001);
+			c.props.add(m);
+			c.slabs.push({ m, wait: (i / n) * 0.14, axis: c.dir.clone(), tilt: -s * rand(0.45, 0.85) });
+		}
+		for (let i = 0; i < n; i += 2) {
+			this.sprite(c.cracks[i], 'smoke-04', { n: 2, colour: '#D9C7A0', size: 0.8, life: 0.8, rise: 0.5, spread: 0.35 });
+			this.sprite(c.cracks[i], 'trace-01', { n: 2, colour: '#8A7A66', size: 0.5, life: 0.7, rise: 2.4, spread: 0.3 });
+		}
+		for (let i = 0; i < 14; i++) {
+			const at = c.to.clone().add(new THREE.Vector3(rand(-1.6, 1.6), rand(1.2, 2.6), rand(-0.6, 0.9)));
+			this.bit(at, 'petal', { size: rand(0.14, 0.24), life: rand(1.2, 1.8), v: new THREE.Vector3(rand(-0.2, 0.2), rand(-0.7, -0.3), 0), spin: rand(-3, 3), sway: { a: 0.6, f: rand(3, 5) }, tint: '#F4C542' });
+		}
+		this.cineBlow(c); // (after the ground's own pieces, so phones keep those)
+		this.fx.marks.ring(foe.position.x, 3.6, foe.position.z);
+		this.shove(1 - c.by, 1.2, { out: 0.08, hold: T.wrench - T.hit, back: 0.45, lean: 0.35 }); // thrown back hard
+		this.roll = (Math.random() < 0.5 ? -1 : 1) * 0.09;
+	}
+	// Sea Pillar: feet planted, the staff spun once and hurled out of frame, a
+	// silence with a growing shadow, then his staff comes down the size of a
+	// pillar. He never leaves the ground or goes near the foe.
+	stepPillar(c, T, dt) {
+		const t = c.t, war = this.warriors[c.by], foe = this.warriors[1 - c.by], w = this.weapons[c.by];
+		const H = 13, R = clamp(c.gap + 0.2, 1.1, 1.3); // cap radius
+		c.y = 0;
+		c.adv = -0.8 * ease(clamp(t / 0.3, 0, 1)) * (1 - smoothstep(T.fly, T.end - 0.05, t));
+		if (this.once(c, 'spin', T.spin)) {
+			c.staff = this.ghostWeapon(c);
+			c.hand = this.tipOf(c.by, 0).addScaledVector(c.dir, 0.25);
+			c.hand.y = Math.max(c.hand.y, c.staff.userData.half + 0.1);
+			w.visible = false;
+			this.onSound?.('swing', { type: this.types[c.by] });
+		}
+		if (c.staff && !c.done.thrown) {
+			const spin = ease(clamp((t - T.spin) / (T.toss - T.spin), 0, 1)), up = clamp((t - T.toss) / (T.gone - T.toss), 0, 1);
+			c.staff.position.copy(c.hand);
+			c.staff.position.y += 14 * easeIn(up);
+			c.staff.rotation.set(0, 0, -Math.sign(c.dir.x || 1) * TAU * spin);
+			if (this.once(c, 'thrown', T.gone)) c.staff.visible = false;
+		}
+		if (this.once(c, 'toss', T.toss)) this.onSound?.('swing', { type: this.types[c.by] });
+		// The silence: only the shadow, falling specks, and the foe looking up.
+		if (this.once(c, 'shadow', T.gone)) {
+			c.shadow = new THREE.Mesh(new THREE.CircleGeometry(1, 32), new THREE.MeshBasicMaterial({ color: INK, transparent: true, opacity: 0.2, depthWrite: false }));
+			c.shadow.rotation.x = -Math.PI / 2;
+			c.shadow.position.copy(c.to).setY(0.02);
+			c.props.add(c.shadow);
+		}
+		if (c.shadow) {
+			const k = clamp((t - T.gone) / (T.hit - T.gone), 0, 1);
+			c.shadow.scale.setScalar(lerp(0.2, R * 1.2, easeIn(k)));
+			c.shadow.material.opacity = 0.2 + 0.35 * k;
+			c.shadow.visible = t < T.shrink;
+		}
+		if (t >= T.gone && t < T.fall && this.tick(c, 'speck', 0.07, dt)) {
+			this.bit(c.to.clone().add(new THREE.Vector3(rand(-1.2, 1.2), rand(2.2, 3.2), rand(-0.4, 0.6))), 'star', { size: rand(0.08, 0.15), life: 0.9, v: new THREE.Vector3(0, -1.1, 0), spin: rand(-3, 3), tint: '#F4C542' }, SPRITE_CAP.soft);
+		}
+		c.tilt = t < T.hit ? 0.17 * ease(clamp((t - T.gone - 0.3) / 0.25, 0, 1)) : 0;
+		if (this.once(c, 'pillar', T.fall)) {
+			const red = toon({ color: 0xb3261e }), gold = toon({ color: 0xf4c542 }), pale = toon({ color: 0xf6de8a }), dark = toon({ color: 0x93691a });
+			c.pillar = new THREE.Group();
+			// (y from the bottom end; the group's origin is the pillar's middle.)
+			const part = (r, h, y, mat) => { const m = inked(new THREE.CylinderGeometry(r, r, h, 24), mat, 0.045); m.position.y = y - H / 2; c.pillar.add(m); };
+			part(R * 0.74, H - 2.6, H / 2, red);
+			for (const [y, s] of [[0, 1], [H, -1]]) {
+				part(R * 0.9, 1.4, y + s * 0.7, gold);
+				part(R, 0.22, y + s * 0.11, gold);
+				part(R * 0.93, 0.12, y + s * 0.55, dark);
+				part(R * 0.93, 0.12, y + s * 0.85, dark);
+				part(R, 0.3, y + s * 1.4, pale);
+			}
+			c.pillar.position.copy(c.to);
+			c.props.add(c.pillar);
+		}
+		if (c.pillar) {
+			const fall = clamp((t - T.fall) / (T.hit - T.fall), 0, 1);
+			c.pillar.position.copy(c.to);
+			c.pillar.position.y = H / 2 + 12 * (1 - easeIn(fall));
+			if (t >= T.shrink) {
+				// Back down to a staff, then home to his hand.
+				const len = c.staff.userData.half * 2, small = ease((t - T.shrink) / (T.fly - T.shrink)), home = smoothstep(T.fly, T.end - 0.06, t);
+				c.pillar.scale.set(lerp(1, 0.06 / R, small), lerp(1, len / H, small), lerp(1, 0.06 / R, small));
+				c.pillar.position.y = lerp(H / 2, len / 2, small);
+				c.pillar.position.lerp(this.tipOf(c.by, 0).setY(c.hand.y), home);
+				c.pillar.position.y += Math.sin(home * Math.PI) * 1.2;
+				if (t >= T.end - 0.06) { c.pillar.visible = false; w.visible = true; }
+			}
+		}
+		if (!c.hit && t >= T.hit) {
+			c.pillar.position.y = H / 2;
+			this.fx.marks.ring(c.to.x, 3.4, c.to.z);
+			for (let i = 0; i < 18; i++) {
+				const a = (i / 18) * TAU, out = new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
+				const at = c.to.clone().addScaledVector(out, R).setY(0.2);
+				this.bit(at, 'chip', { size: rand(0.18, 0.34), life: rand(0.5, 0.8), v: out.clone().multiplyScalar(rand(2, 4)).setY(rand(2, 4.5)), grav: -9, spin: rand(-10, 10), tint: '#C9A46A' });
+				this.bit(at, 'puff', { size: rand(0.6, 1.1), life: rand(0.7, 1.1), v: out.clone().multiplyScalar(rand(1.6, 3)).setY(rand(0.1, 0.5)), drag: 1.6, s0: 0.5, s1: 1.4, tint: '#EBDDBB' });
+			}
+			// Curls of cloud winding out from its foot.
+			for (let i = 0; i < 8; i++) this.bit(c.to.clone().setY(rand(0.3, 1)), 'puff', { size: rand(0.35, 0.6), life: rand(0.6, 0.9), v: new THREE.Vector3(0, rand(0.3, 0.9), 0), orbit: { c: c.to, r: R + rand(0.2, 0.7), a: (i / 8) * TAU, w: 3.5 }, s0: 0.5, s1: 1.2, tint: '#FFF3C4' });
+			this.cineBlow(c); // (after the dust, so phones keep it)
+			this.roll = 0;
+		}
+		if (c.hit && this.once(c, 'ring2', T.hit + 0.06)) this.fx.marks.ring(c.to.x, 5.5, c.to.z);
+		if (c.hit) {
+			// Squashed flat under it, and he pops back once it has gone.
+			const k = clamp((t - T.shrink - 0.12) / 0.3, 0, 1);
+			foe.scale.set(lerp(1.35, 1, k), lerp(0.2, 1, k) + Math.sin(k * Math.PI) * 0.22, lerp(1.35, 1, k));
+		}
+	}
+	// Longinus: a javelin throw that stops dead on a barrier of octagons, grinds,
+	// breaks it, goes clean through the foe, and drops back from the sky.
+	stepLance(c, T, dt) {
+		const t = c.t, war = this.warriors[c.by], w = this.weapons[c.by];
+		const UP = new THREE.Vector3(0, 1, 0);
+		c.y = 0;
+		c.adv = -0.6 * ease(clamp(t / 0.35, 0, 1)) * (1 - smoothstep(T.gone, T.end - 0.1, t));
+		const chest = c.to.clone().setY(1.15);
+		const shoulder = c.from.clone().addScaledVector(c.dir, -0.75).setY(1.75);
+		const aim = chest.clone().sub(shoulder).normalize();
+		const wall = chest.clone().addScaledVector(aim, -0.75); // where the tip is held
+		if (this.once(c, 'draw', 0.12)) {
+			c.lance = this.ghostWeapon(c);
+			w.visible = false;
+			this.onSound?.('swing', { type: this.types[c.by] });
+		}
+		if (this.once(c, 'throw', T.draw)) this.onSound?.('dodge', { type: this.types[c.by] });
+		if (c.lance && t < T.gone) {
+			const half = c.lance.userData.half;
+			const held = shoulder.clone().addScaledVector(aim, -0.35 * ease(clamp((t - 0.12) / (T.draw - 0.2), 0, 1)));
+			let at = held;
+			if (t >= T.draw && t < T.stop) at = held.lerp(wall.clone().addScaledVector(aim, -half), easeIn((t - T.draw) / (T.stop - T.draw)));
+			else if (t >= T.stop && t < T.crack) {
+				const k = (t - T.stop) / (T.crack - T.stop);
+				at = wall.clone().addScaledVector(aim, -half + 0.1 * k).add(new THREE.Vector3(0, rand(-0.022, 0.022), rand(-0.022, 0.022)));
+			} else if (t >= T.crack) at = wall.clone().addScaledVector(aim, -half + 0.1 + 8 * easeIn((t - T.crack) / (T.gone - T.crack)));
+			c.lance.position.copy(at);
+			c.lance.quaternion.setFromUnitVectors(UP, aim).multiply(new THREE.Quaternion().setFromAxisAngle(UP, t < T.draw ? 0 : t * 24));
+		}
+		if (this.once(c, 'wall', T.stop)) {
+			this.onSound?.('block', { type: this.types[c.by], foe: this.types[1 - c.by], at: wall });
+			this.shake = 0.15;
+			this.shakeBias = [1, 1];
+			// Octagons facing the throw, turned a little so the camera sees them.
+			const face = aim.clone().negate().add(new THREE.Vector3(0, 0, 0.9)).normalize();
+			const flat = (colour) => new THREE.MeshBasicMaterial({ color: colour, side: THREE.DoubleSide, transparent: true, depthWrite: false });
+			const orange = flat(0xff8a1e), ink = flat(INK);
+			c.rings = [0, 1, 2, 3].map((i) => {
+				const r = 0.28 + i * 0.3, g = new THREE.Group();
+				const under = new THREE.Mesh(new THREE.RingGeometry(r - 0.11, r + 0.03, 8, 1, TAU / 16), ink);
+				const over = new THREE.Mesh(new THREE.RingGeometry(r - 0.075, r - 0.005, 8, 1, TAU / 16), orange);
+				under.renderOrder = 8;
+				over.renderOrder = 9;
+				g.add(under, over);
+				g.position.copy(wall).addScaledVector(aim, 0.03 * i);
+				g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), face);
+				c.props.add(g);
+				return { g, r, at: T.stop + i * 0.08 };
+			});
+			c.face = face;
+		}
+		// The rings ripple out from the tip; a slow pulse of size, no flashing.
+		for (const ring of c.rings || []) {
+			const k = ease(clamp((t - ring.at) / 0.16, 0, 1));
+			ring.g.visible = t >= ring.at && t < T.crack;
+			ring.g.scale.setScalar(Math.max(0.01, k * (1 + 0.07 * Math.sin((t - ring.at) * 15))));
+		}
+		if (t >= T.stop && t < T.crack && this.tick(c, 'spark', 0.045, dt)) {
+			for (let i = 0; i < 2; i++) {
+				const a = rand(0, TAU), sp = rand(2, 4);
+				this.bit(wall, 'streak', { size: rand(0.2, 0.4), life: rand(0.18, 0.3), v: new THREE.Vector3(Math.cos(a) * sp * 0.6 - aim.x, Math.sin(a) * sp, rand(-0.5, 0.5)), face: true, s1: 0.3, tint: i ? '#FFD36A' : '#FF8A1E' });
+			}
+		}
+		if (this.once(c, 'shatter', T.crack)) {
+			this.onSound?.('parry', { type: this.types[c.by], foe: this.types[1 - c.by], at: wall });
+			const tri = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0.19, 0, -0.13, -0.1, 0, 0.15, -0.06, 0], 3));
+			const orange = new THREE.MeshBasicMaterial({ color: 0xff8a1e, side: THREE.DoubleSide, transparent: true, depthWrite: false });
+			const ink = new THREE.MeshBasicMaterial({ color: INK, side: THREE.DoubleSide, transparent: true, depthWrite: false });
+			const right = new THREE.Vector3().crossVectors(UP, c.face).normalize(), top = new THREE.Vector3().crossVectors(c.face, right);
+			const count = SPRITE_CAP.hard <= 90 ? 14 : 22;
+			c.shards = Array.from({ length: count }, (_, i) => {
+				const a = (i / count) * TAU + rand(-0.2, 0.2), r = rand(0.2, 1.15);
+				const out = right.clone().multiplyScalar(Math.cos(a)).addScaledVector(top, Math.sin(a));
+				const g = new THREE.Group(), under = new THREE.Mesh(tri, ink), over = new THREE.Mesh(tri, orange);
+				under.scale.setScalar(1.4);
+				under.renderOrder = 8;
+				over.renderOrder = 9;
+				g.add(under, over);
+				g.position.copy(wall).addScaledVector(out, r);
+				g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), c.face);
+				c.props.add(g);
+				return { g, v: out.multiplyScalar(rand(1.4, 3.4)), spin: rand(-12, 12), size: rand(0.7, 1.4) };
+			});
+		}
+		for (const s of c.shards || []) {
+			const k = (t - T.crack) / 0.5;
+			s.v.y -= 4 * dt;
+			s.g.position.addScaledVector(s.v, dt);
+			s.g.rotateZ(s.spin * dt);
+			s.g.scale.setScalar(Math.max(0.01, s.size * (1 - smoothstep(0.55, 1, k))));
+			s.g.visible = k < 1;
+		}
+		if (!c.hit && t >= T.hit) {
+			this.cineBlow(c);
+			this.sprite(chest, 'spark-01', { n: 10, colour: '#F3E9DC', size: 0.5, life: 0.45, rise: 0.3, spread: 0.3 });
+			this.sprite(chest.clone().addScaledVector(c.dir, 0.4), 'drop', { n: 7, colour: '#C2203A', size: 0.22, life: 0.6, rise: 0.8, spread: 0.3 });
+			// A tall thin cross of red-white light behind him.
+			const arm = (wide, high, y, colour, z) => {
+				const mat = new THREE.MeshBasicMaterial({ color: colour, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+				const m = new THREE.Mesh(new THREE.PlaneGeometry(wide, high), mat);
+				m.position.set(0, y, z);
+				m.renderOrder = z ? 7 : 6;
+				c.cross.add(m);
+			};
+			c.cross = new THREE.Group();
+			arm(0.34, 5, 2.5, 0xc2203a, 0);
+			arm(1.9, 0.34, 3, 0xc2203a, 0);
+			arm(0.12, 4.9, 2.5, 0xfff1ea, 0.01);
+			arm(1.8, 0.12, 3, 0xfff1ea, 0.01);
+			c.cross.position.copy(c.to).addScaledVector(c.dir, 0.55);
+			c.cross.position.z -= 0.45;
+			c.props.add(c.cross);
+		}
+		if (c.cross) {
+			const k = t - T.hit;
+			c.cross.scale.set(1, Math.max(0.01, ease(k / 0.08)), 1);
+			for (const m of c.cross.children) m.material.opacity = 1 - smoothstep(0.26, 0.42, k);
+			c.cross.visible = k < 0.42;
+		}
+		// Back down into his hand, a short straight fall.
+		if (c.lance && t >= T.gone) {
+			const home = this.tipOf(c.by, 0), k = easeIn((t - T.gone - 0.02) / (T.end - T.gone - 0.12));
+			home.y += c.lance.userData.mid;
+			home.y += 4.5 * (1 - k);
+			c.lance.position.copy(home);
+			c.lance.quaternion.identity();
+			const landed = t >= T.end - 0.1;
+			c.lance.visible = !landed;
+			w.visible = landed;
+			if (landed && this.once(c, 'catch', T.end - 0.1)) this.sprite(war.position.clone().setY(1.2), 'spark-01', { n: 4, colour: '#F3E9DC', size: 0.3, life: 0.3, rise: 0.3, spread: 0.2 });
+		}
+	}
+	// Moon Healing Escalation: a slow turn in the air, two ribbons winding up, a
+	// crescent drawn with the wand, and light that circles the foe and bursts.
+	// One long swell: nothing jolts and nobody is knocked back.
+	stepMoon(c, T, dt) {
+		const t = c.t, war = this.warriors[c.by], foe = this.warriors[1 - c.by];
+		const UP = new THREE.Vector3(0, 1, 0);
+		c.adv = 0;
+		c.y = 0.5 * smoothstep(0, 0.9, t) * (1 - smoothstep(T.hit, T.end - 0.05, t));
+		c.spin = TAU * smoothstep(0, T.arc, t); // one full turn
+		if (this.once(c, 'start', 0)) {
+			this.onSound?.('swing', { type: this.types[c.by] }); // ('flash' would whiten the screen: this move has no jolts)
+			c.helix = [0, Math.PI].map((phase, j) => {
+				const r = ribbon(c.props, 64, j ? 0xfff3c4 : 0xf7a8c4);
+				const pts = Array.from({ length: 64 }, (_, i) => { const f = i / 63, a = phase + f * TAU * 2; return new THREE.Vector3(Math.cos(a) * (0.85 - 0.2 * f), 0.1 + f * 2.5, Math.sin(a) * (0.85 - 0.2 * f)); });
+				r.set(pts, (f) => 0.18 * Math.sin(f * Math.PI), () => UP);
+				r.group.position.copy(c.from);
+				r.show(0);
+				return r;
+			});
+		}
+		for (const r of c.helix) {
+			r.show(smoothstep(0.05, T.arc, t));
+			r.group.rotation.y = t * 2.2;
+			r.fade(1 - smoothstep(T.send, T.send + 0.4, t));
+		}
+		const colours = ['#F7A8C4', '#F4C542', '#FFF3C4', '#CDB4F0'];
+		const any = () => colours[Math.floor(Math.random() * colours.length)];
+		if (t < T.send && this.tick(c, 'drift', 0.06, dt)) {
+			const a = rand(0, TAU), r = rand(0.5, 1.1);
+			this.bit(c.from.clone().add(new THREE.Vector3(Math.cos(a) * r, rand(0.1, 1.6), Math.sin(a) * r)), Math.random() < 0.5 ? 'star' : 'petal', { size: rand(0.13, 0.22), life: rand(0.8, 1.2), v: new THREE.Vector3(0, rand(0.3, 0.8), 0), spin: rand(-2, 2), sway: { a: 0.3, f: rand(3, 5) }, tint: any() }, SPRITE_CAP.soft);
+		}
+		// The crescent, drawn in the air above him.
+		const crown = c.from.clone().addScaledVector(c.dir, 0.3).setY(2.55);
+		if (this.once(c, 'crescent', T.arc)) {
+			this.onSound?.('swing', { type: this.types[c.by] });
+			c.crescent = ribbon(c.props, 40, 0xf4c542, 0.035);
+			const radial = Array.from({ length: 40 }, (_, i) => { const a = 2.1 + (i / 39) * TAU * 0.72; return new THREE.Vector3(Math.cos(a), Math.sin(a), 0); });
+			c.crescent.set(radial.map((v) => crown.clone().addScaledVector(v, 0.62)), (f) => 0.32 * Math.sin(f * Math.PI), (i) => radial[i]);
+		}
+		if (c.crescent) {
+			c.crescent.show((t - T.arc) / (T.send - T.arc - 0.05));
+			c.crescent.fade(1 - smoothstep(T.send + 0.15, T.send + 0.45, t));
+		}
+		// The light: across to him, then round and round, closing in.
+		if (this.once(c, 'send', T.send)) {
+			this.onSound?.('shot', { type: this.types[c.by], shot: 'bolt', by: c.by });
+			const n = 96, cross = 28, a0 = Math.atan2(c.from.z - c.to.z, c.from.x - c.to.x);
+			const entry = c.to.clone().add(new THREE.Vector3(Math.cos(a0) * 1.25, 0.5, Math.sin(a0) * 1.25));
+			c.beam = ribbon(c.props, n, 0xfff3c4, 0.02);
+			c.beam.set(Array.from({ length: n }, (_, i) => {
+				if (i < cross) {
+					const f = i / cross, p = crown.clone().lerp(entry, f);
+					p.y += Math.sin(f * Math.PI) * 0.7;
+					return p;
+				}
+				const f = (i - cross) / (n - 1 - cross), a = a0 + f * TAU * 2.5, r = lerp(1.25, 0.55, f);
+				return c.to.clone().add(new THREE.Vector3(Math.cos(a) * r, 0.5 + f * 1.5, Math.sin(a) * r));
+			}), (f) => 0.24 * Math.sin(Math.min(1, f * 1.04) * Math.PI), () => UP);
+			c.beam.show(0);
+		}
+		if (c.beam) {
+			c.beam.show((t - T.send) / (T.hit - T.send - 0.05));
+			c.beam.fade(1 - smoothstep(T.hit, T.hit + 0.2, t));
+		}
+		if (t >= T.send + 0.15 && t < T.hit && this.tick(c, 'close', 0.04, dt)) {
+			const k = clamp((t - T.send) / (T.hit - T.send), 0, 1);
+			for (let i = 0; i < 2; i++) this.bit(c.to.clone().setY(rand(0.1, 1.9)), i ? 'star' : 'petal', { size: rand(0.15, 0.26), life: rand(0.3, 0.45), v: new THREE.Vector3(0, rand(0.4, 1), 0), orbit: { c: c.to, r: lerp(1.3, 0.5, k) + rand(-0.1, 0.1), a: rand(0, TAU), w: 6 }, spin: rand(-3, 3), tint: any() });
+		}
+		foe.position.y = 0.1 * smoothstep(T.send + 0.2, T.hit, t) * (1 - smoothstep(T.hit + 0.1, T.end - 0.05, t));
+		if (!c.hit && t >= T.hit) {
+			this.cineBlow(c);
+			const heart = c.to.clone().setY(1.15), count = SPRITE_CAP.hard <= 90 ? 24 : 40;
+			for (let i = 0; i < count; i++) {
+				const a = (i / count) * TAU + rand(-0.15, 0.15), sp = rand(1.4, 3.2);
+				this.bit(heart, i % 3 ? 'petal' : 'star', { size: rand(0.2, 0.36), life: rand(0.6, 1), v: new THREE.Vector3(Math.cos(a) * sp, Math.sin(a) * sp, rand(-0.6, 0.6)), drag: 1.8, grav: -0.8, spin: rand(-4, 4), tint: any() });
+			}
+		}
+	}
+	// The newer moves' poses: a clip scrubbed to a share of its length.
+	movePose(drv, c, rig, T, v) {
+		const t = c.t, part = (a, b) => clamp((t - a) / (b - a), 0, 1);
+		let clip, at;
+		if (T.kind === 'braver') {
+			if (t < T.stance) [clip, at] = ['2H_Melee_Attack_Slice', 0.12];
+			else if (t < T.leap) [clip, at] = ['Running_A', 0.5 * part(T.stance, T.leap)];
+			else if (t < T.top) [clip, at] = ['Jump_Full_Short', 0.2 + 0.4 * part(T.leap, T.top)];
+			else if (t < T.hang) [clip, at] = ['2H_Melee_Attack_Chop', 0.26];
+			else if (t < T.wrench) [clip, at] = ['2H_Melee_Attack_Chop', lerp(0.26, HIT_AT['2H_Melee_Attack_Chop'] + 0.08, part(T.hang, T.hit))];
+			else [clip, at] = ['2H_Melee_Attack_Chop', lerp(0.6, 0.95, part(T.wrench, T.end))];
+		} else if (T.kind === 'pillar') {
+			if (t < T.spin) [clip, at] = ['2H_Melee_Idle', 0];
+			else if (t < T.gone) [clip, at] = ['Spellcast_Raise', 0.65 * part(T.spin, T.gone)];
+			else if (t < T.fall - 0.2) [clip, at] = ['2H_Melee_Idle', (t - T.gone) % 1];
+			else if (t < T.fly) [clip, at] = ['2H_Melee_Attack_Chop', HIT_AT['2H_Melee_Attack_Chop'] * part(T.fall - 0.2, T.hit)];
+			else [clip, at] = ['Spellcast_Raise', 0.4 * (1 - part(T.fly, T.end))];
+		} else if (T.kind === 'lance') {
+			if (t < T.draw) [clip, at] = ['1H_Melee_Attack_Chop', 0.35 * ease(part(0, T.draw - 0.08))];
+			else if (t < T.gone) [clip, at] = ['1H_Melee_Attack_Chop', lerp(0.35, 0.85, ease(part(T.draw, T.stop)))];
+			else [clip, at] = ['Spellcast_Raise', 0.4 * Math.sin(part(T.gone, T.end) * Math.PI)];
+		} else {
+			if (t < T.arc) [clip, at] = ['Spellcast_Raise', 0.6 * ease(part(0, 0.6))];
+			else if (t < T.send) [clip, at] = ['Spellcast_Long', 0.5 * part(T.arc, T.send)];
+			else if (t < T.hit) [clip, at] = ['Spellcast_Shoot', HIT_AT.Spellcast_Shoot * ease(part(T.send, T.send + 0.3))];
+			else [clip, at] = ['Spellcast_Raise', 0.6 * (1 - part(T.hit, T.end))];
+		}
+		const found = rig.clips[clip];
+		if (!found) return { ...drv, won: false, dying: false, phase: 'windup', t: clamp(t / T.hit, 0, 1), variant: v };
+		return { ...drv, won: false, dying: false, moving: 0, phase: 'idle', clip, clipTime: at * found.duration }; // (no cheering until the move is over)
+	}
+	// Each newer move's own camera: always wide, both fighters fitted into the
+	// view (a phone held upright pulls further back).
+	moveCam(c, T, pos, look, hFov, vFov) {
+		const t = c.t, a = this.warriors[c.by].position, b = this.warriors[1 - c.by].position;
+		const side = a.x <= b.x ? -1 : 1; // the striker's side of the picture
+		let az = 0, el = 0.15, high = 2.2, wide = 0.7, punch = 0;
+		look.set((a.x + b.x) / 2, 1.15, (a.z + b.z) / 2);
+		const extra = [];
+		if (T.kind === 'braver') {
+			// Low; rises with him, holds at the top, drops with the cut.
+			az = side * 0.28;
+			el = 0.07;
+			look.y = 1.05 + a.y * 0.5;
+			extra.push(new THREE.Vector3(a.x, a.y + 2.9, a.z));
+			if (c.hit) punch = 0.08 * Math.max(0, 1 - (t - T.hit) / 0.3);
+		} else if (T.kind === 'pillar') {
+			// Wide and low, tilting up through the silence as if waiting.
+			const wait = smoothstep(T.gone, T.fall, t) * (1 - smoothstep(T.shrink, T.fly, t));
+			az = side * 0.1;
+			el = 0.09 - 0.04 * wait;
+			look.y = 1.15 + 0.8 * wait;
+			high = 2.3 + 1.2 * wait;
+			wide = 1.35; // room for the pillar round the foe
+		} else if (T.kind === 'lance') {
+			// From the thrower's side, sliding along with the spear until it stops.
+			const run = smoothstep(T.draw, T.stop, t), on = smoothstep(T.crack, T.gone, t);
+			az = side * (0.55 - 0.28 * run - 0.12 * on);
+			look.x = lerp(a.x, b.x, 0.3 + 0.3 * run + 0.15 * on);
+			if (c.hit) high = 3.4; // the cross
+		} else {
+			// A slow arc of about 12 degrees round the pair, and back.
+			az = side * (0.2 - 0.21 * Math.sin(Math.PI * clamp(t / T.end, 0, 1)));
+			el = 0.2;
+			look.y = 1.35;
+			high = 3.1;
+			wide = 1.2;
+		}
+		for (const p of [a, b]) for (const x of [-wide, wide]) extra.push(new THREE.Vector3(p.x + x, 0, p.z), new THREE.Vector3(p.x + x, high, p.z));
+		// The least distance along this view line at which every point is inside.
+		const back = new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
+		const right = new THREE.Vector3(Math.cos(az), 0, -Math.sin(az)), up = new THREE.Vector3().crossVectors(back, right);
+		const th = Math.tan(hFov / 2) * 0.94, tv = Math.tan(vFov / 2) * 0.94;
+		let d = 6.5;
+		for (const p of extra) {
+			p.sub(look);
+			d = Math.max(d, p.dot(back) + Math.max(Math.abs(p.dot(right)) / th, Math.abs(p.dot(up)) / tv));
+		}
+		pos.copy(look).addScaledVector(back, Math.min(d, 26) * (1.08 - punch));
+	}
 	// After a KO: the camera slowly circles the winner (one turn in
 	// ArenaView.CELEBRATE_TURN seconds), who cheers while the loser stays
 	// down. winnerSide: 0 or 1; -1 (a draw) circles the pair. The stage keeps
 	// rendering; stopCelebrate() (or the next setFighters) ends it.
 	static CELEBRATE_TURN = 8;
 	celebrate(winnerSide = -1, lying = false) {
-		if (this.cine) {
-			// Never leave the leaper in the air or the world held.
-			if (this.warriors[this.cine.by]) this.warriors[this.cine.by].position.y = 0;
-			this.cine = null;
-		}
+		this.clearCine(); // never leave the leaper in the air or the world held
 		this.stop = 0;
 		this.hitTL = [];
 		this.fin = null;
@@ -7007,10 +7856,14 @@ export class ArenaView {
 				place(lunge);
 				this.holdHit(s, war, fx, fz, dt);
 				if (mine && cine.state === 'act') { war.position.x += fx * cine.adv; war.position.z += fz * cine.adv; war.position.y = cine.y; }
+				if (mine && cine.spin) war.rotation.y += cine.spin; // (set afresh above every frame)
 				rig.model.position.z = s.dodgeZ; // (Was: s.dodge ? Math.sin(s.dodge * Math.PI) * 0.75 * s.dodgeDir : 0)
 				war.rotation.z = over ? 0 : s.lean;
+				if (cine && !mine && cine.tilt) war.rotation.z += cine.tilt;
+				if (mine && cine.aim) this.aimWeapon(i, cine);
 				if (Math.abs(moved) > 0.004 && Math.random() < 0.15) this.fx.dust(fi.x);
-				const swinging = !over && (fi.phase === 'swing' || (fi.phase === 'windup' && t > 0.85) || (mine && !!cine.trail));
+				// (A newer move says itself when its blade trails; a thrown weapon leaves none.)
+				const swinging = !over && this.weapons[i].visible !== false && (mine && cine.move ? !!cine.trail : fi.phase === 'swing' || (fi.phase === 'windup' && t > 0.85) || (mine && !!cine.trail));
 				const tip = this.tipOf(i), mid = this.tipOf(i, 0.45);
 				this.trails[i].push(this.sweepOf(i), mid, swinging);
 				if (swinging && this.colours[i] && Math.random() < 0.7) this.fx.shed(tip, this.colours[i]);
@@ -7101,17 +7954,6 @@ export class ArenaView {
 			else if (c.userData.clVis !== undefined) { c.visible = c.userData.clVis; delete c.userData.clVis; }
 		}
 		if (cloth) cloth.visible = on;
-		// Evil black fog tearing outward: wisp textures flung out and dissipating.
-		wispTextures();
-		for (let i = 0; i < 30; i++) {
-			const mat = new THREE.MeshBasicMaterial({ map: wispTex[i % 4], transparent: true, opacity: 0.9, depthWrite: false });
-			const m = new THREE.Mesh(wispGeo, mat);
-			m.userData.shared = true;
-			m.position.copy(at);
-			m.renderOrder = 7;
-			this.scene.add(m);
-			this.scraps.push({ puff: true, m, v: new THREE.Vector3(rand(-1, 1), rand(-0.3, 1), rand(-1, 1)).normalize().multiplyScalar(rand(1.5, 3.8)), size: rand(0.35, 0.7), wisp: true, roll: rand(0, 6.28), spin: rand(-1.2, 1.2), t: 0, life: rand(0.9, 1.7) });
-		}
 		if (this.trails?.[side]) this.trails[side].mesh.visible = !on;
 	}
 	// The KO: the cloth tears away in a burst of ink scraps and the relic shows.
@@ -7146,6 +7988,17 @@ export class ArenaView {
 			m.rotation.set(rand(0, 6.28), rand(0, 6.28), rand(0, 6.28));
 			this.scene.add(m);
 			this.scraps.push({ m, v, spin: new THREE.Vector3(rand(-9, 9), rand(-9, 9), rand(-9, 9)), t: 0, life: rand(1.1, 1.8), ph: rand(0, 6.28) });
+		}
+		// Evil black fog tearing outward: wisp textures flung out and dissipating.
+		wispTextures();
+		for (let i = 0; i < 30; i++) {
+			const mat = new THREE.MeshBasicMaterial({ map: wispTex[i % 4], transparent: true, opacity: 0.9, depthWrite: false });
+			const m = new THREE.Mesh(wispGeo, mat);
+			m.userData.shared = true;
+			m.position.copy(at);
+			m.renderOrder = 7;
+			this.scene.add(m);
+			this.scraps.push({ puff: true, m, v: new THREE.Vector3(rand(-1, 1), rand(-0.3, 1), rand(-1, 1)).normalize().multiplyScalar(rand(1.5, 3.8)), size: rand(0.35, 0.7), wisp: true, roll: rand(0, 6.28), spin: rand(-1.2, 1.2), t: 0, life: rand(0.9, 1.7) });
 		}
 		// A burst of black fog puffs flying outward with the scraps.
 		// puffTextures();
@@ -7353,7 +8206,10 @@ export class ArenaView {
 		// cranes up slowly as he rises, hangs wide at the apex, and on the cut
 		// punches in a few percent with a big shake. Never a close-up.
 		const cin = this.cine?.state === 'act' ? this.cine : null;
-		if (cin) {
+		if (cin && cin.move) {
+			this.moveCam(cin, this.cineT(cin), pos, look, hFov, vFov);
+			if (!cin.cut) { cin.cut = true; shot.cut = true; }
+		} else if (cin) {
 			const T = this.cineT(cin);
 			const me = this.warriors[cin.by]?.position.x ?? cx;
 			const foe = this.warriors[1 - cin.by]?.position.x ?? cx;
