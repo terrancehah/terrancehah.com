@@ -27,8 +27,8 @@
     <script src="/js/site-lang.js?v=20261225i" data-app></script>
     <script>
         if (siteLang.isZh) document.write(
-            '<script src="/pacey/pacey-zh.js?v=20261225h"><\/script>' +
-            '<link href="/pacey/pacey-zh.css?v=20261225h" rel="stylesheet">');
+            '<script src="/pacey/pacey-zh.js?v=20261227a"><\/script>' +
+            '<link href="/pacey/pacey-zh.css?v=20261227a" rel="stylesheet">');
     </script>
     <link rel="manifest" href="/pacey/manifest.webmanifest">
     <link href="/styles/output.css" rel="stylesheet">
@@ -158,10 +158,10 @@
     <!-- Per-page pinboard extensions. Kept in separate files so each page's
          styling stays self-contained and easy to revert independently. They
          load after the shared theme above, so they win on equal specificity. -->
-    <link href="/pacey/pinboard-activities.css?v=20261224j" rel="stylesheet">
+    <link href="/pacey/pinboard-activities.css?v=20261227a" rel="stylesheet">
     <link href="/pacey/pinboard-readiness.css?v=20261224j" rel="stylesheet">
     <link href="/pacey/pinboard-plan.css?v=20261225d" rel="stylesheet">
-    <link href="/pacey/pinboard-overlays.css?v=20261225i" rel="stylesheet">
+    <link href="/pacey/pinboard-overlays.css?v=20261227a" rel="stylesheet">
     <link href="/pacey/pinboard-course.css?v=20261224j" rel="stylesheet">
     <!-- MapLibre GL — the race-course map. Raster/vector basemap tiles come
          from OpenFreeMap (free, no key); MapLibre renders and styles them. -->
@@ -2084,31 +2084,42 @@
         </div>
     </main>
 
-    <!-- Floating AI chat button — bottom-right of the interface, above the
-         mobile tab bar. Opens a chat popup for discussing workouts and
-         insights with the AI. Currently locked as "coming soon". -->
+    <!-- Floating Coach button — bottom-right of the interface, above the mobile
+         tab bar. Shown with the dashboard (see showScreen in pacey.js). -->
     <button hidden class="pacey-chat-fab" id="pacey-chat-fab" title="Chat with coach" aria-label="Open chat">
         <!-- Chat icon — Duma's marker-drawn speech bubble -->
         <svg class="pacey-icon" width="24" height="24"><use href="#pacey-icon-chat"/></svg>
     </button>
 
-    <!-- AI chat popup — chat interface for discussing workouts and insights.
-         Currently shows a "coming soon" locked state. -->
+    <!-- Coach chat — pacey.js fills the list and the row of suggested questions. -->
     <div class="pacey-chat-popup" id="pacey-chat-popup" inert role="dialog" aria-modal="true" aria-label="Chat with coach">
         <div class="pacey-chat-popup-card">
             <div class="pacey-chat-popup-header">
                 <h3 class="pacey-chat-popup-title">Coach</h3>
+                <button class="pacey-chat-clear" id="pacey-chat-clear" type="button" hidden>Delete chat</button>
                 <button class="pacey-modal-close" id="pacey-chat-popup-close" title="Close" aria-label="Close chat">
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
                 </button>
             </div>
-            <div class="pacey-chat-popup-body">
-                <div class="pacey-chat-coming-soon">
-                    <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-                    <p class="pacey-chat-coming-soon-title">Coming Soon</p>
-                    <p class="pacey-chat-coming-soon-text">Chat with your coach about your workouts, training insights, and race readiness. This feature is under development.</p>
+            <div class="pacey-chat-confirm" id="pacey-chat-confirm" role="group" aria-labelledby="pacey-chat-confirm-text" hidden>
+                <p class="pacey-chat-confirm-text" id="pacey-chat-confirm-text">Delete this chat on all your devices?</p>
+                <div class="pacey-chat-confirm-actions">
+                    <button class="pacey-btn pacey-btn-secondary" id="pacey-chat-confirm-no" type="button">Cancel</button>
+                    <button class="pacey-btn pacey-btn-danger" id="pacey-chat-confirm-yes" type="button">Delete chat</button>
                 </div>
             </div>
+            <!-- Focusable, so the keyboard can scroll it. -->
+            <div class="pacey-chat-list" id="pacey-chat-list" tabindex="0" role="group" aria-label="Messages"></div>
+            <div class="pacey-chat-suggestions" id="pacey-chat-suggestions" hidden></div>
+            <form class="pacey-chat-form" id="pacey-chat-form">
+                <div class="pacey-chat-about" id="pacey-chat-about" hidden></div>
+                <div class="pacey-chat-field">
+                    <textarea class="pacey-chat-input" id="pacey-chat-input" rows="1" maxlength="1000" enterkeyhint="send" aria-label="Message to the coach" placeholder="Ask about your running"></textarea>
+                    <button class="pacey-btn pacey-btn-primary pacey-chat-send" id="pacey-chat-send" type="submit">Send</button>
+                </div>
+            </form>
+            <!-- Read out by screen readers when the coach answers. -->
+            <p class="pacey-chat-status" id="pacey-chat-status" role="status"></p>
         </div>
     </div>
 
@@ -2128,6 +2139,6 @@
     <script defer src="/pacey/pacey-sample.js?v=20261225g"></script>
     <script defer src="/pacey/pacey-radar.js?v=20261225g"></script>
     <script defer src="/pacey/pacey-overlays.js?v=20261225g"></script>
-    <script defer src="/pacey/pacey.js?v=20261225h"></script>
+    <script defer src="/pacey/pacey.js?v=20261227a"></script>
 </body>
 </html>

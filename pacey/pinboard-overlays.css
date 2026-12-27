@@ -772,7 +772,7 @@
     background: color-mix(in srgb, var(--pacey-accent-red) 20%, transparent);
 }
 
-/* ========== FLOATING AI CHAT BUTTON + POPUP ========== */
+/* ========== FLOATING COACH BUTTON + CHAT ========== */
 /* Floating action button — bottom-right of the interface. On desktop it
    sits above the content with a fixed gap from the bottom edge. On mobile
    it floats above the bottom tab bar with extra clearance.
@@ -821,7 +821,7 @@
 .pacey-chat-popup {
     position: fixed;
     right: 1.5rem;
-    bottom: 1.7rem;
+    bottom: 1.5rem;
     z-index: 300;
     /* Start collapsed at the FAB's size/position, then expand */
     transform-origin: bottom right;
@@ -845,19 +845,21 @@
     border: 0.0625rem solid var(--pacey-border);
     border-radius: var(--pacey-plain-radius);
     box-shadow: var(--pinboard-shadow-hover);
-    width: min(100vw - 3rem, 24rem);
-    max-height: calc(100vh - 8rem);
-    max-height: calc(100dvh - 8rem);
-    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    width: 26rem;
+    height: min(42rem, 100vh - 3rem);
+    height: min(42rem, 100dvh - 3rem);
+    overflow: hidden;
     position: relative;
 }
 
 /* Dark mode popup card — the shadow token already steps up in dark mode */
 
 .pacey-chat-popup-header {
+    flex: none;
     display: flex;
     align-items: center;
-    justify-content: space-between;
     padding: 0.5rem 0.5rem 0.5rem 1rem;
     border-bottom: 0.0625rem solid var(--pacey-border);
 }
@@ -869,52 +871,246 @@
     margin: 0;
 }
 
-.pacey-chat-popup-body {
-    padding: 2rem 1.5rem;
+.pacey-chat-clear {
+    margin-left: auto;
+    min-height: var(--pacey-tap-min);
+    padding: 0 var(--pacey-space-md);
+    border: 0;
+    border-radius: var(--pacey-radius-sm);
+    background: none;
+    font-family: var(--font-fuzzy);
+    font-size: var(--pacey-text-label);
+    color: var(--pacey-plain-muted);
+    cursor: pointer;
+}
+/* In line with the title, not pinned to the corner over Delete chat. */
+.pacey-chat-popup-header .pacey-modal-close { position: static; flex: none; }
+.pacey-chat-clear[hidden] + .pacey-modal-close { margin-left: auto; }
+.pacey-chat-clear:hover { color: var(--pacey-plain-text); background: var(--pacey-plain-surface-2); }
+
+.pacey-chat-confirm {
+    flex: none;
+    padding: var(--pacey-space-md) var(--pacey-space-lg);
+    border-bottom: 0.0625rem solid var(--pacey-plain-separator);
+    background: var(--pacey-plain-surface-2);
+}
+.pacey-chat-confirm-text {
+    margin: 0 0 var(--pacey-space-sm);
+    font-family: var(--font-fuzzy);
+    font-size: var(--pacey-text-label);
+    line-height: 1.5;
+}
+.pacey-chat-confirm-actions { display: flex; gap: var(--pacey-space-sm); }
+.pacey-chat-confirm-actions .pacey-btn { flex: 1; }
+
+/* The conversation takes the height the header and the field leave. */
+.pacey-chat-list {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: var(--pacey-space-lg);
+    display: flex;
+    flex-direction: column;
+    gap: var(--pacey-space-lg);
+}
+.pacey-chat-day {
+    margin: 0;
+    align-self: center;
+    font-size: var(--pacey-text-caption);
+    color: var(--pacey-plain-muted);
+}
+
+.pacey-chat-message { display: flex; flex-direction: column; gap: var(--pacey-space-sm); }
+.pacey-chat-message--runner { align-items: flex-end; }
+.pacey-chat-text {
+    margin: 0;
+    font-family: var(--font-fuzzy);
+    font-size: var(--pacey-text-label);
+    line-height: 1.55;
+    color: var(--pacey-plain-text);
+    overflow-wrap: anywhere;
+}
+/* The runner's words sit in a tinted block; the coach's are plain copy, like
+   every other thing the coach writes. */
+.pacey-chat-message--runner .pacey-chat-text {
+    max-width: 85%;
+    padding: var(--pacey-space-sm) var(--pacey-space-md);
+    border-radius: var(--pacey-plain-radius);
+    background: var(--pacey-accent-tint);
+    white-space: pre-wrap;
+}
+
+/* The runs a message is about */
+.pacey-chat-runs { display: flex; flex-direction: column; gap: var(--pacey-space-sm); width: 100%; }
+.pacey-chat-message--runner .pacey-chat-runs { width: 85%; }
+.pacey-chat-run {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 0 var(--pacey-space-sm);
+    width: 100%;
+    min-height: var(--pacey-tap-min);
+    padding: var(--pacey-space-sm) var(--pacey-space-md);
+    border: 0.0625rem solid var(--pacey-plain-separator);
+    border-radius: var(--pacey-radius-sm);
+    background: var(--pacey-plain-surface);
+    color: var(--pacey-plain-text);
+    font-family: var(--font-fuzzy);
+    text-align: left;
+}
+button.pacey-chat-run { cursor: pointer; }
+.pacey-chat-run-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--pacey-text-label);
+    font-weight: 700;
+}
+.pacey-chat-run-date { font-size: var(--pacey-text-caption); line-height: 1.7; color: var(--pacey-plain-muted); }
+.pacey-chat-run-figures {
+    grid-column: 1 / -1;
+    font-size: var(--pacey-text-caption);
+    font-variant-numeric: tabular-nums;
+    color: var(--pacey-plain-muted);
+}
+@media (hover: hover) {
+    button.pacey-chat-run:hover { background: var(--pacey-plain-surface-2); }
+}
+
+/* Nothing said yet, the demo, a chat that did not load, an unanswered message */
+.pacey-chat-empty {
+    margin: auto 0;
     display: flex;
     flex-direction: column;
     align-items: center;
+    gap: var(--pacey-space-lg);
     text-align: center;
 }
-
-/* "Coming soon" locked state */
-.pacey-chat-coming-soon {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    color: var(--pacey-muted);
-}
-
-/* The placeholder icon sits quieter than the copy below it */
-.pacey-chat-coming-soon svg { opacity: 0.4; margin-bottom: 1rem; }
-
-.pacey-chat-coming-soon-title {
-    font-weight: 700;
-    font-size: var(--pacey-text-subheading);
-    color: var(--pacey-navy);
-    margin: 0 0 0.5rem 0;
-}
-
-.pacey-chat-coming-soon-text {
-    font-size: var(--pacey-text-body);
-    line-height: 1.55;
-    color: var(--pacey-muted);
+.pacey-chat-empty-text,
+.pacey-chat-failed-text {
     margin: 0;
-    max-width: 20rem;
+    font-family: var(--font-fuzzy);
+    font-size: var(--pacey-text-label);
+    line-height: 1.55;
+    color: var(--pacey-plain-muted);
+}
+.pacey-chat-empty-text { max-width: 20rem; font-size: var(--pacey-text-body); }
+.pacey-chat-failed { display: flex; flex-direction: column; align-items: flex-start; gap: var(--pacey-space-sm); }
+
+.pacey-chat-suggestions {
+    flex: none;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--pacey-space-sm);
+    padding: 0 var(--pacey-space-lg) var(--pacey-space-md);
+}
+.pacey-chat-suggestions[hidden] { display: none; }
+.pacey-chat-suggestion {
+    min-height: var(--pacey-tap-min);
+    padding: var(--pacey-space-xs) var(--pacey-space-md);
+    border: 0.0625rem solid var(--pacey-plain-separator);
+    border-radius: var(--pacey-plain-radius);
+    background: var(--pacey-plain-surface-2);
+    color: var(--pacey-plain-text);
+    font-family: var(--font-fuzzy);
+    font-size: var(--pacey-text-label);
+    text-align: left;
+    cursor: pointer;
+}
+@media (hover: hover) {
+    .pacey-chat-suggestion:hover { background: var(--pacey-accent-tint); }
+}
+
+.pacey-chat-form {
+    flex: none;
+    padding: var(--pacey-space-md);
+    border-top: 0.0625rem solid var(--pacey-plain-separator);
+}
+.pacey-chat-form[hidden] { display: none; }
+.pacey-chat-about { display: flex; align-items: center; margin: -0.25rem 0 var(--pacey-space-xs) var(--pacey-space-xs); }
+.pacey-chat-about[hidden] { display: none; }
+.pacey-chat-about-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: var(--font-fuzzy);
+    font-size: var(--pacey-text-label);
+    color: var(--pacey-plain-muted);
+}
+.pacey-chat-about-remove {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: var(--pacey-tap-min);
+    height: var(--pacey-tap-min);
+    border: 0;
+    border-radius: var(--pacey-radius-sm);
+    background: none;
+    color: var(--pacey-plain-muted);
+    cursor: pointer;
+}
+.pacey-chat-about-remove:hover { color: var(--pacey-plain-text); }
+.pacey-chat-field { display: flex; align-items: flex-end; gap: var(--pacey-space-sm); }
+.pacey-chat-input {
+    flex: 1;
+    min-width: 0;
+    min-height: var(--pacey-btn-height);
+    max-height: 9rem;
+    padding: 0.7rem var(--pacey-space-md);
+    border: 0.0625rem solid var(--pacey-plain-separator);
+    border-radius: var(--pacey-radius-sm);
+    background: var(--pacey-plain-surface-2);
+    color: var(--pacey-plain-text);
+    font-family: var(--font-fuzzy);
+    font-size: var(--pacey-text-body);
+    line-height: 1.4;
+    resize: none;
+}
+.pacey-chat-input::placeholder { color: var(--pacey-plain-muted); opacity: 1; }
+/* Primary buttons fill their row elsewhere; this one shares it. */
+.pacey-chat-popup-card .pacey-chat-send { flex: none; width: auto; padding-inline: 1.1em; }
+
+.pacey-chat-popup-card :is(button, textarea, .pacey-chat-list):focus-visible {
+    outline: 0.125rem solid var(--pacey-accent);
+    outline-offset: 0.125rem;
+}
+.pacey-chat-popup-card .pacey-chat-list:focus-visible { outline-offset: -0.125rem; }
+
+/* For screen readers only */
+.pacey-chat-status,
+.pacey-sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
 }
 
 /* Mobile: raise the FAB above the bottom tab bar so it doesn't overlap.
    Tab bar sits at bottom 1.5rem with height 3.5rem, so the FAB needs
-   to clear that plus a comfortable gap. The popup also needs to sit
-   higher to clear the tab bar. */
+   to clear that plus a comfortable gap. The open chat takes the screen, tab
+   bar included; pacey.js sets the two --pacey-chat-* sizes while the keyboard
+   covers part of it. */
 @media (max-width: 48rem) {
     .pacey-chat-fab {
         bottom: calc(5.5rem + env(safe-area-inset-bottom, 0));
     }
     .pacey-chat-popup {
-        bottom: 5.5rem;
-        right: 1.5rem;
+        left: var(--pacey-space-sm);
+        right: var(--pacey-space-sm);
+        bottom: calc(var(--pacey-space-sm) + env(safe-area-inset-bottom, 0px));
     }
+    .pacey-chat-popup-card {
+        width: auto;
+        height: calc(100vh - 1rem - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+        height: calc(100dvh - 1rem - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+    }
+    .pacey-chat-popup--typing { bottom: calc(var(--pacey-space-sm) + var(--pacey-chat-covered)); }
+    .pacey-chat-popup--typing .pacey-chat-popup-card { height: calc(var(--pacey-chat-visible) - 1rem); }
 }
 
 /* ========== PLAN PREFERENCES MODAL + CARD TWEAKS ========== */
@@ -1619,20 +1815,6 @@
 .pacey-chat-fab:focus-visible {
     outline: 0.1875rem solid var(--pacey-accent);
     outline-offset: 0.1875rem;
-}
-
-/* --- Chat popup copy ------------------------------------------------- */
-.pacey-chat-coming-soon { color: var(--pinboard-muted); }
-.pacey-chat-coming-soon-title {
-    font-family: var(--font-caveat);
-    font-weight: 700;
-    font-size: var(--pacey-text-heading);
-    color: var(--pinboard-ink);
-}
-.pacey-chat-coming-soon-text {
-    font-family: var(--font-fuzzy);
-    font-size: var(--pacey-text-body);
-    color: var(--pinboard-muted);
 }
 
 /* =====================================================================
@@ -3034,8 +3216,7 @@
     .pacey-modal-overlay--sheet:is(.pacey-modal-overlay, #pacey-sheet) > * { transition: none; }
 }
 
-.pacey-link-race-list,
-.pacey-chat-popup-card { overscroll-behavior: contain; }
+.pacey-link-race-list { overscroll-behavior: contain; }
 
 /* =====================================================================
    SCROLL LOCK — set by pacey-overlays.js while a full-screen dialog is open

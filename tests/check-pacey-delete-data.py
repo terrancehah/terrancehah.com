@@ -91,6 +91,13 @@ class FakeRedis:
     def hgetall(self, key):
         return self.data.get(key, {})
 
+    # Lists, for the coach chat.
+    def rpush(self, key, *values):
+        self.data[key] = [*self.data.get(key, []), *values]
+
+    def ltrim(self, key, start, stop):
+        self.data[key] = self.data[key][start:]
+
 
 def put(key, value="x"):
     if shared._redis:
@@ -124,6 +131,8 @@ def seed(email, token):
     owner.username = email
     shared._save_laps(owner, "tag", 1, [])
     shared._save_laps(owner, "splits", "2:odd", [])
+    shared._save_laps(owner, "laps", 1, [])
+    shared._add_coach_chat(email, [{"role": "runner", "text": "hello"}])
     put(f"race:ai-cache:{email}")  # older formats
     put(f"race:ai-cache:v2:{lower}")
     put(f"race:fitness:{email}")

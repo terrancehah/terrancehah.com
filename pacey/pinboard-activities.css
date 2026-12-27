@@ -189,6 +189,8 @@
     transform: none;
 }
 
+#pacey-content .pacey-activity-ask-btn { margin-top: var(--pacey-space-sm); }
+
 #pacey-content .pacey-activity-insight-loading { padding: 0.2rem 0; }
 
 #pacey-content .pacey-activity-insight-text {

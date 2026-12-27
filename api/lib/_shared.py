@@ -1825,6 +1825,55 @@ def _save_coach_zh(email: str, pairs: dict):
         print(f"coach-zh save failed: {type(e).__name__}")
 
 
+# --- Coach chat (Redis list, keyed by email) ---
+#
+# The conversation belongs to the account, so it carries on from any device.
+# Messages are appended to a list rather than rewritten as one value, so two
+# devices writing at once cannot drop each other's.
+
+COACH_CHAT_PREFIX = "race:coach-chat:"
+COACH_CHAT_LIMIT = 60
+COACH_CHAT_TTL = 90 * 24 * 60 * 60  # since the last message
+
+
+def _get_coach_chat(email: str) -> list:
+    """The saved messages, oldest first: {"role", "text", "at", "runs"}."""
+    if not email:
+        return []
+    key = f"{COACH_CHAT_PREFIX}{email}"
+    if not _redis:
+        return list(_local_sessions.get(key) or [])
+    messages = []
+    for raw in _redis.lrange(key, 0, -1) or []:
+        try:
+            messages.append(json.loads(raw.decode() if isinstance(raw, bytes) else raw))
+        except (ValueError, TypeError):
+            continue
+    return messages
+
+
+def _add_coach_chat(email: str, messages: list):
+    if not email or not messages:
+        return
+    key = f"{COACH_CHAT_PREFIX}{email}"
+    if _redis:
+        _redis.rpush(key, *[json.dumps(m) for m in messages])
+        _redis.ltrim(key, -COACH_CHAT_LIMIT, -1)
+        _redis.expire(key, COACH_CHAT_TTL)
+    else:
+        _local_sessions[key] = [*(_local_sessions.get(key) or []), *messages][-COACH_CHAT_LIMIT:]
+
+
+def _delete_coach_chat(email: str):
+    if not email:
+        return
+    key = f"{COACH_CHAT_PREFIX}{email}"
+    if _redis:
+        _redis.delete(key)
+    else:
+        _local_sessions.pop(key, None)
+
+
 # --- Persistent plan sync receipts (Redis, keyed by email) ---
 #
 # Successful Garmin schedule calls leave a receipt per workout date so the
@@ -3930,7 +3979,7 @@ _ACCOUNT_KEY_PREFIXES = (
     AI_CACHE_PREFIX, "race:ai-cache:", "race:ai-cache:v2:",
     COACH_CACHE_PREFIX, COACH_PREFS_PREFIX, PLAN_SYNC_PREFIX,
     FITNESS_CACHE_PREFIX, "race:fitness:",
-    COURSE_CACHE_PREFIX, COURSE_INSIGHT_PREFIX, COACH_ZH_PREFIX,
+    COURSE_CACHE_PREFIX, COURSE_INSIGHT_PREFIX, COACH_ZH_PREFIX, COACH_CHAT_PREFIX,
     f"{GARMIN_CACHE_PREFIX}runner:",
 )
 
@@ -4006,7 +4055,7 @@ def _delete_account_data(email: str, token: str) -> bool:
         # Families with a suffix. The suffix is checked too, so one address can
         # never reach into another's keys.
         for prefix, suffix in ((f"{COACH_CHUNK_PREFIX}{form}:", r"[0-9a-f]{16}"),
-                               (f"{LAP_CACHE_PREFIX}{form}:", r"(tag|splits):.*")):
+                               (f"{LAP_CACHE_PREFIX}{form}:", r"(tag|laps|splits):.*")):
             try:
                 keys.update(k for k in _keys_with_prefix(prefix)
                             if re.fullmatch(suffix, k[len(prefix):], re.S))

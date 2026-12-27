@@ -7,6 +7,7 @@ These operations share this one serverless function, dispatched by the request's
   - "schedule" upload workouts to Garmin as templates and schedule them
   - "insight"  write the coach insight for one workout (or the plan card line)
   - "translate" the coach's English sentences in Chinese, for display only
+  - "chat"     answer one message to the coach ("chat-clear" forgets them all)
 """
 
 from fastapi.responses import JSONResponse
@@ -43,7 +44,9 @@ from lib._shared import (
     _median, _fitness_medians, _fitness_samples, _recent_pace_groups, _long_run_floor_km, _cap_recent,
     _pace_str_sec, _pace_range_sec,
     RUNNING_TYPES,
+    _get_coach_chat, _add_coach_chat, _delete_coach_chat, _classification_pace_ms, _now_iso,
 )
+from lib import _coach_chat as coach_chat
 
 # create_app() wraps the app with prefix-stripping + CORS middleware for
 # Vercel file-based mode (strips /api/coach-plan so routes at "/" match)
@@ -1131,6 +1134,11 @@ class CoachPlanRequest(BaseModel):
     race_result: Optional[dict] = None
     # --- translate ---
     texts: Any = None             # list of the English sentences about to be shown
+    # --- chat ---
+    message: str = ""
+    # The run "Ask about this run" was pressed on, in the activities list's slim
+    # shape: it may be older than the runs the server has saved.
+    activity: Optional[dict] = None
 
 
 @app.get("/")
@@ -1152,6 +1160,9 @@ async def coach_plan_get(token: str = "", action: str = ""):
         # Newest first: the archive appends, so the most recent race is the last
         # entry — the list reads best with it on top.
         return JSONResponse(content={"history": list(reversed(_get_race_history(email)))})
+    if action_name == "chat":
+        # An expired login must say so, or the conversation would look deleted.
+        return JSONResponse(content={"messages": _get_coach_chat(_get_session(token).get("email", ""))})
     if action_name != "course":
         return JSONResponse(status_code=400, content={"error": "Unsupported action for GET."})
     return JSONResponse(content={"course": _get_persistent_course(email)})
@@ -1164,6 +1175,7 @@ def _clip_request(body: CoachPlanRequest):
     body.workout = _clip_text(body.workout)
     body.zones = _clip_text(body.zones, 60)
     body.race_result = _clip_text(body.race_result, 60)
+    body.activity = _clip_text(body.activity, 60)
     if body.context:
         goal = body.context.get("race_goal")
         body.context = _clip_text(body.context, 1000)
@@ -1207,6 +1219,11 @@ async def coach_plan(body: CoachPlanRequest):
         return await _save_race_result_action(body)
     if action == "translate":
         return await _translate_action(body)
+    if action == "chat":
+        return await _chat_action(body)
+    if action == "chat-clear":
+        _delete_coach_chat(_get_session(body.token).get("email", ""))
+        return JSONResponse(content={"messages": []})
     return await _generate_plan(body)
 
 
@@ -1862,6 +1879,109 @@ async def _translate_action(body: CoachPlanRequest):
             _save_coach_zh(email, fresh)
         known.update(fresh)
     return JSONResponse(content={"zh": {wanted[clean]: zh for clean, zh in known.items()}})
+
+
+# ---------------------------------------------------------------------------
+# The coach chat (lib/_coach_chat.py has what it knows and can look up)
+# ---------------------------------------------------------------------------
+
+# A message costs one to three AI calls, out of the same daily allowance as the
+# plan. This keeps a long chat from using up what the plan needs.
+CHAT_DAILY_LIMIT = 60
+
+
+def _days_left(race_goal, today):
+    try:
+        return (_dt.strptime((race_goal or {}).get("race_date") or "", "%Y-%m-%d").date() - today).days
+    except (ValueError, TypeError):
+        return None
+
+
+def _chat_standing(email: str, race_goal, saved: dict, today) -> dict:
+    """Where the runner is against the goal: the Plan page's own verdict and
+    paces, the saved readiness read and the saved plan."""
+    standing = {"goal": race_goal, "history": _get_race_history(email)}
+    if not race_goal:
+        return standing
+    days_left = _days_left(race_goal, today)
+    entry = _get_persistent_coach_cache(email) or {}
+    if entry.get("race_date") == (race_goal.get("race_date") or ""):
+        standing["plan"] = (entry.get("data") or {}).get("plan") or {}
+    standing["readiness"] = _get_persistent_ai_cache(email)
+    standing["course_text"] = _course_prompt_block(
+        _get_persistent_course(email), _training_gain_per_km(saved.get("ui_activities") or []))
+    # A race that has been run is judged by its result, not by a forecast.
+    if (days_left is not None and days_left < 0) or isinstance(race_goal.get("race_result"), dict):
+        return standing
+    pace, km = _compute_goal_pace_ms(race_goal), _race_distance_km(race_goal)
+    # The same source, in the same order, as the plan page: see _generate_plan.
+    history, _ = _history_from_garmin_cache(_get_fitness_snapshot(email) or saved, days=FITNESS_WINDOW_DAYS)
+    standing["trajectory"] = _build_trajectory(history, pace, cached_plan=standing.get("plan"),
+                                               days_to_race=days_left, race_distance_km=km)
+    standing["fitness"] = _fitness_summary(history, pace, km)
+    # The plan's own boundaries: worked out from today they would shift daily.
+    boundaries = (standing.get("plan") or {}).get("phase_boundaries")
+    if boundaries and days_left is not None:
+        standing["phase"] = _phase_for_days_left(days_left, boundaries)
+    return standing
+
+
+async def _chat_action(body: CoachPlanRequest):
+    """Answer one message: {"message": the coach's entry, as saved}."""
+    sess = _get_session(body.token)
+    email = sess.get("email", "")
+    race_goal = sess.get("race_goal")
+    message = body.message.strip()[:coach_chat.MESSAGE_MAX_CHARS]
+    if not message:
+        return JSONResponse(status_code=400, content={"error": "Message required."})
+    api_key = os.getenv("RACE_GOAL_OPENAI_API_KEY") or os.getenv("OPENAI_API_KEY")
+    if not api_key:
+        return JSONResponse(status_code=500, content={"error": "OpenAI API key not configured."})
+    account = email or body.token
+    _enforce_limit(f"chat:{_hashed(account)}", CHAT_DAILY_LIMIT, 86400,
+                   "You have used today's coaching requests. They reset at midnight UTC.")
+
+    pace_ms = _classification_pace_ms(sess)
+    saved = _get_cached_garmin_data(body.token) or {}
+    if not saved.get("ui_activities"):
+        client = _get_garmin_client(body.token)
+        try:
+            saved = {**saved, **coach_chat.load_runs(client, pace_ms)}
+        except Exception as e:
+            print(f"coach-chat run fetch failed: {type(e).__name__}")
+            return JSONResponse(status_code=502, content={"error": "Failed to fetch activities."})
+    today = _request_today(body.today)
+    runs = saved["ui_activities"]
+    history = _get_coach_chat(email)
+    zones = ((saved.get("physio") or {}).get("heart_rate_profile") or {}).get("zones") or []
+
+    book = coach_chat.RunBook(body.token, email, runs, zones, pace_ms)
+    # Runs already talked about stay known, however old they are.
+    for entry in history:
+        book.add(entry.get("runs"))
+    about = None
+    if body.activity and body.activity.get("id") is not None:
+        book.add([body.activity])
+        about = book.runs[str(body.activity["id"])]
+
+    known = coach_chat.picture(_chat_standing(email, race_goal, saved, today), runs, saved, today)
+    asked_at = _now_iso()
+    try:
+        reply = await coach_chat.answer(message, book, known, history, api_key, account, about, _call_ai)
+    except RateLimitExceeded:
+        raise
+    except Exception as e:
+        # The kind of failure only: never what the runner wrote.
+        print(f"coach-chat failed: {type(e).__name__}")
+        return JSONResponse(status_code=500, content={"error": "The coach could not answer."})
+    entry = {"role": "coach", "text": reply["text"], "at": _now_iso(), "runs": reply["runs"]}
+    # The account may have been deleted while the coach was writing.
+    if _session_exists(body.token):
+        _add_coach_chat(email, [
+            {"role": "runner", "text": message, "at": asked_at, "runs": [coach_chat.run_card(about)] if about else []},
+            entry,
+        ])
+    return JSONResponse(content={"message": entry})
 
 
 async def _compile_workout_action(body: CoachPlanRequest):

@@ -366,6 +366,9 @@ document.addEventListener('DOMContentLoaded', function () {
     function showScreen(screen) {
         [onboardScreen, onboardPlanScreen, dashboardScreen].forEach(s => s.hidden = true);
         screen.hidden = false;
+        // The coach sits on the dashboard only, not over setup
+        chatFab.hidden = screen !== dashboardScreen;
+        if (chatFab.hidden && chatPopupOpen) closeChatPopup();
         // Always close the login modal when switching to a full screen
         closeLoginModal();
     }
@@ -8091,6 +8094,7 @@ document.addEventListener('DOMContentLoaded', function () {
                          holds the button until it is asked for, then the
                          skeleton, then the read itself. -->
                     <div class="pacey-activity-insight" data-insight-slot="${a.id != null ? a.id : ''}">${activityInsightSlotHtml(a)}</div>
+                    ${activityId ? `<button class="pacey-btn pacey-btn-secondary pacey-activity-insight-btn pacey-activity-ask-btn" type="button" data-ask-coach="${escapeHtml(activityId)}">${tr('Ask about this run')}</button>` : ''}
                     </div>
                     </div>
                 </div>
@@ -11679,60 +11683,361 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     // =========================================================================
-    // AI chat floating button + popup — currently locked as "coming soon"
+    // Coach chat — a floating button that grows into a conversation
     // =========================================================================
+    //
+    // The server knows the goal, the runs and the plan, looks runs up and keeps
+    // the conversation, so all that travels from here is the message and, after
+    // "Ask about this run", that run. See api/lib/_coach_chat.py.
 
     const chatFab = $('#pacey-chat-fab');
     const chatPopup = $('#pacey-chat-popup');
     const chatPopupClose = $('#pacey-chat-popup-close');
+    const chatClearBtn = $('#pacey-chat-clear');
+    const chatConfirm = $('#pacey-chat-confirm');
+    const chatConfirmText = $('#pacey-chat-confirm-text');
+    const chatConfirmYes = $('#pacey-chat-confirm-yes');
+    const chatList = $('#pacey-chat-list');
+    const chatSuggestions = $('#pacey-chat-suggestions');
+    const chatForm = $('#pacey-chat-form');
+    const chatAbout = $('#pacey-chat-about');
+    const chatInput = $('#pacey-chat-input');
+    const chatSend = $('#pacey-chat-send');
+    const chatStatus = $('#pacey-chat-status');
+    const chatPhone = window.matchMedia('(max-width: 48rem)');
     let chatPopupOpen = false;
 
-    // Open the chat popup — hides the FAB and expands the popup from the
-    // button's position using CSS transform animation
+    // messages: null until loaded. pending: the message being answered.
+    // failed: the one that was not, kept so it can be sent again.
+    const newChat = () => ({ messages: null, loadFailed: false, pending: null, failed: null, about: null });
+    let chat = newChat();
+
+    // Older runs come up in a chat, so another year is named.
+    function chatRunDate(iso) {
+        const date = parseDate(iso);
+        if (isNaN(date)) return '';
+        const year = date.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' };
+        return date.toLocaleDateString(siteLang.locale, { month: 'short', day: 'numeric', ...year });
+    }
+
+    // One run under a message. It opens the run's row in Activities, where the
+    // list has it; an older run is only shown.
+    function chatRunHtml(run) {
+        const figures = [`${run.distance} km`];
+        // A trail run's pace says little, so its time stands in.
+        if (isTrailActivity(run)) figures.push(formatDuration(run.duration));
+        else if (run.avg_pace) figures.push(`${formatPace(run.avg_pace)}/km`);
+        if (run.avg_hr) figures.push(`${Math.round(run.avg_hr)} bpm`);
+        const inner = `<span class="pacey-chat-run-name">${escapeHtml(run.name || tr('Run'))}</span>`
+            + `<span class="pacey-chat-run-date">${escapeHtml(chatRunDate(run.start_time))}</span>`
+            + `<span class="pacey-chat-run-figures">${escapeHtml(figures.join(' · '))}</span>`;
+        const listed = fullActivitiesLoaded.some(a => String(a.id) === String(run.id));
+        return listed
+            ? `<button class="pacey-chat-run" type="button" data-chat-run="${escapeHtml(run.id)}">${inner}</button>`
+            : `<div class="pacey-chat-run">${inner}</div>`;
+    }
+
+    function chatMessageHtml(message) {
+        const mine = message.role === 'runner';
+        const text = String(message.text || '');
+        // The coach writes paragraphs; the runner's own line breaks are kept.
+        const body = mine
+            ? `<p class="pacey-chat-text">${escapeHtml(text)}</p>`
+            : text.split(/\n+/).filter(Boolean).map(p => `<p class="pacey-chat-text">${escapeHtml(coach(p))}</p>`).join('');
+        const runs = (message.runs || []).map(chatRunHtml).join('');
+        return `<div class="pacey-chat-message pacey-chat-message--${mine ? 'runner' : 'coach'}">`
+            + `<span class="pacey-sr-only">${mine ? tr('You:') : tr('Coach:')}</span>`
+            + body + (runs ? `<div class="pacey-chat-runs">${runs}</div>` : '') + '</div>';
+    }
+
+    function chatQuestions() {
+        if (chat.about) return [tr('How did this run go?'), tr('Compare it with similar runs')];
+        const raced = raceGoal && (raceGoal.race_result || (raceGoal.race_date && raceGoal.race_date < localDateIso()));
+        const first = raced ? tr('How did my race go?')
+            : raceGoal ? tr('Am I on track for my goal?')
+                : tr('Is my fitness improving?');
+        return [first, tr('How did my last run go?'), tr('Compare my recent long runs')];
+    }
+
+    function renderChat() {
+        const demo = window.__demoMode;
+        const loaded = Array.isArray(chat.messages);
+        const busy = !!chat.pending;
+        let html = '';
+        if (demo) {
+            html = `<div class="pacey-chat-empty"><p class="pacey-chat-empty-text">${tr('Ask how your training is going, how one run went, or how similar runs compare. The coach needs your own runs for that.')}</p>`
+                + `<button class="pacey-btn pacey-btn-primary" type="button" data-chat-connect>${tr('Connect Garmin')}</button></div>`;
+        } else if (chat.loadFailed) {
+            html = `<div class="pacey-chat-empty"><p class="pacey-chat-empty-text">${tr('Could not load your chat.')}</p>`
+                + `<button class="pacey-btn pacey-btn-secondary" type="button" data-chat-reload>${tr('Try again')}</button></div>`;
+        } else if (!loaded) {
+            html = `<div class="pacey-chat-message pacey-chat-message--coach"><p class="pacey-chat-text pacey-ai-insight-loading">${skeletonCopy(180)}</p></div>`;
+        } else {
+            if (!chat.messages.length && !busy && !chat.failed) {
+                html = `<div class="pacey-chat-empty"><p class="pacey-chat-empty-text">${tr('Ask how your training is going, how one run went, or how similar runs compare.')}</p></div>`;
+            }
+            let day = '';
+            chat.messages.forEach(message => {
+                const when = message.at ? serverTime(message.at) : null;
+                const on = when && !isNaN(when) ? when.toLocaleDateString(siteLang.locale, { month: 'short', day: 'numeric' }) : day;
+                if (on !== day) html += `<p class="pacey-chat-day">${escapeHtml(on)}</p>`;
+                day = on;
+                html += chatMessageHtml(message);
+            });
+            const unanswered = chat.pending || chat.failed;
+            if (unanswered) {
+                html += chatMessageHtml({ role: 'runner', text: unanswered.text, runs: unanswered.about ? [unanswered.about] : [] });
+            }
+            if (busy) {
+                html += `<div class="pacey-chat-message pacey-chat-message--coach"><p class="pacey-chat-text pacey-ai-insight-loading">${skeletonCopy(220)}</p></div>`;
+            } else if (chat.failed) {
+                // A limit says when to come back, so there is nothing to retry now.
+                html += `<div class="pacey-chat-failed"><p class="pacey-chat-failed-text">${escapeHtml(chat.failed.message ? coach(chat.failed.message) : tr('The coach could not answer.'))}</p>`
+                    + (chat.failed.message ? '' : `<button class="pacey-btn pacey-btn-secondary" type="button" data-chat-retry>${tr('Try again')}</button>`)
+                    + '</div>';
+            }
+        }
+        chatList.innerHTML = html;
+
+        const asking = loaded && !demo && !busy && (chat.about || (!chat.messages.length && !chat.failed));
+        chatSuggestions.hidden = !asking;
+        chatSuggestions.innerHTML = asking
+            ? chatQuestions().map(q => `<button class="pacey-chat-suggestion" type="button">${escapeHtml(q)}</button>`).join('') : '';
+
+        chatAbout.hidden = !chat.about;
+        chatAbout.innerHTML = chat.about
+            ? `<span class="pacey-chat-about-text">${escapeHtml(tr('About {name}, {date}', { name: chat.about.name || tr('Run'), date: chatRunDate(chat.about.start_time) }))}</span>`
+                + `<button class="pacey-chat-about-remove" type="button" aria-label="${tr('Ask about something else')}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>` : '';
+
+        chatForm.hidden = demo || chat.loadFailed;
+        chatSend.disabled = busy || !loaded;
+        chatClearBtn.hidden = demo || !loaded || !chat.messages.length || busy;
+        if (chatClearBtn.hidden) chatConfirm.hidden = true;
+    }
+
+    const scrollChatToEnd = () => { chatList.scrollTop = chatList.scrollHeight; };
+    const coachParagraphs = (messages) => messages.filter(m => m.role === 'coach').map(m => String(m.text || '').split(/\n+/));
+
+    // The saved conversation. Read again each time the chat opens, because it
+    // may have carried on from another device; what is on screen stays meanwhile.
+    async function loadChat() {
+        if (window.__demoMode || chat.pending) return;
+        const mine = chat;
+        const before = mine.messages;
+        mine.loadFailed = false;
+        if (!before) renderChat();
+        let messages = null;
+        try {
+            const resp = await apiCallWithAuthRetry('GET', 'coach-plan?action=chat');
+            const data = await resp.json();
+            if (resp.ok && Array.isArray(data.messages)) messages = data.messages;
+        } catch (err) { /* offline: handled below */ }
+        if (messages) await coachReady(coachParagraphs(messages));
+        // Signed out, or a message went out, while this was on its way.
+        if (chat !== mine || mine.pending || mine.messages !== before) return;
+        if (!messages) {
+            if (before) return;
+            mine.loadFailed = true;
+        } else {
+            const last = (list) => (list && list.length ? list[list.length - 1].at : '');
+            if (before && last(before) === last(messages)) return;
+            mine.messages = messages;
+        }
+        renderChat();
+        scrollChatToEnd();
+        if (!before) fadeInContent(chatList);
+    }
+
+    async function sendChatMessage(text, about = chat.about) {
+        text = text.trim();
+        if (!text || chat.pending || !chat.messages || window.__demoMode) return;
+        const mine = chat;
+        mine.pending = { text, about };
+        mine.failed = null;
+        mine.about = null;
+        chatStatus.textContent = tr('The coach is looking at your runs.');
+        renderChat();
+        scrollChatToEnd();
+
+        let answer = null;
+        let limited = '';
+        try {
+            const resp = await apiCallWithAuthRetry('POST', 'coach-plan', {
+                action: 'chat', message: text, today: localDateIso(), ...(about ? { activity: about } : {}),
+            });
+            const data = await resp.json();
+            if (resp.ok && data.message) answer = data.message;
+            else limited = limitMessage(resp, data);
+            await coachReady(answer ? coachParagraphs([answer]) : [limited]);
+        } catch (err) { /* offline or cut off: handled below */ }
+        if (chat !== mine) return; // another account, or signed out
+        mine.pending = null;
+        if (answer) {
+            mine.messages = [...mine.messages, { role: 'runner', text, at: answer.at, runs: about ? [about] : [] }, answer];
+        } else {
+            mine.failed = { text, about, message: limited };
+        }
+        renderChat();
+        if (answer) {
+            fadeInContent(chatList.lastElementChild);
+            // A long answer is read from its top.
+            const asked = chatList.lastElementChild.previousElementSibling;
+            chatList.scrollTop = Math.min(asked.offsetTop - chatList.offsetTop, chatList.scrollHeight);
+        } else {
+            scrollChatToEnd();
+        }
+        chatStatus.textContent = answer
+            ? coachParagraphs([answer])[0].map(p => coach(p)).join(' ')
+            : (limited ? coach(limited) : tr('The coach could not answer.'));
+    }
+
+    // The phone's keyboard covers the page without resizing it, so the card is
+    // fitted to the part that is still visible.
+    function fitChatToKeyboard() {
+        const view = window.visualViewport;
+        if (!view || view.scale > 1.01) return;
+        const covered = chatPopupOpen ? Math.max(0, window.innerHeight - view.height - view.offsetTop) : 0;
+        const open = covered > 80;
+        chatPopup.classList.toggle('pacey-chat-popup--typing', open);
+        chatPopup.style.setProperty('--pacey-chat-covered', open ? `${covered}px` : '0px');
+        chatPopup.style.setProperty('--pacey-chat-visible', open ? `${view.height}px` : '100dvh');
+    }
+    if (window.visualViewport) {
+        window.visualViewport.addEventListener('resize', fitChatToKeyboard);
+        window.visualViewport.addEventListener('scroll', fitChatToKeyboard);
+    }
+
+    function growChatInput() {
+        chatInput.style.height = 'auto';
+        chatInput.style.height = `${chatInput.scrollHeight + chatInput.offsetHeight - chatInput.clientHeight}px`;
+    }
+
     function openChatPopup() {
         chatFab.classList.add('pacey-chat-fab--hidden');
         chatPopup.inert = false;
         chatPopup.classList.add('pacey-chat-popup--open');
         chatPopupOpen = true;
-        // Focus the close button after the expand animation settles
-        setTimeout(() => chatPopupClose.focus(), 300);
+        chatConfirm.hidden = true;
+        chatStatus.textContent = '';
+        renderChat();
+        scrollChatToEnd();
+        loadChat();
+        // Ready to type once the card has grown. On a phone that would bring the
+        // keyboard up over the conversation, so pacey-overlays.js focuses Close.
+        setTimeout(() => {
+            if (chatPopupOpen && !chatPhone.matches && !chatForm.hidden) chatInput.focus({ preventScroll: true });
+        }, 300);
     }
 
-    // Close the chat popup — collapses back toward the FAB, then shows
-    // the FAB again after the animation completes
+    // Collapse back toward the button. pacey-overlays.js returns the focus.
     function closeChatPopup() {
         chatPopup.classList.remove('pacey-chat-popup--open');
         chatPopup.inert = true;
         chatPopupOpen = false;
-        // Show the FAB after the collapse animation finishes
-        setTimeout(() => {
-            chatFab.classList.remove('pacey-chat-fab--hidden');
-            chatFab.focus();
-        }, 200);
+        fitChatToKeyboard();
+        chatFab.classList.remove('pacey-chat-fab--hidden');
     }
 
-    // Stop propagation on the FAB click so the document click-outside
-    // listener doesn't immediately close the popup that just opened
-    chatFab.addEventListener('click', (e) => {
-        e.stopPropagation();
-        openChatPopup();
-    });
+    function forgetChat() {
+        chat = newChat();
+        chatInput.value = '';
+        chatInput.style.height = '';
+        chatStatus.textContent = '';
+        if (chatPopupOpen) closeChatPopup();
+        chatList.innerHTML = '';
+    }
+
+    chatFab.addEventListener('click', openChatPopup);
     chatPopupClose.addEventListener('click', closeChatPopup);
-    // Close when clicking outside the popup card — since the popup is not a
-    // full-screen overlay, we detect outside clicks via the document
-    document.addEventListener('click', (e) => {
-        if (!chatPopupOpen) return;
-        // If the click was inside the popup card, don't dismiss
-        if (chatPopup.contains(e.target)) return;
-        if (e.target.closest('[aria-modal="true"]')) return;
-        // If the click was on the FAB, don't dismiss — the FAB's own click
-        // handler will have already opened it
-        if (chatFab.contains(e.target)) return;
-        closeChatPopup();
+
+    chatForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (chatSend.disabled || !chatInput.value.trim()) return;
+        const text = chatInput.value;
+        chatInput.value = '';
+        growChatInput();
+        sendChatMessage(text);
     });
-    // Close on Escape key
-    document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && chatPopupOpen) closeChatPopup();
+    chatInput.addEventListener('input', growChatInput);
+    // Enter sends and Shift+Enter starts a new line. Not while an input method
+    // is still choosing characters, where Enter accepts the choice.
+    chatInput.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' || e.shiftKey || e.isComposing || e.keyCode === 229) return;
+        e.preventDefault();
+        chatForm.requestSubmit();
+    });
+
+    chatPopup.addEventListener('click', (e) => {
+        const hit = (selector) => e.target.closest(selector);
+        // The pressed control is about to be redrawn away, so the focus moves on.
+        if (hit('.pacey-chat-suggestion')) {
+            sendChatMessage(hit('.pacey-chat-suggestion').textContent);
+            chatList.focus({ preventScroll: true });
+        } else if (hit('[data-chat-retry]')) {
+            const { text, about } = chat.failed;
+            sendChatMessage(text, about);
+            chatList.focus({ preventScroll: true });
+        } else if (hit('[data-chat-reload]')) {
+            loadChat();
+            chatList.focus({ preventScroll: true });
+        } else if (hit('.pacey-chat-about-remove')) {
+            chat.about = null;
+            renderChat();
+            chatInput.focus({ preventScroll: true });
+        } else if (hit('[data-chat-run]')) {
+            if (chatPhone.matches) closeChatPopup();
+            navigateToActivity(hit('[data-chat-run]').getAttribute('data-chat-run'));
+        } else if (hit('[data-chat-connect]')) {
+            closeChatPopup();
+            openLoginModal();
+        }
+    });
+
+    function setChatConfirm(open) {
+        chatConfirm.hidden = !open;
+        chatConfirmText.textContent = tr('Delete this chat on all your devices?');
+        if (open) $('#pacey-chat-confirm-no').focus();
+        else (chatClearBtn.hidden ? chatList : chatClearBtn).focus({ preventScroll: true });
+    }
+    chatClearBtn.addEventListener('click', () => setChatConfirm(chatConfirm.hidden));
+    $('#pacey-chat-confirm-no').addEventListener('click', () => setChatConfirm(false));
+    chatConfirmYes.addEventListener('click', async () => {
+        const mine = chat;
+        chatConfirmYes.disabled = true;
+        let deleted = false;
+        try {
+            deleted = (await apiCallWithAuthRetry('POST', 'coach-plan', { action: 'chat-clear' })).ok;
+        } catch (err) { /* offline: handled below */ }
+        chatConfirmYes.disabled = false;
+        if (chat !== mine) return;
+        if (!deleted) {
+            chatConfirmText.textContent = tr('Could not delete your chat. Check your connection and try again.');
+            return;
+        }
+        chat = { ...newChat(), messages: [] };
+        renderChat();
+        setChatConfirm(false);
+    });
+
+    // "Ask about this run", from an expanded run in Activities. The list is
+    // redrawn often, so its buttons are handled here rather than bound.
+    document.addEventListener('click', (e) => {
+        const ask = e.target.closest('[data-ask-coach]');
+        if (ask) {
+            const run = activityById.get(ask.getAttribute('data-ask-coach'));
+            if (!run) return;
+            chat.about = run;
+            chat.failed = null;
+            openChatPopup();
+            return;
+        }
+        if (!chatPopupOpen) return;
+        // The path is the one at the time of the click: a control inside the
+        // chat may have been redrawn away since.
+        const path = e.composedPath();
+        if (path.includes(chatPopup) || path.includes(chatFab)) return;
+        if (e.target.closest('[aria-modal="true"]')) return;
+        closeChatPopup();
     });
 
     // Settings popup action button — disconnect if logged in, connect if demo
@@ -11913,6 +12218,7 @@ document.addEventListener('DOMContentLoaded', function () {
         pastRaces = null;
         clearPastRaceSelection();
         activityInsights.clear();
+        forgetChat();
         fullActivitiesLoaded = [];
         activitiesOffset = null;
     }
