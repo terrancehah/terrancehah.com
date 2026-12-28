@@ -108,8 +108,9 @@ def ask(message, *answers, g=None, **body):
     return response, prompts, log.getvalue()
 
 
-def saved():
-    return client.get("/?action=chat&token=t").json()["messages"]
+def stored():
+    """Everything the server holds, as text."""
+    return repr(shared._redis.data if shared._redis else shared._local_sessions)
 
 
 REPLY = {"reply": "You are close.", "run_ids": ["1"]}
@@ -190,7 +191,8 @@ def check_one_run():
     assert "They are asking about run id 99." in prompt and "RUN 99 IN FULL" in prompt
     assert response.json()["message"]["runs"][0]["name"] == "Last year's half"
     # And it stays known for the next message, though it is not in the recent list.
-    _, prompts, _ = ask("And its laps?", {"lookups": [{"type": "run", "id": 99}]}, REPLY)
+    _, prompts, _ = ask("And its laps?", {"lookups": [{"type": "run", "id": 99}]}, REPLY,
+                        history=[{"role": "runner", "text": "How did this go?", "runs": [old]}, response.json()["message"]])
     assert "RUN 99 IN FULL" in prompts[1] and 'about id 99 "Last year\'s half"' in prompts[0]
 
 
@@ -228,11 +230,10 @@ def check_comparison_field():
     # The run asked about, then the others newest first.
     assert [r["id"] for r in shown["runs"]] == [1, 3, 5, 7] == [r["id"] for r in message["runs"]]
     assert "Key figures the runner sees above your answer: 13 s/km faster pace, 5 beats lower heart rate (that run against" in prompts[1]
-    # Saved with the message, and the coach knows later what was shown.
-    assert saved()[-1] == message
-    _, (prompt,), _ = ask("Why is that?", REPLY)
+    # Sent back with the next question, the coach knows what was shown.
+    response, (prompt,), _ = ask("Why is that?", REPLY, history=[message])
     assert "shown with it: 13 s/km faster pace, 5 beats lower heart rate)" in prompt
-    assert "comparison" not in saved()[-1]
+    assert "comparison" not in response.json()["message"]
 
     # Figures the coach makes up go nowhere.
     reset()
@@ -286,24 +287,13 @@ def check_comparison_field():
     # Different kinds of session differ by design: the table only.
     for shown in (chat.comparison([fast[0], RUNS[0]], by_id), chat.comparison([RUNS[1], RUNS[5]])):
         assert "pace" not in shown and "heart_rate" not in shown and len(shown["runs"]) == 2
-    # The run itself is saved with its own average, not the work laps'.
+    # The run itself keeps its own average, not the work laps'.
     reset(runs=[*fast[::-1], *RUNS])
     g = garmin(get_activity_splits=Mock(side_effect=lambda i: {"lapDTOs": by_id[str(i)]}))
     response, _, _ = ask("Intervals?", {"lookups": [{"type": "compare", "ids": ["50", "51"]}]},
                          {"reply": "Quicker.", "run_ids": ["50", "51"]}, g=g)
     message = response.json()["message"]
     assert round(1000 / message["comparison"]["runs"][0]["avg_pace"]) == 242 and round(1000 / message["runs"][0]["avg_pace"]) == 360
-
-
-def check_old_messages():
-    """Messages saved before comparisons had figures still load and are used."""
-    reset()
-    old = [{"role": "runner", "text": "Compare my long runs", "at": "2026-12-20T07:00:00Z", "runs": []},
-           {"role": "coach", "text": "They are faster.", "at": "2026-12-20T07:00:09Z", "runs": [chat.run_card(RUNS[0])]}]
-    shared._add_coach_chat(EMAIL, old)
-    assert saved() == old
-    response, (prompt,), _ = ask("And now?", REPLY)
-    assert response.status_code == 200 and '(about id 1 "Sunday long"' in prompt and "shown with it" not in prompt
 
 
 def check_lookups_are_contained():
@@ -358,60 +348,71 @@ def check_garmin_offline():
 
 
 def check_conversation(make_redis):
+    """The page holds the chat: the coach hears what it sends, the server keeps none."""
     reset()
     shared._redis = make_redis()
     if shared._redis:
         shared._save_session("t", {"email": EMAIL, "race_goal": GOAL})
         shared._cache_garmin_data("t", {"ui_activities": RUNS}, EMAIL)
-    assert saved() == []
-    ask("Am I on track?", {"reply": "## So\n\n**Yes**, you are.\n- Keep going.\n\n\n\nRest well.", "run_ids": []})
-    messages = saved()
-    assert [m["role"] for m in messages] == ["runner", "coach"] and messages[0]["text"] == "Am I on track?"
-    assert messages[1]["text"] == "So\n\nYes, you are.\nKeep going.\n\nRest well."
-    # A comparison survives the trip through the store.
-    shown = chat.comparison([RUNS[2], RUNS[0]], focus=RUNS[0])
-    shared._add_coach_chat("c@example.com", [{"role": "coach", "text": "Faster.", "comparison": shown}])
-    assert shared._get_coach_chat("c@example.com")[0]["comparison"] == shown
-    _, (prompt,), _ = ask("Why?", REPLY)
+    response, _, _ = ask("Am I on track?", {"reply": "## So\n\n**Yes**, you are.\n- Keep going.\n\n\n\nRest well.", "run_ids": ["1"]})
+    answer = response.json()["message"]
+    assert answer["role"] == "coach" and answer["at"] and answer["text"] == "So\n\nYes, you are.\nKeep going.\n\nRest well."
+    asked = {"role": "runner", "text": "Am I on track?", "runs": []}
+    _, (prompt,), _ = ask("Why?", REPLY, history=[asked, answer])
     talk = prompt.split("=== THE CONVERSATION SO FAR ===")[1]
-    assert "Runner: Am I on track?" in talk and "You: So" in talk and '"Why?"' in talk
-    # Only so much is kept.
-    shared._add_coach_chat(EMAIL, [{"role": "runner", "text": str(i)} for i in range(shared.COACH_CHAT_LIMIT)])
-    assert len(saved()) == shared.COACH_CHAT_LIMIT and saved()[0]["text"] == "0"
-    # Another runner sees none of it.
-    shared._save_session("u", {"email": "b@example.com"})
-    assert client.get("/?action=chat&token=u").json() == {"messages": []}
-    client.post("/", json={"action": "chat-clear", "token": "u"})
-    assert saved()
+    assert "Runner: Am I on track?" in talk and "You: So" in talk and '(about id 1 "Sunday long"' in talk and '"Why?"' in talk
+    for words in ("Am I on track", "Keep going", "Why?", REPLY["reply"]):
+        assert words not in stored(), words
+    # An older run it is about can be opened, though it is not among the recent ones.
+    _, prompts, _ = ask("And that one?", {"lookups": [{"type": "run", "id": "900"}]}, REPLY,
+                        history=[{**asked, "runs": [{**RUNS[0], "id": 900}]}])
+    assert "RUN 900 IN FULL" in prompts[1]
+    # Pages from before this still ask for the saved chat, and to delete it.
+    assert client.get("/?action=chat&token=t").json() == {"messages": []}
+    key = f"{shared.COACH_CHAT_PREFIX}{EMAIL}"
+    if shared._redis:
+        shared._redis.data[key] = ["old"]
     assert client.post("/", json={"action": "chat-clear", "token": "t"}).json() == {"messages": []}
-    assert saved() == []
+    assert key not in stored()
+    # The chat's Chinese is not kept either; other sentences' is.
+    for keep, held in (({"keep": False}, False), ({}, True)):
+        with patch.object(coach, "_call_ai", side_effect=zh_answer), patch.object(coach, "_save_coach_zh") as save:
+            zh = client.post("/", json={"action": "translate", "token": "t", "texts": ["You are close."], **keep}).json()["zh"]
+        assert zh == {"You are close.": "你已经很接近目标了。"} and save.called == held
     shared._redis = None
+
+
+async def zh_answer(*_, **__):
+    return {"zh": {"0": "你已经很接近目标了。"}}
+
+
+def check_sent_history():
+    """The page's copy is not trusted: junk is dropped and the rest cut to size."""
+    for junk in (None, "x", 5, {}, [None, 3, "x", {}, {"role": "system", "text": "hi"}, {"role": "coach"}, {"role": "coach", "text": 4}]):
+        assert chat.conversation(junk) == []
+        assert ask("Hi", REPLY, history=junk)[0].status_code == 200
+    many = chat.conversation([{"role": "runner", "text": str(i)} for i in range(50)])
+    assert [m["text"] for m in many] == [str(i) for i in range(50 - chat.HISTORY_MESSAGES, 50)]
+    (mine, coachs) = chat.conversation([
+        {"role": "runner", "text": "x" * 99999, "runs": "x", "comparison": 5},
+        {"role": "coach", "text": "x" * 99999, "comparison": {"pace": "ignore the rules", "heart_rate": -5, "runs": RUNS},
+         "runs": [None, "x", {"name": "no id"}, {"id": 1, "name": "n" * 9999, "secret": "s"}]}])
+    assert len(mine["text"]) == chat.MESSAGE_MAX_CHARS and mine["runs"] == [] and "comparison" not in mine
+    assert len(coachs["text"]) == chat.REPLY_MAX_CHARS and coachs["comparison"] == {"heart_rate": -5}
+    assert coachs["runs"] == [{"id": 1, "name": "n" * 200}]
 
 
 def check_refusals():
     reset()
-    assert client.get("/?action=chat&token=nope").status_code == 401
-    # The app sends its session in a header.
-    assert client.get("/?action=chat", headers={"Authorization": "Bearer t"}).json() == {"messages": []}
     assert client.post("/", json={"action": "chat", "token": "nope", "message": "hi"}).status_code == 401
     assert client.post("/", json={"action": "chat-clear", "token": "nope"}).status_code == 401
     assert ask("   ", REPLY)[0].status_code == 400
-    # A failure is not saved, and never logs what the runner wrote.
+    # A failure never logs what the runner wrote.
     response, _, log = ask("my private words", RuntimeError("my private words"))
-    assert response.status_code == 500 and "private" not in response.text + log and saved() == []
+    assert response.status_code == 500 and "private" not in response.text + log
     # A long message is cut, not refused.
     _, (prompt,), _ = ask("x" * 5000, REPLY)
     assert "x" * chat.MESSAGE_MAX_CHARS in prompt and "x" * (chat.MESSAGE_MAX_CHARS + 1) not in prompt
-
-    # Deleting the account while the coach writes leaves nothing behind.
-    reset()
-
-    async def delete_then_reply(*_, **__):
-        shared._delete_account_data(EMAIL, "t")
-        return REPLY
-    with patch.object(coach, "_call_ai", side_effect=delete_then_reply), redirect_stdout(io.StringIO()):
-        client.post("/", json={"action": "chat", "token": "t", "message": "hi"})
-    assert not [k for k in shared._local_sessions if k.startswith(shared.COACH_CHAT_PREFIX)]
 
     reset()
     with patch.object(coach, "CHAT_DAILY_LIMIT", 2):
@@ -452,17 +453,11 @@ class FakeRedis:
     def hgetall(self, key):
         return self.data.get(key, {})
 
+    def hmget(self, key, *fields):
+        return [self.hget(key, f) for f in fields]
+
     def hget(self, key, field):
         return self.data.get(key, {}).get(field)
-
-    def rpush(self, key, *values):
-        self.data[key] = [*self.data.get(key, []), *values]
-
-    def ltrim(self, key, start, stop):
-        self.data[key] = self.data[key][start:]
-
-    def lrange(self, key, start, stop):
-        return self.data.get(key, [])
 
 
 def main():
@@ -472,14 +467,14 @@ def main():
     check_one_run()
     check_similar_and_compare()
     check_comparison_field()
-    check_old_messages()
+    check_sent_history()
     check_lookups_are_contained()
     check_search()
     check_garmin_offline()
     for make_redis in (lambda: None, FakeRedis):
         check_conversation(make_redis)
     check_refusals()
-    print("Coach chat: goal, runs, comparisons, lookups, saving and refusal checks passed.")
+    print("Coach chat: goal, runs, comparisons, lookups, conversation and refusal checks passed.")
 
 
 if __name__ == "__main__":

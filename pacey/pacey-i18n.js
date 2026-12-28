@@ -132,6 +132,7 @@
     let queue = [];
     let queueTimer = null;
     let waiters = [];           // { left: Set, resolve } from coachReady
+    let unkept = new Set();     // english whose Chinese is not to be saved anywhere
 
     function readStore() {
         try {
@@ -162,6 +163,7 @@
             queue = [];
             failed = new Map();
             pending = new Set();
+            unkept = new Set();
             waiters.splice(0).forEach(w => w.resolve());
             known = new Map(token ? readStore() : []);
         }
@@ -186,12 +188,13 @@
     }
 
     async function fetchBatch(token, keys) {
+        const keep = !unkept.has(keys[0]); // sendQueue never mixes the two
         let added = [];
         try {
             const resp = await fetch(API_URL, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ action: 'translate', texts: keys, token }),
+                body: JSON.stringify({ action: 'translate', texts: keys, token, ...(keep ? {} : { keep: false }) }),
             });
             const zh = resp.ok ? (await resp.json()).zh : null;
             added = keys.filter(key => zh && typeof zh[key] === 'string' && zh[key]).map(key => [key, zh[key]]);
@@ -201,7 +204,7 @@
         keys.forEach(key => { if (!got.has(key)) failed.set(key, Date.now() + RETRY_AFTER_MS); });
         if (added.length) {
             added.forEach(([en, zh]) => known.set(en, zh));
-            writeStore(added);
+            if (keep) writeStore(added);
             siteLang.add(Object.fromEntries(added));
             try { swapInPlace(); } catch (e) { console.error(e); }
         }
@@ -212,6 +215,11 @@
         const token = session();
         const keys = queue;
         queue = [];
+        sendBatches(token, keys.filter(key => !unkept.has(key)));
+        sendBatches(token, keys.filter(key => unkept.has(key)));
+    }
+
+    function sendBatches(token, keys) {
         let batch = [];
         let chars = 0;
         keys.forEach(key => {
@@ -267,10 +275,13 @@
 
     // Resolves once every text has its Chinese, or could not get one, and after
     // 12 seconds at the latest. Await it before replacing a loading state, so
-    // the runner rarely sees the swap. Never rejects.
-    function coachReady(texts) {
+    // the runner rarely sees the swap. Never rejects. `keep` false, for the
+    // chat, saves the Chinese neither here nor on the server.
+    function coachReady(texts, keep = true) {
         if (!window.siteLang || !siteLang.isZh) return Promise.resolve();
         const list = [texts].flat(Infinity).filter(text => typeof text === 'string');
+        session();
+        if (!keep) list.forEach(text => unkept.add(squash(text)));
         list.forEach(coach);
         const left = new Set(list.map(squash).filter(key => pending.has(key)));
         if (!left.size) return Promise.resolve();

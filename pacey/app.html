@@ -27,8 +27,8 @@
     <script src="/js/site-lang.js?v=20261225i" data-app></script>
     <script>
         if (siteLang.isZh) document.write(
-            '<script src="/pacey/pacey-zh.js?v=20261228c"><\/script>' +
-            '<link href="/pacey/pacey-zh.css?v=20261227a" rel="stylesheet">');
+            '<script src="/pacey/pacey-zh.js?v=20261228e"><\/script>' +
+            '<link href="/pacey/pacey-zh.css?v=20261228e" rel="stylesheet">');
     </script>
     <link rel="manifest" href="/pacey/manifest.webmanifest">
     <link href="/styles/output.css" rel="stylesheet">
@@ -161,7 +161,7 @@
     <link href="/pacey/pinboard-activities.css?v=20261228c" rel="stylesheet">
     <link href="/pacey/pinboard-readiness.css?v=20261224j" rel="stylesheet">
     <link href="/pacey/pinboard-plan.css?v=20261228c" rel="stylesheet">
-    <link href="/pacey/pinboard-overlays.css?v=20261228c" rel="stylesheet">
+    <link href="/pacey/pinboard-overlays.css?v=20261228e" rel="stylesheet">
     <link href="/pacey/pinboard-course.css?v=20261224j" rel="stylesheet">
     <!-- MapLibre GL — the race-course map. Raster/vector basemap tiles come
          from OpenFreeMap (free, no key); MapLibre renders and styles them. -->
@@ -2096,17 +2096,9 @@
         <div class="pacey-chat-popup-card">
             <div class="pacey-chat-popup-header">
                 <h3 class="pacey-chat-popup-title">Pacey AI coach</h3>
-                <button class="pacey-chat-clear" id="pacey-chat-clear" type="button" hidden>Delete chat</button>
                 <button class="pacey-modal-close" id="pacey-chat-popup-close" title="Close" aria-label="Close chat">
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
                 </button>
-            </div>
-            <div class="pacey-chat-confirm" id="pacey-chat-confirm" role="group" aria-labelledby="pacey-chat-confirm-text" hidden>
-                <p class="pacey-chat-confirm-text" id="pacey-chat-confirm-text">Delete this chat on all your devices?</p>
-                <div class="pacey-chat-confirm-actions">
-                    <button class="pacey-btn pacey-btn-secondary" id="pacey-chat-confirm-no" type="button">Cancel</button>
-                    <button class="pacey-btn pacey-btn-danger" id="pacey-chat-confirm-yes" type="button">Delete chat</button>
-                </div>
             </div>
             <!-- Focusable, so the keyboard can scroll it. -->
             <div class="pacey-chat-list" id="pacey-chat-list" tabindex="0" role="group" aria-label="Messages"></div>
@@ -2132,13 +2124,13 @@
     <!-- Course analysis (GPX parsing + elevation filtering) must load before
          pacey.js, which reads the window.PaceyCourse global. Classic script,
          so defer preserves execution order. -->
-    <script defer src="/pacey/pacey-i18n.js?v=20261225h"></script>
+    <script defer src="/pacey/pacey-i18n.js?v=20261228e"></script>
     <script defer src="/pacey/pacey-course.js?v=20261225g"></script>
     <!-- Shared demo fixture + radar presentation — also used by the
          landing's sample previews, so the two surfaces can't drift -->
     <script defer src="/pacey/pacey-sample.js?v=20261225g"></script>
     <script defer src="/pacey/pacey-radar.js?v=20261225g"></script>
     <script defer src="/pacey/pacey-overlays.js?v=20261225g"></script>
-    <script defer src="/pacey/pacey.js?v=20261228c"></script>
+    <script defer src="/pacey/pacey.js?v=20261228e"></script>
 </body>
 </html>

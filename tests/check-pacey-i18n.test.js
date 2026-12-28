@@ -247,6 +247,16 @@ test("coachReady takes nested and empty lists", async () => {
 	assert.strictEqual(app.coach(LONG), ZH[LONG]);
 });
 
+test("the chat's Chinese is shown but never saved", async () => {
+	const app = load();
+	await Promise.all([app.coachReady([EASY], false), app.coachReady([LONG])]);
+	assert.strictEqual(app.coach(EASY), ZH[EASY]);
+	assert.strictEqual(app.coach(LONG), ZH[LONG]);
+	assert.deepStrictEqual(JSON.parse(app.storage.get("pacey_coach_zh_v2")), [[LONG, ZH[LONG]]]);
+	const sent = app.requests.map(({ body }) => [[...body.texts], body.keep]);
+	assert.deepStrictEqual(sent, [[[LONG], undefined], [[EASY], false]]);
+});
+
 test("signing out drops what was held, and an answer on its way", async () => {
 	const store = { pacey_coach_zh_v2: JSON.stringify([[EASY, ZH[EASY]]]) };
 	let release;

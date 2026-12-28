@@ -7,7 +7,7 @@ These operations share this one serverless function, dispatched by the request's
   - "schedule" upload workouts to Garmin as templates and schedule them
   - "insight"  write the coach insight for one workout (or the plan card line)
   - "translate" the coach's English sentences in Chinese, for display only
-  - "chat"     answer one message to the coach ("chat-clear" forgets them all)
+  - "chat"     answer one message to the coach
 """
 
 from fastapi.responses import JSONResponse
@@ -44,7 +44,7 @@ from lib._shared import (
     _median, _fitness_medians, _fitness_samples, _recent_pace_groups, _long_run_floor_km, _cap_recent,
     _pace_str_sec, _pace_range_sec,
     RUNNING_TYPES,
-    _get_coach_chat, _add_coach_chat, _delete_coach_chat, _classification_pace_ms, _now_iso,
+    _drop_saved_coach_chat, _classification_pace_ms, _now_iso,
 )
 from lib import _coach_chat as coach_chat
 
@@ -1134,8 +1134,10 @@ class CoachPlanRequest(BaseModel):
     race_result: Optional[dict] = None
     # --- translate ---
     texts: Any = None             # list of the English sentences about to be shown
+    keep: bool = True             # False for the coach chat, which is never stored
     # --- chat ---
     message: str = ""
+    history: Any = None           # the conversation so far, which only the page holds
     # The run "Ask more" was pressed on, in the activities list's slim
     # shape: it may be older than the runs the server has saved.
     activity: Optional[dict] = None
@@ -1161,8 +1163,8 @@ async def coach_plan_get(token: str = "", action: str = ""):
         # entry — the list reads best with it on top.
         return JSONResponse(content={"history": list(reversed(_get_race_history(email)))})
     if action_name == "chat":
-        # An expired login must say so, or the conversation would look deleted.
-        return JSONResponse(content={"messages": _get_coach_chat(_get_session(token).get("email", ""))})
+        # Only a page from before chats stopped being saved still asks this.
+        return JSONResponse(content={"messages": []})
     if action_name != "course":
         return JSONResponse(status_code=400, content={"error": "Unsupported action for GET."})
     return JSONResponse(content={"course": _get_persistent_course(email)})
@@ -1222,7 +1224,8 @@ async def coach_plan(body: CoachPlanRequest):
     if action == "chat":
         return await _chat_action(body)
     if action == "chat-clear":
-        _delete_coach_chat(_get_session(body.token).get("email", ""))
+        # As above.
+        _drop_saved_coach_chat(_get_session(body.token).get("email", ""))
         return JSONResponse(content={"messages": []})
     return await _generate_plan(body)
 
@@ -1832,8 +1835,8 @@ def _usable_chinese(english: str, chinese) -> bool:
 async def _translate_action(body: CoachPlanRequest):
     """Chinese for the sentences the runner is about to read: {"zh": {english: chinese}}.
 
-    Saved Chinese is reused and only the rest goes to the model, in one call. A
-    sentence missing from the answer stays in English on the page.
+    Saved Chinese is reused and only the rest goes to the model, in one call.
+    `keep` false leaves nothing saved. A sentence missing from the answer stays in English on the page.
     """
     sess = _get_session(body.token)
     email = sess.get("email", "") if isinstance(sess, dict) else ""
@@ -1875,7 +1878,7 @@ async def _translate_action(body: CoachPlanRequest):
         fresh = {text: answer[str(i)].strip() for i, text in enumerate(missing)
                  if _usable_chinese(text, answer.get(str(i)))}
         # The account may have been deleted while the model was writing.
-        if _session_exists(body.token):
+        if body.keep and _session_exists(body.token):
             _save_coach_zh(email, fresh)
         known.update(fresh)
     return JSONResponse(content={"zh": {wanted[clean]: zh for clean, zh in known.items()}})
@@ -1927,7 +1930,7 @@ def _chat_standing(email: str, race_goal, saved: dict, today) -> dict:
 
 
 async def _chat_action(body: CoachPlanRequest):
-    """Answer one message: {"message": the coach's entry, as saved}."""
+    """Answer one message: {"message": the coach's entry}. Nothing is stored."""
     sess = _get_session(body.token)
     email = sess.get("email", "")
     race_goal = sess.get("race_goal")
@@ -1952,7 +1955,7 @@ async def _chat_action(body: CoachPlanRequest):
             return JSONResponse(status_code=502, content={"error": "Failed to fetch activities."})
     today = _request_today(body.today)
     runs = saved["ui_activities"]
-    history = _get_coach_chat(email)
+    history = coach_chat.conversation(body.history)
     zones = ((saved.get("physio") or {}).get("heart_rate_profile") or {}).get("zones") or []
 
     about = body.activity if body.activity and body.activity.get("id") is not None else None
@@ -1962,7 +1965,6 @@ async def _chat_action(body: CoachPlanRequest):
         book.add(entry.get("runs"))
 
     known = coach_chat.picture(_chat_standing(email, race_goal, saved, today), runs, saved, today)
-    asked_at = _now_iso()
     try:
         reply = await coach_chat.answer(message, book, known, history, api_key, account, _call_ai)
     except RateLimitExceeded:
@@ -1971,14 +1973,7 @@ async def _chat_action(body: CoachPlanRequest):
         # The kind of failure only: never what the runner wrote.
         print(f"coach-chat failed: {type(e).__name__}")
         return JSONResponse(status_code=500, content={"error": "The coach could not answer."})
-    entry = {"role": "coach", "at": _now_iso(), **reply}
-    # The account may have been deleted while the coach was writing.
-    if _session_exists(body.token):
-        _add_coach_chat(email, [
-            {"role": "runner", "text": message, "at": asked_at, "runs": [coach_chat.run_card(book.about)] if about else []},
-            entry,
-        ])
-    return JSONResponse(content={"message": entry})
+    return JSONResponse(content={"message": {"role": "coach", "at": _now_iso(), **reply}})
 
 
 async def _compile_workout_action(body: CoachPlanRequest):

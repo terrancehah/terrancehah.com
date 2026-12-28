@@ -1825,54 +1825,22 @@ def _save_coach_zh(email: str, pairs: dict):
         print(f"coach-zh save failed: {type(e).__name__}")
 
 
-# --- Coach chat (Redis list, keyed by email) ---
+# --- Coach chat ---
 #
-# The conversation belongs to the account, so it carries on from any device.
-# Messages are appended to a list rather than rewritten as one value, so two
-# devices writing at once cannot drop each other's.
+# The chat is not stored: the page holds it while Pacey is open (pacey.js) and
+# sends back what the coach needs. For its first days it was kept here, for up
+# to 90 days. Those copies are deleted as their owners open Pacey, and the last
+# expires by the end of March 2027, when this can go.
 
 COACH_CHAT_PREFIX = "race:coach-chat:"
-COACH_CHAT_LIMIT = 60
-COACH_CHAT_TTL = 90 * 24 * 60 * 60  # since the last message
 
 
-def _get_coach_chat(email: str) -> list:
-    """The saved messages, oldest first: {"role", "text", "at", "runs"}, and
-    "comparison" on an answer that compares runs."""
-    if not email:
-        return []
-    key = f"{COACH_CHAT_PREFIX}{email}"
-    if not _redis:
-        return list(_local_sessions.get(key) or [])
-    messages = []
-    for raw in _redis.lrange(key, 0, -1) or []:
+def _drop_saved_coach_chat(email: str):
+    if email and _redis:
         try:
-            messages.append(json.loads(raw.decode() if isinstance(raw, bytes) else raw))
-        except (ValueError, TypeError):
-            continue
-    return messages
-
-
-def _add_coach_chat(email: str, messages: list):
-    if not email or not messages:
-        return
-    key = f"{COACH_CHAT_PREFIX}{email}"
-    if _redis:
-        _redis.rpush(key, *[json.dumps(m) for m in messages])
-        _redis.ltrim(key, -COACH_CHAT_LIMIT, -1)
-        _redis.expire(key, COACH_CHAT_TTL)
-    else:
-        _local_sessions[key] = [*(_local_sessions.get(key) or []), *messages][-COACH_CHAT_LIMIT:]
-
-
-def _delete_coach_chat(email: str):
-    if not email:
-        return
-    key = f"{COACH_CHAT_PREFIX}{email}"
-    if _redis:
-        _redis.delete(key)
-    else:
-        _local_sessions.pop(key, None)
+            _redis.delete(f"{COACH_CHAT_PREFIX}{email}")
+        except Exception as e:
+            print(f"coach-chat drop failed: {type(e).__name__}")
 
 
 # --- Persistent plan sync receipts (Redis, keyed by email) ---

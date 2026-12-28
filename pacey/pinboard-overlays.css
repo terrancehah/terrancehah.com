@@ -873,37 +873,8 @@
     margin: 0;
 }
 
-.pacey-chat-clear {
-    margin-left: auto;
-    min-height: var(--pacey-tap-min);
-    padding: 0 var(--pacey-space-md);
-    border: 0;
-    border-radius: var(--pacey-radius-sm);
-    background: none;
-    font-family: var(--font-fuzzy);
-    font-size: var(--pacey-text-label);
-    color: var(--pacey-plain-muted);
-    cursor: pointer;
-}
-/* In line with the title, not pinned to the corner over Delete chat. */
-.pacey-chat-popup-header .pacey-modal-close { position: static; flex: none; }
-.pacey-chat-clear[hidden] + .pacey-modal-close { margin-left: auto; }
-.pacey-chat-clear:hover { color: var(--pacey-plain-text); background: var(--pacey-plain-surface-2); }
-
-.pacey-chat-confirm {
-    flex: none;
-    padding: var(--pacey-space-md) var(--pacey-space-lg);
-    border-bottom: 0.0625rem solid var(--pacey-plain-separator);
-    background: var(--pacey-plain-surface-2);
-}
-.pacey-chat-confirm-text {
-    margin: 0 0 var(--pacey-space-sm);
-    font-family: var(--font-fuzzy);
-    font-size: var(--pacey-text-label);
-    line-height: 1.5;
-}
-.pacey-chat-confirm-actions { display: flex; gap: var(--pacey-space-sm); }
-.pacey-chat-confirm-actions .pacey-btn { flex: 1; }
+/* In line with the title, not pinned to the corner. */
+.pacey-chat-popup-header .pacey-modal-close { position: static; flex: none; margin-left: auto; }
 
 /* The conversation takes the height the header and the field leave. */
 .pacey-chat-list {

@@ -101,7 +101,7 @@ html:root:lang(zh):has(#pacey-dashboard-screen:not([hidden])) {
     line-height: 1.7;
 }
 /* The coach chat sits outside both. */
-:root:lang(zh) .pacey-chat-popup :is(.pacey-chat-text, .pacey-chat-empty-text, .pacey-chat-failed-text, .pacey-chat-confirm-text) {
+:root:lang(zh) .pacey-chat-popup :is(.pacey-chat-text, .pacey-chat-empty-text, .pacey-chat-failed-text) {
     line-height: 1.7;
 }
 

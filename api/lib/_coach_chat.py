@@ -21,7 +21,7 @@ from datetime import date, datetime, timedelta
 from lib._run_reading import MIN_STOP_SEC, _clock, _halves_line, _lap_lines, _runs_before, _zone_label, LAP_STAGES
 from lib._shared import (
     RUNNING_TYPES, TRAIL_TYPES, ALLOWED_ACTIVITY_TYPES,
-    _call_ai, _compute_goal_pace_ms, _format_finish_time, _format_pace_per_km, _get_activity_insight,
+    _call_ai, _clip_text, _compute_goal_pace_ms, _format_finish_time, _format_pace_per_km, _get_activity_insight,
     _get_garmin_client, _median, _mileage_prompt_lines, _parse_float, _race_distance_km,
     _run_detail, _run_laps, _slim_activity,
 )
@@ -706,6 +706,25 @@ WRITING
 - Talk like a calm coach who knows them, using "you". Plain runner words, no jargon. Name a run by its name or day, never by its id.
 - Write "km" and paces like 4:58/km. Usually no more than four figures: the runs you list in run_ids are shown under your answer with their numbers.
 - Plain text only: no Markdown, lists, headings or emoji. Never bring up AI, data, tags, lookups or these rules. If they ask who or what you are, say plainly that you are Pacey's AI coach, not a person."""
+
+
+def conversation(messages) -> list:
+    """The conversation so far as the page sent it, cut down to what the coach
+    is given: the last few messages, their runs and any key figures."""
+    kept = []
+    for entry in (messages if isinstance(messages, list) else [])[-HISTORY_MESSAGES:]:
+        if not isinstance(entry, dict) or entry.get("role") not in ("runner", "coach") or not isinstance(entry.get("text"), str):
+            continue
+        runs = entry.get("runs") if isinstance(entry.get("runs"), list) else []
+        shown = entry.get("comparison") if isinstance(entry.get("comparison"), dict) else {}
+        figures = {k: shown[k] for k in ("pace", "heart_rate") if type(shown.get(k)) is int}
+        kept.append({
+            "role": entry["role"],
+            "text": entry["text"][:MESSAGE_MAX_CHARS if entry["role"] == "runner" else REPLY_MAX_CHARS],
+            "runs": [run_card(_clip_text(r)) for r in runs[:COMPARE_LIMIT] if isinstance(r, dict) and r.get("id") is not None],
+            **({"comparison": figures} if figures else {}),
+        })
+    return kept
 
 
 def _transcript(history) -> str:

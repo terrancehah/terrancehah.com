@@ -8,7 +8,7 @@ import re
 import sys, os
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
-from lib._shared import _session_exists, _get_session, _delete_session, _get_persistent_race_goal, _is_no_goal_marker, _get_latest_race_reference, _get_persistent_ai_cache, _get_persistent_coach_cache, _get_persistent_plan_syncs, create_app, _delete_account_data
+from lib._shared import _session_exists, _get_session, _delete_session, _get_persistent_race_goal, _is_no_goal_marker, _get_latest_race_reference, _get_persistent_ai_cache, _get_persistent_coach_cache, _get_persistent_plan_syncs, _drop_saved_coach_chat, create_app, _delete_account_data
 
 # create_app() wraps the app with prefix-stripping + CORS middleware for
 # Vercel file-based mode (strips /api/check-session so routes at "/" match)
@@ -42,6 +42,7 @@ async def check_session(token: str = ""):
     # where the session's race_goal is None but the user has a persisted goal
     # from a previous session (e.g. session expired and was recreated).
     email = sess.get("email", "")
+    _drop_saved_coach_chat(email)
     race_goal = sess.get("race_goal")
     # Canonical mode comes from the persistent record overlaid onto the
     # session: "race" for a real goal, "no_goal" for the explicit tombstone,

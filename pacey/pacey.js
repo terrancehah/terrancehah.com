@@ -11687,17 +11687,13 @@ document.addEventListener('DOMContentLoaded', function () {
     // Coach chat — a floating button that grows into a conversation
     // =========================================================================
     //
-    // The server knows the goal, the runs and the plan, looks runs up and keeps
-    // the conversation, so all that travels from here is the message and, after
-    // "Ask more" on a run, that run. See api/lib/_coach_chat.py.
+    // The server knows the goal, the runs and the plan, and looks runs up. It
+    // keeps no chat, so the message travels with the last few before it and,
+    // after "Ask more" on a run, that run. See api/lib/_coach_chat.py.
 
     const chatFab = $('#pacey-chat-fab');
     const chatPopup = $('#pacey-chat-popup');
     const chatPopupClose = $('#pacey-chat-popup-close');
-    const chatClearBtn = $('#pacey-chat-clear');
-    const chatConfirm = $('#pacey-chat-confirm');
-    const chatConfirmText = $('#pacey-chat-confirm-text');
-    const chatConfirmYes = $('#pacey-chat-confirm-yes');
     const chatList = $('#pacey-chat-list');
     const chatSuggestions = $('#pacey-chat-suggestions');
     const chatForm = $('#pacey-chat-form');
@@ -11708,10 +11704,34 @@ document.addEventListener('DOMContentLoaded', function () {
     const chatPhone = window.matchMedia('(max-width: 48rem)');
     let chatPopupOpen = false;
 
-    // messages: null until loaded. pending: the message being answered.
-    // failed: the one that was not, kept so it can be sent again.
-    const newChat = () => ({ messages: null, loadFailed: false, pending: null, failed: null, about: null });
-    let chat = newChat();
+    // pending: the message being answered. failed: the one that was not, kept so
+    // it can be sent again.
+    const newChat = (messages = [], failed = null) => ({ messages, pending: null, failed, about: null });
+
+    // The chat lives in this tab's session storage and nowhere else: it outlasts
+    // the page's own reloads (coming back after a while, pulling to refresh) and
+    // is gone once Pacey is closed.
+    const CHAT_KEY = 'pacey_chat';
+    const CHAT_LIMIT = 60;    // messages kept
+    const CHAT_SENT = 10;     // of them, sent with a new one (HISTORY_MESSAGES on the server)
+    const chatOwner = () => { try { return localStorage.getItem('pacey_session_token'); } catch (err) { return null; } };
+    function keepChat() {
+        const { messages, pending, failed } = chat;
+        const asked = pending || failed;
+        try {
+            sessionStorage.setItem(CHAT_KEY, JSON.stringify({ owner: chatOwner(), messages, unanswered: asked && { text: asked.text, about: asked.about } }));
+        } catch (err) { /* full or blocked: it lasts until the page reloads */ }
+    }
+    // A message the coach was still answering when the page went can be sent again.
+    function keptChat() {
+        try {
+            const kept = JSON.parse(sessionStorage.getItem(CHAT_KEY));
+            // Someone else may have signed in from another tab.
+            if (kept.owner === chatOwner()) return newChat(kept.messages, kept.unanswered || null);
+        } catch (err) { /* none yet */ }
+        return newChat();
+    }
+    let chat = keptChat();
 
     // Older runs come up in a chat, so another year is named.
     function chatRunDate(iso) {
@@ -11802,17 +11822,11 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function renderChat() {
         const demo = window.__demoMode;
-        const loaded = Array.isArray(chat.messages);
         const busy = !!chat.pending;
         let html = '';
         if (demo) {
             html = `<div class="pacey-chat-empty"><p class="pacey-chat-empty-text">${tr('Ask how your training is going, how one run went, or how similar runs compare. The coach needs your own runs for that.')}</p>`
                 + `<button class="pacey-btn pacey-btn-primary" type="button" data-chat-connect>${tr('Connect Garmin')}</button></div>`;
-        } else if (chat.loadFailed) {
-            html = `<div class="pacey-chat-empty"><p class="pacey-chat-empty-text">${tr('Could not load your chat.')}</p>`
-                + `<button class="pacey-btn pacey-btn-secondary" type="button" data-chat-reload>${tr('Try again')}</button></div>`;
-        } else if (!loaded) {
-            html = `<div class="pacey-chat-message pacey-chat-message--coach"><p class="pacey-chat-text pacey-ai-insight-loading">${skeletonCopy(180)}</p></div>`;
         } else {
             if (!chat.messages.length && !busy && !chat.failed) {
                 html = `<div class="pacey-chat-empty"><p class="pacey-chat-empty-text">${tr('Ask how your training is going, how one run went, or how similar runs compare.')}</p></div>`;
@@ -11840,7 +11854,7 @@ document.addEventListener('DOMContentLoaded', function () {
         }
         chatList.innerHTML = html;
 
-        const asking = loaded && !demo && !busy && (chat.about || (!chat.messages.length && !chat.failed));
+        const asking = !demo && !busy && (chat.about || (!chat.messages.length && !chat.failed));
         chatSuggestions.hidden = !asking;
         chatSuggestions.innerHTML = asking
             ? chatQuestions().map(q => `<button class="pacey-chat-suggestion" type="button">${escapeHtml(q)}</button>`).join('') : '';
@@ -11854,52 +11868,34 @@ document.addEventListener('DOMContentLoaded', function () {
 
         chatInput.placeholder = chat.about ? tr('Ask about this run') : tr('Ask about your running');
 
-        chatForm.hidden = demo || chat.loadFailed;
-        chatSend.disabled = busy || !loaded;
-        chatClearBtn.hidden = demo || !loaded || !chat.messages.length || busy;
-        if (chatClearBtn.hidden) chatConfirm.hidden = true;
+        chatForm.hidden = demo;
+        chatSend.disabled = busy;
     }
 
     const scrollChatToEnd = () => { chatList.scrollTop = chatList.scrollHeight; };
-    const coachParagraphs = (messages) => messages.filter(m => m.role === 'coach').map(m => String(m.text || '').split(/\n+/));
+    const coachParagraphs = (message) => String(message.text || '').split(/\n+/).filter(Boolean);
 
-    // The saved conversation. Read again each time the chat opens, because it
-    // may have carried on from another device; what is on screen stays meanwhile.
-    async function loadChat() {
-        if (window.__demoMode || chat.pending) return;
-        const mine = chat;
-        const before = mine.messages;
-        mine.loadFailed = false;
-        if (!before) renderChat();
-        let messages = null;
-        try {
-            const resp = await apiCallWithAuthRetry('GET', 'coach-plan?action=chat');
-            const data = await resp.json();
-            if (resp.ok && Array.isArray(data.messages)) messages = data.messages;
-        } catch (err) { /* offline: handled below */ }
-        if (messages) await coachReady(coachParagraphs(messages));
-        // Signed out, or a message went out, while this was on its way.
-        if (chat !== mine || mine.pending || mine.messages !== before) return;
-        if (!messages) {
-            if (before) return;
-            mine.loadFailed = true;
-        } else {
-            const last = (list) => (list && list.length ? list[list.length - 1].at : '');
-            if (before && last(before) === last(messages)) return;
-            mine.messages = messages;
-        }
-        renderChat();
-        scrollChatToEnd();
-        if (!before) fadeInContent(chatList);
+    // In Chinese, the coach's words need theirs. It is kept with the message, so
+    // a reload does not ask for it again, and is saved nowhere else.
+    async function readyChat(messages) {
+        if (!siteLang.isZh) return;
+        const said = messages.filter(message => message.role === 'coach');
+        siteLang.add(Object.assign({}, ...said.map(message => message.zh)));
+        await coachReady(said.map(coachParagraphs), false);
+        said.forEach(message => {
+            message.zh = Object.fromEntries(coachParagraphs(message)
+                .map(p => [p.replace(/\s+/g, ' ').trim(), coach(p)]).filter(([en, zh]) => en !== zh.trim()));
+        });
     }
 
     async function sendChatMessage(text, about = chat.about) {
         text = text.trim();
-        if (!text || chat.pending || !chat.messages || window.__demoMode) return;
+        if (!text || chat.pending || window.__demoMode) return;
         const mine = chat;
         mine.pending = { text, about };
         mine.failed = null;
         mine.about = null;
+        keepChat();
         chatStatus.textContent = tr('The coach is looking at your runs.');
         renderChat();
         scrollChatToEnd();
@@ -11909,19 +11905,23 @@ document.addEventListener('DOMContentLoaded', function () {
         try {
             const resp = await apiCallWithAuthRetry('POST', 'coach-plan', {
                 action: 'chat', message: text, today: localDateIso(), ...(about ? { activity: about } : {}),
+                history: mine.messages.slice(-CHAT_SENT).map(({ role, text, runs, comparison }) => ({
+                    role, text, runs, ...(comparison ? { comparison: { pace: comparison.pace, heart_rate: comparison.heart_rate } } : {}),
+                })),
             });
             const data = await resp.json();
             if (resp.ok && data.message) answer = data.message;
             else limited = limitMessage(resp, data);
-            await coachReady(answer ? coachParagraphs([answer]) : [limited]);
+            await (answer ? readyChat([answer]) : coachReady([limited]));
         } catch (err) { /* offline or cut off: handled below */ }
         if (chat !== mine) return; // another account, or signed out
         mine.pending = null;
         if (answer) {
-            mine.messages = [...mine.messages, { role: 'runner', text, at: answer.at, runs: about ? [about] : [] }, answer];
+            mine.messages = [...mine.messages, { role: 'runner', text, at: answer.at, runs: about ? [about] : [] }, answer].slice(-CHAT_LIMIT);
         } else {
             mine.failed = { text, about, message: limited };
         }
+        keepChat();
         renderChat();
         if (answer) {
             fadeInContent(chatList.lastElementChild);
@@ -11932,7 +11932,7 @@ document.addEventListener('DOMContentLoaded', function () {
             scrollChatToEnd();
         }
         chatStatus.textContent = answer
-            ? coachParagraphs([answer])[0].map(p => coach(p)).join(' ')
+            ? coachParagraphs(answer).map(p => coach(p)).join(' ')
             : (limited ? coach(limited) : tr('The coach could not answer.'));
     }
 
@@ -11962,11 +11962,11 @@ document.addEventListener('DOMContentLoaded', function () {
         chatPopup.inert = false;
         chatPopup.classList.add('pacey-chat-popup--open');
         chatPopupOpen = true;
-        chatConfirm.hidden = true;
         chatStatus.textContent = '';
+        // Any Chinese still missing takes its place on screen as it arrives.
+        if (!window.__demoMode) readyChat(chat.messages).then(() => { if (chat.messages.length) keepChat(); });
         renderChat();
         scrollChatToEnd();
-        loadChat();
         // Ready to type once the card has grown. On a phone that would bring the
         // keyboard up over the conversation, so pacey-overlays.js focuses Close.
         setTimeout(() => {
@@ -11987,6 +11987,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function forgetChat() {
         chat = newChat();
+        try { sessionStorage.removeItem(CHAT_KEY); } catch (err) { /* blocked: nothing was kept */ }
         chatInput.value = '';
         chatInput.style.height = '';
         chatStatus.textContent = '';
@@ -12024,9 +12025,6 @@ document.addEventListener('DOMContentLoaded', function () {
             const { text, about } = chat.failed;
             sendChatMessage(text, about);
             chatList.focus({ preventScroll: true });
-        } else if (hit('[data-chat-reload]')) {
-            loadChat();
-            chatList.focus({ preventScroll: true });
         } else if (hit('.pacey-chat-about-remove')) {
             chat.about = null;
             renderChat();
@@ -12041,32 +12039,6 @@ document.addEventListener('DOMContentLoaded', function () {
             closeChatPopup();
             openLoginModal();
         }
-    });
-
-    function setChatConfirm(open) {
-        chatConfirm.hidden = !open;
-        chatConfirmText.textContent = tr('Delete this chat on all your devices?');
-        if (open) $('#pacey-chat-confirm-no').focus();
-        else (chatClearBtn.hidden ? chatList : chatClearBtn).focus({ preventScroll: true });
-    }
-    chatClearBtn.addEventListener('click', () => setChatConfirm(chatConfirm.hidden));
-    $('#pacey-chat-confirm-no').addEventListener('click', () => setChatConfirm(false));
-    chatConfirmYes.addEventListener('click', async () => {
-        const mine = chat;
-        chatConfirmYes.disabled = true;
-        let deleted = false;
-        try {
-            deleted = (await apiCallWithAuthRetry('POST', 'coach-plan', { action: 'chat-clear' })).ok;
-        } catch (err) { /* offline: handled below */ }
-        chatConfirmYes.disabled = false;
-        if (chat !== mine) return;
-        if (!deleted) {
-            chatConfirmText.textContent = tr('Could not delete your chat. Check your connection and try again.');
-            return;
-        }
-        chat = { ...newChat(), messages: [] };
-        renderChat();
-        setChatConfirm(false);
     });
 
     // "Ask more", under a run's insight in Activities. The list is redrawn
