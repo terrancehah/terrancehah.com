@@ -75,6 +75,32 @@
     box-shadow: var(--pinboard-shadow-hover);
 }
 
+/* The run someone was sent to, from the coach chat or the plan's runs
+   (navigateToActivity in pacey.js, which takes the class off after 3s). A ring
+   closes in on the row and holds, with the row tinted, then both fade. */
+#pacey-content .pacey-activity-item.pacey-activity-item--found {
+    background-color: var(--pacey-accent-tint);
+    box-shadow: 0 0 0 0.1875rem var(--pacey-accent);
+    animation: pacey-activity-found 3s ease-out both;
+}
+@keyframes pacey-activity-found {
+    0% {
+        background-color: var(--pacey-plain-surface);
+        box-shadow: 0 0 0 1rem transparent;
+    }
+    14%, 75% {
+        background-color: var(--pacey-accent-tint);
+        box-shadow: 0 0 0 0.1875rem var(--pacey-accent);
+    }
+    100% {
+        background-color: var(--pacey-plain-surface);
+        box-shadow: 0 0 0 0.1875rem transparent;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    #pacey-content .pacey-activity-item.pacey-activity-item--found { animation: none; }
+}
+
 /* The whole header is the tap target: >= 64px tall, name/date/tag line on top,
    key stats beneath (distance, pace, HR). Ascent stays in the expanded detail. */
 #pacey-content .pacey-activity-header {

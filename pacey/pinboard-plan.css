@@ -405,15 +405,6 @@
     }
 }
 
-/* Flash highlight on the activities page when arriving from the drawer */
-.pacey-activity-item--flash {
-    animation: pacey-activity-flash 2s ease-out;
-}
-
-@keyframes pacey-activity-flash {
-    0% { background: var(--pacey-sky); }
-}
-
 .pacey-plan-insight {
     margin: 0;
     font-size: var(--pacey-text-body);

@@ -546,6 +546,7 @@ siteLang.add({
 	"Couldn't update from Garmin. Some numbers are from your last visit.": "无法从 Garmin 更新数据，部分数据仍是你上次访问时的。",
 	"Couldn't load your Garmin data.": "Garmin 数据加载失败。",
 	"Couldn't load more activities. Please try again.": "更多活动加载失败，请重试。",
+	"Couldn't find that run in your activities.": "在你的活动记录里没找到这次跑步。",
 	"Failed to load insights.": "教练点评加载失败。",
 	"Network error. Check your connection.": "网络连接失败，请检查网络。",
 	"Last Garmin sync: {day}, {time}": "手表上次同步：{day} {time}",

@@ -11721,8 +11721,10 @@ document.addEventListener('DOMContentLoaded', function () {
         return date.toLocaleDateString(siteLang.locale, { month: 'short', day: 'numeric', ...year });
     }
 
-    // Only a run in the list has a row in Activities to open.
-    const chatRunListed = (run) => fullActivitiesLoaded.some(a => String(a.id) === String(run.id));
+    // A run can be opened when the list has it, or can still load further back.
+    const chatRunOpens = (run) => activitiesOffset != null
+        || fullActivitiesLoaded.some(a => String(a.id) === String(run.id));
+    const chatRunTarget = (run) => ` data-chat-run="${escapeHtml(run.id)}" data-chat-run-start="${escapeHtml(run.start_time || '')}"`;
 
     function chatRunFigures(run) {
         const figures = [`${run.distance} km`];
@@ -11733,14 +11735,13 @@ document.addEventListener('DOMContentLoaded', function () {
         return escapeHtml(figures.join(' · '));
     }
 
-    // One run under a message. It opens the run's row in Activities, where the
-    // list has it; an older run is only shown.
+    // One run under a message. It opens the run's row in Activities.
     function chatRunHtml(run) {
         const inner = `<span class="pacey-chat-run-name">${escapeHtml(run.name || tr('Run'))}</span>`
             + `<span class="pacey-chat-run-date">${escapeHtml(chatRunDate(run.start_time))}</span>`
             + `<span class="pacey-chat-run-figures">${chatRunFigures(run)}</span>`;
-        return chatRunListed(run)
-            ? `<button class="pacey-chat-run" type="button" data-chat-run="${escapeHtml(run.id)}">${inner}</button>`
+        return chatRunOpens(run)
+            ? `<button class="pacey-chat-run" type="button"${chatRunTarget(run)}>${inner}</button>`
             : `<div class="pacey-chat-run">${inner}</div>`;
     }
 
@@ -11763,11 +11764,11 @@ document.addEventListener('DOMContentLoaded', function () {
             const date = escapeHtml(chatRunDate(run.start_time));
             const name = escapeHtml(run.name || tr('Run'));
             const label = asked ? `${tr('This run')}<span class="pacey-sr-only"> ${name} ${date}</span>` : `${date}<span class="pacey-sr-only"> ${name}</span>`;
-            const listed = chatRunListed(run);
+            const opens = chatRunOpens(run);
             const pace = trail ? formatDuration(run.duration) : run.avg_pace && !isTrailActivity(run) ? formatPace(run.avg_pace) : '--';
             // The whole row can be pressed; its button is for the keyboard.
-            return `<tr class="${asked ? 'pacey-chat-table-asked' : ''}"${listed ? ` data-chat-run="${escapeHtml(run.id)}"` : ''}>`
-                + `<th scope="row">${listed ? `<button class="pacey-chat-table-run" type="button">${label}</button>` : label}</th>`
+            return `<tr class="${asked ? 'pacey-chat-table-asked' : ''}"${opens ? chatRunTarget(run) : ''}>`
+                + `<th scope="row">${opens ? `<button class="pacey-chat-table-run" type="button">${label}</button>` : label}</th>`
                 + `<td>${escapeHtml(run.distance)}</td><td>${escapeHtml(pace)}</td><td>${run.avg_hr ? Math.round(run.avg_hr) : '--'}</td></tr>`;
         }).join('');
         return `<table class="pacey-chat-table"><thead><tr><th scope="col">${tr('Run')}</th><th scope="col">km</th>`
@@ -11973,7 +11974,9 @@ document.addEventListener('DOMContentLoaded', function () {
         }, 300);
     }
 
-    // Collapse back toward the button. pacey-overlays.js returns the focus.
+    // Shrink back into the button (.pacey-chat-popup times it). pacey-overlays.js
+    // returns the focus.
+    const CHAT_SHRINK_MS = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 300;
     function closeChatPopup() {
         chatPopup.classList.remove('pacey-chat-popup--open');
         chatPopup.inert = true;
@@ -12029,8 +12032,11 @@ document.addEventListener('DOMContentLoaded', function () {
             renderChat();
             chatInput.focus({ preventScroll: true });
         } else if (hit('[data-chat-run]')) {
-            if (chatPhone.matches) closeChatPopup();
-            navigateToActivity(hit('[data-chat-run]').getAttribute('data-chat-run'));
+            // The card shrinks into its button first, so the jump to the run and
+            // its mark are both seen.
+            const { chatRun, chatRunStart } = hit('[data-chat-run]').dataset;
+            closeChatPopup();
+            setTimeout(() => navigateToActivity(chatRun, chatRunStart), CHAT_SHRINK_MS);
         } else if (hit('[data-chat-connect]')) {
             closeChatPopup();
             openLoginModal();
@@ -14604,24 +14610,63 @@ document.addEventListener('DOMContentLoaded', function () {
         }).join('');
     }
 
-    // Jump to a specific run on the activities page and flash-highlight it.
-    function navigateToActivity(activityId) {
+    // Jump to a run on the activities page and mark it. `startTime` lets a run
+    // further back than the list be found: older batches load until it is there
+    // or the list has gone past its day.
+    const FOUND_RUN_MS = 3000;
+    let foundRun = null; // the latest jump; an earlier one still loading gives up
+    function navigateToActivity(activityId, startTime = '') {
         if (!activityId) return;
-        // The list renders asynchronously — retry until the row exists (or give
-        // up after ~5s). Only the full list counts: the overview keeps its own
-        // row for the latest runs, and that one is hidden here.
-        let attempts = 0;
-        const reveal = () => {
-            const el = activitiesFull?.querySelector(`[data-activity-id="${CSS.escape(String(activityId))}"]`);
-            if (el) {
-                el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                el.classList.add('pacey-activity-item--flash');
-                setTimeout(() => el.classList.remove('pacey-activity-item--flash'), 2000);
-            } else if (++attempts <= 20 && getPageFromHash() === 'activities') {
-                setTimeout(reveal, 250);
-            }
+        foundRun?.stop();
+        const jump = foundRun = { stop: () => { jump.stopped = true; } };
+        const live = () => !jump.stopped && getPageFromHash() === 'activities';
+        const findRow = () => activitiesFull?.querySelector(`[data-activity-id="${CSS.escape(String(activityId))}"]`);
+        const behavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+        const pause = () => new Promise(resolve => setTimeout(resolve, 250));
+
+        const mark = (row) => {
+            const header = row.querySelector('.pacey-activity-header') || row;
+            header.focus({ preventScroll: true });
+            header.scrollIntoView({ behavior, block: 'center' });
+            // Marked once it is in view, or a long scroll would use the mark up.
+            const seen = new IntersectionObserver((entries) => {
+                if (!entries.some(entry => entry.isIntersecting)) return;
+                seen.disconnect();
+                row.classList.add('pacey-activity-item--found');
+                timer = setTimeout(clear, FOUND_RUN_MS);
+            }, { threshold: 0.9 });
+            let timer = 0;
+            const clear = () => {
+                seen.disconnect();
+                clearTimeout(timer);
+                row.classList.remove('pacey-activity-item--found');
+            };
+            jump.stop = clear;
+            seen.observe(header);
         };
-        goToPage('activities', reveal);
+
+        goToPage('activities', async () => {
+            // The first batch may still be on its way: wait up to 5 seconds.
+            for (let i = 0; i < 20 && !findRow() && !activitiesLoaded && live(); i++) await pause();
+            const day = String(startTime).slice(0, 10);
+            const reached = () => {
+                const oldest = fullActivitiesLoaded[fullActivitiesLoaded.length - 1];
+                return !day || !activitiesLoaded || activitiesOffset == null
+                    || (oldest && String(oldest.start_time).slice(0, 10) < day);
+            };
+            while (live() && !findRow() && !reached()) {
+                // The button at the end of the list says "Loading…" meanwhile.
+                $('#pacey-load-more-activities')?.scrollIntoView({ behavior, block: 'center' });
+                if (isLoadingMore) { await pause(); continue; }
+                const from = activitiesOffset;
+                await loadMoreActivities();
+                if (activitiesOffset === from) return; // it has said what went wrong
+            }
+            if (!live()) return;
+            const row = findRow();
+            if (row) mark(row);
+            else window.PaceyOverlays?.toast(tr("Couldn't find that run in your activities."), { tone: 'error' });
+        });
     }
 
     // Drawer expand/collapse + run navigation (event delegation).
