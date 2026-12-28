@@ -1340,6 +1340,9 @@ header.pacey-header-offset.pacey-header-collapsed {
 
 /* ---- Content ---- */
 .pacey-content {
+	/* A flex item beside the sidebar: without this it grows to its longest
+	   unbroken line (a run name) and pushes the page off the right edge. */
+	min-width: 0;
 	flex: 1;
 	padding: var(--pacey-content-padding);
 	/* No internal scroll — let the entire page scroll naturally so the

@@ -128,11 +128,13 @@
     font-size: var(--pacey-text-caption);
     color: var(--pacey-plain-muted);
 }
-/* Up to tablet width the run name gets its own line: sharing one with the
-   date, tag and stats cut names down to a word, or to nothing. The date, tag
-   and stats go underneath, lined up with the name, and the chevron sits at the
-   end of the name's line. */
-@media (max-width: 48rem) {
+/* On a narrow card the run name gets its own line: sharing one with the date,
+   tag and stats cut names down to a word, or to nothing. The date, tag and
+   stats go underneath, lined up with the name, and the chevron sits at the end
+   of the name's line. It asks the card's width, not the window's, because the
+   sidebar and the overview's own card both take room from it. */
+#pacey-content .pacey-activity-item { container-type: inline-size; }
+@container (max-width: 45rem) {
     #pacey-content .pacey-activity-header {
         --activity-indent: calc(clamp(1.75rem, 3vw, 2rem) + var(--pacey-space-md));
         position: relative;
@@ -167,9 +169,17 @@
     }
     #pacey-content .pacey-activity-item.open .pacey-activity-chevron { transform: rotate(180deg); }
 }
-/* The smallest phones: a long run and a slow pace need the full card width. */
-@media (max-width: 22rem) {
+/* The narrowest cards: a long run and a slow pace need the full card width. */
+@container (max-width: 19rem) {
     #pacey-content .pacey-activity-meta { padding-left: 0; }
+}
+/* The overview's list on a 320px phone: columns as wide as their readings. */
+@container (max-width: 16rem) {
+    #pacey-content .pacey-activity-meta {
+        grid-template-columns: repeat(3, auto);
+        justify-content: space-between;
+        gap: 0;
+    }
 }
 #pacey-content .pacey-activity-stat-value {
     font-size: var(--pacey-text-body);
