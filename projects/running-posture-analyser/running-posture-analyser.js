@@ -174,6 +174,8 @@ document.addEventListener("DOMContentLoaded", function () {
 			"Analysis is temporarily unavailable.": "分析服务暂时用不了，请稍后再试。",
 			"Today's analysis limit has been reached. Try again after midnight UTC.":
 				"今天的分析次数已经用完，请在 UTC 零点（北京时间早上 8 点）之后再来。",
+			"You have reached today's limit of 5 analyses. Try again after midnight UTC.":
+				"你今天的 5 次分析已经用完，UTC 零点后再来吧。",
 			"The analysis service could not complete this request.":
 				"分析服务没能处理这次请求，请重试。",
 			"Failed to fetch": "网络没有连上，请检查后重试。",
@@ -562,9 +564,33 @@ document.addEventListener("DOMContentLoaded", function () {
 		refreshUi();
 	}
 
+	// AI fields can be any JSON value; anything but a string or number is dropped.
+	function asText(value) {
+		return typeof value === "string" || typeof value === "number"
+			? String(value)
+			: "";
+	}
+
+	// The AI answer and the runner's inputs go into innerHTML, so never as markup.
+	function escapeHtml(value) {
+		return asText(value).replace(/[&<>"']/g, function (c) {
+			return "&#" + c.charCodeAt(0) + ";";
+		});
+	}
+
+	// The AI may send something other than a list of objects.
+	function asList(value) {
+		return Array.isArray(value)
+			? value.filter(function (item) {
+					return item && typeof item === "object";
+				})
+			: [];
+	}
+
 	// Render the overall posture summary.
 	// Pass a text string for demo/AI mode, or null to show the pending placeholder.
-	function renderOverall(text) {
+	function renderOverall(value) {
+		const text = asText(value);
 		const summaryClass = text
 			? "rpa-overall-summary"
 			: "rpa-overall-summary rpa-pending";
@@ -580,7 +606,7 @@ document.addEventListener("DOMContentLoaded", function () {
 			'<p class="' +
 			summaryClass +
 			'">' +
-			summaryText +
+			escapeHtml(summaryText) +
 			"</p>";
 	}
 
@@ -614,10 +640,11 @@ document.addEventListener("DOMContentLoaded", function () {
 
 			// Per-insight rows (title + qualitative chip + supporting text).
 			let insightRows = "";
-			(element.insights || []).forEach(function (insight) {
+			asList(element.insights).forEach(function (insight) {
+				const chip = asText(insight.chip);
 				const chipHtml =
-					showBadges && insight.chip
-						? '<span class="rpa-chip">' + insight.chip + "</span>"
+					showBadges && chip
+						? '<span class="rpa-chip">' + escapeHtml(chip) + "</span>"
 						: "";
 				const insightText = showBadges
 					? insight.text || ""
@@ -626,19 +653,19 @@ document.addEventListener("DOMContentLoaded", function () {
 					'<li class="rpa-insight-row">' +
 					'<div class="rpa-insight-head">' +
 					'<span class="rpa-insight-title">' +
-					insight.title +
+					escapeHtml(insight.title) +
 					"</span>" +
 					chipHtml +
 					"</div>" +
 					'<p class="rpa-insight-text">' +
-					insightText +
+					escapeHtml(insightText) +
 					"</p>" +
 					"</li>";
 			});
 
 			// Observation text: AI mode uses element.observation, demo uses element.demo.
 			const obsText = showBadges
-				? element.observation || element.demo || ""
+				? asText(element.observation) || asText(element.demo)
 				: "";
 			const obsClass = obsText
 				? "rpa-phase-observation"
@@ -649,9 +676,11 @@ document.addEventListener("DOMContentLoaded", function () {
 					"Observations for this element will appear here once analysis runs.",
 				);
 
-			// Status badge only when we have real data to show.
+			// Status badge only for a known status; it also becomes a class name.
 			const statusHtml =
-				showBadges && element.status
+				showBadges &&
+				typeof element.status === "string" &&
+				Object.hasOwn(STATUS_LABELS, element.status)
 					? '<span class="rpa-status-badge rpa-status-badge--' +
 						element.status +
 						'">' +
@@ -659,14 +688,16 @@ document.addEventListener("DOMContentLoaded", function () {
 						"</span>"
 					: "";
 
+			const name = tr(asText(element.name));
+
 			// Static reference image only in demo/template mode.
 			const mediaHtml =
 				showMedia && element.image
 					? '<div class="rpa-phase-panel-media"><img src="' +
 						PHASE_IMG +
-						element.image +
+						escapeHtml(element.image) +
 						'" alt="' +
-						tr("{name} illustration", { name: tr(element.name) }) +
+						escapeHtml(tr("{name} illustration", { name: name })) +
 						'" loading="lazy"></div>'
 					: "";
 
@@ -675,14 +706,14 @@ document.addEventListener("DOMContentLoaded", function () {
 				'<div class="rpa-phase-panel-body">' +
 				'<div class="rpa-element-header">' +
 				'<h4 class="rpa-phase-name">' +
-				tr(element.name) +
+				escapeHtml(name) +
 				"</h4>" +
 				statusHtml +
 				"</div>" +
 				'<p class="' +
 				obsClass +
 				'">' +
-				obsDisplay +
+				escapeHtml(obsDisplay) +
 				"</p>" +
 				'<ul class="rpa-insight">' +
 				insightRows +
@@ -809,7 +840,7 @@ document.addEventListener("DOMContentLoaded", function () {
 				'<span class="rpa-recap-chip"><span class="rpa-recap-key">' +
 				tr(item.label) +
 				"</span>" +
-				item.value +
+				escapeHtml(item.value) +
 				"</span>";
 		});
 		profileRecap.innerHTML =
@@ -828,7 +859,7 @@ document.addEventListener("DOMContentLoaded", function () {
 		}
 		var counts = { good: 0, fair: 0, attention: 0 };
 		elementsData.forEach(function (el) {
-			var s = (el.status || "").toLowerCase();
+			var s = asText(el.status).toLowerCase();
 			if (Object.prototype.hasOwnProperty.call(counts, s)) {
 				counts[s]++;
 			}
@@ -858,9 +889,11 @@ document.addEventListener("DOMContentLoaded", function () {
 	function renderResults(mode, aiData) {
 		renderProfileRecap(mode === "demo");
 		if (mode === "ai") {
-			renderScoreSummary(aiData.elements);
-			renderOverall(aiData.overall);
-			renderElements(aiData.elements, {
+			const report = aiData || {};
+			const found = asList(report.elements);
+			renderScoreSummary(found);
+			renderOverall(report.overall);
+			renderElements(found, {
 				showBadges: true,
 				showMedia: false,
 				animate: true,

@@ -21,6 +21,7 @@ import os
 import hashlib
 import json
 import re
+import threading
 import time
 import uuid
 import traceback
@@ -284,8 +285,10 @@ SESSION_TTL = 3600 * 24 * 7  # 7 days — refreshed on each successful access
 # --- Rate limits (fixed window, Redis or in-memory) ---
 
 RATE_LIMIT_PREFIX = "race:limit:"
-# key -> (count, expires_at), only used without Redis.
+# key -> (count, expires_at), used without Redis or while it is failing.
 _local_limits: Dict[str, tuple] = {}
+# The Cloudflare server runs requests in threads of one process.
+_local_limits_lock = threading.Lock()
 
 
 def _hashed(value: str) -> str:
@@ -304,7 +307,9 @@ def _client_ip(request) -> str:
 def _over_limit(name: str, limit: int, window: int) -> int:
     """Count one use. Returns 0 when allowed, else the seconds until the window
     ends. Windows are aligned to the epoch, so an 86400 one is the UTC day.
-    A Redis failure is logged and allowed: a limit must never lock runners out.
+    A Redis failure is logged and the use is counted in this process instead:
+    the limit still holds per process, and a call under it is still allowed, so
+    a failure never locks runners out.
     """
     now = int(time.time())
     key = f"{RATE_LIMIT_PREFIX}{name}:{now // window}"
@@ -314,10 +319,10 @@ def _over_limit(name: str, limit: int, window: int) -> int:
             count = _redis.incr(key)
             if count == 1:
                 _redis.expire(key, window)
+            return retry_after if count > limit else 0
         except Exception:
             traceback.print_exc()
-            return 0
-    else:
+    with _local_limits_lock:
         for stale in [k for k, v in _local_limits.items() if v[1] <= now]:
             _local_limits.pop(stale, None)
         count = _local_limits.get(key, (0, 0))[0] + 1
@@ -386,19 +391,24 @@ def _clip_text(value, limit: int = 200):
     return value
 
 
-def _save_session(token: str, data: dict, ttl: int = SESSION_TTL):
+def _save_session(token: str, data: dict, ttl: int = SESSION_TTL,
+                  only_existing: bool = False):
     """Save a session to Redis (or local fallback).
 
     Strips the garmin_client field before saving since the Garmin client
     object is not JSON-serializable. The client is lazily re-created from the
     session's stored OAuth token bundle by _get_garmin_client when needed — a
     password is never part of a session.
+
+    only_existing is for re-saving a session that was read earlier: a request
+    still running after logout or data deletion must not bring it back.
     """
     # Remove any non-serializable fields before persisting
     clean = {k: v for k, v in data.items() if k != "garmin_client"}
     if _redis:
-        _redis.set(f"{SESSION_PREFIX}{token}", json.dumps(clean), ex=ttl)
-    else:
+        _redis.set(f"{SESSION_PREFIX}{token}", json.dumps(clean), ex=ttl,
+                   xx=only_existing)
+    elif not only_existing or token in _local_sessions:
         _local_sessions[token] = clean
 
 
@@ -515,8 +525,9 @@ def _update_session(token: str, updates: dict):
     sess = _get_session(token)
     sess.update({k: v for k, v in updates.items() if k != "garmin_client"})
     if _redis:
-        _redis.set(f"{SESSION_PREFIX}{token}", json.dumps(sess), ex=SESSION_TTL)
-    else:
+        # xx: a logout since the read above must not be undone.
+        _redis.set(f"{SESSION_PREFIX}{token}", json.dumps(sess), ex=SESSION_TTL, xx=True)
+    elif token in _local_sessions:
         _local_sessions[token] = sess
 
 
@@ -590,7 +601,7 @@ def _get_garmin_client(token: str) -> Garmin:
             refreshed = client.client.dumps()
             if refreshed and refreshed != tokens_json:
                 sess["tokens"] = refreshed
-                _save_session(token, sess)
+                _save_session(token, sess, only_existing=True)
         except Exception:
             pass
         return client

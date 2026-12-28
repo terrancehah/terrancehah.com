@@ -6,7 +6,7 @@
   "scripts": {
     "build": "echo 'No build step'",
     "dev": "bash start-dev.sh",
-    "static": "http-server . -p 3000 -c-1",
+    "static": "http-server . -p 3000 -a 127.0.0.1 -c-1",
     "api": "source venv/bin/activate && uvicorn api.index:app --reload --port 8000"
   },
   "devDependencies": {

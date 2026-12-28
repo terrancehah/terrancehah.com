@@ -10,8 +10,9 @@ Request:  {"image": "data:image/png;base64,..."}
 Response: {"type": "sword"}  or  {"type": null, "error": "..."}
 
 There is no sign-in, so calls are capped per IP and per day (counted in
-Upstash Redis through its REST API). Over a cap the answer is 429 and the
-game keeps its own shape rules' reading.
+Upstash Redis through its REST API, or in this process when Redis cannot
+count). Over a cap the answer is 429 and the game keeps its own shape rules'
+reading.
 """
 
 import base64
@@ -20,6 +21,7 @@ import hmac
 import json
 import os
 import re
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -128,30 +130,54 @@ def daily_limit():
         return DAILY_LIMIT
 
 
+# key -> (count, expires_at), used when Redis cannot count. The Cloudflare
+# server runs requests in threads, hence the lock.
+_local_counts = {}
+_local_lock = threading.Lock()
+
+
+def count_locally(key, ttl):
+    """count() kept in this process. Expired entries are dropped on the way."""
+    now = time.time()
+    with _local_lock:
+        for stale in [k for k, v in _local_counts.items() if v[1] <= now]:
+            del _local_counts[stale]
+        total, expires = _local_counts.get(key, (0, now + ttl))
+        _local_counts[key] = (total + 1, expires)
+    return total + 1
+
+
+def passed_cap(add, who, now):
+    """Count this call with add(key, ttl). A message if a cap is passed."""
+    if add(f"onecraft:ip:{who}:{now // IP_WINDOW}", IP_WINDOW) > IP_LIMIT:
+        return "too many drawings, try again in a few minutes"
+    # Counted only after the IP check, so one blocked address cannot use
+    # up everybody's day.
+    day = time.strftime("%Y-%m-%d", time.gmtime(now))
+    if add(f"onecraft:day:{day}", 2 * 86400) > daily_limit():
+        return "daily drawing limit reached"
+    return None
+
+
 def over_limit(ip):
     """Count this call. A message if a cap is passed, else None.
 
-    Without Redis, or if it fails, the call is allowed and logged: the game
-    should not break because a counter is down.
+    Without Redis, or if it fails, the same caps are counted in this process
+    and it is logged: the game keeps working, and the paid model is never
+    left without a limit.
     """
+    now = int(time.time())
     url, token = redis_config()
-    if not url or not token:
-        print(json.dumps({"onecraft_limit": "not counted: Redis is not configured"}), flush=True)
-        return None
-    try:
-        now = int(time.time())
-        who = hmac.new(token.encode(), ip.encode(), hashlib.sha256).hexdigest()[:24]
-        if count(url, token, f"onecraft:ip:{who}:{now // IP_WINDOW}", IP_WINDOW) > IP_LIMIT:
-            return "too many drawings, try again in a few minutes"
-        # Counted only after the IP check, so one blocked address cannot use
-        # up everybody's day.
-        day = time.strftime("%Y-%m-%d", time.gmtime(now))
-        if count(url, token, f"onecraft:day:{day}", 2 * 86400) > daily_limit():
-            return "daily drawing limit reached"
-    except Exception as err:  # noqa: BLE001
-        # The type only: the message can hold the Redis address.
-        print(json.dumps({"onecraft_limit": f"not counted: {type(err).__name__}"}), flush=True)
-    return None
+    if url and token:
+        try:
+            who = hmac.new(token.encode(), ip.encode(), hashlib.sha256).hexdigest()[:24]
+            return passed_cap(lambda key, ttl: count(url, token, key, ttl), who, now)
+        except Exception as err:  # noqa: BLE001
+            # The type only: the message can hold the Redis address.
+            print(json.dumps({"onecraft_limit": f"not counted: {type(err).__name__} (limits held in this process)"}), flush=True)
+    else:
+        print(json.dumps({"onecraft_limit": "not counted: Redis is not configured (limits held in this process)"}), flush=True)
+    return passed_cap(count_locally, ip, now)
 
 
 def classify(image):

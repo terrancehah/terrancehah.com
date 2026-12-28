@@ -16,7 +16,7 @@ from openai import AsyncOpenAI
 import sys, os
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
-from lib._shared import create_app, _redis
+from lib._shared import create_app, _redis, _over_limit, _client_ip, _hashed
 
 # create_app() wraps the app with prefix-stripping + CORS middleware for
 # Vercel file-based mode (strips /api/analyse so routes at "/" match)
@@ -127,6 +127,8 @@ Keep all JSON keys, every "name" value and every "status" value in English, exac
 MAX_BODY = 4 * 1024 * 1024
 MAX_FILE = 3 * 1024 * 1024
 MAX_PIXELS = 16_000_000
+# So one visitor cannot use up the day everybody shares.
+VISITOR_DAILY_LIMIT = 5
 
 
 def error(status, message):
@@ -211,6 +213,9 @@ async def analyse_posture(request: Request):
     try:
         if not api_key or _redis is None:
             return error(503, "Analysis is temporarily unavailable.")
+        # Checked first: a refused visitor must not take a shared slot.
+        if _over_limit(f"posture:{_hashed(_client_ip(request))}", VISITOR_DAILY_LIMIT, 86400):
+            return error(429, "You have reached today's limit of 5 analyses. Try again after midnight UTC.")
         if not reserve_analysis():
             return error(429, "Today's analysis limit has been reached. Try again after midnight UTC.")
     except Exception:

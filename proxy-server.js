@@ -8,7 +8,10 @@ const fs = require("fs");
 const path = require("path");
 
 const proxy = httpProxy.createProxyServer({});
-const PORT = 3000;
+const PORT = Number(process.env.PORT) || 3000;
+// This machine only, as the folder holds keys. HOST=0.0.0.0 to test on a phone.
+const HOST = process.env.HOST || "127.0.0.1";
+const ROOT = __dirname;
 const API_PORT = 8000;
 
 // Opt-in reload support for the Live Server workflow — the "Run Dev Server"
@@ -50,6 +53,14 @@ const mimeTypes = {
 	".eot": "application/vnd.ms-fontobject",
 	".otf": "font/otf",
 };
+
+function notFound(res) {
+	res.writeHead(404, {
+		"Content-Type": "text/html",
+		"Cache-Control": "no-store",
+	});
+	res.end("<h1>404 Not Found</h1>", "utf-8");
+}
 
 const server = http.createServer((req, res) => {
 	// Route /projects/running-posture-analyser/analyse to FastAPI /analyse endpoint.
@@ -124,9 +135,16 @@ const server = http.createServer((req, res) => {
 		// Malformed URL or escape sequence — fall back to the raw path.
 		reqPath = req.url.split("?")[0];
 	}
-	let filePath = "." + reqPath;
-	if (filePath === "./") {
-		filePath = "./index.html";
+	// Never serve hidden files (.env, .git) or anything outside the project.
+	// A NUL byte would make fs.readFile throw and stop the server.
+	let filePath = path.join(ROOT, reqPath);
+	if (
+		reqPath.includes("\0") ||
+		reqPath.split(/[/\\]/).some((part) => part.startsWith(".")) ||
+		!path.resolve(filePath).concat(path.sep).startsWith(ROOT + path.sep)
+	) {
+		notFound(res);
+		return;
 	}
 
 	// A directory serves its index.html (e.g. /pacey -> ./pacey/index.html).
@@ -157,11 +175,7 @@ const server = http.createServer((req, res) => {
 	fs.readFile(filePath, (error, content) => {
 		if (error) {
 			if (error.code === "ENOENT") {
-				res.writeHead(404, {
-					"Content-Type": "text/html",
-					"Cache-Control": "no-store",
-				});
-				res.end("<h1>404 Not Found</h1>", "utf-8");
+				notFound(res);
 			} else {
 				res.writeHead(500, { "Cache-Control": "no-store" });
 				res.end(`Server Error: ${error.code}`, "utf-8");
@@ -201,7 +215,7 @@ proxy.on("error", (err, req, res) => {
 	res.end("Bad Gateway - Is the FastAPI server running on port 8000?");
 });
 
-server.listen(PORT, () => {
+server.listen(PORT, HOST, () => {
 	console.log(`\n🚀 Development server running:`);
 	console.log(`   Static site:               http://localhost:${PORT}`);
 	console.log(`   API proxied from:          http://localhost:${API_PORT}`);

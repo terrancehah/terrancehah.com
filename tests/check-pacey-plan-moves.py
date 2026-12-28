@@ -104,6 +104,15 @@ with contextlib.redirect_stderr(io.StringIO()):  # the failure is logged
     out = sync({"date": DAY[2], "workout": None})
 assert out["not_removed"] == [DAY[2]] and DAY[2] in out["sync_history"]
 
+# --- one send is one week at most, and a repeated date is uploaded once
+garmin.fail, uploads = None, garmin.next_id
+status, out = post(action="schedule", days=[{"date": DAY[3], "workout": workout()}] * 8)
+assert status == 400 and out["error"] == "Only one week can be sent at a time.", out
+assert garmin.next_id == uploads
+out = sync({"date": DAY[3], "workout": workout(km=5), "fingerprint": "d"},
+           {"date": DAY[3], "workout": workout(km=9), "fingerprint": "e"})
+assert garmin.next_id == uploads + 1 and [s["fingerprint"] for s in out["scheduled"]] == ["e"], out
+
 # --- a move is saved, in the plan and in the per-week copies
 prefs = {"days_per_week": 3}
 

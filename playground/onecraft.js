@@ -698,7 +698,9 @@ function drawHand() {
 
 function toSheet(e) {
 	const r = canvas.getBoundingClientRect();
-	return { x: e.clientX - r.left, y: e.clientY - r.top, t: e.timeStamp };
+	// The captured pointer can leave the page; the online server refuses off-page points.
+	const x = Math.min(r.width, Math.max(0, e.clientX - r.left)), y = Math.min(r.height, Math.max(0, e.clientY - r.top));
+	return { x, y, t: e.timeStamp };
 }
 
 function addPoint(p) {

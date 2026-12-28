@@ -45,6 +45,27 @@ const sha256 = async (text) => b64url(new Uint8Array(await crypto.subtle.digest(
 const newId = (prefix) => `${prefix}${b64url(randomBytes(9))}`;
 const today = () => new Date().toISOString().slice(0, 10);
 const round = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
+// Own keys only: 'constructor', '__proto__' and the like must not pass as table entries.
+const has = (table, key) => typeof key === 'string' && Object.hasOwn(table, key);
+
+// One home connection owns a whole IPv6 /64, so per-address limits count the /64.
+export function limitIp(ip) {
+	if (!ip.includes(':')) return ip;
+	let text = ip.toLowerCase().split('%')[0];
+	const v4 = /(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(text);
+	if (v4) {
+		const [a, b, c, d] = v4.slice(1).map(Number);
+		text = `${text.slice(0, v4.index)}${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`;
+	}
+	const [head, tail] = text.split('::');
+	const left = head ? head.split(':') : [];
+	const right = tail ? tail.split(':') : [];
+	const gap = tail === undefined ? 0 : Math.max(0, 8 - left.length - right.length);
+	const g = [...left, ...Array(gap).fill('0'), ...right].map((x) => parseInt(x, 16) || 0);
+	// IPv4-mapped is really an IPv4 client.
+	if (g.slice(0, 5).every((x) => x === 0) && g[5] === 0xffff) return `${g[6] >> 8}.${g[6] & 255}.${g[7] >> 8}.${g[7] & 255}`;
+	return `${g.slice(0, 4).map((x) => x.toString(16)).join(':')}::`;
+}
 
 const RECOVERY_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no 0/O/1/I
 function newRecovery() {
@@ -102,6 +123,26 @@ function cleanWeaponName(raw, type, trait) {
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const r1 = (n) => Math.round(n * 10) / 10;
 
+// The game's page is at most 430 x 932; anything drawn further out is not from the game.
+const BOX = { minX: -40, maxX: 470, minY: -40, maxY: 972 };
+const inBox = (x, y) => x !== null && y !== null && x >= BOX.minX && x <= BOX.maxX && y >= BOX.minY && y <= BOX.maxY;
+// The grip is the middle of the outline points inside the hand ring, so it is never
+// further from the outline than the game's widest ring: 34 x 2.5 (playground/onecraft.js).
+const MAX_GRIP_GAP = 86;
+
+// Distance from a point to the nearest edge of the closed outline.
+function edgeDistance(p, outline) {
+	let best = Infinity;
+	for (let i = 0; i < outline.length; i++) {
+		const a = outline[i], b = outline[(i + 1) % outline.length];
+		const dx = b.x - a.x, dy = b.y - a.y;
+		const len2 = dx * dx + dy * dy;
+		const t = len2 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2)) : 0;
+		best = Math.min(best, Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy));
+	}
+	return best;
+}
+
 // Keeps only plain data: numbers, booleans, short strings, arrays, objects.
 function cleanJson(v, depth = 0) {
 	if (depth > 6) return null;
@@ -124,12 +165,14 @@ export function sanitiseRecord(rec, weaponId) {
 	if (!Array.isArray(rec.outline) || rec.outline.length < 8 || rec.outline.length > LIMITS.outlinePoints) throw bad(`outline needs 8 to ${LIMITS.outlinePoints} points`);
 	const outline = rec.outline.map((p) => {
 		const x = num(p?.x), y = num(p?.y);
-		if (x === null || y === null || Math.abs(x) > 5000 || Math.abs(y) > 5000) throw bad('bad outline point');
+		if (!inBox(x, y)) throw bad('bad outline point');
 		return { x: r1(x), y: r1(y) };
 	});
 	const gx = num(rec.grip?.x), gy = num(rec.grip?.y);
-	if (gx === null || gy === null || Math.abs(gx) > 5000 || Math.abs(gy) > 5000) throw bad('bad grip');
-	if (!TYPES[rec.type]) throw bad('unknown type');
+	if (!inBox(gx, gy)) throw bad('bad grip');
+	// A grip far from the drawing would fake reach and balance.
+	if (edgeDistance({ x: gx, y: gy }, outline) > MAX_GRIP_GAP) throw bad('grip is not on the weapon');
+	if (!has(TYPES, rec.type)) throw bad('unknown type');
 
 	let out = {
 		id: weaponId,
@@ -140,23 +183,23 @@ export function sanitiseRecord(rec, weaponId) {
 		mirror: !!rec.mirror,
 		colours: {},
 		bands: null,
-		trait: TRAITS[rec.trait] ? rec.trait : null,
+		trait: has(TRAITS, rec.trait) ? rec.trait : null,
 		strength: num(rec.strength) === null ? null : round(Math.min(STRENGTH.min + STRENGTH.span, Math.max(STRENGTH.min, rec.strength)), 3),
-		bonus: ODDITY_BONUSES[rec.bonus] ? rec.bonus : null,
-		blessing: BLESSINGS[rec.blessing] ? rec.blessing : null,
-		wielder: WIELDERS[rec.wielder] ? rec.wielder : null,
+		bonus: has(ODDITY_BONUSES, rec.bonus) ? rec.bonus : null,
+		blessing: has(BLESSINGS, rec.blessing) ? rec.blessing : null,
+		wielder: has(WIELDERS, rec.wielder) ? rec.wielder : null,
 		oddity: null,
 		customName: !!rec.customName,
 	};
-	for (const part of ['head', 'haft', 'grip']) out.colours[part] = MATERIALS[rec.colours?.[part]] ? rec.colours[part] : { head: 'iron', haft: 'oak', grip: 'bone' }[part];
+	for (const part of ['head', 'haft', 'grip']) out.colours[part] = has(MATERIALS, rec.colours?.[part]) ? rec.colours[part] : { head: 'iron', haft: 'oak', grip: 'bone' }[part];
 	if (rec.bands && typeof rec.bands === 'object') out.bands = cleanJson(rec.bands);
 	const ring = rec.ring;
-	if (ring && num(ring.x) !== null && num(ring.y) !== null && num(ring.r) !== null) out.ring = { x: r1(ring.x), y: r1(ring.y), r: r1(ring.r) };
+	if (ring && inBox(num(ring.x), num(ring.y)) && num(ring.r) > 0 && ring.r <= 100) out.ring = { x: r1(ring.x), y: r1(ring.y), r: r1(ring.r) };
 
 	// A relic is only a relic if the drawing really is that oddity; its kit is
 	// its own, never the client's.
 	let relic = null;
-	if (typeof rec.oddity === 'string' && ODDITIES[rec.oddity]) {
+	if (has(ODDITIES, rec.oddity)) {
 		let match = null;
 		try { match = matchOddity(outline); } catch { /* not a match */ }
 		if (match === rec.oddity) {
@@ -174,7 +217,7 @@ export function sanitiseRecord(rec, weaponId) {
 	if (enc.encode(JSON.stringify(out)).length > LIMITS.recordBytes) throw new HttpError(413, 'Weapon record too large');
 	return { record: out, relic };
 }
-const wielderOk = (r) => !!WIELDERS[r.wielder];
+const wielderOk = (r) => has(WIELDERS, r.wielder);
 const hashCode = (s) => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; };
 
 // Saved record → fighter-ready weapon. Mirrors hydrate() in playground/onecraft.js;
@@ -213,7 +256,7 @@ export function fightSubset(h) {
 const INF = { '-1': -Infinity, '1': Infinity };
 export const packJson = (o) => JSON.stringify(o, (k, v) => (typeof v === 'number' && !Number.isFinite(v) ? (Number.isNaN(v) ? null : `__inf${v > 0 ? 1 : -1}`) : v));
 export const packHydrated = (rec) => packJson(fightSubset(hydrate(rec)));
-export const unpackHydrated = (text) => JSON.parse(text, (k, v) => (typeof v === 'string' && v.startsWith('__inf') ? INF[v.slice(5)] : v));
+export const unpackHydrated = (text) => JSON.parse(text, (k, v) => (typeof v === 'string' && v.startsWith('__inf') && has(INF, v.slice(5)) ? INF[v.slice(5)] : v));
 // A duel side: the stored subset, or (older rows) a fresh hydrate.
 // Fights always build the fighter fresh from the record (the stored blob goes stale when the rules change).
 const fighterOf = (row) => hydrate(parseRecord(row), `${row.id}|${row.updated}|${RULES_VERSION}`);
@@ -238,10 +281,14 @@ async function authenticate(req, env) {
 // Daily counters reset when the UTC day changes.
 async function spend(env, player, column, limit) {
 	const day = today();
-	const used = player.day === day ? player[column] : 0;
-	if (used >= limit) throw new HttpError(429, `Daily limit reached (${limit})`);
-	if (player.day === day) await env.DB.prepare(`UPDATE players SET ${column} = ${column} + 1 WHERE id = ?`).bind(player.id).run();
-	else await env.DB.prepare('UPDATE players SET day = ?, duels_today = ?, champ_updates_today = ? WHERE id = ?').bind(day, column === 'duels_today' ? 1 : 0, column === 'champ_updates_today' ? 1 : 0, player.id).run();
+	const other = column === 'duels_today' ? 'champ_updates_today' : 'duels_today';
+	// Check and count in one statement, so parallel requests cannot slip past the limit.
+	const { meta } = await env.DB.prepare(
+		`UPDATE players SET ${column} = (CASE WHEN day = ? THEN ${column} ELSE 0 END) + 1,
+		        ${other} = (CASE WHEN day = ? THEN ${other} ELSE 0 END), day = ?
+		 WHERE id = ? AND (day <> ? OR ${column} < ?)`,
+	).bind(day, day, day, player.id, day, limit).run();
+	if (!meta.changes) throw new HttpError(429, `Daily limit reached (${limit})`);
 }
 
 async function championsOf(env, playerId) {
@@ -279,11 +326,13 @@ async function historyOf(env, playerId, limit) {
 async function register(req, env) {
 	const body = await readBody(req);
 	const name = cleanName(body.name);
-	const ipHash = await sha256(req.headers.get('CF-Connecting-IP') || 'local');
+	const ipHash = await sha256(limitIp(req.headers.get('CF-Connecting-IP') || 'local'));
 	const day = today();
-	const row = await env.DB.prepare('SELECT n FROM reg_limits WHERE ip_hash = ? AND day = ?').bind(ipHash, day).first();
-	if (row && row.n >= LIMITS.registrationsPerIpPerDay) throw new HttpError(429, 'Too many registrations today');
-	await env.DB.prepare('INSERT INTO reg_limits (ip_hash, day, n) VALUES (?, ?, 1) ON CONFLICT (ip_hash, day) DO UPDATE SET n = n + 1').bind(ipHash, day).run();
+	// Hashed addresses are only needed for today's count.
+	await env.DB.prepare('DELETE FROM reg_limits WHERE day < ?').bind(day).run();
+	const { meta } = await env.DB.prepare('INSERT INTO reg_limits (ip_hash, day, n) VALUES (?, ?, 1) ON CONFLICT (ip_hash, day) DO UPDATE SET n = n + 1 WHERE n < ?')
+		.bind(ipHash, day, LIMITS.registrationsPerIpPerDay).run();
+	if (!meta.changes) throw new HttpError(429, 'Too many registrations today');
 	const playerId = newId('p');
 	const key = b64url(randomBytes(32));
 	const recovery = newRecovery();
@@ -314,6 +363,22 @@ async function patchMe(req, env, player) {
 	return json({ player: { id: player.id, name } });
 }
 
+const hasNaN = (v) => (typeof v === 'number' ? Number.isNaN(v) : !!v && typeof v === 'object' && Object.values(v).some(hasNaN));
+
+// Everything that can fail because of the record, done before anything is spent.
+// Infinity stats are fine (unbreakable weapons); NaN is not.
+function prepareRecord(raw, weaponId) {
+	try {
+		const { record, relic } = sanitiseRecord(raw, weaponId);
+		const full = hydrate(record);
+		if (hasNaN(full.stats)) throw bad('record could not be read as a weapon');
+		return { record, relic, hyd: packJson(fightSubset(full)) };
+	} catch (e) {
+		if (e instanceof HttpError) throw e;
+		throw bad('record could not be read as a weapon');
+	}
+}
+
 async function putChampions(req, env, player) {
 	const body = await readBody(req);
 	const list = body.weapons;
@@ -329,7 +394,7 @@ async function putChampions(req, env, player) {
 		if (!cid || clientIds.has(cid)) throw bad('each record needs a unique id');
 		clientIds.add(cid);
 		const weaponId = `${player.id}_${cid}`;
-		prepared.push({ slot, weaponId, ...sanitiseRecord(item.record, weaponId) });
+		prepared.push({ slot, weaponId, ...prepareRecord(item.record, weaponId) });
 	}
 	await spend(env, player, 'champ_updates_today', LIMITS.championUpdatesPerDay);
 	// Retired weapons (slot NULL) stay in `existing` so entering one again brings its rating back.
@@ -341,7 +406,7 @@ async function putChampions(req, env, player) {
 		const here = existing.find((w) => w.slot === p.slot); // slot is never null in p, so retired rows do not match
 		const same = existing.find((w) => w.id === p.weaponId);
 		const text = JSON.stringify(p.record);
-		const hyd = packHydrated(p.record);
+		const { hyd } = p;
 		if (same && same.slot !== null && same.slot !== p.slot) throw bad('That weapon is already a champion in another slot; delete it first');
 		if (same && same.slot === p.slot) {
 			// Same weapon: the drawing is refreshed, the rating stays.
@@ -443,7 +508,7 @@ async function duel(req, env, player) {
 
 	// The challenger picks its fighter per duel (the stored wielder is for when
 	// the entry is attacked). Override on this fight's copy only; invalid/missing -> stored.
-	const challengerWielder = WIELDERS[body.wielder] ? body.wielder : (WIELDERS[parseRecord(mine).wielder] ? parseRecord(mine).wielder : Object.keys(WIELDERS)[0]);
+	const challengerWielder = has(WIELDERS, body.wielder) ? body.wielder : (has(WIELDERS, parseRecord(mine).wielder) ? parseRecord(mine).wielder : Object.keys(WIELDERS)[0]);
 	const a = { ...fighterOf(mine), wielder: challengerWielder };
 	const b = fighterOf(foe);
 	const seed = crypto.getRandomValues(new Uint32Array(1))[0];

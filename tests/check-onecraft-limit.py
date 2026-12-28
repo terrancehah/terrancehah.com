@@ -75,6 +75,7 @@ def reset():
     counters.clear()
     ttls.clear()
     openai_calls.clear()
+    oc._local_counts.clear()
     redis_down = False
 
 
@@ -127,6 +128,7 @@ reset()
 redis_down = True
 status, _, _, log = post()
 assert status == 200 and "not counted: TimeoutError" in log and len(openai_calls) == 1
+assert "203.0.113.7" not in log and "redis.example" not in log
 del os.environ["KV_REST_API_URL"]
 status, _, _, log = post()
 assert status == 200 and "not configured" in log
@@ -134,6 +136,24 @@ os.environ["STORAGE_REDIS_REST_URL"] = "https://redis.example.test"
 redis_down = False
 assert post()[0] == 200 and counters, "the other env names work too"
 print("Redis failure allows ok")
+
+# Without a working Redis the same caps hold in this process.
+for configured in (True, False):
+    reset()
+    redis_down = True
+    if not configured:
+        del os.environ["STORAGE_REDIS_REST_URL"]
+    oc.time.time = lambda: 1_800_000_000.0
+    assert [post()[0] for _ in range(oc.IP_LIMIT + 1)] == [200] * oc.IP_LIMIT + [429]
+    assert len(openai_calls) == oc.IP_LIMIT
+    assert post(ip="203.0.113.8")[0] == 200
+    oc.time.time = lambda: 1_800_000_000.0 + oc.IP_WINDOW
+    assert post()[0] == 200, "a new window starts afresh"
+    assert not any(f":203.0.113.8:" in k for k in oc._local_counts), "expired entries are dropped"
+    os.environ["ONECRAFT_DAILY_LIMIT"] = str(oc.IP_LIMIT + 2)
+    assert post(ip="192.0.2.1")[0] == 429, "the daily total holds too"
+    del os.environ["ONECRAFT_DAILY_LIMIT"]
+print("limits without Redis ok")
 
 # A bad image is refused before Redis or OpenAI is touched.
 reset()

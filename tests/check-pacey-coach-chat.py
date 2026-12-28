@@ -427,7 +427,9 @@ class FakeRedis:
     def get(self, key):
         return self.data.get(key)
 
-    def set(self, key, value, ex=None):
+    def set(self, key, value, ex=None, xx=False):
+        if xx and key not in self.data:
+            return
         self.data[key] = value
 
     def delete(self, key):

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import worker, { eloDeltas, hydrate, hydrateStats, unpackHydrated, packJson, LIMITS } from '../src/worker.js';
+import worker, { eloDeltas, hydrate, hydrateStats, unpackHydrated, packJson, limitIp, LIMITS } from '../src/worker.js';
 import { presetWeapon, WIELDERS, simulate, makeRng, RULES_VERSION } from '../../playground/onecraft-rules.js';
 import { ODDITIES } from '../../playground/onecraft-oddities.js';
 
@@ -358,5 +358,75 @@ assert.equal(tooBig.status, 413);
 for (let i = 0; i < 12; i++) await call('POST', '/v1/register', { body: { name: `Spam${i}` } });
 assert.equal((await call('POST', '/v1/register', { body: { name: 'OneMore' } })).status, 429);
 ok('rate limits (duels, champion updates, body size, registrations)');
+
+// ---- abuse: inherited names, off-page drawings, broken bands, parallel requests ----
+const newPlayer = async (name, ip) => (await call('POST', '/v1/register', { body: { name }, headers: { 'CF-Connecting-IP': ip } })).json;
+const INHERITED = ['constructor', 'toString', '__proto__', 'hasOwnProperty'];
+{
+	const C = await newPlayer('Carol', '198.51.100.1');
+	const upload = (record) => call('PUT', '/v1/champions', { key: C.key, body: { weapons: [{ slot: 0, record }] } });
+	const fight = (championId, extra = {}) => call('POST', '/v1/duel', { key: C.key, body: { rules: RULES_VERSION, championId, opponentId: bW, ...extra } });
+	const base = () => recordFrom('sword', 'wc1', 'knight');
+	for (const v of INHERITED) {
+		assert.equal((await upload({ ...base(), type: v })).status, 400, `type ${v}`);
+		for (const field of ['trait', 'bonus', 'blessing', 'wielder', 'oddity', 'head']) {
+			const rec = field === 'head' ? { ...base(), colours: { head: v, haft: v, grip: v } } : { ...base(), [field]: v };
+			const r = await upload(rec);
+			assert.equal(r.status, 200, `${field} ${v}`);
+			const saved = r.json.champions[0].record;
+			assert.ok(!JSON.stringify(saved).includes(`"${v}"`), `${field} ${v} never stored`);
+			const res = await fight(r.json.champions[0].weaponId);
+			assert.equal(res.status, 200, `${field} ${v} duel`);
+		}
+		const res = await fight(`${C.playerId}_wc1`, { wielder: v });
+		assert.equal(res.status, 200);
+		assert.ok(Object.hasOwn(WIELDERS, res.json.challengerWielder) && res.json.challengerWielder !== v, `duel wielder ${v} falls back`);
+		env.DB.raw.prepare('UPDATE players SET duels_today = 0, champ_updates_today = 0 WHERE id = ?').run(C.playerId);
+	}
+	ok('inherited names are never table entries');
+
+	assert.equal((await upload({ ...base(), grip: { x: 5000, y: -5000 } })).status, 400, 'grip off the page');
+	assert.equal((await upload({ ...base(), grip: { x: 450, y: 950 } })).status, 400, 'grip away from the weapon');
+	assert.equal((await upload({ ...base(), outline: base().outline.map((p) => ({ x: p.x * 10 - 1500, y: p.y * 10 - 2000 })) })).status, 400, 'giant outline');
+	const tall = base();
+	const low = Math.max(...tall.outline.map((p) => p.y));
+	tall.outline = tall.outline.map((p) => ({ x: p.x, y: p.y + 755 - low }));
+	tall.grip = { x: tall.grip.x, y: tall.grip.y + 755 - low };
+	assert.equal((await upload({ ...tall, ring: { x: 200, y: 700, r: 1000 } })).status, 200, 'tall phone page');
+	assert.equal((await call('GET', '/v1/me', { key: C.key })).json.champions[0].record.ring, undefined, 'oversized ring dropped');
+	ok('drawing must be on the page with the grip on the weapon');
+
+	const used = () => env.DB.raw.prepare('SELECT champ_updates_today n FROM players WHERE id = ?').get(C.playerId).n;
+	const before = used();
+	for (const bands of [{ gripEnd: 0.2, headStart: 0.6, headPath: [1, 2, 'x', null] }, { lassos: { head: 5 } }]) {
+		assert.equal((await upload({ ...base(), bands })).status, 400, JSON.stringify(bands));
+	}
+	assert.equal(used(), before, 'a refused record costs nothing');
+	ok('broken bands are 400 and spend nothing');
+
+	env.DB.raw.prepare('UPDATE players SET duels_today = 0 WHERE id = ?').run(C.playerId);
+	const many = await Promise.all(Array.from({ length: 80 }, () => fight(`${C.playerId}_wc1`)));
+	assert.equal(many.filter((r) => r.status === 200).length, LIMITS.duelsPerDay);
+	assert.equal(many.filter((r) => r.status === 429).length, 80 - LIMITS.duelsPerDay);
+	ok('parallel duels cannot pass the daily limit');
+
+	const reg = (ip) => call('POST', '/v1/register', { body: { name: 'Racer' }, headers: { 'CF-Connecting-IP': ip } });
+	env.DB.raw.prepare("INSERT INTO reg_limits (ip_hash, day, n) VALUES ('old', '2000-01-01', 1)").run();
+	const regs = await Promise.all(Array.from({ length: 40 }, () => reg('203.0.113.9')));
+	assert.equal(regs.filter((r) => r.status === 201).length, LIMITS.registrationsPerIpPerDay);
+	assert.equal(env.DB.raw.prepare("SELECT COUNT(*) n FROM reg_limits WHERE day = '2000-01-01'").get().n, 0, 'old hashes removed');
+	for (let i = 0; i < LIMITS.registrationsPerIpPerDay; i++) assert.equal((await reg(`2001:db8:1:2::${i + 1}`)).status, 201);
+	assert.equal((await reg('2001:db8:1:2:ffff:ffff:ffff:ffff')).status, 429, 'same /64');
+	assert.equal((await reg('2001:db8:1:3::1')).status, 201, 'another /64');
+	ok('registration limit holds in parallel and across one /64');
+
+	for (const [ip, want] of [
+		['203.0.113.9', '203.0.113.9'], ['local', 'local'],
+		['2001:0DB8:0001:0002:0003:0004:0005:0006', '2001:db8:1:2::'], ['2001:db8::1', '2001:db8:0:0::'],
+		['2001:db8:1:2::', '2001:db8:1:2::'], ['::1', '0:0:0:0::'], ['fe80::1%en0', 'fe80:0:0:0::'],
+		['::ffff:1.2.3.4', '1.2.3.4'], ['::FFFF:0102:0304', '1.2.3.4'], ['64:ff9b::1.2.3.4', '64:ff9b:0:0::'],
+	]) assert.equal(limitIp(ip), want, ip);
+	ok('limitIp');
+}
 
 console.log(`\nall ${n} groups passed`);

@@ -52,7 +52,9 @@ opponent. Stepping with a different `dt` or different records will diverge.
 
 Upload records with `wielder` set (the client picks it before upload; if
 missing the server assigns one deterministically). Uploaded records are
-sanitised and may be changed: sheet forced to the game sheet, colours, trait,
+sanitised. Outline points and the grip must lie within x -40 to 470 and y -40 to
+972, and the grip within 86 px of the outline's edge (else 400, as is a record
+that cannot be read as a weapon). They may be changed: sheet forced to the game sheet, colours, trait,
 type, wielder, blessing and bonus validated against the rules tables, strength
 clamped to the quench range, rarity recomputed, name filtered (replaced by a
 generated name if blocked), `oddity` kept only if `matchOddity(outline)` agrees
@@ -89,5 +91,5 @@ rating and counters (the same id in another slot is 400, delete first).
 `match` picks randomly among the 10 other-player weapons nearest in rating.
 `duel` Elo K=32, both weapons updated (the ghost's owner sees it as `defender`
 in history). Limits (UTC day): 60 duels per player, 30 champion updates (PUT or
-DELETE calls) per player, 10 registrations per client IP; exceeding gives 429.
+DELETE calls) per player, 10 registrations per client IP (per /64 for IPv6); exceeding gives 429.
 Names: 1 to 20 characters for players, weapon names up to 24.

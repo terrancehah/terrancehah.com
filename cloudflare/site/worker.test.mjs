@@ -1,6 +1,7 @@
 // Offline tests of the API proxy: node --test
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { limitIp } from './limit-ip.js';
 import worker from './worker.js';
 
 const HOST = 'https://site.acct.workers.dev';
@@ -45,6 +46,31 @@ test('claimed IPs are dropped when Cloudflare gives none', async () => {
 	const { request } = await send('/api/x', { headers: { 'X-Real-IP': '6.6.6.6', 'X-Forwarded-For': '6.6.6.6' } });
 	assert.equal(request.headers.get('x-real-ip'), null);
 	assert.equal(request.headers.get('x-forwarded-for'), null);
+});
+
+test('limit addresses: IPv4 whole, IPv6 by its /64', () => {
+	for (const [ip, expected] of [
+		['203.0.113.9', '203.0.113.9'],
+		['::ffff:1.2.3.4', '1.2.3.4'],
+		['::FFFF:102:304', '1.2.3.4'],
+		['2001:0DB8:00ab:0007:1:2:3:4', '2001:db8:ab:7::'],
+		['2001:db8::1', '2001:db8:0:0::'],
+		['2001:db8:1::5:6:7:8', '2001:db8:1:0::'],
+		['fe80::', 'fe80:0:0:0::'],
+		['::1', '0:0:0:0::'],
+		['64:ff9b::192.0.2.1', '64:ff9b:0:0::'],
+	]) assert.equal(limitIp(ip), expected, ip);
+});
+
+test('two addresses in one /64 reach the upstream as the same client', async () => {
+	const ipSent = async (ip) => {
+		const { request } = await send('/api/x', { headers: { 'CF-Connecting-IP': ip } });
+		assert.equal(request.headers.get('x-forwarded-for'), request.headers.get('x-real-ip'));
+		return request.headers.get('x-real-ip');
+	};
+	assert.equal(await ipSent('2001:db8:1:2::1'), '2001:db8:1:2::');
+	assert.equal(await ipSent('2001:db8:1:2:aaaa:bbbb:cccc:dddd'), '2001:db8:1:2::');
+	assert.equal(await ipSent('2001:db8:1:3::1'), '2001:db8:1:3::');
 });
 
 test('only our own Origin is rewritten', async () => {

@@ -2,6 +2,8 @@
 // running this code, so it only sees API calls (run_worker_first in
 // wrangler.jsonc) and paths that match no file.
 
+import { limitIp } from './limit-ip.js';
+
 const PUBLIC_ORIGIN = 'https://terrancehah.com';
 
 // The same as the /* rule in _headers.
@@ -41,8 +43,11 @@ async function proxyApi(request, url, env) {
 	headers.delete('x-forwarded-for');
 	const clientIp = request.headers.get('CF-Connecting-IP');
 	if (clientIp) {
-		headers.set('x-real-ip', clientIp);
-		headers.set('x-forwarded-for', clientIp);
+		// An IPv6 client is passed on as its /64, so that changing address
+		// within it does not reset the limits.
+		const ip = limitIp(clientIp);
+		headers.set('x-real-ip', ip);
+		headers.set('x-forwarded-for', ip);
 	}
 	headers.set('x-forwarded-proto', 'https');
 	headers.set('x-forwarded-host', url.host);

@@ -3,7 +3,9 @@
 Run: python tests/check-pacey-limits.py
 """
 import asyncio
+import contextlib
 import importlib.util
+import io
 import json
 import os
 import sys
@@ -96,7 +98,10 @@ def check_counter_and_redis_failure():
     broken = Mock()
     broken.incr.side_effect = RuntimeError("down")
     shared._redis = broken
-    assert not any(shared._over_limit("k", 0, 900) for _ in range(5))
+    shared._local_limits.clear()
+    with contextlib.redirect_stderr(io.StringIO()):  # each failure is logged
+        # Redis down: the first call is allowed and the limit still holds.
+        assert [bool(shared._over_limit("k", 3, 900)) for _ in range(4)] == [False, False, False, True]
     shared._redis = None
 
 
@@ -292,6 +297,55 @@ def check_clamps_and_logout():
     assert client.get("/?token=t").status_code == 401
 
 
+def check_late_saves_stay_deleted():
+    """A request still running at logout must not bring the session back."""
+    reset()
+
+    class Store(dict):
+        def __bool__(self):  # an empty store is still a configured Redis
+            return True
+
+        def set(self, key, value, ex=None, xx=False):
+            if xx and key not in self:
+                return None
+            self[key] = value
+
+        def expire(self, key, ttl):
+            pass
+
+        def delete(self, key):
+            self.pop(key, None)
+
+    session = {"email": "a@x.com", "tokens": "old"}
+    key = f"{shared.SESSION_PREFIX}t"
+    for redis in (Store(), None):
+        shared._redis = redis
+        store = redis if redis is not None else shared._local_sessions
+
+        def read_then_log_out(token):
+            sess = dict(session)
+            shared._delete_session(token)
+            return sess
+
+        with patch.object(shared, "_get_session", read_then_log_out):
+            shared._save_session("t", session)
+            shared._update_session("t", {"display_name": "A"})
+            assert key not in store and "t" not in store
+            shared._save_session("t", session)
+            garmin = Mock()
+            garmin.return_value.client.dumps.return_value = "new"
+            with patch.object(shared, "Garmin", garmin):
+                shared._get_garmin_client("t")
+            assert key not in store and "t" not in store
+        # A live session is still updated.
+        shared._save_session("t", session)
+        with patch.object(shared, "_get_session", return_value=dict(session)):
+            shared._update_session("t", {"display_name": "A"})
+        saved = json.loads(redis[key]) if redis is not None else shared._local_sessions["t"]
+        assert saved["display_name"] == "A"
+    shared._redis = None
+
+
 def check_error_text():
     reset()
     login("t", "a@x.com", future_goal())
@@ -348,6 +402,7 @@ def main():
     check_body_cap()
     check_text_caps()
     check_clamps_and_logout()
+    check_late_saves_stay_deleted()
     check_error_text()
     check_forced_refresh()
     reset()

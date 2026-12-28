@@ -2100,6 +2100,13 @@ async def _schedule_plan_action(body: CoachPlanRequest):
     # request must not write to Garmin either).
     if not (sess.get("race_goal") if isinstance(sess, dict) else None):
         return JSONResponse(status_code=400, content={"error": "No active race goal."})
+    # Each entry can be an upload to Garmin from the site's address, and the
+    # page never sends more than one week.
+    if len(body.days) > 7:
+        return JSONResponse(status_code=400,
+                            content={"error": "Only one week can be sent at a time."})
+    # A repeated date is handled once, as its last entry.
+    days = list({day.date: day for day in body.days}.values())
     client = _get_garmin_client(body.token)
     email = sess.get("email", "") if isinstance(sess, dict) else ""
     # Successful schedules are recorded as per-account receipts so reloads and
@@ -2120,7 +2127,7 @@ async def _schedule_plan_action(body: CoachPlanRequest):
     errors = []
     not_removed = []   # dates whose old workout is still on Garmin
 
-    for day in body.days:
+    for day in days:
         # Nothing to write for a rest day without an earlier send
         if not day.workout and day.date not in receipts:
             continue
