@@ -81,6 +81,46 @@ test("week starts run forward from today through the taper week", () => {
 	}
 });
 
+test("weeks are numbered from the start of training, not the last rebuild", () => {
+	const app = load(
+		[
+			"trainingStartMonday",
+			"trainingWeekNumber",
+			"mondayOfKey",
+			"localDateKey",
+			"parseDate",
+			"serverTime",
+		],
+		{
+			demoClockNow: () => new Date(2026, 11, 28),
+			historyOnlyPlanMode: () => false,
+			raceGoal: null,
+		},
+	);
+	const plan = { plan_start: "2026-12-28" };
+	const week = (goal, key) => {
+		app.raceGoal = goal;
+		return app.trainingWeekNumber(key, plan);
+	};
+	const goal = {
+		training_started_at: "2026-12-09T12:00:00+00:00",
+		saved_at: "2026-12-20T12:00:00+00:00",
+	};
+	assert.strictEqual(week(goal, "2026-12-06"), 0);
+	assert.strictEqual(week(goal, "2026-12-07"), 1);
+	assert.strictEqual(week(goal, "2026-12-28"), 4);
+	assert.strictEqual(week(goal, "2027-01-03"), 4);
+	assert.strictEqual(week(goal, "2027-01-04"), 5);
+	// An older goal has only its save date; a goal saved after the plan's
+	// first day, or none, leaves the plan's own first week as Week 1.
+	assert.strictEqual(week({ saved_at: goal.saved_at }, "2026-12-28"), 3);
+	for (const g of [null, {}, { saved_at: "junk" }, { saved_at: "2027-02-01T12:00:00Z" }]) {
+		assert.strictEqual(week(g, "2026-12-28"), 1);
+	}
+	app.historyOnlyPlanMode = () => true;
+	assert.strictEqual(week(goal, "2026-12-28"), 1);
+});
+
 test("demo plan distances are whole km except on race day", () => {
 	const goals = [
 		["5K", 5, 5],

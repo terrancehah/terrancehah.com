@@ -1525,6 +1525,7 @@ document.addEventListener('DOMContentLoaded', function () {
             // show. Hardcoded rather than "today" for exactly that reason: a
             // pre-race demo needs a date that is genuinely in the future.
             race_date: '2027-01-24',
+            training_started_at: '2026-11-02T12:00:00Z',
             weekly_mileage: '35',
             mileage_unit: 'km',
             gender: 'male',
@@ -7130,6 +7131,23 @@ document.addEventListener('DOMContentLoaded', function () {
         return d;
     }
 
+    // Monday of "Week 1": the week training for this goal began. Not the
+    // plan's own start, which moves to today at every weekly rebuild. Goals
+    // saved before training_started_at existed count from the day they were
+    // saved. With no race ahead there is no block to count through.
+    function trainingStartMonday(plan) {
+        const planStart = plan.plan_start || localDateKey(demoClockNow());
+        const stamp = raceGoal && !historyOnlyPlanMode()
+            && (raceGoal.training_started_at || raceGoal.saved_at);
+        const started = stamp ? localDateKey(serverTime(stamp)) : planStart;
+        return mondayOfKey(started < planStart ? started : planStart);
+    }
+
+    // Which Mon-Sun week of the training a date falls in; below 1 is before it.
+    function trainingWeekNumber(dateKey, plan) {
+        return Math.round((mondayOfKey(dateKey) - trainingStartMonday(plan)) / 86400000 / 7) + 1;
+    }
+
     // Pinboard theme helper — charts rendered inside the overview inherit the
     // handwriting faces from the scoped theme (via CSS custom properties on the
     // canvas); charts elsewhere fall back to the app's Raleway/Lato.
@@ -11078,7 +11096,13 @@ document.addEventListener('DOMContentLoaded', function () {
         try {
             // In demo mode, save locally without an API call
             if (window.__demoMode) {
-                raceGoal = { ...body, saved_at: new Date().toISOString() };
+                raceGoal = {
+                    ...body,
+                    saved_at: new Date().toISOString(),
+                    // Same race, same training start (the server's rule).
+                    training_started_at: raceGoal && raceGoal.race_date === body.race_date
+                        ? raceGoal.training_started_at : undefined,
+                };
             } else {
                 const resp = await apiCall('POST', 'onboarding', body, true);
                 const data = await resp.json();
@@ -12971,11 +12995,9 @@ document.addEventListener('DOMContentLoaded', function () {
         const plan = coachPlanData && coachPlanData.plan ? coachPlanData.plan : null;
         const d = parseDate(dateKey + 'T00:00:00');
         if (plan && plan.plan_start) {
-            const start = parseDate(plan.plan_start + 'T00:00:00');
-            const dayDiff = Math.round((d - start) / 86400000);
-            if (dayDiff >= 0) {
-                const weekIndex = Math.floor(dayDiff / 7) + 1;
-                const totalWeeks = Math.max(1, Math.ceil((plan.total_plan_days || 1) / 7));
+            const weekIndex = trainingWeekNumber(dateKey, plan);
+            if (weekIndex >= 1) {
+                const totalWeeks = trainingWeekNumber(plan.race_date || plan.plan_end, plan);
                 placementText += gap + tr('This is week {week} of {total} of the block', { week: weekIndex, total: totalWeeks });
             }
         }
@@ -13848,9 +13870,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
         const renderWeekBlock = (week) => {
             const weekStartDate = parseDate(week[0].date + 'T00:00:00');
-            const weekOffset = Math.round((weekStartDate - planStartMonday) / dayMs / 7);
             const inSyncWindow = week[0].date === currentWeekMondayKey;
-            const weekNumber = weekOffset + 1;
+            const weekNumber = trainingWeekNumber(week[0].date, plan);
             const weekLabel = weekNumber >= 1 ? tr('Week {n}', { n: weekNumber }) : tr('History');
             const weekEndDate = new Date(weekStartDate);
             weekEndDate.setDate(weekStartDate.getDate() + 6);
@@ -13931,13 +13952,12 @@ document.addEventListener('DOMContentLoaded', function () {
             `;
         };
 
-        // Weeks before the block began ("History") fold into one summary row,
-        // so the page opens on the current week instead of two weeks of past
-        // runs. The fold remembers its state across re-renders.
-        const weekIsHistory = (week) => {
-            const weekStartDate = parseDate(week[0].date + 'T00:00:00');
-            return Math.round((weekStartDate - planStartMonday) / dayMs / 7) + 1 < 1;
-        };
+        // Weeks before this one fold into one summary row, so the page opens on
+        // the current week instead of two weeks of past runs. The plan starts
+        // afresh each week, so its first Monday is this week's. The fold
+        // remembers its state across re-renders.
+        const planStartKey = localDateKey(planStartMonday);
+        const weekIsHistory = (week) => week[0].date < planStartKey;
         const historyWeeks = weeks.filter(weekIsHistory);
         const planWeeks = weeks.filter(week => !weekIsHistory(week));
         let historyHtml = '';
@@ -15373,12 +15393,10 @@ document.addEventListener('DOMContentLoaded', function () {
         const context = {};
         const plan = coachPlanData && coachPlanData.plan ? coachPlanData.plan : null;
         if (plan && plan.plan_start) {
-            const start = parseDate(plan.plan_start + 'T00:00:00');
-            const d = parseDate(dateKey + 'T00:00:00');
-            const dayDiff = Math.round((d - start) / 86400000);
-            if (dayDiff >= 0) {
-                context.week_index = Math.floor(dayDiff / 7) + 1;
-                context.total_weeks = Math.max(1, Math.ceil((plan.total_plan_days || 1) / 7));
+            const weekIndex = trainingWeekNumber(dateKey, plan);
+            if (weekIndex >= 1) {
+                context.week_index = weekIndex;
+                context.total_weeks = trainingWeekNumber(plan.race_date || plan.plan_end, plan);
             }
             const idx = plan.days.findIndex(x => x.date === dateKey);
             for (let i = idx - 1; i >= 0; i--) {

@@ -83,6 +83,36 @@ def _calendar_week_start(day):
     return day - timedelta(days=day.weekday())
 
 
+def _training_start(race_goal, plan_start):
+    """The day training for this race began, never later than plan_start.
+
+    plan_start is today at every weekly rebuild, so anything that builds up
+    across the whole block has to count from here instead. Goals saved before
+    training_started_at existed fall back to the day they were saved.
+    """
+    goal = race_goal or {}
+    stamp = goal.get("training_started_at") or goal.get("saved_at")
+    try:
+        started = _dt.strptime(str(stamp)[:10], "%Y-%m-%d").date()
+    except ValueError:
+        return plan_start
+    return min(started, plan_start)
+
+
+def _pace_ramp(training_start, week_start, race_date):
+    """How far quality paces have moved from current fitness toward the goal:
+    0 when training begins, 1 from the start of race week."""
+    span = (race_date - timedelta(days=6) - training_start).days
+    return min(1.0, max(0.0, (week_start - training_start).days / span)) if span > 0 else 0.0
+
+
+def _week_position(training_start, week_end, race_date):
+    """(week, total) in Mon-Sun weeks since training began, as the plan page
+    numbers them."""
+    first = _calendar_week_start(training_start)
+    return tuple((_calendar_week_start(day) - first).days // 7 + 1 for day in (week_end, race_date))
+
+
 def _request_today(client_today: str = ""):
     """The runner's calendar date, falling back to the server's.
 
@@ -2871,13 +2901,16 @@ async def _generate_plan(body: CoachPlanRequest):
                                        peak_long_km, distance_adj, long_done)
         goal_long_runs = _goal_long_runs(phases, block_targets, race_distance_km)
         full_weeks_after = _full_weeks_after(phases, block_targets)
+        training_start = _training_start(race_goal, plan_start)
         week_plan = []
         for week_idx, (w_start, w_end) in enumerate(windows):
             chunk_days_count = (w_end - w_start).days + 1
-            # Quality paces ramp linearly across the block: current fitness at
-            # week 1 → goal-derived paces by race week. Each chunk gets its own zone
+            # Quality paces ramp linearly from current fitness when training
+            # began to goal-derived paces by race week. Each chunk gets its own zone
             # set (prompt + steps), so training paces progress toward the goal.
-            ramp_fraction = week_idx / (total_chunks - 1) if total_chunks > 1 else 0.0
+            # Counted from the start of training, not from this rebuild: only the
+            # current week syncs, and it is always the rebuild's first.
+            ramp_fraction = _pace_ramp(training_start, w_start, race_date)
             chunk_zones = _compute_pace_zones(
                 goal_pace_ms, fitness_history, fitness_anchor=fitness_anchor,
                 ramp_fraction=ramp_fraction, race_distance_km=race_distance_km,
@@ -2977,7 +3010,8 @@ async def _generate_plan(body: CoachPlanRequest):
             # fortnight away; the block is rebuilt before it arrives.
             week_physio_text = physio_text if week_idx < 2 else (
                 "Not known yet — this week is a forecast. Plan it for a runner in normal recovery.")
-            week_position_text = f"This is week {week_idx + 1} of {len(windows)} of the training block."
+            week_number, week_total = _week_position(training_start, w_end, race_date)
+            week_position_text = f"This is week {week_number} of {week_total} of the training block."
             week_plan.append((w_start, w_end, chunk_days_count, phase_text_chunk, targets_text,
                               week_position_text, window_structure_text, chunk_zones, sizes,
                               _mix_guide(sizes["quality_days"], bool(sizes["long_km"])), week_physio_text))

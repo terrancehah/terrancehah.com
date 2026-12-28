@@ -1276,7 +1276,7 @@ COACH_CACHE_PREFIX = "race:coach-cache:"
 # Raise this when the plan rules change: blocks built under the old rules are
 # then ignored everywhere (the plan page, sign-in, session checks) and rebuilt
 # on the next visit instead of being served until Monday.
-PLAN_VERSION = 3
+PLAN_VERSION = 4
 
 
 # --- Persistent fitness snapshot (Redis, keyed by email) ---
@@ -3875,7 +3875,8 @@ def _compute_pace_zones(goal_pace_ms: float, history: list[dict], fitness_anchor
     mis-tagging it as easy.
 
     ramp_fraction (0..1) moves the QUALITY paces linearly from current fitness
-    (0) toward the goal-derived value (1) across the block. Easy, recovery and
+    (0) toward the goal-derived value (1) across the block, and never slow down
+    for a goal the runner is already faster than. Easy, recovery and
     long-run paces never ramp: they have to stay conversational at today's
     fitness, whatever the goal is. Returns {workout_type: "M:SS"} for display;
     the numeric values are never user- or AI-editable.
@@ -3913,7 +3914,7 @@ def _compute_pace_zones(goal_pace_ms: float, history: list[dict], fitness_anchor
         f = (fitness.get(wtype)
              or _pace_str_sec((fitness_anchor or {}).get(wtype))
              or g)
-        if f and g and wtype in ("Tempo", "Intervals", "Speedwork"):
+        if f and g and g < f and wtype in ("Tempo", "Intervals", "Speedwork"):
             f += (g - f) * frac
         zones[wtype] = _format_pace_min_km(f)
     # The race-day workout always targets the goal pace itself — a Race

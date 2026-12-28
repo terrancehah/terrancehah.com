@@ -4,6 +4,8 @@ GET /api/onboarding — Evidence-based next-goal options (authored estimates,
 never AI numerics); explain=true adds the coach's optional prose.
 """
 
+from datetime import date
+
 from fastapi import Form
 from fastapi.responses import JSONResponse
 # Add the api/ directory to Python's search path so lib._shared can be found
@@ -39,6 +41,25 @@ def _option_activities(email: str, token: str) -> list:
         return activities
     cached = _get_cached_garmin_data(token) or {}
     return cached.get("ui_activities") or []
+
+
+def _training_started_at(previous: dict | None, goal: dict) -> str:
+    """When the runner's training for this race began.
+
+    The plan is rebuilt from today every week, so its week numbers and the step
+    up in paces count from this stamp. Editing the goal keeps it; only a
+    different race starts again. A race still to come is the same race when its
+    date or its name is unchanged. A past one never is: next year's edition can
+    carry the same name.
+    """
+    previous = previous or {}
+    old_date = previous.get("race_date") or ""
+    name = (goal.get("race_name") or "").strip().lower()
+    same_race = old_date >= date.today().isoformat() and (
+        old_date == goal.get("race_date")
+        or bool(name) and name == (previous.get("race_name") or "").strip().lower())
+    started = previous.get("training_started_at") or previous.get("saved_at")
+    return started if same_race and started else goal["saved_at"]
 
 
 # Explanation prose is kept on a short leash — anything longer reads as a
@@ -178,6 +199,8 @@ async def onboarding(
         "age": age,
         "saved_at": _now_iso(),
     }
+    previous = _get_persistent_race_goal(email) if email else sess.get("race_goal")
+    goal["training_started_at"] = _training_started_at(previous, goal)
     # Merge the race goal into the existing session and re-save to Redis
     _update_session(token, {"race_goal": goal, "goal_mode": "race"})
     # Also persist the race goal keyed by email so it survives logout and

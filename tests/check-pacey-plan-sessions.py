@@ -49,6 +49,44 @@ for ramp in (0, 1):
     assert z["Easy"] == z["Long Run"] == "6:20", "easy paces must not ramp toward the goal"
     assert sec(z["Intervals"]) < sec(z["Tempo"]), "intervals and tempo are different paces"
 
+ahead = shared._compute_pace_zones(1000 / 420, runs, ramp_fraction=1, race_distance_km=21.1)
+assert ahead["Tempo"] == "5:30", "a slower goal must not slow a faster runner down"
+
+# --- paces and week numbers count from the start of training, not the rebuild ---
+day = date.fromisoformat
+start, race = day("2026-11-04"), day("2027-01-24")  # a Wednesday, then a Sunday
+steps = [coach._pace_ramp(start, start + timedelta(days=n), race) for n in range(0, 76)]
+assert steps[0] == 0 and steps[-1] == 1 and steps == sorted(steps)
+assert coach._pace_ramp(race - timedelta(days=3), race - timedelta(days=3), race) == 0, "began in race week"
+assert coach._week_position(start, day("2026-11-08"), race) == (1, 12)
+assert coach._week_position(start, day("2026-11-15"), race) == (2, 12)
+assert coach._week_position(start, race, race) == (12, 12)
+today = day("2026-12-28")
+for goal, expected in (({"training_started_at": "2026-11-04T01:00:00+00:00", "saved_at": "2026-12-01T01:00:00+00:00"}, start),
+                       ({"saved_at": "2026-11-04T01:00:00"}, start), ({"saved_at": "2026-12-29T01:00:00"}, today),
+                       ({"saved_at": "junk"}, today), ({}, today), (None, today)):
+    assert coach._training_start(goal, today) == expected, goal
+
+# --- editing a goal keeps its start; another race begins again ---
+spec = importlib.util.spec_from_file_location("onboarding", API / "onboarding.py")
+onboarding = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(onboarding)
+ahead_of_us, later = ((date.today() + timedelta(days=n)).isoformat() for n in (60, 90))
+gone = (date.today() - timedelta(days=5)).isoformat()
+old = {"race_name": "City Run", "race_date": ahead_of_us, "saved_at": "OLD"}
+for previous, name, when, expected in (
+        (old, "City Run", ahead_of_us, "OLD"),
+        (old, "City Marathon", ahead_of_us, "OLD"),
+        (old, "city run ", later, "OLD"),
+        (dict(old, training_started_at="FIRST"), "City Run", ahead_of_us, "FIRST"),
+        (old, "Other Run", later, "NEW"),
+        (dict(old, race_name=""), "", later, "NEW"),
+        (dict(old, race_date=gone), "City Run", later, "NEW"),
+        ({"mode": "no_goal", "saved_at": "OLD"}, "City Run", later, "NEW"),
+        (None, "City Run", later, "NEW")):
+    new = {"race_name": name, "race_date": when, "saved_at": "NEW"}
+    assert onboarding._training_started_at(previous, new) == expected, (previous, new)
+
 # --- every shape of session comes out in round numbers ---
 zones = shared._compute_pace_zones(1000 / 313, [], race_distance_km=21.1)
 warm = {"role": "warmup", "effort": "easy", "distance_km": 1.7}
@@ -231,6 +269,43 @@ assert bigger["distance_km"] == 14 and max(s["reps"] for s in bigger["segments"]
 as_reps = edit(easy, "type", "Intervals")
 assert any(s["reps"] > 1 for s in as_reps["segments"]), "intervals must be reps, not one long block"
 assert as_reps["title"] == "Intervals"
+
+# --- a rebuild part-way through the block carries on from where training is ---
+
+
+def rebuild(weeks_trained):
+    """The first week of a plan built today, with a stand-in for the AI."""
+    today = date.today()
+    monday = today - timedelta(days=today.weekday())
+    goal = {"purpose": "Half Marathon", "distance": "21.1", "time_target": "01:40:00",
+            "race_date": (monday + timedelta(days=62)).isoformat(),
+            "training_started_at": f"{(today - timedelta(weeks=weeks_trained)).isoformat()}T04:00:00+00:00"}
+    shared._save_session("mid", {"email": "", "race_goal": goal})
+    recent = [dict(run(8, pace, tag), start_time=f"{today - timedelta(days=n)} 07:00:00",
+                   date=(today - timedelta(days=n)).isoformat(), activity_type="running")
+              for n, pace, tag in ((2, 330, "Tempo"), (4, 380, "Easy"), (6, 382, "Easy"))]
+    shared._cache_garmin_data("mid", {"ui_activities": recent, "activities": recent})
+    prompts = []
+
+    async def fake_ai(prompt, *args, **kwargs):
+        prompts.append(prompt)
+        return {"days": [{"date": (today + timedelta(days=n)).isoformat(), "workout": {
+            "type": "Easy", "segments": [{"role": "main", "effort": "easy", "distance_km": 6}]}}
+            for n in range(7 - today.weekday())]}
+
+    coach._call_ai, coach._get_garmin_client = fake_ai, lambda token: None
+    response = asyncio.run(coach.coach_plan(coach.CoachPlanRequest(token="mid")))
+    body = json.loads(response.body)
+    assert response.status_code == 200, body
+    return prompts[0], body["plan"]["pace_zones"]
+
+
+(first_prompt, first), (mid_prompt, mid) = rebuild(0), rebuild(6)
+assert "This is week 1 of 9 of the training block." in first_prompt
+assert "This is week 7 of 15 of the training block." in mid_prompt
+assert first["Tempo"] == "5:30", "training begins at the runner's own pace"
+assert sec(mid["Tempo"]) < sec(first["Tempo"]) and sec(mid["Intervals"]) < sec(first["Intervals"])
+assert mid["Easy"] == first["Easy"]
 
 # --- race day, titles, and plans from before the rules changed ---
 sizes = dict(coach._session_targets({"long_km": 15, "week_km": 36}, 3, 1, 18), race_day="2027-03-14")
