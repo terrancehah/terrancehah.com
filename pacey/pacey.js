@@ -7774,7 +7774,7 @@ document.addEventListener('DOMContentLoaded', function () {
         return groups.map(group => `
             ${showMonthHeader ? `<div class="pacey-activity-month-header">
                 <span class="pacey-activity-month-name">${group.month}</span>
-                ${showMonthTotal ? `<span class="pacey-activity-month-total">${group.totalKm || !group.trailKm ? (group.trailKm ? tr('{km} km, plus {trail} km trail', { km: Math.round(group.totalKm), trail: Math.round(group.trailKm) }) : `${Math.round(group.totalKm)} km`) : tr('{km} km trail', { km: Math.round(group.trailKm) })}</span>` : ''}
+                ${showMonthTotal ? `<span class="pacey-activity-month-total">${group.totalKm || !group.trailKm ? (group.trailKm ? tr('{road}, plus {trail} km trail', { road: tr('{km} km road', { km: Math.round(group.totalKm) }), trail: Math.round(group.trailKm) }) : `${Math.round(group.totalKm)} km`) : tr('{km} km trail', { km: Math.round(group.trailKm) })}</span>` : ''}
             </div>` : ''}
             ${group.activities.map(({ activity, originalIndex }) => buildActivityItem(activity, originalIndex)).join('')}
         `).join('');
