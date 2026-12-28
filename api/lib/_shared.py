@@ -1837,7 +1837,8 @@ COACH_CHAT_TTL = 90 * 24 * 60 * 60  # since the last message
 
 
 def _get_coach_chat(email: str) -> list:
-    """The saved messages, oldest first: {"role", "text", "at", "runs"}."""
+    """The saved messages, oldest first: {"role", "text", "at", "runs"}, and
+    "comparison" on an answer that compares runs."""
     if not email:
         return []
     key = f"{COACH_CHAT_PREFIX}{email}"

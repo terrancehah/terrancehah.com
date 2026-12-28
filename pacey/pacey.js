@@ -8092,9 +8092,8 @@ document.addEventListener('DOMContentLoaded', function () {
                     </div>
                     <!-- Coach's read on this run, filled on demand. The slot
                          holds the button until it is asked for, then the
-                         skeleton, then the read itself. -->
+                         skeleton, then the read itself with "Ask more". -->
                     <div class="pacey-activity-insight" data-insight-slot="${a.id != null ? a.id : ''}">${activityInsightSlotHtml(a)}</div>
-                    ${activityId ? `<button class="pacey-btn pacey-btn-secondary pacey-activity-insight-btn pacey-activity-ask-btn" type="button" data-ask-coach="${escapeHtml(activityId)}">${tr('Ask about this run')}</button>` : ''}
                     </div>
                     </div>
                 </div>
@@ -8123,7 +8122,9 @@ document.addEventListener('DOMContentLoaded', function () {
         if (entry.status === 'error') {
             return `<p class="pacey-activity-insight-error">${escapeHtml(entry.message ? coach(entry.message) : tr('Could not write your insight right now. Try again later.'))}</p>`;
         }
-        return `<p class="pacey-activity-insight-text">${escapeHtml(window.__demoMode ? entry.text : coach(entry.text))}</p>`;
+        // The one way on from the read: into the coach chat, with this run.
+        return `<p class="pacey-activity-insight-text">${escapeHtml(window.__demoMode ? entry.text : coach(entry.text))}</p>`
+            + `<button class="pacey-btn pacey-btn-secondary pacey-activity-ask-btn" type="button" data-ask-coach="${escapeHtml(id)}"><svg class="pacey-icon" width="20" height="20" aria-hidden="true"><use href="#pacey-icon-chat"/></svg>${tr('Ask more')}</button>`;
     }
 
     // The read's own paragraph with bars for words, so the block does not jump
@@ -11688,7 +11689,7 @@ document.addEventListener('DOMContentLoaded', function () {
     //
     // The server knows the goal, the runs and the plan, looks runs up and keeps
     // the conversation, so all that travels from here is the message and, after
-    // "Ask about this run", that run. See api/lib/_coach_chat.py.
+    // "Ask more" on a run, that run. See api/lib/_coach_chat.py.
 
     const chatFab = $('#pacey-chat-fab');
     const chatPopup = $('#pacey-chat-popup');
@@ -11720,38 +11721,77 @@ document.addEventListener('DOMContentLoaded', function () {
         return date.toLocaleDateString(siteLang.locale, { month: 'short', day: 'numeric', ...year });
     }
 
-    // One run under a message. It opens the run's row in Activities, where the
-    // list has it; an older run is only shown.
-    function chatRunHtml(run) {
+    // Only a run in the list has a row in Activities to open.
+    const chatRunListed = (run) => fullActivitiesLoaded.some(a => String(a.id) === String(run.id));
+
+    function chatRunFigures(run) {
         const figures = [`${run.distance} km`];
         // A trail run's pace says little, so its time stands in.
         if (isTrailActivity(run)) figures.push(formatDuration(run.duration));
         else if (run.avg_pace) figures.push(`${formatPace(run.avg_pace)}/km`);
         if (run.avg_hr) figures.push(`${Math.round(run.avg_hr)} bpm`);
+        return escapeHtml(figures.join(' · '));
+    }
+
+    // One run under a message. It opens the run's row in Activities, where the
+    // list has it; an older run is only shown.
+    function chatRunHtml(run) {
         const inner = `<span class="pacey-chat-run-name">${escapeHtml(run.name || tr('Run'))}</span>`
             + `<span class="pacey-chat-run-date">${escapeHtml(chatRunDate(run.start_time))}</span>`
-            + `<span class="pacey-chat-run-figures">${escapeHtml(figures.join(' · '))}</span>`;
-        const listed = fullActivitiesLoaded.some(a => String(a.id) === String(run.id));
-        return listed
+            + `<span class="pacey-chat-run-figures">${chatRunFigures(run)}</span>`;
+        return chatRunListed(run)
             ? `<button class="pacey-chat-run" type="button" data-chat-run="${escapeHtml(run.id)}">${inner}</button>`
             : `<div class="pacey-chat-run">${inner}</div>`;
     }
 
+    // The figures above an answer that compares runs. The server works them out
+    // and leaves out a difference too small to mean anything.
+    function chatKeyFiguresHtml({ pace, heart_rate: beats }) {
+        const figures = [];
+        if (pace) figures.push([tr('{n} s/km', { n: Math.abs(pace) }), pace < 0 ? tr('faster pace') : tr('slower pace')]);
+        if (beats) figures.push([tr('{n} beats', { n: Math.abs(beats) }), beats < 0 ? tr('lower heart rate') : tr('higher heart rate')]);
+        return figures.length ? '<div class="pacey-chat-figures">' + figures.map(([value, label]) =>
+            `<p class="pacey-chat-figure"><span class="pacey-chat-figure-value">${escapeHtml(value)}</span> ${escapeHtml(label)}</p>`).join('') + '</div>' : '';
+    }
+
+    // The runs of a comparison, the one asked about first.
+    function chatTableHtml({ runs, focus, work_laps: workLaps }) {
+        // Terrain sets a trail run's pace, so trail runs show their time.
+        const trail = runs.every(isTrailActivity);
+        const rows = runs.map(run => {
+            const asked = focus != null && String(run.id) === String(focus);
+            const date = escapeHtml(chatRunDate(run.start_time));
+            const name = escapeHtml(run.name || tr('Run'));
+            const label = asked ? `${tr('This run')}<span class="pacey-sr-only"> ${name} ${date}</span>` : `${date}<span class="pacey-sr-only"> ${name}</span>`;
+            const listed = chatRunListed(run);
+            const pace = trail ? formatDuration(run.duration) : run.avg_pace && !isTrailActivity(run) ? formatPace(run.avg_pace) : '--';
+            // The whole row can be pressed; its button is for the keyboard.
+            return `<tr class="${asked ? 'pacey-chat-table-asked' : ''}"${listed ? ` data-chat-run="${escapeHtml(run.id)}"` : ''}>`
+                + `<th scope="row">${listed ? `<button class="pacey-chat-table-run" type="button">${label}</button>` : label}</th>`
+                + `<td>${escapeHtml(run.distance)}</td><td>${escapeHtml(pace)}</td><td>${run.avg_hr ? Math.round(run.avg_hr) : '--'}</td></tr>`;
+        }).join('');
+        return `<table class="pacey-chat-table"><thead><tr><th scope="col">${tr('Run')}</th><th scope="col">km</th>`
+            + `<th scope="col">${trail ? tr('Time') : tr('Pace')}</th><th scope="col">${tr('HR')}</th></tr></thead><tbody>${rows}</tbody></table>`
+            + (workLaps ? `<p class="pacey-chat-table-note">${tr('Interval paces count the work laps only.')}</p>` : '');
+    }
+
     function chatMessageHtml(message) {
+        const compared = message.comparison;
         const mine = message.role === 'runner';
         const text = String(message.text || '');
         // The coach writes paragraphs; the runner's own line breaks are kept.
         const body = mine
             ? `<p class="pacey-chat-text">${escapeHtml(text)}</p>`
             : text.split(/\n+/).filter(Boolean).map(p => `<p class="pacey-chat-text">${escapeHtml(coach(p))}</p>`).join('');
-        const runs = (message.runs || []).map(chatRunHtml).join('');
+        const runs = compared ? '' : (message.runs || []).map(chatRunHtml).join('');
         return `<div class="pacey-chat-message pacey-chat-message--${mine ? 'runner' : 'coach'}">`
             + `<span class="pacey-sr-only">${mine ? tr('You:') : tr('Coach:')}</span>`
-            + body + (runs ? `<div class="pacey-chat-runs">${runs}</div>` : '') + '</div>';
+            + (compared ? chatKeyFiguresHtml(compared) + body + chatTableHtml(compared) : body) + (runs ? `<div class="pacey-chat-runs">${runs}</div>` : '') + '</div>';
     }
 
     function chatQuestions() {
-        if (chat.about) return [tr('How did this run go?'), tr('Compare it with similar runs')];
+        // Its insight has already said how the run went.
+        if (chat.about) return [tr('Compare it with similar runs'), tr('What should my next run be?')];
         const raced = raceGoal && (raceGoal.race_result || (raceGoal.race_date && raceGoal.race_date < localDateIso()));
         const first = raced ? tr('How did my race go?')
             : raceGoal ? tr('Am I on track for my goal?')
@@ -11806,8 +11846,12 @@ document.addEventListener('DOMContentLoaded', function () {
 
         chatAbout.hidden = !chat.about;
         chatAbout.innerHTML = chat.about
-            ? `<span class="pacey-chat-about-text">${escapeHtml(tr('About {name}, {date}', { name: chat.about.name || tr('Run'), date: chatRunDate(chat.about.start_time) }))}</span>`
+            ? `<div class="pacey-chat-about-text"><p class="pacey-chat-about-label">${tr('Asking about')}</p>`
+                + `<p class="pacey-chat-about-run">${escapeHtml(tr('{name}, {date}', { name: chat.about.name || tr('Run'), date: chatRunDate(chat.about.start_time) }))}</p>`
+                + `<p class="pacey-chat-about-figures">${chatRunFigures(chat.about)}</p></div>`
                 + `<button class="pacey-chat-about-remove" type="button" aria-label="${tr('Ask about something else')}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>` : '';
+
+        chatInput.placeholder = chat.about ? tr('Ask about this run') : tr('Ask about your running');
 
         chatForm.hidden = demo || chat.loadFailed;
         chatSend.disabled = busy || !loaded;
@@ -12019,14 +12063,15 @@ document.addEventListener('DOMContentLoaded', function () {
         setChatConfirm(false);
     });
 
-    // "Ask about this run", from an expanded run in Activities. The list is
-    // redrawn often, so its buttons are handled here rather than bound.
+    // "Ask more", under a run's insight in Activities. The list is redrawn
+    // often, so its buttons are handled here rather than bound.
     document.addEventListener('click', (e) => {
         const ask = e.target.closest('[data-ask-coach]');
         if (ask) {
             const run = activityById.get(ask.getAttribute('data-ask-coach'));
             if (!run) return;
-            chat.about = run;
+            // The demo has no coach to hand the run to.
+            if (!window.__demoMode) chat.about = run;
             chat.failed = null;
             openChatPopup();
             return;

@@ -178,7 +178,13 @@ def check_one_run():
     assert "effort rating: 7/10" in looked and "Legs felt heavy" in looked
     assert "The three days before:" in looked and "Threshold" in looked
 
-    # "Ask about this run" opens the run before the coach is asked anything.
+    # The insight they have just read comes with it, to build on and not repeat.
+    shared._save_activity_insight(EMAIL, 1, "You held it together.")
+    _, (prompt,), _ = ask("What should my next run be?", REPLY, activity=RUNS[0])
+    assert "YOUR INSIGHT ON THIS RUN, which they have already read: You held it together." in prompt
+    assert "never repeat or reword it" in prompt
+
+    # "Ask more" opens the run before the coach is asked anything.
     old = run(99, 400, 21, 300, name="Last year's half")
     response, (prompt,), _ = ask("How did this go?", {"reply": "Well.", "run_ids": ["99"]}, activity=old)
     assert "They are asking about run id 99." in prompt and "RUN 99 IN FULL" in prompt
@@ -208,6 +214,96 @@ def check_similar_and_compare():
     _, prompts, _ = ask("Compare my long runs", {"lookups": [{"type": "similar", "id": "1"}, {"type": "compare", "ids": ["1", "7"]}]}, REPLY)
     looked = prompts[1].split("=== WHAT YOU LOOKED UP ===")[1]
     assert looked.count("RUNS SIDE BY SIDE") == 2 and "Run 1 against the average of the others" in looked
+
+
+def check_comparison_field():
+    similar = {"lookups": [{"type": "similar", "id": "1"}]}
+    longs = {"reply": "Your long runs are getting faster.", "run_ids": ["1", "3", "5", "7"]}
+    reset()
+    response, prompts, _ = ask("Compare it with similar runs", similar, longs, activity=RUNS[0])
+    message = response.json()["message"]
+    shown = message["comparison"]
+    # 5:50 at 148 against 5:56, 6:02 and 6:11 at 151, 153 and 155.
+    assert (shown["focus"], shown["pace"], shown["heart_rate"], shown["work_laps"]) == (1, -13, -5, False), shown
+    # The run asked about, then the others newest first.
+    assert [r["id"] for r in shown["runs"]] == [1, 3, 5, 7] == [r["id"] for r in message["runs"]]
+    assert "Key figures the runner sees above your answer: 13 s/km faster pace, 5 beats lower heart rate (that run against" in prompts[1]
+    # Saved with the message, and the coach knows later what was shown.
+    assert saved()[-1] == message
+    _, (prompt,), _ = ask("Why is that?", REPLY)
+    assert "shown with it: 13 s/km faster pace, 5 beats lower heart rate)" in prompt
+    assert "comparison" not in saved()[-1]
+
+    # Figures the coach makes up go nowhere.
+    reset()
+    response, _, _ = ask("Compare", similar, {**longs, "comparison": {"pace": -99, "runs": []}, "pace": -99})
+    assert response.json()["message"]["comparison"]["pace"] == -13
+    response, _, _ = ask("Compare", {**longs, "comparison": {"pace": -99}})
+    assert "comparison" not in response.json()["message"]
+    # Looked up on the way to an answer about one run: that run's card, no table.
+    response, _, _ = ask("How was Sunday?", similar, REPLY)
+    assert "comparison" not in response.json()["message"] and len(response.json()["message"]["runs"]) == 1
+    # Of two comparisons, the one the answer is about.
+    pair = {"lookups": [{"type": "compare", "ids": ["6", "8"]}, {"type": "similar", "id": "1"}]}
+    response, _, _ = ask("My easy runs?", pair, {"reply": "Steady.", "run_ids": ["8", "6"]})
+    shown = response.json()["message"]["comparison"]
+    assert shown["focus"] is None and [r["id"] for r in shown["runs"]] == [6, 8]
+    assert (shown["pace"], shown["heart_rate"]) == (-14, -3)  # the last against the first
+    # Chosen runs that include the one they came from are set against it.
+    response, _, _ = ask("Against run 7?", {"lookups": [{"type": "compare", "ids": ["1", "7"]}]}, longs, activity=RUNS[0])
+    shown = response.json()["message"]["comparison"]
+    assert shown["focus"] == 1 and shown["pace"] == -21
+
+    # Day-to-day variation is not a key figure.
+    shown = chat.comparison([run(30, 9, 10, 350, 150), run(31, 2, 10, 346, 148)])
+    assert "pace" not in shown and "heart_rate" not in shown and len(shown["runs"]) == 2
+    assert chat.comparison([RUNS[0]], focus=RUNS[0]) is None
+
+    # Trail runs: heart rate only, and no pace anywhere.
+    hills = [run(40, 9, 9, 600, 158, "Trail", "trail_running", 300), run(41, 2, 9, 500, 150, "Trail", "trail_running", 300)]
+    shown = chat.comparison(hills, focus=hills[1])
+    assert "pace" not in shown and shown["heart_rate"] == -8
+    assert all("avg_pace" not in r and r["duration"] for r in shown["runs"])
+    # Nor across surfaces, though the road run keeps its own pace.
+    shown = chat.comparison([hills[0], RUNS[5]])
+    assert "pace" not in shown and [("avg_pace" in r) for r in shown["runs"]] == [False, True]
+    assert "pace" not in chat.comparison([run(42, 9, 8, 400, kind="treadmill_running"), RUNS[1]])
+
+    # Intervals: the pace of the work laps, never the session's average.
+    kinds = ("WARMUP", "INTERVAL", "RECOVERY", "INTERVAL", "COOLDOWN")
+    reps = lambda sec: [{**lap, "intensityType": kind} for lap, kind in zip(laps(5, sec), kinds)]
+    fast = [run(50, 9, 8, 330, 160, "Speedwork"), run(51, 2, 8, 360, 160, "Speedwork")]
+    by_id = {"50": reps(250), "51": reps(240)}
+    shown = chat.comparison(fast, by_id, fast[1])
+    assert shown["pace"] == -10 and shown["work_laps"]  # though its average is 30 s/km slower
+    assert [round(1000 / r["avg_pace"]) for r in shown["runs"]] == [242, 252]
+    text = chat.comparison_text(fast, ZONES, by_id, fast[1])
+    assert "Run 51 against the average of the others: 10 s/km faster" in text and "30 s/km" not in text, text
+    assert "per heartbeat" not in text and "distance per" not in text
+    # Without laps there is no fair pace, and none against a steady run.
+    shown = chat.comparison(fast, {"50": reps(250)}, fast[1])
+    assert "pace" not in shown and "avg_pace" not in shown["runs"][0]
+    # Different kinds of session differ by design: the table only.
+    for shown in (chat.comparison([fast[0], RUNS[0]], by_id), chat.comparison([RUNS[1], RUNS[5]])):
+        assert "pace" not in shown and "heart_rate" not in shown and len(shown["runs"]) == 2
+    # The run itself is saved with its own average, not the work laps'.
+    reset(runs=[*fast[::-1], *RUNS])
+    g = garmin(get_activity_splits=Mock(side_effect=lambda i: {"lapDTOs": by_id[str(i)]}))
+    response, _, _ = ask("Intervals?", {"lookups": [{"type": "compare", "ids": ["50", "51"]}]},
+                         {"reply": "Quicker.", "run_ids": ["50", "51"]}, g=g)
+    message = response.json()["message"]
+    assert round(1000 / message["comparison"]["runs"][0]["avg_pace"]) == 242 and round(1000 / message["runs"][0]["avg_pace"]) == 360
+
+
+def check_old_messages():
+    """Messages saved before comparisons had figures still load and are used."""
+    reset()
+    old = [{"role": "runner", "text": "Compare my long runs", "at": "2026-12-20T07:00:00Z", "runs": []},
+           {"role": "coach", "text": "They are faster.", "at": "2026-12-20T07:00:09Z", "runs": [chat.run_card(RUNS[0])]}]
+    shared._add_coach_chat(EMAIL, old)
+    assert saved() == old
+    response, (prompt,), _ = ask("And now?", REPLY)
+    assert response.status_code == 200 and '(about id 1 "Sunday long"' in prompt and "shown with it" not in prompt
 
 
 def check_lookups_are_contained():
@@ -272,6 +368,10 @@ def check_conversation(make_redis):
     messages = saved()
     assert [m["role"] for m in messages] == ["runner", "coach"] and messages[0]["text"] == "Am I on track?"
     assert messages[1]["text"] == "So\n\nYes, you are.\nKeep going.\n\nRest well."
+    # A comparison survives the trip through the store.
+    shown = chat.comparison([RUNS[2], RUNS[0]], focus=RUNS[0])
+    shared._add_coach_chat("c@example.com", [{"role": "coach", "text": "Faster.", "comparison": shown}])
+    assert shared._get_coach_chat("c@example.com")[0]["comparison"] == shown
     _, (prompt,), _ = ask("Why?", REPLY)
     talk = prompt.split("=== THE CONVERSATION SO FAR ===")[1]
     assert "Runner: Am I on track?" in talk and "You: So" in talk and '"Why?"' in talk
@@ -371,6 +471,8 @@ def main():
     check_plan_and_readiness()
     check_one_run()
     check_similar_and_compare()
+    check_comparison_field()
+    check_old_messages()
     check_lookups_are_contained()
     check_search()
     check_garmin_offline()

@@ -38,6 +38,9 @@ LOOKUPS_PER_ROUND = 3
 LOOKUP_SECONDS = 35
 COMPARE_LIMIT = 6
 SIMILAR_LIMIT = 5
+# Smaller differences than these are day-to-day variation, not a key figure.
+KEY_PACE_SEC = 5
+KEY_HEART_RATE = 3
 # One search of older runs. Garmin sends 20 runs a request.
 SEARCH_MAX_DAYS = 120
 SEARCH_LIMIT = 30
@@ -83,7 +86,10 @@ def _climb_per_km(run) -> float:
 
 
 def _metres_per_beat(run) -> float | None:
-    """Distance covered per heartbeat: up when the same effort gets faster."""
+    """Distance covered per heartbeat: up when the same effort gets faster. Not
+    for intervals, whose averages mix the hard running with the rest between."""
+    if _effort(run) == "intervals":
+        return None
     pace, hr = _parse_float(run.get("avg_pace")), _parse_float(run.get("avg_hr"))
     return pace * 60 / hr if pace and hr else None
 
@@ -157,16 +163,24 @@ def similar_runs(run, runs, limit: int = SIMILAR_LIMIT) -> tuple[list, bool]:
     return chosen, all(f[0] for f in pool[:limit])
 
 
-def _reps_line(laps) -> str:
+def _work_laps(laps) -> list:
     """The work laps of a structured session. Its average pace says little."""
     stages = [LAP_STAGES.get(str(lap.get("intensityType") or "").upper().replace("_", "")) for lap in laps]
     if not any(stages):
-        return ""
-    work = [lap for lap, stage in zip(laps, stages)
+        return []
+    return [lap for lap, stage in zip(laps, stages)
             if stage in (None, "work") and (lap.get("distance") or 0) >= 100 and (lap.get("duration") or 0) > 0]
+
+
+def _work_totals(work) -> tuple[float, float]:
+    return sum(lap["distance"] for lap in work), sum(lap["duration"] for lap in work)
+
+
+def _reps_line(laps) -> str:
+    work = _work_laps(laps)
     if not work:
         return ""
-    metres, seconds = sum(lap["distance"] for lap in work), sum(lap["duration"] for lap in work)
+    metres, seconds = _work_totals(work)
     rates = [lap["averageHR"] for lap in work if lap.get("averageHR")]
     return (f"{len(work)} work laps, {metres / 1000:.1f} km in all, averaging {_format_pace_per_km(metres / seconds)}/km"
             + (f" at HR {round(sum(rates) / len(rates))}" if rates else ""))
@@ -177,29 +191,116 @@ def _average(values) -> float | None:
     return sum(values) / len(values) if values else None
 
 
-def _difference(before: list, after: list) -> str:
-    """How `after` differs from `before`, in pace, heart rate and metres per beat."""
+def _gaps(before: list, after: list) -> dict:
+    """How far `after` is from `before`: "pace" in seconds per km, "heart_rate"
+    in beats, "per_beat" in percent. Whatever cannot be compared is left out."""
     def seconds(runs):
         return _average([1000 / r["avg_pace"] for r in runs if _parse_float(r.get("avg_pace"))])
 
-    bits = []
+    gaps = {}
     trail = any(_surface(r) == "trail" for r in before + after)
     was, now = seconds(before), seconds(after)
     if was and now and not trail:
-        gap = round(now) - round(was)
-        bits.append(f"{abs(gap)} s/km {'slower' if gap > 0 else 'faster'}" if gap else "the same pace")
+        gaps["pace"] = round(now) - round(was)
     was, now = (_average([_parse_float(r.get("avg_hr")) for r in runs]) for runs in (before, after))
     if was and now:
-        gap = round(now) - round(was)
-        bits.append(f"heart rate {abs(gap)} {'higher' if gap > 0 else 'lower'}" if gap else "the same heart rate")
+        gaps["heart_rate"] = round(now) - round(was)
     was, now = (_average([_metres_per_beat(r) for r in runs]) for runs in (before, after))
     if was and now and not trail:
-        bits.append(f"{(now / was - 1) * 100:+.0f}% distance per heartbeat")
+        gaps["per_beat"] = (now / was - 1) * 100
+    return gaps
+
+
+def _difference(before: list, after: list) -> str:
+    """The same, in words."""
+    gaps, bits = _gaps(before, after), []
+    if "pace" in gaps:
+        gap = gaps["pace"]
+        bits.append(f"{abs(gap)} s/km {'slower' if gap > 0 else 'faster'}" if gap else "the same pace")
+    if "heart_rate" in gaps:
+        gap = gaps["heart_rate"]
+        bits.append(f"heart rate {abs(gap)} {'higher' if gap > 0 else 'lower'}" if gap else "the same heart rate")
+    if "per_beat" in gaps:
+        bits.append(f"{gaps['per_beat']:+.0f}% distance per heartbeat")
+    return ", ".join(bits)
+
+
+def _table_rows(runs, laps_by_id=None) -> list[dict]:
+    """The runs as their table shows them, oldest first. A trail run has no pace,
+    and an interval session has the pace of its work laps, or none."""
+    rows = []
+    for run in sorted(runs, key=lambda r: str(r.get("start_time") or "")):
+        row = run_card(run)
+        if _surface(run) == "trail":
+            row.pop("avg_pace", None)
+        elif _effort(run) == "intervals":
+            row.pop("avg_pace", None)
+            work = _work_laps((laps_by_id or {}).get(str(run.get("id"))) or [])
+            if work:
+                metres, seconds = _work_totals(work)
+                row["avg_pace"] = round(metres / seconds, 4)
+        rows.append(row)
+    return rows
+
+
+def _fair(rows) -> list[dict]:
+    """The rows with only what may be set against each other. A harder kind of
+    session is faster at a higher heart rate by design, so that is no progress to
+    show; and there is no pace across surfaces, or when one run has none."""
+    drop = set()
+    if len({"easy" if _effort(r) == "long" else _effort(r) for r in rows}) > 1:
+        drop = {"avg_pace", "avg_hr"}
+    elif len({_surface(r) for r in rows}) > 1 or not all(_parse_float(r.get("avg_pace")) for r in rows):
+        drop = {"avg_pace"}
+    return [{k: v for k, v in r.items() if k not in drop} for r in rows]
+
+
+def _sides(rows, focus) -> tuple[list, list]:
+    """What the key figures set against what: the run asked about against all the
+    others, or the last run against the first."""
+    if focus is not None:
+        own = [r for r in rows if str(r.get("id")) == str(focus.get("id"))]
+        others = [r for r in rows if str(r.get("id")) != str(focus.get("id"))]
+        return others, own
+    return rows[:1], rows[1:][-1:]
+
+
+def comparison(runs, laps_by_id=None, focus=None) -> dict | None:
+    """What the page shows with an answer that compares runs: the key figures and
+    the table's rows, the run asked about first and then newest first.
+
+    {"focus": its id or None, "pace": s/km and "heart_rate": beats (below zero is
+    faster or lower; each only when it is worth showing), "work_laps": whether an
+    interval pace is in there, "runs": [...]}
+    """
+    rows = _table_rows(runs, laps_by_id)
+    if len(rows) < 2:
+        return None
+    before, after = _sides(_fair(rows), focus)
+    gaps = _gaps(before, after) if before and after else {}
+    focus_id = str(focus.get("id")) if focus is not None else None
+    shown = {"focus": focus.get("id") if focus is not None else None,
+             "work_laps": any(_effort(r) == "intervals" and r.get("avg_pace") for r in rows),
+             "runs": sorted(rows[::-1], key=lambda r: str(r.get("id")) != focus_id)}
+    for key, least in (("pace", KEY_PACE_SEC), ("heart_rate", KEY_HEART_RATE)):
+        if abs(gaps.get(key) or 0) >= least:
+            shown[key] = gaps[key]
+    return shown
+
+
+def _key_figures(shown) -> str:
+    """The key figures as the runner reads them."""
+    bits = []
+    if shown.get("pace"):
+        bits.append(f"{abs(shown['pace'])} s/km {'slower' if shown['pace'] > 0 else 'faster'} pace")
+    if shown.get("heart_rate"):
+        bits.append(f"{abs(shown['heart_rate'])} beats {'higher' if shown['heart_rate'] > 0 else 'lower'} heart rate")
     return ", ".join(bits)
 
 
 def comparison_text(runs, zones=(), laps_by_id=None, focus=None) -> str:
-    """Runs side by side, oldest first, with the differences worked out."""
+    """Runs side by side for the coach, oldest first, with the differences
+    worked out."""
     runs = sorted(runs, key=lambda r: str(r.get("start_time") or ""))
     lines = []
     for run in runs:
@@ -211,18 +312,22 @@ def comparison_text(runs, zones=(), laps_by_id=None, focus=None) -> str:
         reps = _reps_line(laps)
         halves = "" if reps or _surface(run) == "trail" else _halves_line(laps)
         lines.append(line + (f" | {reps}" if reps else f" | {halves}" if halves else ""))
+    rows = _fair(_table_rows(runs, laps_by_id))
     if focus is not None:
-        others = [r for r in runs if str(r.get("id")) != str(focus.get("id"))]
-        change = _difference(others, [focus]) if others else ""
+        change = _difference(*_sides(rows, focus)) if len(rows) > 1 else ""
         if change:
             lines.append(f"Run {focus.get('id')} against the average of the others: {change}.")
-    change = _difference(runs[:1], runs[-1:]) if len(runs) > 1 else ""
+    change = _difference(*_sides(rows, None)) if len(rows) > 1 else ""
     if change:
         lines.append(f"From the first to the last: {change}.")
     if any(_effort(r) == "intervals" for r in runs):
         lines.append("The average pace of an interval session includes its warm-up and recoveries: compare the work laps.")
     if len({_surface(r) for r in runs}) > 1:
         lines.append("These were run on different surfaces, so their paces do not compare directly.")
+    figures = _key_figures(comparison(runs, laps_by_id, focus) or {})
+    if figures:
+        lines.append(f"Key figures the runner sees above your answer: {figures} "
+                     + ("(that run against the average of the others)." if focus is not None else "(the last run against the first)."))
     return "\n".join(lines)
 
 
@@ -430,10 +535,14 @@ class RunBook:
     from the model, so an id it was talked into cannot reach Garmin.
     """
 
-    def __init__(self, token, email, runs, zones=(), pace_ms=0):
+    def __init__(self, token, email, runs, zones=(), pace_ms=0, about=None):
         self.token, self.email, self.zones, self.pace_ms = token, email, zones, pace_ms
         self.runs = {}
         self.add(runs)
+        self.add([about])
+        # The run "Ask more" was pressed on.
+        self.about = self.runs.get(str(about.get("id"))) if about else None
+        self.comparisons = []
         self._client = None
 
     def add(self, runs):
@@ -469,7 +578,8 @@ class RunBook:
         if kind == "similar":
             return self._similar(runs[0])
         if kind == "compare":
-            return self._compare(runs[:COMPARE_LIMIT])
+            runs = runs[:COMPARE_LIMIT]
+            return self._compare(runs, self.about if self.about in runs else None)
         return "There is no such lookup."
 
     def _one_run(self, run) -> str:
@@ -505,12 +615,21 @@ class RunBook:
             lines += ["The three days before:", *(_run_line(r, self.zones) for r in before)]
         read = _get_activity_insight(self.email, run["id"])
         if read and read.get("text"):
-            lines.append(f"What you told them about it earlier: {read['text']}")
+            lines.append(f"YOUR INSIGHT ON THIS RUN, which they have already read: {read['text']}")
         return "\n".join(line for line in lines if line)
 
     def _compare(self, runs, focus=None) -> str:
         laps = {str(r["id"]): self.laps(r) for r in runs}
+        self.comparisons.append(comparison(runs, laps, focus))
         return "RUNS SIDE BY SIDE, oldest first\n" + comparison_text(runs, self.zones, laps, focus)
+
+    def compared(self, ids) -> dict | None:
+        """The comparison an answer about these runs rests on: the one with most
+        of them, the latest if equal. None when the answer compares nothing."""
+        def shared(shown):
+            return sum(str(r["id"]) in ids for r in shown["runs"])
+        best = max((c for c in reversed(self.comparisons) if c), key=shared, default=None)
+        return best if best and shared(best) > 1 else None
 
     def _similar(self, run) -> str:
         found, same_effort = similar_runs(run, self.runs.values())
@@ -554,20 +673,23 @@ _INSTRUCTIONS = f"""You are this runner's coach, talking with them about their t
 
 HOW TO ANSWER
 Below is what you know about them, then the conversation. If that is enough, reply. If you need more, look it up first and you will be asked again with the results. Return ONLY valid JSON, one of:
-{{"reply": "<your answer>", "run_ids": ["<ids of the runs your answer is about, at most {COMPARE_LIMIT}>"]}}
+{{"reply": "<your answer>", "run_ids": ["<ids of the runs your answer is about, at most {COMPARE_LIMIT}; when it compares runs, every run compared>"]}}
 {{"lookups": [<at most {LOOKUPS_PER_ROUND}>]}}
 
 LOOKUPS
 - {{"type": "run", "id": "..."}}: one run in full: its laps, stops, their note, and the days before. Use it whenever they ask about a particular run.
-- {{"type": "similar", "id": "..."}}: finds the runs most like this one and sets them side by side. Use it to say whether a kind of run is improving.
-- {{"type": "compare", "ids": ["...", "..."]}}: sets the runs you choose side by side, up to {COMPARE_LIMIT}.
+- {{"type": "similar", "id": "..."}}: finds the runs most like this one and sets them side by side. Use it when they ask how one run compares.
+- {{"type": "compare", "ids": ["...", "..."]}}: sets the runs you choose side by side, up to {COMPARE_LIMIT}. Use it to say whether a kind of run is improving.
+- Never compare runs without one of these two, even when both runs are listed below: the runner is shown its key figures and a table of the runs.
 - {{"type": "search", "from": "YYYY-MM-DD", "to": "YYYY-MM-DD", "min_km": 0, "max_km": 0, "words": ""}}: runs older than the list below, up to {SEARCH_MAX_DAYS} days at a time. Only the dates are needed.
 
 READING THE NUMBERS
 - Use only figures given here, exactly as written. The differences are already worked out: quote them, do not recalculate.
 - Whether they are on track is already decided under WHERE THEY STAND. Explain it and what moves it, with their runs as proof. Never contradict it, and never soften it.
 - Never predict a finish time, even when asked. Say where they stand against their target, and what would show they are ready.
-- In a comparison, say first what changed and what it means, then the proof. Under 5 s/km or 3 beats is ordinary day-to-day variation, not progress. Heat, sleep and hills move heart rate, so two runs never prove a trend. More distance per heartbeat at the same kind of effort means fitness is improving; say it as "the same pace for a lower heart rate" or similar.
+- In a comparison, say first what changed and what it means, then the proof. Under {KEY_PACE_SEC} s/km or {KEY_HEART_RATE} beats is ordinary day-to-day variation, not progress. Heat, sleep and hills move heart rate, so two runs never prove a trend. More distance per heartbeat at the same kind of effort means fitness is improving; say it as "the same pace for a lower heart rate" or similar.
+- The runner sees a comparison's key figures above your answer and every run's distance, pace and heart rate in a table below it. Say what the figures are measured against ("than your last three long runs") and what they mean. Do not go through the runs one by one.
+- YOUR INSIGHT ON THIS RUN is on their screen when they ask about it. Build on it: answer with what it did not say, and never repeat or reword it. If their question is about something in it, explain that point further.
 - Easy and recovery runs succeed by staying easy. Never hold them against race pace. Never judge the pace of a trail run.
 - Judge heart rate only against their own zones. Without zones, compare it only between their own runs.
 - If what they ask about is not here and cannot be looked up, say so plainly in one sentence. Never fill a gap with a guess.
@@ -591,8 +713,9 @@ def _transcript(history) -> str:
     for entry in history[-HISTORY_MESSAGES:]:
         about = ", ".join(f"id {r.get('id')} \"{r.get('name') or 'Run'}\" {str(r.get('start_time') or '')[:10]}"
                           for r in entry.get("runs") or [])
+        figures = _key_figures(entry.get("comparison") or {})
         lines.append(f"{'Runner' if entry.get('role') == 'runner' else 'You'}: {entry.get('text')}"
-                     + (f"\n  (about {about})" if about else ""))
+                     + (f"\n  (about {about}{'; shown with it: ' + figures if figures else ''})" if about else ""))
     return "\n".join(lines)
 
 
@@ -605,14 +728,15 @@ def _clean_reply(text) -> str:
 
 
 async def answer(message: str, book: RunBook, known: str, history: list, api_key: str, account: str,
-                 about: dict | None = None, call_ai=_call_ai) -> dict:
-    """The coach's reply to one message: {"text", "runs"}.
+                 call_ai=_call_ai) -> dict:
+    """The coach's reply to one message: {"text", "runs"}, and "comparison" when
+    it compares runs (see comparison()).
 
     Raises ValueError when no usable reply came back.
     """
-    results, started = [], time.monotonic()
+    results, started, about = [], time.monotonic(), book.about
     if about:
-        # They pressed "Ask about this run", so it is opened before being asked for.
+        # They came from this run, so it is opened before being asked for.
         results.append(await asyncio.to_thread(book.look_up, {"type": "run", "id": about.get("id")}))
     for rounds_left in range(LOOKUP_ROUNDS, -1, -1):
         can_look_up = rounds_left and time.monotonic() - started < LOOKUP_SECONDS
@@ -636,7 +760,11 @@ async def answer(message: str, book: RunBook, known: str, history: list, api_key
             raise ValueError("no reply")
         ids = said.get("run_ids") if isinstance(said.get("run_ids"), list) else []
         ids = [i for i in dict.fromkeys(str(i) for i in ids) if i in book.runs]
-        return {"text": text, "runs": [run_card(book.runs[i]) for i in ids[:COMPARE_LIMIT]]}
+        shown = book.compared(ids)
+        if shown:
+            ids = [str(r["id"]) for r in shown["runs"]]
+        return {"text": text, "runs": [run_card(book.runs[i]) for i in ids[:COMPARE_LIMIT]],
+                **({"comparison": shown} if shown else {})}
 
 
 def load_runs(client, pace_ms: float) -> dict:

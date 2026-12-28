@@ -978,6 +978,74 @@ button.pacey-chat-run { cursor: pointer; }
     button.pacey-chat-run:hover { background: var(--pacey-plain-surface-2); }
 }
 
+/* An answer that compares runs: the key figures, the words, then the runs */
+.pacey-chat-figures { display: flex; gap: var(--pacey-space-lg); margin-bottom: var(--pacey-space-xs); }
+.pacey-chat-figure {
+    flex: 1;
+    margin: 0;
+    font-family: var(--font-fuzzy);
+    font-size: var(--pacey-text-label);
+    line-height: 1.5;
+    color: var(--pacey-plain-muted);
+}
+.pacey-chat-figure-value {
+    display: block;
+    font-family: var(--font-caveat);
+    font-size: 2rem;
+    font-weight: 700;
+    line-height: 1.15;
+    color: var(--pacey-plain-text);
+}
+.pacey-chat-table {
+    width: 100%;
+    margin-top: var(--pacey-space-xs);
+    border-collapse: separate;
+    border-spacing: 0;
+    font-family: var(--font-fuzzy);
+    font-size: var(--pacey-text-label);
+    font-variant-numeric: tabular-nums;
+    color: var(--pacey-plain-text);
+}
+.pacey-chat-table :is(th, td) {
+    position: relative;
+    height: var(--pacey-tap-min);
+    padding: 0 var(--pacey-space-sm);
+    font-weight: 400;
+    text-align: right;
+    white-space: nowrap;
+}
+.pacey-chat-table th:first-child { width: 40%; text-align: left; }
+.pacey-chat-table thead th {
+    height: 2rem;
+    border-bottom: 0.0625rem solid var(--pacey-plain-separator);
+    font-size: var(--pacey-text-caption);
+    color: var(--pacey-plain-muted);
+}
+.pacey-chat-table-run {
+    width: 100%;
+    min-height: var(--pacey-tap-min);
+    padding: 0;
+    border: 0;
+    border-radius: var(--pacey-radius-sm);
+    background: none;
+    font: inherit;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.pacey-chat-table tr[data-chat-run] { cursor: pointer; }
+.pacey-chat-table .pacey-chat-table-asked :is(th, td) { background: var(--pacey-accent-tint); font-weight: 700; }
+.pacey-chat-table-note {
+    margin: 0;
+    font-family: var(--font-fuzzy);
+    font-size: var(--pacey-text-label);
+    line-height: 1.5;
+    color: var(--pacey-plain-muted);
+}
+@media (hover: hover) {
+    .pacey-chat-table tr[data-chat-run]:not(.pacey-chat-table-asked):hover :is(th, td) { background: var(--pacey-plain-surface-2); }
+}
+
 /* Nothing said yet, the demo, a chat that did not load, an unanswered message */
 .pacey-chat-empty {
     margin: auto 0;
@@ -1028,16 +1096,32 @@ button.pacey-chat-run { cursor: pointer; }
     border-top: 0.0625rem solid var(--pacey-plain-separator);
 }
 .pacey-chat-form[hidden] { display: none; }
-.pacey-chat-about { display: flex; align-items: center; margin: -0.25rem 0 var(--pacey-space-xs) var(--pacey-space-xs); }
+/* The run being asked about, above the text box */
+.pacey-chat-about {
+    display: flex;
+    align-items: center;
+    gap: var(--pacey-space-xs);
+    margin-bottom: var(--pacey-space-md);
+    padding: 0.375rem 0 0.375rem var(--pacey-space-md);
+    border-radius: var(--pacey-radius-sm);
+    background: var(--pacey-accent-tint);
+}
 .pacey-chat-about[hidden] { display: none; }
 .pacey-chat-about-text {
+    flex: 1;
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
     font-family: var(--font-fuzzy);
-    font-size: var(--pacey-text-label);
+    font-size: var(--pacey-text-caption);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.5;
     color: var(--pacey-plain-muted);
+}
+.pacey-chat-about-text p { margin: 0; }
+.pacey-chat-about-text .pacey-chat-about-run {
+    font-size: var(--pacey-text-label);
+    font-weight: 700;
+    color: var(--pacey-plain-text);
+    overflow-wrap: anywhere;
 }
 .pacey-chat-about-remove {
     flex: none;

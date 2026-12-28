@@ -1136,7 +1136,7 @@ class CoachPlanRequest(BaseModel):
     texts: Any = None             # list of the English sentences about to be shown
     # --- chat ---
     message: str = ""
-    # The run "Ask about this run" was pressed on, in the activities list's slim
+    # The run "Ask more" was pressed on, in the activities list's slim
     # shape: it may be older than the runs the server has saved.
     activity: Optional[dict] = None
 
@@ -1955,30 +1955,27 @@ async def _chat_action(body: CoachPlanRequest):
     history = _get_coach_chat(email)
     zones = ((saved.get("physio") or {}).get("heart_rate_profile") or {}).get("zones") or []
 
-    book = coach_chat.RunBook(body.token, email, runs, zones, pace_ms)
+    about = body.activity if body.activity and body.activity.get("id") is not None else None
+    book = coach_chat.RunBook(body.token, email, runs, zones, pace_ms, about)
     # Runs already talked about stay known, however old they are.
     for entry in history:
         book.add(entry.get("runs"))
-    about = None
-    if body.activity and body.activity.get("id") is not None:
-        book.add([body.activity])
-        about = book.runs[str(body.activity["id"])]
 
     known = coach_chat.picture(_chat_standing(email, race_goal, saved, today), runs, saved, today)
     asked_at = _now_iso()
     try:
-        reply = await coach_chat.answer(message, book, known, history, api_key, account, about, _call_ai)
+        reply = await coach_chat.answer(message, book, known, history, api_key, account, _call_ai)
     except RateLimitExceeded:
         raise
     except Exception as e:
         # The kind of failure only: never what the runner wrote.
         print(f"coach-chat failed: {type(e).__name__}")
         return JSONResponse(status_code=500, content={"error": "The coach could not answer."})
-    entry = {"role": "coach", "text": reply["text"], "at": _now_iso(), "runs": reply["runs"]}
+    entry = {"role": "coach", "at": _now_iso(), **reply}
     # The account may have been deleted while the coach was writing.
     if _session_exists(body.token):
         _add_coach_chat(email, [
-            {"role": "runner", "text": message, "at": asked_at, "runs": [coach_chat.run_card(about)] if about else []},
+            {"role": "runner", "text": message, "at": asked_at, "runs": [coach_chat.run_card(book.about)] if about else []},
             entry,
         ])
     return JSONResponse(content={"message": entry})

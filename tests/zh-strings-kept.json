@@ -13,6 +13,8 @@
     "%",
     "/100",
     "{name} — {score}/10",
+    "{name}, {date}",
+    "{n} beats",
     "mi",
     "you@email.com",
     "5K",

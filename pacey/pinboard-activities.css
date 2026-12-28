@@ -171,7 +171,8 @@
 }
 
 /* --- Coach's read on one run: asked for from the expanded detail. The button
-   is a full-width 44px secondary button; the read itself is one paragraph. --- */
+   is a full-width 44px secondary button; the read itself is one paragraph, with
+   "Ask more" under it. --- */
 #pacey-content .pacey-activity-insight {
     margin-top: 0.9rem;
     text-align: left;
@@ -189,7 +190,13 @@
     transform: none;
 }
 
-#pacey-content .pacey-activity-ask-btn { margin-top: var(--pacey-space-sm); }
+/* Hugs its label: the read above it is the main thing. */
+#pacey-content .pacey-activity-ask-btn {
+    width: auto;
+    margin-top: var(--pacey-space-sm);
+    padding: var(--pacey-space-xs) var(--pacey-space-lg);
+    box-shadow: none;
+}
 
 #pacey-content .pacey-activity-insight-loading { padding: 0.2rem 0; }
 
