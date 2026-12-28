@@ -429,4 +429,30 @@ const INHERITED = ['constructor', 'toString', '__proto__', 'hasOwnProperty'];
 	ok('limitIp');
 }
 
+// ---- parallel duels of one pair ----
+{
+	const join = async (name, ip) => (await call('POST', '/v1/register', { body: { name }, headers: { 'CF-Connecting-IP': ip } })).json;
+	const champ = async (p, id) => (await call('PUT', '/v1/champions', { key: p.key, body: { weapons: [{ slot: 0, record: recordFrom('sword', id) }] } })).json.champions[0].weaponId;
+	const E = await join('Echo', '198.51.100.1');
+	const F = await join('Foxtrot', '198.51.100.2');
+	const eId = await champ(E, 'we1');
+	const fId = await champ(F, 'wf1');
+	const rating = (id) => env.DB.raw.prepare('SELECT rating FROM weapons WHERE id = ?').get(id).rating;
+	const start = [rating(eId), rating(fId)];
+	// The live database takes a moment to answer. Without that, these would run one after another here.
+	const { prepare } = env.DB;
+	const slow = (st) => ({ ...st, bind: (...a) => slow(st.bind(...a)), first: async () => { const row = await st.first(); await new Promise((r) => setTimeout(r, 30)); return row; } });
+	env.DB.prepare = (sql) => slow(prepare(sql));
+	const fights = await Promise.all(Array.from({ length: 5 }, () => call('POST', '/v1/duel', { key: E.key, body: { rules: RULES_VERSION, championId: eId, opponentId: fId } })));
+	env.DB.prepare = prepare;
+	assert.ok(fights.every((r) => r.status === 200));
+	assert.deepEqual(fights.map((r) => r.json.repeats).sort(), [0, 1, 2, 3, 4]);
+	for (const { json: r } of fights) {
+		const row = env.DB.raw.prepare('SELECT a_delta, b_delta FROM duels WHERE id = ?').get(r.duelId);
+		assert.deepEqual([row.a_delta, row.b_delta], [r.delta, r.foeDelta]);
+	}
+	assert.ok(Math.abs(rating(eId) - start[0] + rating(fId) - start[1]) < 1e-9, 'zero-sum');
+	ok('parallel duels of one pair each count the earlier ones');
+}
+
 console.log(`\nall ${n} groups passed`);

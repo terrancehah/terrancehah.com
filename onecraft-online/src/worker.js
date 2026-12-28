@@ -516,15 +516,17 @@ async function duel(req, env, player) {
 	const winner = result.winner === 1 ? 1 : 0;
 
 	const now = Date.now();
-	const repeats = (await env.DB.prepare('SELECT COUNT(*) AS n FROM duels WHERE a_weapon = ? AND b_weapon = ? AND at > ?').bind(mine.id, foe.id, now - REPEAT_WINDOW_MS).first())?.n || 0;
+	const duelId = newId('d');
+	// Inserted before counting repeats: duels of one pair sent at once would otherwise all count none.
+	await env.DB.prepare('INSERT INTO duels (id, at, a_weapon, b_weapon, a_player, b_player, a_name, b_name, seed, winner, a_delta, b_delta) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0)')
+		.bind(duelId, now, mine.id, foe.id, player.id, foe.player_id, a.name, b.name, seed, winner).run();
+	const repeats = (await env.DB.prepare('SELECT COUNT(*) AS n FROM duels WHERE a_weapon = ? AND b_weapon = ? AND at > ? AND rowid < (SELECT rowid FROM duels WHERE id = ?)').bind(mine.id, foe.id, now - REPEAT_WINDOW_MS, duelId).first())?.n || 0;
 	// (old, symmetric) const expectedA = 1 / (1 + 10 ** ((foe.rating - mine.rating) / 400)); const aDelta = round(K * ((winner === 0 ? 1 : 0) - expectedA));
 	const { aDelta, bDelta } = eloDeltas(mine.rating, foe.rating, winner === 0, repeats);
-	const duelId = newId('d');
 	await env.DB.batch([
 		env.DB.prepare('UPDATE weapons SET rating = rating + ?, wins = wins + ?, losses = losses + ? WHERE id = ?').bind(aDelta, winner === 0 ? 1 : 0, winner === 0 ? 0 : 1, mine.id),
 		env.DB.prepare('UPDATE weapons SET rating = rating + ?, wins = wins + ?, losses = losses + ? WHERE id = ?').bind(bDelta, winner === 1 ? 1 : 0, winner === 1 ? 0 : 1, foe.id),
-		env.DB.prepare('INSERT INTO duels (id, at, a_weapon, b_weapon, a_player, b_player, a_name, b_name, seed, winner, a_delta, b_delta) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-			.bind(duelId, now, mine.id, foe.id, player.id, foe.player_id, a.name, b.name, seed, winner, aDelta, bDelta),
+		env.DB.prepare('UPDATE duels SET a_delta = ?, b_delta = ? WHERE id = ?').bind(aDelta, bDelta, duelId),
 	]);
 	return json({
 		duelId, seed, winner, challengerWielder, rules: RULES_VERSION,

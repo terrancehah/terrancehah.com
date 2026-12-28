@@ -3,6 +3,7 @@
 Run: python tests/check-pacey-delete-data.py
 """
 import importlib.util
+import inspect
 import json
 import os
 import re
@@ -84,8 +85,14 @@ class FakeRedis:
         return int(key in self.data)
 
     # Hashes, for the activity insight and coach chunk stores.
-    def hset(self, key, field, value):
-        self.data.setdefault(key, {})[field] = value
+    def hset(self, key, field=None, value=None, values=None):
+        self.data.setdefault(key, {}).update(values or {field: value})
+
+    def hmget(self, key, *fields):
+        return [self.data.get(key, {}).get(f) for f in fields]
+
+    def hlen(self, key):
+        return len(self.data.get(key, {}))
 
     def hget(self, key, field):
         return self.data.get(key, {}).get(field)
@@ -102,7 +109,9 @@ def put(key, value="x"):
 
 
 def stored():
-    return dict(shared._redis.data if shared._redis else shared._local_sessions)
+    data = shared._redis.data if shared._redis else shared._local_sessions
+    # Hashes are copied too, so a later write shows up against an earlier look.
+    return {k: dict(v) if isinstance(v, dict) else v for k, v in data.items()}
 
 
 def seed(email, token):
@@ -140,6 +149,7 @@ def reset(redis):
     shared._local_sessions.clear()
     shared._lap_memo.clear()
     shared._token_email_memo.clear()
+    shared._deleted_accounts.clear()
 
 
 # (deleted account, accounts that must survive)
@@ -198,9 +208,85 @@ def check_failure_keeps_session():
         response = client.delete("/?all=1&token=mine")
         assert response.status_code == 500 and "redis" not in response.text, response.text
         assert shared._session_exists("mine"), failing
+        assert not shared._recently_deleted("a@x.com"), failing
+        shared._save_persistent_coach_prefs("a@x.com", {"intensity": "hard"})
+        assert shared._get_persistent_coach_prefs("a@x.com") == {"intensity": "hard"}, failing
     shared._redis.failing = None
     assert client.delete("/?all=1&token=mine").status_code == 200
     assert not [k for k in stored() if "a@x.com" in k or k.startswith(shared.SESSION_PREFIX)]
+
+
+def lap_owner(email):
+    owner = Mock()
+    owner.username = email
+    return owner
+
+
+# Every function that writes data under an account's email, called for `email`.
+WRITERS = {
+    "_cache_garmin_data": lambda email: shared._cache_garmin_data("old", {"activities": []}, email),
+    "_save_laps": lambda email: shared._save_laps(lap_owner(email), "laps", 1, []),
+    "_save_persistent_race_goal": lambda email: shared._save_persistent_race_goal(email, {"purpose": "10K"}),
+    "_save_race_history": lambda email: shared._save_race_history(email, [{"purpose": "5K"}]),
+    "_save_activity_insight": lambda email: shared._save_activity_insight(email, 1, "note"),
+    "_save_persistent_ai_cache": lambda email: shared._save_persistent_ai_cache(email, {"overall": {}}),
+    "_save_fitness_snapshot": lambda email: shared._save_fitness_snapshot(email, [{"start_time": "2030-01-01"}], []),
+    "_save_persistent_course": lambda email: shared._save_persistent_course(email, {"aiSummary": {}}),
+    "_save_course_insight": lambda email: shared._save_course_insight(email, "hilly", "f"),
+    "_save_persistent_coach_cache": lambda email: shared._save_persistent_coach_cache(email, {"plan": {}}),
+    "_save_coach_chunk": lambda email: shared._save_coach_chunk(email, "0123456789abcdef", "2030-01-07", []),
+    "_save_persistent_coach_prefs": lambda email: shared._save_persistent_coach_prefs(email, {"intensity": "easy"}),
+    "_save_coach_zh": lambda email: shared._save_coach_zh(email, {"Run.": "跑。"}),
+    "_save_persistent_plan_syncs": lambda email: shared._save_persistent_plan_syncs(email, {"2030-01-07": {}}),
+}
+
+
+def check_writer_table_is_complete():
+    """A new writer in _shared.py must be guarded and added to WRITERS."""
+    writes = re.compile(r"_redis\.h?set\(|_local_sessions(\[[^\]]*\] = |\.setdefault\()")
+    found = {name for name, value in vars(shared).items()
+             if inspect.isfunction(value) and value.__module__ == shared.__name__
+             and writes.search(inspect.getsource(value))}
+    # Sessions are written under their token and have their own guard (xx).
+    assert found - {"_save_session", "_update_session"} == set(WRITERS), found ^ set(WRITERS)
+
+
+def account_keys():
+    keys = [k for k in stored() if "a@x.com" in k.lower()]
+    keys += [k for k in shared._lap_memo if "a@x.com" in k]
+    return keys + [k for k in stored() if k.startswith(f"{shared.GARMIN_CACHE_PREFIX}token:")]
+
+
+def check_late_writes(make_redis):
+    """A request still running after the deletion saves nothing."""
+    reset(make_redis())
+    seed("A@x.com", "mine")
+    assert client.delete("/?all=1&token=mine").status_code == 200
+    for email in ("A@x.com", "a@x.com", " a@X.com "):
+        for name, write in WRITERS.items():
+            write(email)
+            assert not account_keys(), (name, email, account_keys())
+    # Without an email, the runner is found from the token they signed in with.
+    shared._token_email_memo["mine"] = "A@x.com"
+    shared._cache_garmin_data("mine", {"activities": []})
+    assert not account_keys(), account_keys()
+    for name, write in WRITERS.items():
+        before = stored()
+        write("other@x.com")
+        assert stored() != before, name
+    # Signing in again lifts the block.
+    shared._save_session("again", {"email": "a@x.com"})
+    for name, write in WRITERS.items():
+        before = stored()
+        write("a@x.com")
+        assert stored() != before, name
+    # Re-saving an old session is not a sign-in, and the block runs out.
+    assert client.delete("/?all=1&token=again").status_code == 200
+    shared._save_session("again", {"email": "a@x.com"}, only_existing=True)
+    assert shared._recently_deleted("a@x.com")
+    with patch.object(shared.time, "monotonic", return_value=shared.time.monotonic() + shared.DELETED_MARK_TTL + 1):
+        assert not shared._recently_deleted("a@x.com")
+    assert not shared._deleted_accounts
 
 
 def check_no_store_is_missed():
@@ -217,8 +303,10 @@ def main():
     for make_redis in (lambda: None, FakeRedis):
         check_every_store(make_redis)
         check_plain_logout_and_bad_session(make_redis)
+        check_late_writes(make_redis)
     check_failure_keeps_session()
     check_no_store_is_missed()
+    check_writer_table_is_complete()
     reset(None)
     print("Account deletion: every store, lookalike and glob addresses, logout and failure checks passed.")
 

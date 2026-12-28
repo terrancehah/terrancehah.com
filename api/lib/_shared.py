@@ -282,6 +282,43 @@ SESSION_PREFIX = "race:session:v2:"
 SESSION_TTL = 3600 * 24 * 7  # 7 days — refreshed on each successful access
 
 
+# --- Recently deleted accounts ---
+#
+# A request still running when a runner deletes their data (a plan build takes
+# up to a minute) would save its result afterwards and bring the data back, so
+# every writer keyed by email skips these accounts. In memory is enough: the
+# API is one process.
+DELETED_MARK_TTL = 15 * 60
+# normalised email -> monotonic expiry
+_deleted_accounts: Dict[str, float] = {}
+_deleted_accounts_lock = threading.Lock()
+
+
+def _account_name(email: str) -> str:
+    return str(email or "").strip().lower()
+
+
+def _mark_deleted(emails) -> None:
+    with _deleted_accounts_lock:
+        for email in emails:
+            if _account_name(email):
+                _deleted_accounts[_account_name(email)] = time.monotonic() + DELETED_MARK_TTL
+
+
+def _unmark_deleted(emails) -> None:
+    with _deleted_accounts_lock:
+        for email in emails:
+            _deleted_accounts.pop(_account_name(email), None)
+
+
+def _recently_deleted(email: str) -> bool:
+    with _deleted_accounts_lock:
+        now = time.monotonic()
+        for name in [n for n, expires in _deleted_accounts.items() if expires <= now]:
+            del _deleted_accounts[name]
+        return _account_name(email) in _deleted_accounts
+
+
 # --- Rate limits (fixed window, Redis or in-memory) ---
 
 RATE_LIMIT_PREFIX = "race:limit:"
@@ -405,6 +442,9 @@ def _save_session(token: str, data: dict, ttl: int = SESSION_TTL,
     """
     # Remove any non-serializable fields before persisting
     clean = {k: v for k, v in data.items() if k != "garmin_client"}
+    if not only_existing:
+        # A new sign-in: the runner is back, so their data saves again.
+        _unmark_deleted([data.get("email")])
     if _redis:
         _redis.set(f"{SESSION_PREFIX}{token}", json.dumps(clean), ex=ttl,
                    xx=only_existing)
@@ -715,6 +755,9 @@ def _cache_garmin_data(token: str, data: dict, email: str = ""):
     ai-radar.py can read them without making its own Garmin API calls.
     Falls back to in-memory dict for local dev without Redis.
     """
+    email = email or _session_email(token)
+    if _recently_deleted(email):
+        return
     key = _garmin_cache_key(token, email)
     if _redis:
         _redis.set(key, json.dumps(data), ex=GARMIN_CACHE_TTL)
@@ -855,7 +898,7 @@ def _get_saved_laps(client, kind: str, activity_id):
 def _save_laps(client, kind: str, activity_id, laps) -> None:
     """Save one run's laps for good (best-effort)."""
     owner = _lap_owner(client)
-    if not owner:
+    if not owner or _recently_deleted(owner):
         return
     key = _lap_key(owner, kind, activity_id)
     _lap_memo[key] = laps
@@ -890,7 +933,7 @@ def _save_persistent_race_goal(email: str, goal: dict):
     Overwrites any previous goal for this email. No TTL — the goal persists
     until the user explicitly changes it.
     """
-    if not email:
+    if not email or _recently_deleted(email):
         return
     key = f"{RACE_GOAL_PREFIX}{email}"
     if _redis:
@@ -952,7 +995,7 @@ def _race_history_key(goal: dict) -> str:
 
 def _save_race_history(email: str, history: list):
     """Write the whole history list back to Redis (or the local fallback)."""
-    if not email:
+    if not email or _recently_deleted(email):
         return
     key = f"{RACE_HISTORY_PREFIX}{email}"
     if _redis:
@@ -1096,6 +1139,8 @@ def _save_activity_insight(email: str, activity_id, text: str, generated_at: str
         entry["context"] = context or {}
     key = _activity_insight_key(email)
     field = str(activity_id)
+    if _recently_deleted(email):
+        return generated_at
     if _redis:
         # One field write — no read-modify-write, so two devices generating
         # different reads at the same moment cannot clobber each other.
@@ -1164,6 +1209,8 @@ def _save_persistent_ai_cache(email: str, data: dict, latest_activity_date: str 
         "generated_at": generated_at,
         "latest_activity_date": latest_activity_date,
     }
+    if _recently_deleted(email):
+        return generated_at
     if _redis:
         _redis.set(key, json.dumps(entry))
     else:
@@ -1256,7 +1303,7 @@ def _save_fitness_snapshot(email: str, ui_activities: list, activities: list):
     (every recent run) and the lap-detailed AI list (laps merged by date) — so
     `_history_from_garmin_cache` can read the snapshot unchanged.
     """
-    if not email or not ui_activities:
+    if not email or not ui_activities or _recently_deleted(email):
         return
     latest = ""
     for a in ui_activities:
@@ -1330,7 +1377,7 @@ def _save_persistent_course(email: str, course: dict | None):
     Passing None removes the stored course — the frontend calls this when the
     runner removes the course from the Race Goal card.
     """
-    if not email:
+    if not email or _recently_deleted(email):
         return
     key = f"{COURSE_CACHE_PREFIX}{email}"
     if course is None:
@@ -1567,7 +1614,7 @@ COURSE_INSIGHT_PREFIX = "race:course-insight:"
 
 def _save_course_insight(email: str, insight: str, fingerprint: str):
     """Cache the coach's read on the course, keyed by email."""
-    if not email or not insight:
+    if not email or not insight or _recently_deleted(email):
         return
     key = f"{COURSE_INSIGHT_PREFIX}{email}"
     entry = {
@@ -1608,7 +1655,7 @@ def _save_persistent_coach_cache(email: str, data: dict, week_start: str = "", p
     full response along with the review week's Monday (week_start), the race
     date it targets, and the preferences used.
     """
-    if not email:
+    if not email or _recently_deleted(email):
         return
     key = f"{COACH_CACHE_PREFIX}{email}"
     entry = {
@@ -1705,7 +1752,7 @@ def _get_coach_chunks(email: str, signature: str) -> dict:
 def _save_coach_chunk(email: str, signature: str, week_start: str, days: list):
     """Store one generated week of a block. Best effort — a failed write only
     means the week is generated again next time."""
-    if not email or not signature or not week_start:
+    if not email or not signature or not week_start or _recently_deleted(email):
         return
     key = f"{COACH_CHUNK_PREFIX}{email}:{signature}"
     try:
@@ -1750,7 +1797,7 @@ def _get_persistent_coach_prefs(email: str) -> dict | None:
 
 def _save_persistent_coach_prefs(email: str, prefs: dict):
     """Store the account's plan preferences. Best effort."""
-    if not email or not isinstance(prefs, dict):
+    if not email or not isinstance(prefs, dict) or _recently_deleted(email):
         return
     key = f"{COACH_PREFS_PREFIX}{email}"
     try:
@@ -1818,7 +1865,7 @@ def _get_coach_zh(email: str, texts: list) -> dict:
 def _save_coach_zh(email: str, pairs: dict):
     """Remember the Chinese for some sentences. Best effort: a failed write only
     means they are written again next time."""
-    if not email or not pairs:
+    if not email or not pairs or _recently_deleted(email):
         return
     key = f"{COACH_ZH_PREFIX}{email}"
     values = {_coach_zh_field(en): zh for en, zh in pairs.items()}
@@ -1890,7 +1937,7 @@ def _get_persistent_plan_syncs(email: str) -> dict:
 
 def _save_persistent_plan_syncs(email: str, receipts: dict):
     """Persist the newest successful Garmin plan sync receipts for an account."""
-    if not email:
+    if not email or _recently_deleted(email):
         return
     ordered = sorted((receipts or {}).items(), key=lambda item: item[0])[-PLAN_SYNC_LIMIT:]
     data = dict(ordered)
@@ -4026,6 +4073,8 @@ def _delete_account_data(email: str, token: str) -> bool:
     for value in [email, *sessions.values()]:
         forms.update({value, value.lower(), value.strip().lower()})
     forms.discard("")
+    # Marked before the first delete, so nothing can be written back in between.
+    _mark_deleted(forms)
 
     ok = True
     keys = {f"{prefix}{form}" for prefix in _ACCOUNT_KEY_PREFIXES for form in forms}
@@ -4052,6 +4101,8 @@ def _delete_account_data(email: str, token: str) -> bool:
                      if any(k.startswith(f"{LAP_CACHE_PREFIX}{form}:") for form in forms)]:
         _lap_memo.pop(memo_key, None)
     if not ok:
+        # The session is kept for another try, so the app keeps working meanwhile.
+        _unmark_deleted(forms)
         return False
 
     # The caller's own session goes last.
@@ -4060,5 +4111,6 @@ def _delete_account_data(email: str, token: str) -> bool:
             _delete_session(other)
         except Exception:
             traceback.print_exc()
+            _unmark_deleted(forms)
             return False
     return True
