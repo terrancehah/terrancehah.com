@@ -36,4 +36,7 @@ export const QUENCH_SCENES = {
 	frostbite: 'quench-frostbite.webp',
 	fiery: 'quench-fiery.webp',
 	venom: 'quench-venom.webp',
+	storm: 'quench-storm.webp',
+	keen: 'quench-keen.webp',
+	lucky: 'quench-lucky.webp',
 };

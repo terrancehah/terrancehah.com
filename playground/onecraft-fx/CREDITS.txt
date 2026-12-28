@@ -32,6 +32,6 @@ relic-5.webp: the Moon Stick's moon garden scene, made for OneCraft by Terrance
 with an AI image generator. The Moon Stick is from Sailor Moon, (c) Naoko
 Takeuchi: a fan tribute, not affiliated or for profit.
 
-quench-frostbite.webp, quench-fiery.webp, quench-venom.webp: the scenes behind
-weapons with those powers, made for OneCraft by Terrance with an AI image
-generator.
+quench-frostbite.webp, quench-fiery.webp, quench-venom.webp, quench-storm.webp,
+quench-keen.webp, quench-lucky.webp: the scenes behind weapons with those powers,
+made for OneCraft by Terrance with an AI image generator.
