@@ -4,7 +4,8 @@
    The Activities page, scoped to #pacey-content: the month grouping, the
    activity rows, the expanded detail and the chevron. Dec 2026 legibility
    refresh: rows are plain cards (no tilt, grain or hand-cut corners), the
-   header is a 64px+ tap target, stats read at body size with caption labels.
+   header is a 64px+ tap target, stats read at body size with a caption label
+   above and a caption unit beside.
    The shared paper card, name/date/stats and section titles come from
    pinboard-theme.css. Tokens (--pinboard-*, --font-*) are inherited here,
    never redefined.
@@ -101,23 +102,22 @@
     #pacey-content .pacey-activity-item.pacey-activity-item--found { animation: none; }
 }
 
-/* The whole header is the tap target: >= 64px tall, name/date/tag line on top,
-   key stats beneath (distance, pace, HR). Ascent stays in the expanded detail. */
+/* The whole header is the tap target: >= 64px tall. Distance, pace and heart
+   rate sit beside the name on a wide screen and under it on a narrow one. */
 #pacey-content .pacey-activity-header {
     min-height: 4rem;
-    padding: 0.75rem 2.75rem 0.75rem 1rem;
+    padding: 0.75rem 1rem;
     align-items: center;
 }
-/* Fixed columns, so distance, pace and heart rate each start at the same
+/* Set columns, so distance, pace and heart rate each start at the same
    place on every card instead of following the width of the number before. */
 #pacey-content .pacey-activity-meta {
     display: grid;
-    grid-template-columns: 2.75rem 4.25rem 4.75rem;
+    grid-template-columns: 5rem 5.25rem 5rem;
     justify-content: start;
-    gap: clamp(1rem, 4vw, 2rem);
+    gap: clamp(0.5rem, 2vw, 2rem);
     padding-left: 0;
 }
-#pacey-content .pacey-activity-meta .pacey-activity-stat:nth-child(n+4) { display: none; }
 #pacey-content .pacey-activity-stat { align-items: flex-start; text-align: left; }
 #pacey-content .pacey-activity-name {
     font-size: var(--pacey-text-body);
@@ -128,33 +128,58 @@
     font-size: var(--pacey-text-caption);
     color: var(--pacey-plain-muted);
 }
-/* On phones the run name gets its own line: at the 17px body size, sharing
-   the line with the date and tag cut names down to a word ("Weeken…"). The
-   date and tag wrap underneath, lined up with the name. */
-@media (max-width: 30rem) {
+/* Up to tablet width the run name gets its own line: sharing one with the
+   date, tag and stats cut names down to a word, or to nothing. The date, tag
+   and stats go underneath, lined up with the name, and the chevron sits at the
+   end of the name's line. */
+@media (max-width: 48rem) {
+    #pacey-content .pacey-activity-header {
+        --activity-indent: calc(clamp(1.75rem, 3vw, 2rem) + var(--pacey-space-md));
+        position: relative;
+        flex-wrap: wrap;
+        row-gap: 0.625rem;
+    }
     #pacey-content .pacey-activity-summary {
+        flex: 1 1 100%;
         flex-wrap: wrap;
         row-gap: 0.15rem;
     }
     #pacey-content .pacey-activity-name {
-        flex: 1 1 calc(100% - 2.75rem);
+        /* The rest of the line after the icon, less room for the chevron. */
+        flex: 1 1 calc(100% - var(--activity-indent) - 1.75rem);
+        margin-right: 1.75rem;
         min-width: 0;
     }
+    #pacey-content .pacey-activity-date { margin-left: var(--activity-indent); }
     #pacey-content .pacey-activity-meta {
-        grid-template-columns: clamp(2.75rem, 15vw, 3.75rem) clamp(4.25rem, 20vw, 5rem) auto;
-        gap: 0;
+        flex: 1 1 100%;
+        /* Pace is the widest reading ("10:48 /km"), heart rate the narrowest. */
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 0.9fr);
+        max-width: 26rem;
+        gap: 0.5rem;
+        padding-left: var(--activity-indent);
     }
-    #pacey-content .pacey-activity-date {
-        margin-left: calc(clamp(1.75rem, 3vw, 2rem) + var(--pacey-space-md));
+    #pacey-content .pacey-activity-chevron {
+        position: absolute;
+        top: 0.875rem;
+        right: 0.75rem;
+        transform: none;
     }
+    #pacey-content .pacey-activity-item.open .pacey-activity-chevron { transform: rotate(180deg); }
+}
+/* The smallest phones: a long run and a slow pace need the full card width. */
+@media (max-width: 22rem) {
+    #pacey-content .pacey-activity-meta { padding-left: 0; }
 }
 #pacey-content .pacey-activity-stat-value {
     font-size: var(--pacey-text-body);
     font-weight: 600;
     color: var(--pacey-plain-text);
 }
-#pacey-content .pacey-activity-stat-label {
+#pacey-content .pacey-activity-stat-label,
+#pacey-content .pacey-activity-stat-unit {
     font-size: var(--pacey-text-caption);
+    font-weight: 400;
     color: var(--pacey-plain-muted);
 }
 /* Run tag: a tag, so caption size is the floor (was 10px). */
@@ -162,11 +187,9 @@
     font-size: var(--pacey-text-caption);
     padding: 0.15rem 0.5rem;
 }
-/* Chevron: the row is the target, but give it room at the right edge. */
 #pacey-content .pacey-activity-chevron {
     width: 1.5rem;
     height: 1.5rem;
-    right: 0.75rem;
 }
 
 /* --- Expanded detail rows: plain card, plain tokens in both themes. Labels

@@ -2669,7 +2669,7 @@ header.pacey-header-offset.pacey-header-collapsed {
 	flex-shrink: 0;
 }
 
-/* Each stat is a small column — value on top, label below */
+/* Each stat is a small column — label on top, value and unit below */
 .pacey-activity-stat {
 	display: flex;
 	flex-direction: column;

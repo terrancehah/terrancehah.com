@@ -8030,7 +8030,6 @@ document.addEventListener('DOMContentLoaded', function () {
         if (a.id != null) activityById.set(String(a.id), a);
         const date = a.start_time ? parseDate(a.start_time).toLocaleDateString(siteLang.locale, { month: 'short', day: 'numeric' }) : '--';
         const pace = a.avg_pace ? formatPace(a.avg_pace) : '--';
-        const hr = a.avg_hr ? `${a.avg_hr} bpm` : '--';
         const iconSvg = getActivityIcon(a.type);
         const ascent = a.elevation_gain ? `${a.elevation_gain}m` : '--';
         const cadence = a.avg_cadence ? `${Math.round(a.avg_cadence)} spm` : '--';
@@ -8050,6 +8049,12 @@ document.addEventListener('DOMContentLoaded', function () {
         const header = preview
             ? `<a class="pacey-activity-header" href="${href}" aria-label="${tr('{name} on {date}, {km} km at {pace} per km. View in Activities.', described)}">`
             : `<div class="pacey-activity-header" role="button" tabindex="0" aria-expanded="false" aria-label="${tr('{name} on {date}, {km} km at {pace} per km. Select to expand details.', described)}">`;
+        // Label above, unit beside the number, the same order as the expanded
+        // detail. A missing reading is a bare "--", with no unit after it.
+        const stat = (label, value, unit) => `<div class="pacey-activity-stat">
+                            <span class="pacey-activity-stat-label">${label}</span>
+                            <span class="pacey-activity-stat-value">${value}${value === '--' ? '' : ` <span class="pacey-activity-stat-unit">${unit}</span>`}</span>
+                        </div>`;
         const summary = `
                     <div class="pacey-activity-summary">
                         <div class="pacey-activity-icon">${iconSvg}</div>
@@ -8058,22 +8063,9 @@ document.addEventListener('DOMContentLoaded', function () {
                         <span class="pacey-run-tag ${runTag.className}">${escapeHtml(runTag.label)}</span>
                     </div>
                     <div class="pacey-activity-meta">
-                        <div class="pacey-activity-stat">
-                            <span class="pacey-activity-stat-value">${a.distance}</span>
-                            <span class="pacey-activity-stat-label">km</span>
-                        </div>
-                        <div class="pacey-activity-stat">
-                            <span class="pacey-activity-stat-value">${pace}</span>
-                            <span class="pacey-activity-stat-label">${tr('/km pace')}</span>
-                        </div>
-                        <div class="pacey-activity-stat">
-                            <span class="pacey-activity-stat-value">${hr}</span>
-                            <span class="pacey-activity-stat-label">${tr('avg HR')}</span>
-                        </div>
-                        <div class="pacey-activity-stat">
-                            <span class="pacey-activity-stat-value">${ascent}</span>
-                            <span class="pacey-activity-stat-label">${tr('ascent')}</span>
-                        </div>
+                        ${stat(tr('Distance'), a.distance, 'km')}
+                        ${stat(tr('Pace'), pace, '/km')}
+                        ${stat(tr('Avg HR'), a.avg_hr || '--', 'bpm')}
                     </div>
                     <svg class="pacey-activity-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="${preview ? '9 6 15 12 9 18' : '6 9 12 15 18 9'}"/></svg>`;
         const item = `<div class="pacey-activity-item" data-index="${i}" data-activity-id="${escapeHtml(activityId)}">`;
