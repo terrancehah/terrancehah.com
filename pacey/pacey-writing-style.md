@@ -9,7 +9,11 @@ Speak as the coach. The user sees a coach, not a pipeline. Never mention
 "AI," "GPT," "analysis," "dimensions," "algorithm," or "physiological" in
 user-facing text. These are implementation details, not coaching language.
 
-The one exception is marketing copy outside the app experience (meta
+The coach chat is named "Pacey AI coach", in its title and on its button's
+tooltip, so the runner knows who they are talking to. Everywhere else, the
+chat's own messages included, say "the coach".
+
+The other exception is marketing copy outside the app experience (meta
 descriptions, the project intro tagline) where "AI-powered" is acceptable
 as a product descriptor for potential users who haven't entered the app yet.
 

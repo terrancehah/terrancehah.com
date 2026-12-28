@@ -27,7 +27,7 @@
     <script src="/js/site-lang.js?v=20261225i" data-app></script>
     <script>
         if (siteLang.isZh) document.write(
-            '<script src="/pacey/pacey-zh.js?v=20261228a"><\/script>' +
+            '<script src="/pacey/pacey-zh.js?v=20261228b"><\/script>' +
             '<link href="/pacey/pacey-zh.css?v=20261227a" rel="stylesheet">');
     </script>
     <link rel="manifest" href="/pacey/manifest.webmanifest">
@@ -2086,16 +2086,16 @@
 
     <!-- Floating Coach button — bottom-right of the interface, above the mobile
          tab bar. Shown with the dashboard (see showScreen in pacey.js). -->
-    <button hidden class="pacey-chat-fab" id="pacey-chat-fab" title="Chat with coach" aria-label="Open chat">
+    <button hidden class="pacey-chat-fab" id="pacey-chat-fab" title="Chat with Pacey AI coach" aria-label="Open chat">
         <!-- Chat icon — Duma's marker-drawn speech bubble -->
         <svg class="pacey-icon" width="24" height="24"><use href="#pacey-icon-chat"/></svg>
     </button>
 
     <!-- Coach chat — pacey.js fills the list and the row of suggested questions. -->
-    <div class="pacey-chat-popup" id="pacey-chat-popup" inert role="dialog" aria-modal="true" aria-label="Chat with coach">
+    <div class="pacey-chat-popup" id="pacey-chat-popup" inert role="dialog" aria-modal="true" aria-label="Pacey AI coach">
         <div class="pacey-chat-popup-card">
             <div class="pacey-chat-popup-header">
-                <h3 class="pacey-chat-popup-title">Coach</h3>
+                <h3 class="pacey-chat-popup-title">Pacey AI coach</h3>
                 <button class="pacey-chat-clear" id="pacey-chat-clear" type="button" hidden>Delete chat</button>
                 <button class="pacey-modal-close" id="pacey-chat-popup-close" title="Close" aria-label="Close chat">
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>

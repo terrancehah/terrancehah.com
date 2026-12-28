@@ -114,7 +114,9 @@ upgrade them into essays. Fix grammar slips silently, never the ideas.
 
 ## Pacey's voice
 
-A calm, measured coach talking to one runner. Never AI, 人工智能, 算法, 分析,
+The coach chat is named Pacey AI 教练, in its title and tooltip only.
+
+A calm, measured coach talking to one runner. Otherwise never AI, 人工智能, 算法, 分析,
 维度, 生理, 系统, 智能 in the app. Short, direct, warm; no 加油 on every line, no
 exclamation marks, no 亲. Titles are plain nouns: 训练重点, 评分说明, 整体情况. Buttons are verb + object and
 say what happens: 同步到 Garmin, 保存目标. Errors say what went wrong and what to do
