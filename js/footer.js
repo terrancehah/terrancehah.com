@@ -51,6 +51,16 @@ document.addEventListener('DOMContentLoaded', function() {
                 '<p class="site-footer-notice">' + (zh ? '本站不会在你的电脑上存储 Cookie。' : 'This site does not store cookies on your computer.') + '</p>' +
             '</div>' +
         '</div>';
+    // Phones hide the header's social links (CSS), so copy them here.
+    const socialLinks = document.querySelectorAll('.site-header .site-social-link');
+    if (socialLinks.length) {
+        const social = document.createElement('div');
+        social.className = 'site-footer-social';
+        socialLinks.forEach(function(link) {
+            social.appendChild(link.cloneNode(true));
+        });
+        footer.querySelector('.site-footer-inner').appendChild(social);
+    }
     document.body.appendChild(footer);
 
     // Back-to-top: a small fixed button that only appears after the

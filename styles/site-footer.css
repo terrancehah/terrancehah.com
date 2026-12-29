@@ -118,6 +118,18 @@
 	}
 }
 
+/* Social links copied from the header, shown only on phones. */
+.site-footer-social {
+	display: none;
+	gap: 0.25rem;
+}
+
+@media (max-width: 639px) {
+	.site-footer-social {
+		display: flex;
+	}
+}
+
 /* Back-to-top: small fixed 44px button in the bottom-right corner.
    Kept deliberately compact so it overlays little content on
    mobile, and offset by the device's safe-area insets where
@@ -162,24 +174,12 @@
 
 /* Homepage skin — the only page-specific footer surface: light-blue
    background, faint navy hairline, no extra spacing. Retuned accents
-   follow: green links like the homepage header, navy credit text
+   follow: navy credit text
    matching the old footer copy colour. */
 body.home-page > footer.site-footer {
 	background-color: #cfe2f3;
 	border-top-color: rgba(12, 35, 64, 0.08);
 	margin-top: 0;
-}
-
-body.home-page .site-footer-nav a {
-	color: #1e4620; /* nature-900 */
-}
-
-body.home-page .site-footer-nav a + a {
-	border-color: rgba(30, 70, 32, 0.25); /* faint green separator */
-}
-
-body.home-page .site-footer-nav a:focus-visible {
-	outline-color: #447f46; /* nature-500 */
 }
 
 body.home-page .site-footer-credit {
@@ -188,18 +188,6 @@ body.home-page .site-footer-credit {
 
 body.home-page .site-footer-notice {
 	color: rgba(12, 35, 64, 0.7);
-}
-
-body.home-page .back-to-top {
-	background-color: #447f46; /* nature-500 */
-}
-
-body.home-page .back-to-top:hover {
-	background-color: #3f7b4f; /* nature-600 */
-}
-
-body.home-page .back-to-top:focus-visible {
-	outline-color: #447f46;
 }
 
 @media (prefers-reduced-motion: reduce) {

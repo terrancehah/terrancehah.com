@@ -10,6 +10,11 @@ html {
     scroll-behavior: smooth;
 }
 
+/* Lenis adds this class; two smoothers would fight. */
+html.lenis {
+    scroll-behavior: auto;
+}
+
 /* ============================================
    ANIMATIONS - Keyframes
    ============================================ */
@@ -311,7 +316,7 @@ body.home-page {
 }
 
 .hero-active {
-    min-height: 225svh;
+    min-height: 150svh;
 }
 
 .hero-active .hero-stage {
@@ -484,7 +489,7 @@ body.home-page {
 } */
 
 .section-intro-text {
-    font-family: 'Lato', sans-serif;
+    font-family: var(--site-font-prose);
     font-size: var(--site-text-lede);
     font-weight: 400;
     line-height: 1.6;
@@ -609,7 +614,7 @@ body.home-page {
 }
 
 .transition-text {
-    font-family: 'Lato', sans-serif;
+    font-family: var(--site-font-prose);
     font-size: var(--site-text-lede);
     font-weight: 400;
     line-height: 1.6;
@@ -724,7 +729,7 @@ body.home-page {
 }
 
 .chapter-text {
-    font-family: 'Lato', sans-serif;
+    font-family: var(--site-font-prose);
     font-size: var(--site-text-body);
     line-height: var(--site-leading-body);
     max-width: 50rem;
@@ -955,15 +960,18 @@ body.home-page {
     .chapter-grid--tnbyy > *:nth-child(5) { grid-column: 3;          grid-row: 1; } /* elephant */
 
     /* ---------- Tech ----------
-       Row 1: [ blank ][ landscape (span 2) ][ technology ]
-       Row 2: [ kids ][ blank ][ empty ][ article-link ]
-       (article-link far-right — third distinct position)
+       Row 1: [ code landscape (span 2) ][ blank ][ Pacey photo ]
+       Row 2: [ empty ][ Canvas link ][ empty ][ Pacey link ]
+       Row 3: [ OneCraft link ][ OneCraft landscape (span 2) ][ blank ]
     */
-    .chapter-grid--tech > *:nth-child(1) { grid-column: 1 / span 2; grid-row: 1; } /* landscape */
-    .chapter-grid--tech > *:nth-child(2) { grid-column: 2 / span 2; grid-row: 2; } /* notion front page */
-    .chapter-grid--tech > *:nth-child(3) { grid-column: 4;          grid-row: 2; } /* notion link */
-    .chapter-grid--tech > *:nth-child(4) { grid-column: 3;          grid-row: 1; } /* travel-rizz link */
-    .chapter-grid--tech > *:nth-child(5) { grid-column: 4;          grid-row: 1; } /* square */
+    .chapter-grid--tech > *:nth-child(1) { grid-column: 1 / span 2;  grid-row: 1; } /* code landscape */
+    .chapter-grid--tech > *:nth-child(2) { grid-column: 3;           grid-row: 1; } /* blank */
+    .chapter-grid--tech > *:nth-child(3) { grid-column: 2;           grid-row: 2; } /* canvas link */
+    .chapter-grid--tech > *:nth-child(4) { grid-column: 4;           grid-row: 2; } /* pacey link */
+    .chapter-grid--tech > *:nth-child(5) { grid-column: 4;           grid-row: 1; } /* pacey photo */
+    .chapter-grid--tech > *:nth-child(6) { grid-column: 2 / span 2;  grid-row: 3; } /* onecraft landscape */
+    .chapter-grid--tech > *:nth-child(7) { grid-column: 4;           grid-row: 3; } /* blank */
+    .chapter-grid--tech > *:nth-child(8) { grid-column: 1;           grid-row: 3; } /* onecraft link */
 
     /* ---------- Education ----------
        Row 1: [ blank ][ landscape (span 2) ][ technology ]
@@ -975,6 +983,94 @@ body.home-page {
     .chapter-grid--edu > *:nth-child(3) { grid-column: 4;          grid-row: 1; } /* blank */
     .chapter-grid--edu > *:nth-child(4) { grid-column: 3;          grid-row: 2; } /* about writing article link */
     .chapter-grid--edu > *:nth-child(5) { grid-column: 4;          grid-row: 2; } /* indistractable link */
+}
+
+/* ============================================
+   HERO NOW LINE & ACTION BUTTONS
+   ============================================ */
+
+.hero-now {
+    max-width: 34ch;
+    margin: 1rem auto 0;
+    font-family: var(--site-font-prose);
+    font-size: var(--site-text-lede);
+    color: #ffffff;
+    text-shadow: 0 1px 8px rgba(0, 0, 0, 0.65);
+    text-wrap: balance;
+}
+
+#things-i-build {
+    scroll-margin-top: 6rem;
+}
+
+.home-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.75rem;
+    margin-top: 1.5rem;
+}
+
+.home-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: 0 1.25rem;
+    border: 1.5px solid #ffffff;
+    border-radius: var(--site-control-radius);
+    background: #ffffff;
+    color: #1d3557;
+    font-family: var(--site-font-heading);
+    font-weight: 700;
+    font-size: var(--site-text-navigation);
+    text-decoration: none;
+}
+
+.home-button:hover {
+    background: #c0e9fc;
+    border-color: #c0e9fc;
+}
+
+.home-button:focus-visible {
+    outline: 2px solid #c0e9fc;
+    outline-offset: 2px;
+}
+
+.home-button--ghost {
+    background: transparent;
+    color: #ffffff;
+}
+
+.home-button--ghost:hover {
+    background: rgba(255, 255, 255, 0.15);
+    border-color: #ffffff;
+}
+
+.home-button--navy {
+    background: #1d3557;
+    border-color: #1d3557;
+    color: #ffffff;
+}
+
+.home-button--navy:hover {
+    background: #457b9d;
+    border-color: #457b9d;
+}
+
+.home-button--outline {
+    background: transparent;
+    border-color: #1d3557;
+}
+
+.home-button--outline:hover {
+    background: rgba(29, 53, 87, 0.08);
+    border-color: #1d3557;
+}
+
+.home-button--navy:focus-visible,
+.home-button--outline:focus-visible {
+    outline-color: #457b9d;
 }
 
 /* ============================================
@@ -1042,9 +1138,7 @@ section {
 }
 
 /* ============================================
-   HOMEPAGE-SCOPED HEADER & FOOTER
-   Light green header (nature) + light blue footer (tech)
-   Only active when body has .home-page class
+   HOMEPAGE OVERFLOW
    ============================================ */
 
 /* Contain the slide-in pull-quote (translateX(60px)) at the section
@@ -1059,23 +1153,5 @@ body.home-page .transition-section {
     overflow-x: clip;
 }
 
-/* Header in light green matching nature section — skin only.
-   Layout (inner padding, title size, brand/nav/socials) is shared in
-   site-header.css, which also sets the title ink via the
-   --site-header-ink token override on body.home-page. */
-body.home-page > header {
-    background-color: #d4edda;
-    border-bottom: 1px solid rgba(30, 70, 32, 0.08);
-}
-
-/* Header nav styling is shared now: styles/site-navigation.css owns
-   .site-nav, and the homepage retunes it by overriding the
-   --site-nav-* tokens on body.home-page (green ink, soft hover wash,
-   solid current-page pill) — no page-specific selectors here. */
-
 /* Footer skin (light blue background, hairline border) lives in
-   styles/site-footer.css under body.home-page > footer.site-footer —
-   the shared footer stylesheet owns the shell so spacing stays uniform
-   across every page. The obsolete .copyright/.cookie-notice heading
-   selectors were removed with this block; footer.js emits
-   .site-footer-credit/.site-footer-notice paragraphs instead. */
+   styles/site-footer.css under body.home-page > footer.site-footer. */

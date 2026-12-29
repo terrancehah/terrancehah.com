@@ -128,8 +128,9 @@ All 25 pages share one structure:
 Mobile/tablet is a centered column; at `min-width: 1024px` the inner
 container becomes a three-column grid `minmax(0, 1fr) auto minmax(0, 1fr)`
 — brand left, nav centered, socials right. Social links are ≥44px tap
-targets around 28px icons. The homepage keeps its green header as a skin
-override; the layout itself is shared.
+targets around 28px icons. The homepage uses the same navy and blue header as every page. At
+`max-width: 639px` the header's social links are hidden and `js/footer.js`
+shows copies in the footer, leaving a two-row phone header.
 
 Listing grids go single-column at `max-width: 639px`: article and project
 `size-*` card classes collapse to auto placement. Playground
@@ -147,8 +148,7 @@ moved to the first header nav link in two cases: when the button hides
 _while it still has focus_ (a hidden element must not keep focus), and on
 keyboard/AT activation (`detail === 0`), before the smooth scroll — a
 pointer click leaves focus alone. `prefers-reduced-motion` switches the
-scroll to instant. The button is navy by default; the homepage reskins it
-green (`body.home-page` → `#447f46`, matching hover/focus overrides).
+scroll to instant. The button is navy on every page.
 
 ## Reading progress
 
@@ -190,9 +190,12 @@ one transform write per rAF; updates triggered by passive scroll/resize,
   sheets are wrapped in `(hover: hover) and (pointer: fine) and
 (prefers-reduced-motion: no-preference)` so they never activate on
   touch or under reduced motion. Color-only hovers stay ungated.
-- **Replays** — homepage scroll reveals (`.photo-fade`, typewriter)
-  replay when scrolling back; that's an existing homepage choice, not a
-  shared rule. Pacey's landing animations are one-shot by its own system.
+- **Replays** — homepage photos (`.photo-fade`) slide in once, while the
+  typewriter and card reveals replay when scrolling back; that's a
+  homepage choice, not a shared rule. Pacey's landing animations are
+  one-shot by its own system.
+- **Wheel smoothing** — the homepage loads Lenis on fine-pointer devices
+  without reduced motion.
 - No loading skeletons are implemented — article text renders directly.
 
 ## Images

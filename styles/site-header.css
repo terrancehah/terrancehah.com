@@ -6,9 +6,7 @@
    brand (.site-header-brand > p.site-header-title),
    nav (.site-nav — pulled in below), socials (.site-social-links).
    Imported by styles/style.css; older pages that skip the legacy
-   stylesheet link this file directly. The homepage retunes it with
-   --site-header-ink and the --site-nav-* token overrides on
-   body.home-page — no second set of selectors.
+   stylesheet link this file directly. Every page, the homepage included, shares these tokens.
    ============================================ */
 
 /* The shared nav rules and tokens live in their own sheet so pages
@@ -19,13 +17,9 @@
    must reach every page, same delivery path as the nav. */
 @import "./site-motion.css";
 
-/* Brand ink token — navy everywhere except the homepage's nature green. */
+/* Brand ink token. */
 :root {
 	--site-header-ink: #1d3557;
-}
-
-body.home-page {
-	--site-header-ink: #1e4620; /* nature-900 */
 }
 
 .site-header {
@@ -33,7 +27,7 @@ body.home-page {
 	width: 100%;
 }
 
-/* Three rows stacked on phones; on desktop a three-column grid keeps
+/* Two rows on phones (socials move to the footer), stacked on tablets; on desktop a three-column grid keeps
    brand left, nav centered, socials right without fixed widths. */
 .site-header-inner {
 	display: flex;
@@ -162,5 +156,16 @@ body.home-page {
 @media (max-width: 400px) {
 	.site-social-links {
 		gap: 0.125rem;
+	}
+}
+
+/* Phones: the social links move to the footer (js/footer.js). Drop the
+   container too unless it holds something else, so no gap remains. */
+@media (max-width: 639px) {
+	.site-header .site-social-link {
+		display: none;
+	}
+	.site-header .site-social-links:not(:has(> :not(.site-social-link))) {
+		display: none;
 	}
 }
