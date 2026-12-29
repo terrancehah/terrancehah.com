@@ -39,4 +39,7 @@ export const QUENCH_SCENES = {
 	storm: 'quench-storm.webp',
 	keen: 'quench-keen.webp',
 	lucky: 'quench-lucky.webp',
+	swift: 'quench-swift.webp',
+	heavy: 'quench-heavy.webp',
+	vampiric: 'quench-vampiric.webp',
 };
