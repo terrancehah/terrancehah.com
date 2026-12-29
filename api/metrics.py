@@ -13,7 +13,8 @@ from lib._shared import (
     _fetch_physio_trends, _fetch_activities_for_ai, _cache_garmin_data,
     _get_cached_garmin_data, _compute_goal_pace_ms, _slim_activity,
     _classification_pace_ms,
-    _compute_weekly_mileage, _save_fitness_snapshot, ALLOWED_ACTIVITY_TYPES,
+    _compute_weekly_mileage, _fetch_run_window, _long_efforts, _race_names, _get_race_history,
+    _save_fitness_snapshot, ALLOWED_ACTIVITY_TYPES,
     _garmin_last_sync, _garmin_sync_fingerprint, _prefetch_tag_laps,
     _over_limit, _hashed,
 )
@@ -303,7 +304,7 @@ def _add_weekly_stats(metrics: dict, summaries) -> None:
         pass
 
 
-def _build_activity_cards(client, summaries, classification_pace_ms: float) -> dict:
+def _build_activity_cards(client, summaries, classification_pace_ms: float, race_names=None) -> dict:
     """Rebuild step 2b: the finished activity list and weekly mileage cards.
 
     Returns the bundle fields /activities and mode=mileage serve as-is.
@@ -327,7 +328,7 @@ def _build_activity_cards(client, summaries, classification_pace_ms: float) -> d
             raw_activities.append(activity)
             source_offsets.append(position)
     ui_activities = [_slim_activity(a, classification_pace_ms) for a in raw_activities]
-    weekly_mileage = _compute_weekly_mileage(client, weeks=12)
+    run_window = _fetch_run_window(client)
     return {
         "ui_activities": ui_activities,
         # The unrounded Garmin summaries the tags were built from —
@@ -339,7 +340,9 @@ def _build_activity_cards(client, summaries, classification_pace_ms: float) -> d
         # The baseline the cached tags were computed against.
         "classification_pace_ms": classification_pace_ms,
         "structured_run_tags": True,
-        "weekly_mileage": weekly_mileage,
+        "weekly_mileage": [] if run_window is None else _compute_weekly_mileage(run_window),
+        # The longest runs and races the 30-activity AI list may no longer hold.
+        "long_efforts": _long_efforts(raw_activities if run_window is None else run_window, race_names),
     }
 
 
@@ -450,7 +453,8 @@ async def metrics(token: str = "", refresh: str = ""):
         # vitals card's weekly totals read the newest 30 of the same list.
         summaries = client.get_activities(0, 60)
         _add_weekly_stats(metrics, summaries)
-        bundle = _build_activity_cards(client, summaries, classification_pace_ms)
+        bundle = _build_activity_cards(client, summaries, classification_pace_ms,
+                                       _race_names(sess.get("race_goal"), _get_race_history(email)))
         _cache_garmin_data(token, bundle, email)
     except Exception:
         # Best-effort — on failure /activities and mode=mileage fall back to

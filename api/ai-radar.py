@@ -18,6 +18,8 @@ from lib._shared import (
     _get_persistent_course, _course_prompt_block, _training_gain_per_km,
     _mileage_prompt_lines, _slim_activity, _trail_runs_for_ai, _trail_prompt_block,
     TRAIL_TYPES, _reserve_ai_call, RateLimitExceeded,
+    _compute_weekly_mileage, _fetch_run_window, _long_efforts, _long_efforts_prompt_block,
+    _race_names, _get_race_history,
 )
 
 # create_app() wraps the app with prefix-stripping + CORS middleware for
@@ -218,12 +220,19 @@ async def ai_radar(token: str = "", force: str = ""):
     # the fragile physio/AI fetches, so a partial entry must fall through to a
     # direct Garmin fetch rather than feeding the AI an empty activity set.
     # Trail runs come from the slim UI list (the AI activity list skips them),
-    # and go into the prompt as their own load-only block.
+    # and go into the prompt as their own block, without pace.
     trail_source = []
+    race_names = _race_names(race_goal, _get_race_history(email))
     if cached and cached.get("activities") is not None:
         activities_data = cached.get("activities", [])
         physio = cached.get("physio", {})
         trail_source = cached.get("ui_activities") or []
+        weekly_mileage = cached.get("weekly_mileage")
+        long_efforts = cached.get("long_efforts")
+        if long_efforts is None:
+            # Saved before the longest efforts were: the activity list beside it
+            # stands in until the next sync rebuilds the bundle.
+            long_efforts = _long_efforts(cached.get("ui_activity_summaries"), race_names)
     else:
         # Cache miss — create a Garmin client and fetch everything directly.
         # This is the fallback path; the common path is the cache hit above.
@@ -239,6 +248,9 @@ async def ai_radar(token: str = "", force: str = ""):
                 _slim_activity(a) for a in summaries
                 if ((a.get("activityType") or {}).get("typeKey") or "").lower() in TRAIL_TYPES
             ]
+            run_window = _fetch_run_window(client)
+            weekly_mileage = None if run_window is None else _compute_weekly_mileage(run_window)
+            long_efforts = _long_efforts(summaries if run_window is None else run_window, race_names)
         except Exception:
             traceback.print_exc()
             return JSONResponse(status_code=502, content={"error": "Failed to fetch activities."})
@@ -247,16 +259,12 @@ async def ai_radar(token: str = "", force: str = ""):
     # Build race goal context for the prompt if the user has set one
     race_goal_text = ""
     if race_goal:
-        # Both the runner's reported mileage and what their activities actually
-        # show go in — see _mileage_prompt_lines for why they are given
-        # separately rather than reconciled into one number. The computed figure
-        # comes from the Garmin cache when metrics.py has populated it, and is
-        # bucketed from the activities already fetched when it has not.
+        # What the runner's activities show, road and trail apart. The mileage
+        # they typed appears only while there is too little recorded to go by —
+        # see _mileage_prompt_lines.
+        trail_only = [a for a in trail_source if (a.get("type") or "").lower() in TRAIL_TYPES]
         mileage_lines = _mileage_prompt_lines(
-            race_goal,
-            (cached or {}).get("weekly_mileage"),
-            activities_data,
-        )
+            race_goal, weekly_mileage, list(activities_data) + trail_only, by_week=True)
         mileage_text = "\n".join("            " + line for line in mileage_lines)
         race_goal_text = f"""
             RACE GOAL (this is the target the runner is training toward — evaluate all dimensions in context of this goal):
@@ -343,6 +351,7 @@ async def ai_radar(token: str = "", force: str = ""):
     road_dates = [(a.get("date") or "")[:10] for a in activities_data if a.get("date")]
     trail_runs = _trail_runs_for_ai(trail_source, since=min(road_dates) if road_dates else "")
     trail_text = _trail_prompt_block(trail_runs)
+    long_efforts_text = _long_efforts_prompt_block(long_efforts)
 
     prompt = f"""You are a running coach. Rate this runner's readiness for their race goal across 6 dimensions on a 0–10 integer scale. Address the runner as "you".
 
@@ -352,6 +361,8 @@ async def ai_radar(token: str = "", force: str = ""):
     {json.dumps(activities_data, indent=2)}
 
     {trail_text}
+
+    {long_efforts_text}
 
     PHYSIOLOGICAL DATA (60-day trends):
     {physio_text}
@@ -388,7 +399,12 @@ For each dimension, use only its primary evidence as the lead proof. Do not let 
     - If lactate threshold data is present, use it as ground truth to anchor your assessment.
 
 2. **Aerobic Endurance** — Cardiovascular base and ability to sustain long-duration efforts at conversational effort.
-    Primary evidence: long run quality at controlled effort, weekly volume, and how easy the easy runs actually are (pace + HR on easy days). Focus on the longest runs and the weekly mileage pattern — not speed sessions.
+    Primary evidence: long efforts on road or trail (time on feet, distance and heart rate zone), weekly volume over finished weeks (road km, trail km and total running hours), and how easy the easy road runs actually are (pace + HR on easy days). Focus on the longest runs and the weekly pattern — not speed sessions.
+    - Trail running counts in full here through its time, distance and heart rate, never its pace. Judge total volume by running hours first, because a trail km takes longer than a road km.
+    - Long road runs are still the most race-specific proof. When the long efforts are mostly on trail, credit the base they build and name the easy long road run as the next step.
+    - When you quote weekly mileage, say whether it is road or trail, and never present road km alone as all the running they do.
+    - The week in progress is not finished: never read it as a drop in volume.
+    - If a mileage the runner typed is shown, it is background only. Never score, or build the summary on, a gap between it and the activity record.
     Scoring anchors:
     - 9–10: Strong weekly volume + consistent long runs + improving or stable VO2max trend that clearly supports the race distance and time goal.
     - 7–8: Adequate volume and long-run frequency for the goal, with mostly controlled easy effort. VO2max trend is stable or improving.
@@ -464,7 +480,7 @@ WRITING STYLE AND RULES:
     - Strengths answer: what does this mean for the race goal?
     - Gaps answer: what should they do next, and why?
     - Do not invent data.
-    - Keep each dimension to its own evidence. Spread citations across the 30 activities. Before citing a run, ask whether it is the best proof for THIS dimension.
+    - Keep each dimension to its own evidence. Spread citations across the activities listed. Before citing a run, ask whether it is the best proof for THIS dimension.
     - For heart rate, pick one only: "easy", "comfortably hard", "about 80% of your max", or "164 bpm". Never stack datas or specific like bpm + % + zone + date + pace in one sentence.
     - The overall insight must not just repeat dimension summaries. It should read as a coach stepping back and looking at the whole picture.
 

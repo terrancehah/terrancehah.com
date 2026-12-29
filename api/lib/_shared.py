@@ -2610,18 +2610,24 @@ def _classify_run(a: dict, goal_pace_ms: float) -> str:
     return "Long Run" if long_run else "Run"
 
 
-def _compute_weekly_mileage(client, weeks: int = 12) -> list[dict]:
-    """Group recent running activities by week (Monday-start), matching the
-    /weekly-mileage endpoint's response format. Uses get_activities_by_date
-    so it can run inside the /metrics session for caching.
-    """
-    from datetime import date, timedelta, datetime as _dt
+# How far back the readiness prompt looks for a runner's longest runs and races.
+# Their half marathon or longest run of the season often falls outside the last
+# 30 activities, and leaving it out makes the runner look less proven than they are.
+LONG_EFFORT_WEEKS = 16
+LONG_EFFORT_ROAD_RUNS = 6
+LONG_EFFORT_TRAIL_RUNS = 3
 
+
+def _this_monday() -> date:
     today = date.today()
-    start_date = today - timedelta(days=today.weekday() + (weeks - 1) * 7)
-    start_str = start_date.isoformat()
-    end_str = today.isoformat()
+    return today - timedelta(days=today.weekday())
 
+
+def _fetch_run_window(client) -> list[dict] | None:
+    """Garmin's activities from the last LONG_EFFORT_WEEKS finished weeks and
+    the current one, or None when Garmin could not be reached. Weekly mileage and
+    the longest efforts share this one call.
+    """
     try:
         # No activitytype filter here on purpose. Garmin's semantics for that
         # parameter are ambiguous — the library docstring lists top-level groups
@@ -2631,94 +2637,192 @@ def _compute_weekly_mileage(client, weeks: int = 12) -> list[dict]:
         # which has never used the filter, still showed them. Fetching the range
         # and filtering on typeKey below makes the chart and the list agree by
         # construction instead of by Garmin's interpretation.
-        activities = client.get_activities_by_date(start_str, end_str)
+        start = _this_monday() - timedelta(weeks=LONG_EFFORT_WEEKS)
+        return client.get_activities_by_date(start.isoformat(), date.today().isoformat()) or []
     except Exception:
-        return []
+        return None
 
+
+def _compute_weekly_mileage(activities, weeks: int = 12) -> list[dict]:
+    """Group raw Garmin activities by week (Monday-start), matching the
+    /weekly-mileage endpoint's response format, plus running hours."""
+    start_date = _this_monday() - timedelta(weeks=weeks - 1)
     week_buckets = {}
     for i in range(weeks):
-        week_start = start_date + timedelta(days=i * 7)
-        week_buckets[week_start.isoformat()] = {
-            "week_start": week_start.isoformat(),
+        week_start = (start_date + timedelta(weeks=i)).isoformat()
+        week_buckets[week_start] = {
+            "week_start": week_start,
             "mileage_km": 0.0,
             "run_count": 0,
             "trail_km": 0.0,
+            "run_hours": 0.0,
+            "trail_hours": 0.0,
         }
 
-    for a in activities:
+    for a in activities or []:
         type_key = ((a.get("activityType") or {}).get("typeKey") or "").lower()
         if type_key not in RUNNING_TYPES and type_key not in TRAIL_TYPES:
             continue
         start_time = a.get("startTimeLocal") or a.get("startTimeGMT") or ""
         try:
-            act_dt = _dt.strptime(start_time[:19], "%Y-%m-%d %H:%M:%S")
-        except (ValueError, IndexError):
+            day = datetime.strptime(start_time[:10], "%Y-%m-%d").date()
+        except ValueError:
             continue
-        act_monday = act_dt - timedelta(days=act_dt.weekday())
-        key = act_monday.date().isoformat()
-        if key in week_buckets:
-            # Trail km ride alongside the road figure, never inside it: the
-            # chart stacks them as a separate segment and the coach prompts
-            # read mileage_km as road volume only.
-            if type_key in TRAIL_TYPES:
-                week_buckets[key]["trail_km"] += a.get("distance", 0) / 1000
-                continue
-            week_buckets[key]["mileage_km"] += a.get("distance", 0) / 1000
-            week_buckets[key]["run_count"] += 1
+        bucket = week_buckets.get((day - timedelta(days=day.weekday())).isoformat())
+        if not bucket:
+            continue
+        km, hours = (a.get("distance") or 0) / 1000, (a.get("duration") or 0) / 3600
+        # Trail km ride alongside the road figure, never inside it: the chart
+        # stacks them as a separate segment, and the plan's starting distance
+        # reads mileage_km as road volume only.
+        if type_key in TRAIL_TYPES:
+            bucket["trail_km"] += km
+            bucket["trail_hours"] += hours
+        else:
+            bucket["mileage_km"] += km
+            bucket["run_hours"] += hours
+            bucket["run_count"] += 1
 
-    result = []
-    for key in sorted(week_buckets.keys()):
-        bucket = week_buckets[key]
-        result.append({
-            "week_start": bucket["week_start"],
-            "mileage_km": round(bucket["mileage_km"], 1),
-            "run_count": bucket["run_count"],
-            "trail_km": round(bucket["trail_km"], 1),
-        })
-    return result
+    return [{
+        **bucket,
+        "mileage_km": round(bucket["mileage_km"], 1),
+        "trail_km": round(bucket["trail_km"], 1),
+        "run_hours": round(bucket["run_hours"], 2),
+        "trail_hours": round(bucket["trail_hours"], 2),
+    } for bucket in week_buckets.values()]
+
+
+def _race_names(goal, history) -> dict:
+    """Run id -> race name, for the runs that were a race's saved result."""
+    names = {}
+    for entry in [*(history or []), goal]:
+        result = entry.get("race_result") if isinstance(entry, dict) else None
+        if isinstance(result, dict) and result.get("activity_id") is not None:
+            names[str(result["activity_id"])] = entry.get("race_name") or entry.get("purpose") or "race"
+    return names
+
+
+def _long_efforts(activities, race_names=None) -> list[dict]:
+    """The longest runs and every race of the last LONG_EFFORT_WEEKS weeks.
+
+    Takes raw Garmin activities. Road runs are ranked by distance and trail runs
+    by time. Trail pace is left out, as it is in _trail_runs_for_ai.
+    """
+    since = (_this_monday() - timedelta(weeks=LONG_EFFORT_WEEKS)).isoformat()
+    road, trail = [], []
+    for a in activities or []:
+        if (a.get("startTimeLocal") or "")[:10] < since:
+            continue
+        type_key = ((a.get("activityType") or {}).get("typeKey") or "").lower()
+        if type_key in RUNNING_TYPES:
+            road.append(a)
+        elif type_key in TRAIL_TYPES:
+            trail.append(a)
+
+    def race(a):
+        marked = ((a.get("eventType") or {}).get("typeKey") or "").lower() == "race"
+        return (race_names or {}).get(str(a.get("activityId"))) or ("race" if marked else None)
+
+    picked = (sorted(road, key=lambda a: a.get("distance") or 0, reverse=True)[:LONG_EFFORT_ROAD_RUNS]
+              + sorted(trail, key=lambda a: a.get("duration") or 0, reverse=True)[:LONG_EFFORT_TRAIL_RUNS])
+    picked += [a for a in road + trail if race(a) and a not in picked]
+
+    rows = []
+    for a in sorted(picked, key=lambda a: a["startTimeLocal"], reverse=True):
+        row = {
+            "name": a.get("activityName", ""),
+            "date": a["startTimeLocal"][:10],
+            "surface": "trail" if a in trail else "road",
+            "distance_km": round((a.get("distance") or 0) / 1000, 2),
+            "duration_min": round((a.get("duration") or 0) / 60, 1),
+            "elevation_gain": round(a.get("elevationGain") or 0, 1),
+            "avg_hr": a.get("averageHR"),
+            "max_hr": a.get("maxHR"),
+        }
+        if row["surface"] == "road":
+            row["avg_pace_ms"] = a.get("averageSpeed")
+        if race(a):
+            row["race"] = race(a)
+        rows.append(row)
+    return rows
+
+
+def _long_efforts_prompt_block(efforts) -> str:
+    """The readiness prompt's section for _long_efforts, or "" when there are none."""
+    if not efforts:
+        return ""
+    return (
+        f"LONGEST RUNS AND RACES (last {LONG_EFFORT_WEEKS} weeks; some also appear in the lists above):\n"
+        "These show the distance and time on feet the runner has already handled. Weigh recent weeks more: "
+        "an effort from months ago is proof of what they have done, not of today's form.\n"
+        + json.dumps(efforts, indent=2)
+    )
 
 
 # How many recent weeks feed the mileage median handed to the coach prompts.
 RECENT_MILEAGE_WEEKS = 6
 
+# With this many finished weeks of running on record, the prompts go by the
+# record alone and the mileage the runner typed is left out.
+ENOUGH_MILEAGE_WEEKS = 3
+
+
+def _week_rows(weekly_mileage=None, activities=None) -> list[dict]:
+    """Weekly road and trail totals, oldest first.
+
+    Uses the pre-bucketed `weekly_mileage` list from the Garmin cache, or
+    buckets a flat activity list when that is all the caller has.
+    """
+    if weekly_mileage:
+        return weekly_mileage
+    rows = {}
+    for a in activities or []:
+        kind = (a.get("type") or "").lower()
+        if kind and kind not in RUNNING_TYPES and kind not in TRAIL_TYPES:
+            continue
+        # Two activity shapes reach here: _fetch_activities_for_ai emits
+        # date/distance_km, _slim_activity emits start_time/distance.
+        day = (a.get("date") or a.get("start_time") or "")[:10]
+        km = a.get("distance_km")
+        if km is None:
+            km = a.get("distance")
+        if not day or km is None:
+            continue
+        try:
+            d = datetime.strptime(day, "%Y-%m-%d").date()
+        except ValueError:
+            continue
+        monday = (d - timedelta(days=d.weekday())).isoformat()
+        row = rows.setdefault(monday, {"week_start": monday, "mileage_km": 0, "trail_km": 0})
+        row["trail_km" if kind in TRAIL_TYPES else "mileage_km"] += km
+    return [rows[k] for k in sorted(rows)]
+
+
+def _finished_weeks(rows) -> list[dict]:
+    """The weeks that are over. The current one is still filling up, so it would
+    read as a drop in mileage every Monday."""
+    monday = _this_monday().isoformat()
+    return [r for r in rows if (r.get("week_start") or "") < monday]
+
 
 def _recent_mileage_median(weekly_mileage=None, activities=None,
                            weeks: int = RECENT_MILEAGE_WEEKS):
-    """Median weekly running distance over the most recent `weeks` weeks.
+    """Median weekly road distance over the most recent `weeks` finished weeks.
 
     Median rather than mean on purpose: a taper, an injury layoff or post-race
     down weeks all drag a mean below the runner's real base, and the coach would
-    then be handed a figure they have already moved past. Weeks with no running
-    are skipped rather than counted as zero, for the same reason.
+    then be handed a figure they have already moved past. Weeks with no road
+    running are skipped rather than counted as zero, for the same reason. The
+    current week stands in only when no finished week has any road running.
 
-    Accepts either the pre-bucketed `weekly_mileage` list from the Garmin cache
-    or a flat activity list to bucket here — the AI radar's cache-miss path has
-    the activities but not the buckets, and an extra Garmin call just to get
-    them would not be worth it. Returns None when there is nothing to measure.
+    Trail km stay out: this is also the distance the plan starts from, and the
+    plan is made of road runs. Returns None when there is nothing to measure.
     """
-    distances = []
-    if weekly_mileage:
-        distances = [w.get("mileage_km") or 0 for w in weekly_mileage]
-    elif activities:
-        buckets = {}
-        for a in activities:
-            # Two activity shapes reach here: _fetch_activities_for_ai emits
-            # date/distance_km, _slim_activity emits start_time/distance.
-            day = (a.get("date") or a.get("start_time") or "")[:10]
-            km = a.get("distance_km")
-            if km is None:
-                km = a.get("distance")
-            if not day or km is None:
-                continue
-            try:
-                d = datetime.strptime(day, "%Y-%m-%d").date()
-            except ValueError:
-                continue
-            monday = (d - timedelta(days=d.weekday())).isoformat()
-            buckets[monday] = buckets.get(monday, 0) + km
-        distances = [buckets[k] for k in sorted(buckets)]
+    def road(rows):
+        return [r["mileage_km"] for r in rows if (r.get("mileage_km") or 0) > 0]
 
-    nonzero = [d for d in distances if d > 0]
+    rows = _week_rows(weekly_mileage, activities)
+    nonzero = road(_finished_weeks(rows)) or road(rows)
     if not nonzero:
         return None
     recent = sorted(nonzero[-weeks:])
@@ -2726,39 +2830,62 @@ def _recent_mileage_median(weekly_mileage=None, activities=None,
     return recent[mid] if len(recent) % 2 else (recent[mid - 1] + recent[mid]) / 2
 
 
-def _mileage_prompt_lines(race_goal: dict | None, weekly_mileage=None, activities=None) -> list[str]:
+def _volume_text(rows, weeks: int = 1) -> str:
+    """"18 km road, 8 km trail, 3.5 hours running", averaged over `weeks`.
+
+    Hours are left out when a saved week predates them.
+    """
+    def total(*fields):
+        return sum(r.get(f) or 0 for r in rows for f in fields) / weeks
+
+    parts = [f"{total('mileage_km'):.1f} km road", f"{total('trail_km'):.1f} km trail"]
+    if rows and all("run_hours" in r for r in rows):
+        parts.append(f"{total('run_hours', 'trail_hours'):.1f} hours running")
+    return ", ".join(parts)
+
+
+def _mileage_prompt_lines(race_goal: dict | None, weekly_mileage=None, activities=None,
+                          by_week: bool = False) -> list[str]:
     """The weekly-mileage lines handed to a coach prompt.
 
-    Both figures are passed because they routinely disagree, and each is wrong
-    in a different direction. The reported one is what the runner typed at
-    onboarding — possibly aspirational, possibly remembered wrong. The computed
-    one is what their activities actually show, which under-counts for anyone
-    who does not wear the watch for every run, or whose treadmill sessions
-    record no distance.
+    What the runner's activities show comes first: a typical road week, then
+    road km, trail km and hours apart. The mileage typed when setting the goal
+    is used only while there are too few finished weeks to go by. Given beside a
+    real record it invites the model to score the gap between the two, which
+    says nothing about fitness.
 
-    Giving the model a single number invites it to reason from a fact that may
-    be false; giving it both lets it see the gap and decide which to lean on.
+    by_week adds the recent weeks one by one, for the readiness prompt.
     """
     goal = race_goal or {}
+    rows = _week_rows(weekly_mileage, activities)
+    finished = _finished_weeks(rows)
+    recorded = sum(1 for r in finished if (r.get("mileage_km") or 0) + (r.get("trail_km") or 0) > 0)
     lines = []
 
     stated = goal.get("weekly_mileage")
-    if stated:
-        lines.append(f"- Weekly mileage the runner reported: {stated} {goal.get('mileage_unit', 'km')}")
-
-    actual = _recent_mileage_median(weekly_mileage, activities)
-    if actual is not None:
+    if stated and recorded < ENOUGH_MILEAGE_WEEKS:
         lines.append(
-            f"- Weekly mileage their recent activities show: {round(actual, 1)} km "
-            f"(median of the last {RECENT_MILEAGE_WEEKS} weeks that had any running)"
+            f"- Typical weekly mileage the runner typed when setting the goal: {stated} "
+            f"{goal.get('mileage_unit', 'km')}. Background only, because few finished weeks are recorded so far."
         )
 
-    if len(lines) == 2:
+    typical = _recent_mileage_median(weekly_mileage, activities)
+    if typical is not None:
         lines.append(
-            "- These are given separately on purpose. Where they disagree, treat the activity "
-            "figure as what the runner has actually been doing and the reported one as intent — "
-            "do not average them, and do not assume either is wrong."
+            f"- Typical week on the road: {round(typical, 1)} km "
+            f"(median of the last {RECENT_MILEAGE_WEEKS} finished weeks that had any road running)"
         )
+
+    # A list that does not reach back four weeks would average in empty ones.
+    four_ago = (_this_monday() - timedelta(weeks=4)).isoformat()
+    last_four = [r for r in finished if (r.get("week_start") or "") >= four_ago]
+    if last_four and (rows[0].get("week_start") or "") <= four_ago:
+        lines.append(f"- Average of the last 4 finished weeks: {_volume_text(last_four, 4)}")
+
+    if by_week:
+        lines += [f"- Week from {r['week_start']}: {_volume_text([r])}"
+                  for r in finished[-RECENT_MILEAGE_WEEKS:] if r.get("week_start")]
+        lines += [f"- This week so far, not finished: {_volume_text([r])}" for r in rows if r not in finished]
     return lines
 
 
@@ -2960,7 +3087,7 @@ def _trail_runs_for_ai(activities, since: str = "") -> list[dict]:
     """Trail runs for the readiness prompt's own TRAIL RUNS block.
 
     Takes slim UI activities (the shape _slim_activity returns). Pace is left
-    out on purpose: terrain slows it, so the model gets load and climbing
+    out on purpose: terrain slows it, so the model gets endurance, load and climbing
     (distance, time, ascent, heart rate, training effect) and nothing it could
     mistake for road fitness. `since` (YYYY-MM-DD) keeps the block to the same
     window as the road activities beside it.
@@ -2991,10 +3118,11 @@ def _trail_prompt_block(trail_runs) -> str:
         return ""
     return (
         "TRAIL RUNS (same window, listed separately from the road activities above):\n"
-        "Use these ONLY for training load, back-to-back loading, climbing and durability. "
+        "Use these for Aerobic Endurance (distance, time on feet and heart rate), training load, "
+        "back-to-back loading, climbing and durability. "
         "Terrain slows trail pace, so pace is deliberately left out: never use trail runs to judge "
-        "pace, speed, lactate threshold, aerobic efficiency or race pace, and do not add their "
-        "distance to road mileage. A trail run the day before an easy road run or an HRV dip is load "
+        "pace, speed, lactate threshold, running economy or race pace, and never work a pace out from "
+        "their distance and time. Name trail km as trail, not as road mileage. A trail run the day before an easy road run or an HRV dip is load "
         "that explains it.\n"
         + json.dumps(trail_runs, indent=2)
     )

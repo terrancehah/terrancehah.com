@@ -22,7 +22,7 @@ from lib._run_reading import MIN_STOP_SEC, _clock, _halves_line, _lap_lines, _ru
 from lib._shared import (
     RUNNING_TYPES, TRAIL_TYPES, ALLOWED_ACTIVITY_TYPES,
     _call_ai, _clip_text, _compute_goal_pace_ms, _format_finish_time, _format_pace_per_km, _get_activity_insight,
-    _get_garmin_client, _median, _mileage_prompt_lines, _parse_float, _race_distance_km,
+    _get_garmin_client, _median, _mileage_prompt_lines, _parse_float, _race_distance_km, _race_names,
     _run_detail, _run_laps, _slim_activity,
 )
 
@@ -491,16 +491,6 @@ def _past_race_lines(history) -> list[str]:
                          f"{_race_distance_km(goal):g} km in {_format_finish_time(result['duration_min'])}"
                          + (f", target {goal['time_target']}" if goal.get("time_target") else ""))
     return ["PAST RACES", *lines] if lines else []
-
-
-def _race_names(goal, history) -> dict:
-    """Run id -> race name, for the runs that were a race's saved result."""
-    names = {}
-    for entry in [*(history or []), goal]:
-        result = entry.get("race_result") if isinstance(entry, dict) else None
-        if isinstance(result, dict) and result.get("activity_id") is not None:
-            names[str(result["activity_id"])] = entry.get("race_name") or entry.get("purpose") or "race"
-    return names
 
 
 def picture(standing: dict, runs: list, saved: dict, today: date) -> str:

@@ -2645,7 +2645,8 @@ async def _generate_plan(body: CoachPlanRequest):
 
     # Where the block starts from: a typical recent week, so one missed or
     # unusually big week does not set the whole plan, and the longest run of
-    # the last 30 days. The mileage the runner reported stands in when there
+    # the last 30 days. Finished weeks and road km only, because the plan is made
+    # of road runs. The mileage the runner reported stands in when there
     # is nothing recorded.
     stated_km = _parse_float(race_goal.get("weekly_mileage")) or 0
     if str(race_goal.get("mileage_unit") or "").lower().startswith("mi"):
@@ -2682,8 +2683,8 @@ async def _generate_plan(body: CoachPlanRequest):
     # Race goal context
     race_goal_text = ""
     if race_goal:
-        # Both the reported and the computed weekly mileage go in — see
-        # _mileage_prompt_lines. Note this is prompt context only: the reported
+        # What their activities show, with the reported mileage only as a
+        # fallback — see _mileage_prompt_lines. This is prompt context: the reported
         # figure stays in the plan cache key (current_prefs), so the cached
         # block does not churn every time the computed figure moves.
         mileage_lines = _mileage_prompt_lines(
