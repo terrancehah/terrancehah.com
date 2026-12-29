@@ -1285,6 +1285,7 @@ document.addEventListener('DOMContentLoaded', function () {
             const elev = Math.round(dist * (Math.random() * 12 + 2));
 
             const cad = Math.round(t.cadence + (Math.random() - 0.5) * 10);
+            const elapsedMin = durMin + Math.random() * 8;
 
             // Build in API response format (matching /race-goal/activities endpoint)
             activities.push({
@@ -1304,7 +1305,9 @@ document.addEventListener('DOMContentLoaded', function () {
                 anaerobic_training_effect: anaerobic, // feeds the anaerobic signal
                 avg_cadence: cad,
                 run_tag: t.tag, // hardcoded tag for demo mode (no server classifier)
-                elapsed_duration: parseFloat((durMin + Math.random() * 8).toFixed(1)), // minutes
+                elapsed_duration: parseFloat(elapsedMin.toFixed(1)), // minutes
+                duration_sec: Math.round(durMin * 60),
+                elapsed_sec: Math.round(elapsedMin * 60),
             });
         }
 
@@ -1330,6 +1333,8 @@ document.addEventListener('DOMContentLoaded', function () {
                 avg_cadence: 158,
                 run_tag: 'Trail',
                 elapsed_duration: parseFloat((durMin + 9).toFixed(1)),
+                duration_sec: Math.round(durMin * 60),
+                elapsed_sec: Math.round((durMin + 9) * 60),
             });
         });
         activities.sort((a, b) => (b.start_time || '').localeCompare(a.start_time || ''));
@@ -8033,8 +8038,8 @@ document.addEventListener('DOMContentLoaded', function () {
         const iconSvg = getActivityIcon(a.type);
         const ascent = a.elevation_gain ? `${a.elevation_gain}m` : '--';
         const cadence = a.avg_cadence ? `${Math.round(a.avg_cadence)} spm` : '--';
-        const elapsedMin = a.elapsed_duration ? a.elapsed_duration : a.duration;
-        const elapsed = elapsedMin ? formatDuration(elapsedMin) : '--';
+        const duration = formatExactDuration(a.duration_sec, a.duration);
+        const elapsed = a.elapsed_duration ? formatExactDuration(a.elapsed_sec, a.elapsed_duration) : duration;
         // Render the tag computed server-side by the single classifier
         const runTagLabel = a.run_tag || 'Run';
         const runTag = {
@@ -8077,7 +8082,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     <div class="pacey-activity-detail-grid">
                         <div class="pacey-activity-detail-item">
                             <span class="pacey-activity-detail-label">${tr('Duration')}</span>
-                            <span class="pacey-activity-detail-value">${formatDuration(a.duration)}</span>
+                            <span class="pacey-activity-detail-value">${duration}</span>
                         </div>
                         <div class="pacey-activity-detail-item">
                             <span class="pacey-activity-detail-label">${tr('Elapsed')}</span>
@@ -8222,6 +8227,16 @@ document.addEventListener('DOMContentLoaded', function () {
         const hrs = Math.floor(minutes / 60);
         const mins = Math.floor(minutes % 60);
         return hrs > 0 ? tr('{hrs}h {mins}m', { hrs, mins }) : tr('{mins}m', { mins });
+    }
+
+    // To the second. Lists saved before the seconds were carry only minutes
+    // rounded to a tenth, so those show without seconds rather than a guess.
+    function formatExactDuration(totalSec, minutes) {
+        if (!totalSec) return formatDuration(minutes);
+        const hrs = Math.floor(totalSec / 3600);
+        const mins = Math.floor((totalSec % 3600) / 60);
+        const secs = totalSec % 60;
+        return hrs > 0 ? tr('{hrs}h {mins}m {secs}s', { hrs, mins, secs }) : tr('{mins}m {secs}s', { mins, secs });
     }
 
     function escapeHtml(str) {

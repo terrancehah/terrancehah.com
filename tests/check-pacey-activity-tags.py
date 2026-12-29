@@ -87,3 +87,10 @@ assert tag(run("Running", duration=1800, hrTimeInZone_2=1600)) == "Easy"
 assert tag(run("Running", duration=1800, hrTimeInZone_2=60)) == "Run"
 assert tag(run("Running", lapDTOs=[lap(120, 285), lap(60, 400, "RECOVERY"), lap(120, 285)])) == "Speedwork"
 assert tag(run("Running", lapDTOs=[lap(300, 330), lap(300, 330)])) == "Run"
+
+# Times go out to the second, beside the rounded minutes race results are matched on.
+timed = shared._slim_activity(run("Running", duration=2529.6, elapsedDuration=5025.2), goal)
+assert (timed["duration"], timed["duration_sec"]) == (42.2, 2530)
+assert (timed["elapsed_duration"], timed["elapsed_sec"]) == (83.8, 5025)
+untimed = shared._slim_activity(run("Running", duration=0), goal)
+assert untimed["duration_sec"] is None and untimed["elapsed_sec"] is None

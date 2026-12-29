@@ -619,6 +619,8 @@ siteLang.add({
 	"Ascent": "累计爬升",
 	"{hrs}h {mins}m": "{hrs} 小时 {mins} 分",
 	"{mins}m": "{mins} 分钟",
+	"{hrs}h {mins}m {secs}s": "{hrs} 小时 {mins} 分 {secs} 秒",
+	"{mins}m {secs}s": "{mins} 分 {secs} 秒",
 	"Long run": "长距离",
 	"Race-pace long run": "比赛配速长距离",
 	"Long tempo": "长节奏跑",

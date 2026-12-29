@@ -2448,6 +2448,10 @@ def _slim_activity(a: dict, goal_pace_ms: float = 0) -> dict:
         "anaerobic_training_effect": a.get("anaerobicTrainingEffect"),
         "avg_cadence": a.get("averageRunningCadenceInStepsPerMinute"),
         "elapsed_duration": round(a.get("elapsedDuration", 0) / 60, 1) if a.get("elapsedDuration") else None,
+        # The same two times to the second, for display. The rounded minutes stay
+        # as they are: saved race results are recognised by them.
+        "duration_sec": round(a.get("duration") or 0) or None,
+        "elapsed_sec": round(a.get("elapsedDuration") or 0) or None,
     }
     # Non-running activities get a type-based tag instead of the pace-based
     # run classifier. This ensures strength training shows as "Strength",
