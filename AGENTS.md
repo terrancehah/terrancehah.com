@@ -2,7 +2,9 @@
 
 ## Project Overview
 
-This is a static HTML/CSS/vanilla JS personal website (terrancehah.com), deployed via Vercel. It is **not** a Next.js application.
+This is a static HTML/CSS/vanilla JS personal website (terrancehah.com), hosted on Cloudflare. It is **not** a Next.js application.
+
+A push to `main` goes live through Cloudflare Workers Builds, usually within three minutes. Check it in the commit's GitHub check runs, `Workers Builds: terrancehah-com` (website) and `Workers Builds: terrancehah-api` (API, only when API files change). Vercel still builds a fallback copy that visitors never see, so a Vercel deployment says nothing about the live site. Setup and limits: `docs/cloudflare-migration.md`.
 
 ## Website, SEO, and GEO References
 
@@ -13,7 +15,7 @@ Use the user's [Sites board on Xiaohongshu (RedNote)](https://www.rednote.com/bo
 - Static HTML pages (`index.html`, `articles.html`, `projects.html`, `playground.html`)
 - Vanilla CSS in `styles/` (no Tailwind build pipeline — `output.css` is pre-generated)
 - Vanilla JavaScript in `js/` (classic scripts, not ES modules)
-- Python API in `api/` (Vercel serverless functions). Each `api/*.py` file except the local-only `index.py` deploys as its own function, and the Vercel Hobby plan limits how many a deployment can have, so new endpoints fit best as routes on an existing function
+- Python API in `api/` (one Cloudflare container, `cloudflare/api/server.py`, serves each `api/*.py` file at `/api/<name>`). There is no limit on the number of files. `index.py` is local-only, and the `biwa-*` files are not served
 - No npm build step (`package.json` build script is `echo No build step`)
 
 ## Pacey product
@@ -32,7 +34,13 @@ Consensus: marathon pre-race companion. Diagnosis is six-area fitness vs the typ
 
 ## Design
 
-**Read `.impeccable.md` and `docs/site-design.md` before any UI change.** The former is the personal site's design context (Pacey's running-product conventions now live in `pacey/.impeccable.md`); the latter maps current implementation owners and verification commands. Do not treat Pacey's users, colours or dark theme as the whole site's design.
+**Before a UI change, read only the design docs for the part you are changing:**
+
+- Personal site: `.impeccable.md` (design context) and `docs/site-design.md` (which file owns what, and the checks to run)
+- Pacey: `pacey/.impeccable.md`
+- OneCraft: `docs/onecraft-design.md`
+
+Do not treat Pacey's users, colours or dark theme as the whole site's design.
 
 ### Personal Site Shared Components
 
