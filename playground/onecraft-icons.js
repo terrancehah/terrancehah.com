@@ -42,4 +42,6 @@ export const QUENCH_SCENES = {
 	swift: 'quench-swift.webp',
 	heavy: 'quench-heavy.webp',
 	vampiric: 'quench-vampiric.webp',
+	berserk: 'quench-berserk.webp',
+	tempered: 'quench-tempered.webp',
 };
