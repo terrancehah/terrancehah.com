@@ -48,13 +48,16 @@
 		color 0.2s ease;
 }
 
-/* Keep the four links on one row down to 360px. */
+/* Keep the four links on one row, 8px apart, down to 320px. */
 @media (max-width: 400px) {
-	.site-nav {
-		gap: 0;
-	}
 	.site-nav > a {
 		padding: 0 0.375rem;
+	}
+}
+
+@media (max-width: 359px) {
+	.site-nav > a {
+		padding: 0 0.1875rem;
 	}
 }
 
