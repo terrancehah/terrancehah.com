@@ -136,10 +136,14 @@ Listing grids go single-column at `max-width: 639px`: article and project
 `size-*` card classes collapse to auto placement. Playground
 `.toy-card.size-*` classes still use fixed `span 2` tracks at ≤639px.
 
+Article running text is capped at 35rem (about 66 characters) while photos
+keep the wide column; phones use 1.25rem side padding. On listing cards the
+photo credit is a 44px target of its own.
+
 ## Footer + back-to-top
 
 `js/footer.js` injects the footer nav (with `aria-current` on the current
-page) and the back-to-top button. Footer nav links are 16px with a 36px
+page) and the back-to-top button. Footer nav links are 16px with a 48px
 tap target; at `max-width: 400px` inline padding halves to `0.25rem` so
 the single row still fits 320px screens — the font size is not reduced.
 Back-to-top is a fixed 44px button (8px radius, inline arrow-to-line SVG)
@@ -207,6 +211,11 @@ social icons and the `handwriting-crossout` ornament get optimized files
 but no loading attributes. Local and explicitly-dimensioned external
 images carry real `width`/`height` for aspect-ratio reservation; unknown
 external dimensions are never guessed.
+
+Every shared-header page uses the small icons `resources/icons/favicon-48.png`
+and `apple-touch-icon-180.png` with a white `theme-color`; `TH-logo.png` stays
+as the share image. The homepage hero takes its full 150svh height before its
+layers load, via an inline script beside `#hero`.
 
 `scripts/optimize-site-images.py` (requires Pillow) generates
 `resources/optimized/` webp derivatives and rewrites `<img>` markup —

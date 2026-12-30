@@ -15,10 +15,10 @@
    rounded-md (0.375rem). back-to-top deliberately keeps its own 8px. */
 :root {
 	--site-control-radius: 0.375rem;
-	--site-nav-ink: #457b9d; /* steel blue link text */
+	--site-nav-ink: #2b5f7f; /* 5.35:1 on the sky pill */
 	--site-nav-hover: #c0e9fc; /* pale sky hover/focus wash */
 	--site-nav-active: #c0e9fc; /* current-destination pill */
-	--site-nav-active-ink: #457b9d;
+	--site-nav-active-ink: #2b5f7f; /* 5.35:1 on the sky pill */
 	--site-nav-active-hover: #c0e9fc; /* light theme: no extra hover step */
 }
 

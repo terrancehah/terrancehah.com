@@ -9,7 +9,7 @@
 /* Article Layout */
 .article-container {
 	width: 100%;
-	padding: 2rem;
+	padding: 2rem 1.25rem;
 	max-width: 1536px;
 	margin: 0 auto;
 }
@@ -33,8 +33,14 @@
 }
 
 .article-content {
-	max-width: 90%;
+	max-width: 100%;
 	margin: 0 auto;
+}
+
+@media (min-width: 768px) {
+	.article-content {
+		max-width: 90%;
+	}
 }
 
 /* Article Typography */
@@ -78,6 +84,13 @@
 	font-weight: 500;
 	font-family: var(--site-font-prose);
 	margin-bottom: 1.5rem;
+}
+
+/* About 66 characters a line. Photos and galleries keep the full column;
+   the style guide is a specimen board, so its headings stay aligned to it. */
+.article-body:not(.website-style-guide) :is(.article-paragraph, .article-list, h2, h3) {
+	max-width: 35rem;
+	margin-inline: auto;
 }
 
 .article-blockquote {
@@ -571,7 +584,7 @@
 	display: inline-block;
 	width: fit-content;
 	padding: 0.5rem 1rem;
-	background-color: #4a88c6;
+	background-color: #3a74ad;
 	color: white;
 	font-family: "Raleway", sans-serif;
 	font-weight: 600;
@@ -796,7 +809,7 @@
 	font-family: "Raleway", sans-serif;
 	font-weight: 600;
 	font-size: var(--site-text-card-title);
-	color: #457b9d;
+	color: #2b5f7f;
 	line-height: 1.4;
 	margin: 0;
 }

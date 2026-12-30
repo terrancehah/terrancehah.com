@@ -44,7 +44,7 @@
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	min-height: 36px; /* tap target */
+	min-height: 48px; /* tap target */
 	padding: 0 0.5rem;
 	font-family: var(--site-font-nav);
 	font-weight: 500;
@@ -52,7 +52,7 @@
 	font-size: var(--site-text-navigation);
 	line-height: var(--site-leading-nav);
 	white-space: nowrap;
-	color: #457b9d; /* tech-500 steel blue — same as header links */
+	color: #2b5f7f; /* darker steel blue, 4.5:1 on the homepage footer */
 	text-decoration: none;
 }
 

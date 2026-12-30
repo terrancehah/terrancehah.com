@@ -137,3 +137,19 @@ header:not(.site-header) img {
 	text-decoration: underline;
 	text-underline-offset: 2px;
 }
+
+/* Listing cards open on tap, so there the whole credit, padding included,
+   is the link's own 44px target. The homepage tiles keep the rule above. */
+:is(.article-hero, .article-card, .project-hero, .project-card, .toy-hero, .toy-card) .image-credit {
+	right: 0;
+	bottom: 0;
+	padding: 1.1rem 0.65rem 0.45rem 1rem;
+	font-size: var(--site-text-small);
+	line-height: 1.25rem;
+}
+
+:is(.article-hero, .article-card, .project-hero, .project-card, .toy-hero, .toy-card) .image-credit a::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+}

@@ -29,8 +29,10 @@
 		<meta property="og:description" content="The personal website of Terrance Hah — runner, adventurer and self-taught programmer. Personal articles, projects and small experiments." />
 		<link
 			rel="icon"
-			href="./resources/icons/TH-logo.png"
-			type="image/x-icon" />
+			href="/resources/icons/favicon-48.png"
+			type="image/png" />
+		<link rel="apple-touch-icon" href="/resources/icons/apple-touch-icon-180.png" />
+		<meta name="theme-color" content="#ffffff" />
 		<meta
 			property="og:image"
 			content="https://terrancehah.com/resources/icons/TH-logo.png" />
@@ -181,6 +183,10 @@
              HERO BANNER - Silhouette background image
              ======================================== -->
 			<section id="hero" class="hero-section">
+				<!-- Take the full scroll height before first paint, so nothing below moves when the layers load. -->
+				<script>
+					if (matchMedia("(prefers-reduced-motion: no-preference)").matches) document.getElementById("hero").classList.add("hero-active");
+				</script>
 				<div class="hero-stage">
 				<!-- Background image with overlay -->
 				<div class="hero-bg">
@@ -1044,17 +1050,17 @@
 						window.removeEventListener("resize", scheduleHero);
 						return;
 					}
+					hero.classList.add("hero-active");
+					scene.hidden = false;
+					if (!introStarted) resetTypewriter(intro);
+					renderHero();
+					window.addEventListener("scroll", scheduleHero, { passive: true });
+					window.addEventListener("resize", scheduleHero);
 					try {
 						loading ??= Promise.all(["sky", "ridges-far", "ridges-middle", "ridges-near", "rocks", "hiker"].map(prepareLayer));
 						const layers = await loading;
 						if (!motion.matches) return;
 						if (!scene.childElementCount) scene.append(...layers);
-						if (!hero.classList.contains("hero-active")) resetTypewriter(intro);
-						hero.classList.add("hero-active");
-						scene.hidden = false;
-						renderHero();
-						window.addEventListener("scroll", scheduleHero, { passive: true });
-						window.addEventListener("resize", scheduleHero);
 					} catch {
 						// Keep the responsive photograph visible if any layer fails to load.
 						loading = null;
