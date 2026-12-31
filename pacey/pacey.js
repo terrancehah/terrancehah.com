@@ -2354,7 +2354,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (finishSec) stats.push({ label: tr('Finish time'), value: formatFinishTime(finishSec) });
         const pace = paceFromMs(r.avg_pace_ms);
         if (pace) stats.push({ label: tr('Average pace'), value: `${pace} /km` });
-        if (r.avg_hr) stats.push({ label: tr('Average HR'), value: `${r.avg_hr} bpm` });
+        if (r.avg_hr) stats.push({ label: tr('Average HR'), value: `${Math.round(r.avg_hr)} bpm` });
         if (r.elevation_gain) stats.push({ label: tr('Elevation gain'), value: `${Math.round(r.elevation_gain)} m` });
         return stats;
     }
@@ -7597,7 +7597,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     tag,
                     distance: a.distance || 0,
                     pace: a.avg_pace ? formatPace(a.avg_pace) : '--',
-                    hr: a.avg_hr || null,
+                    hr: Math.round(a.avg_hr) || null,
                 });
             }
         });
@@ -8070,7 +8070,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     <div class="pacey-activity-meta">
                         ${stat(tr('Distance'), a.distance, 'km')}
                         ${stat(tr('Pace'), pace, '/km')}
-                        ${stat(tr('Avg HR'), a.avg_hr || '--', 'bpm')}
+                        ${stat(tr('Avg HR'), Math.round(a.avg_hr) || '--', 'bpm')}
                     </div>
                     <svg class="pacey-activity-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="${preview ? '9 6 15 12 9 18' : '6 9 12 15 18 9'}"/></svg>`;
         const item = `<div class="pacey-activity-item" data-index="${i}" data-activity-id="${escapeHtml(activityId)}">`;
@@ -8094,7 +8094,7 @@ document.addEventListener('DOMContentLoaded', function () {
                         </div>
                         <div class="pacey-activity-detail-item">
                             <span class="pacey-activity-detail-label">${tr('Max HR')}</span>
-                            <span class="pacey-activity-detail-value">${a.max_hr ? a.max_hr + ' bpm' : '--'}</span>
+                            <span class="pacey-activity-detail-value">${a.max_hr ? Math.round(a.max_hr) + ' bpm' : '--'}</span>
                         </div>
                         <div class="pacey-activity-detail-item">
                             <span class="pacey-activity-detail-label">${tr('Cadence')}</span>
@@ -8619,7 +8619,7 @@ document.addEventListener('DOMContentLoaded', function () {
             .filter(a => a.avg_pace && a.avg_pace > 0 && a.avg_hr && a.avg_hr > 0 && a.start_time)
             .map(a => ({
                 pace: (1000 / a.avg_pace) / 60, // m/s → min/km
-                hr: a.avg_hr,
+                hr: Math.round(a.avg_hr),
                 date: parseDate(a.start_time),
                 distance: a.distance || 0,
                 name: a.name || '',
@@ -13054,7 +13054,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 const date = siteLang.isZh && s.start_time
                     ? parseDate(s.start_time).toLocaleDateString(siteLang.locale, { month: 'short', day: 'numeric' })
                     : (s.start_time || '').slice(5, 10);
-                return tr('{date}: {km} km @ {pace}', { date, km: s.distance, pace: siteLang.isZh ? pace.replace('/km', '') : pace }) + (s.avg_hr ? tr(', avg HR {hr}', { hr: s.avg_hr }) : '');
+                return tr('{date}: {km} km @ {pace}', { date, km: s.distance, pace: siteLang.isZh ? pace.replace('/km', '') : pace }) + (s.avg_hr ? tr(', avg HR {hr}', { hr: Math.round(s.avg_hr) }) : '');
             }).join(siteLang.isZh ? '；' : '; ');
             similarText = gap + (similar.length > 1 ? tr('Your recent similar runs: {runs}.', { runs: line }) : tr('Your recent similar run: {runs}.', { runs: line }));
         }

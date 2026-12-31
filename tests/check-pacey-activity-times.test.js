@@ -1,4 +1,4 @@
-/* Offline check of the Duration and Elapsed times on an opened activity, run
+/* Offline check of the times and heart rates on an opened activity, run
    on the real buildActivityItem from pacey.js.
 
    Run:  node --test tests/check-pacey-activity-times.test.js   (from repo root)
@@ -50,4 +50,15 @@ test("a run with no elapsed time shows its duration there", () => {
 test("a list saved before the seconds were shows none, rather than a guess", () => {
 	assert.deepStrictEqual(times({ duration: 42.2, elapsed_duration: 83.8 }), ["42m", "1h 23m"]);
 	assert.deepStrictEqual(times({}), ["--", "--"]);
+});
+
+test("heart rate shows as whole numbers, also from a list saved with decimals", () => {
+	const shown = (activity) => {
+		const html = context.buildActivityItem({ id: 1, name: "Run", distance: 8, avg_pace: 3, ...activity }, 0);
+		return [html.match(/Avg HR<\/span>\s*<span class="pacey-activity-stat-value">([^<]*)/)[1].trim(),
+			html.match(/Max HR<\/span>\s*<span class="pacey-activity-detail-value">([^<]*)</)[1]];
+	};
+	assert.deepStrictEqual(shown({ avg_hr: 160.5183325, max_hr: 185.4 }), ["161", "185 bpm"]);
+	assert.deepStrictEqual(shown({ avg_hr: null, max_hr: null }), ["--", "--"]);
+	assert.deepStrictEqual(shown({}), ["--", "--"]);
 });
