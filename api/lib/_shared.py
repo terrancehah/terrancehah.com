@@ -2440,8 +2440,9 @@ def _slim_activity(a: dict, goal_pace_ms: float = 0) -> dict:
         "duration": round(a.get("duration", 0) / 60, 1),
         "avg_pace": a.get("averageSpeed", 0),
         "max_pace": a.get("maxSpeed"),
-        "avg_hr": a.get("averageHR"),
-        "max_hr": a.get("maxHR"),
+        # Garmin sometimes sends heart rate with a long decimal tail.
+        "avg_hr": round(a.get("averageHR") or 0) or None,
+        "max_hr": round(a.get("maxHR") or 0) or None,
         "calories": a.get("calories"),
         "elevation_gain": round(a.get("elevationGain", 0), 1),
         "training_effect": a.get("aerobicTrainingEffect"),
