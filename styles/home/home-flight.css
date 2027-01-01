@@ -19,18 +19,21 @@ html:not(.is-scrub) .flight { position: relative; margin-top: -1px; }
 .is-scrub .stage { background: #F2F2F0; }
 /* Safari paints the section's own colour under its toolbar: neutral until the mountain opens */
 .is-scrub .opening:not(.is-open) { background: #F2F2F0; }
-.is-scrub .hello, .is-scrub .flight { position: absolute; inset: 0; background: none; }
-.is-scrub .hello { z-index: 4; will-change: transform; }
+/* The browser scrolls the intro and brings the map in under it; the stage is pinned from there on.
+   Moved by script instead, they trail the finger in Safari. 185vh: HELLO in home-opening.js */
+.is-scrub .hello { position: relative; isolation: isolate; height: 185vh; min-height: 0; padding-bottom: 85vh; background: none; }
+/* the orange line as far as the stage's top edge; the map's canvas carries it on */
+.lead-line { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; overflow: hidden; pointer-events: none; }
+.is-scrub .flight { position: absolute; inset: 0; background: none; }
 .is-scrub .words { padding-bottom: 16vh; }
-/* under the first screen, scrolled through on the way down: HELLO in home-opening.js */
-.is-scrub .passage { position: absolute; left: 0; right: 0; top: 100%; height: 85vh; padding-bottom: 0; }
+/* under the first screen, scrolled through on the way down */
+.is-scrub .passage { position: absolute; left: 0; right: 0; top: 100vh; height: 85vh; padding-bottom: 0; }
 .is-scrub .passage .claim { position: absolute; left: var(--gutter); right: calc(var(--gutter) + 1rem); top: 10vh; }
 .is-scrub .passage .claim + .claim { top: 46vh; margin: 0; }
 .is-scrub .flight { z-index: 0; display: flex; flex-direction: column; }
 .is-scrub .flight-map { position: absolute; inset: 0; height: 100%; }
 .is-scrub .flight .intro { display: block; }
-/* below the screen until the script places it, so it never shows over the greeting while the page loads */
-.is-scrub .flight .claim { transform: translateY(100vh); text-shadow: 0 0 3px var(--paper), 0 0 3px var(--paper), 0 0 6px var(--paper); }
+.is-scrub .flight .claim { text-shadow: 0 0 3px var(--paper), 0 0 3px var(--paper), 0 0 6px var(--paper); }
 /* the mountain's sheet opens out of its place on the map */
 .is-scrub .sheet { z-index: 1; visibility: hidden; }
 @media (max-width: 699.98px) {

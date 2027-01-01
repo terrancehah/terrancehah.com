@@ -276,7 +276,10 @@ becomes navy 1s and 0s.
 - The finished project cards pulse one after another (`cd-pulse`) while `home-coding.js` keeps
   `.builds.is-ready` on: all four built, popup not up yet. Pointing at or focusing a card stops it.
 - The opening is 850vh: `HELLO`, `FLIGHT` and `STAND` in `home-opening.js`, then the map.
-  A longer `.passage` needs a larger `HELLO` and a taller `.opening`.
+  The browser itself scrolls the intro (`.hello`) and brings the map in under it; only from there is
+  `.stage` pinned. Never move them by script: in Safari they then trail the finger and look jerky.
+  The orange line is an SVG beside the intro and the map's canvas below it, meeting at the stage's top edge.
+  A longer `.passage` needs a larger `HELLO`, a taller `.hello` (185vh) and a taller `.opening`.
 - The menu is at the very top and in the footer only, never over a section further down.
 - Links that are not on screen yet (project cards, Play OneCraft, Open Pacey) are `opacity: 0`,
   not `visibility: hidden`, so Tab reaches them; the focus handlers then bring their section

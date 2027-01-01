@@ -1,4 +1,4 @@
-// The flight that leads to Kinabalu: the intro scrolls away, a plane crosses a map of Malaysia
+// The flight that leads to Kinabalu: after the intro, a plane crosses a map of Malaysia
 // from KL to Kota Kinabalu, and the map closes in on the spot where the 3D mountain opens.
 // home-opening.js calls draw() on every frame of it, or still() once on a page that does not move.
 (() => {
@@ -41,6 +41,13 @@
 		}
 		const ease = t => t * t * (3 - 2 * t);
 		const began = performance.now();
+		// the orange line beside the intro: in the page, so the browser scrolls it with the words
+		const svg = (name, attrs, parent) => {
+			const node = document.createElementNS('http://www.w3.org/2000/svg', name);
+			for (const key in attrs) node.setAttribute(key, attrs[key]);
+			return parent.appendChild(node);
+		};
+		let lead = null;
 
 		const shape = (pts, t) => {
 			const n = (pts.length - 1) * t;
@@ -178,10 +185,8 @@
 		function draw(o) {
 			const { y, W, H, dpr, hello, length, model, relief } = o;
 			const b = (y - hello) / length;
-			helloBox.style.transform = 'translateY(' + Math.round(-Math.min(y, hello)) + 'px)';
-			helloBox.style.visibility = y < hello ? '' : 'hidden';
+			// how far the stage still is below the top of the screen
 			const off = Math.max(0, hello - y);
-			claim.style.transform = 'translateY(' + off + 'px)';
 			layer.style.visibility = b >= 1 ? 'hidden' : '';
 			const u = ramp(b, 0.68, 1);
 			o.sheet.style.visibility = u > 0 ? 'visible' : 'hidden';
@@ -196,7 +201,7 @@
 			}
 			const small = W < 700;
 			const text = claim.getBoundingClientRect();
-			const textTop = text.top - layer.getBoundingClientRect().top - off;
+			const textTop = text.top - layer.getBoundingClientRect().top;
 			const area = small ? [textTop + text.height + 10, H - o.bar - 16] : [32, textTop - 20];
 			const start = small ? W / 9.5 : Math.min(W * 0.92 / 20.2, (area[1] - area[0]) / 7.1);
 			const t = ease(ramp(b, 0.08, 0.5));
@@ -209,15 +214,13 @@
 			const end = o.scale * model.fit;
 			const z = start * (end / start) ** ease(u);
 			const go = ease(ramp(u, 0, 0.55));
-			const P = [before[0] + (model.x - before[0]) * go, before[1] + (model.y - before[1]) * go + off];
+			const P = [before[0] + (model.x - before[0]) * go, before[1] + (model.y - before[1]) * go];
 			const to = q => [P[0] + (q[0] - peak[0]) * z, P[1] - (q[1] - peak[1]) * z];
 
 			ctx.setTransform(1, 0, 0, 1, 0, 0);
 			ctx.clearRect(0, 0, map.width, map.height);
 			const shown = 1 - ramp(u, 0.45, 0.75);
-			if (off < H && shown > 0) {
-				paint(z, P[0] - peak[0] * z, P[1] + peak[1] * z, dpr, shown);
-			}
+			if (shown > 0) paint(z, P[0] - peak[0] * z, P[1] + peak[1] * z, dpr, shown);
 			ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 			ctx.globalAlpha = 1;
 
@@ -229,13 +232,14 @@
 				range.selectNodeContents(last);
 				const rects = [...range.getClientRects()];
 				const a = rects[rects.length - 1];
-				const box = layer.getBoundingClientRect();
-				const from = [a.right - box.left + 14, a.top - box.top + a.height * 0.58];
+				// both measured from the stage's top edge, which the intro ends at
+				const box = helloBox.getBoundingClientRect();
+				const from = [a.right - box.left + 14, a.top - box.bottom + a.height * 0.58];
 				const early = ramp(performance.now() - began, 1300, 2500);
 				if (early < 1) o.request();
 				// where KL sits before the plane leaves; the line then travels with the map
 				const sight = small ? [103.3, 4.3] : look;
-				const rest = [middle[0] + (KL[0] - sight[0]) * start, middle[1] - (KL[1] - sight[1]) * start + off];
+				const rest = [middle[0] + (KL[0] - sight[0]) * start, middle[1] - (KL[1] - sight[1]) * start];
 				const cubic = (p0, p1, p2, p3) => Array.from({ length: 41 }, (_, i) => {
 					const k = i / 40;
 					const m = 1 - k;
@@ -246,7 +250,7 @@
 				if (small) {
 					// down the right margin, clear of the words, then across to KL
 					const edge = W - 14;
-					const foot = Math.max(from[1] + 60, textTop + text.height + off + 10);
+					const foot = Math.max(from[1] + 60, textTop + text.height + 10);
 					way = cubic(from, [edge, from[1]], [edge, from[1] + 10], [edge, from[1] + 50])
 						.concat(cubic([edge, from[1] + 50], [edge, (from[1] + foot) / 2], [edge, (from[1] + foot) / 2], [edge, foot]).slice(1),
 							cubic([edge, foot], [edge, foot + (rest[1] - foot) * 0.5], [rest[0], rest[1] - (rest[1] - foot) * 0.6], rest).slice(1));
@@ -258,8 +262,8 @@
 						return range.getBoundingClientRect().right;
 					}));
 					const side = Math.min(W - 40, right - box.left + 72);
-					const top = said[0].top - box.top;
-					const foot = said[said.length - 1].bottom - box.top;
+					const top = said[0].top - box.bottom;
+					const foot = said[said.length - 1].bottom - box.bottom;
 					way = cubic(from, [from[0] + (side - from[0]) * 0.8, from[1] + 6], [side, from[1] + (top - from[1]) * 0.25], [side, top])
 						.concat(cubic([side, top], [side, (top + foot) / 2], [side, (top + foot) / 2], [side, foot]).slice(1),
 							cubic([side, foot], [side, foot + (rest[1] - foot) * 0.75], [rest[0], foot + (rest[1] - foot) * 0.35], rest).slice(1));
@@ -270,7 +274,7 @@
 				// drawn a little way at first, to say there is more below
 				ctx.globalAlpha = 1 - ramp(u, 0.2, 0.4);
 				// then its tip keeps to the same height on the screen, whatever the scroll
-				const tip = H * (0.62 + 0.3 * ramp(y, hello * 0.75, hello));
+				const tip = H * (0.62 + 0.3 * ramp(y, hello * 0.75, hello)) - off;
 				let drawn = 0;
 				let gone = 0;
 				for (let i = 1; i < way.length; i++) {
@@ -280,15 +284,24 @@
 					gone += step;
 					if (part < 1) break;
 				}
-				dashed(shape(way, y >= hello ? 1 : drawn / (way.length - 1)));
-				ctx.globalAlpha = ramp(early, 0, 0.15);
-				if (y < hello) {
-					ctx.beginPath();
-					ctx.arc(from[0], from[1], 4.5, 0, Math.PI * 2);
-					ctx.fillStyle = TONE.trail;
-					ctx.fill();
-				}
+				const pts = shape(way, off ? drawn / (way.length - 1) : 1);
+				dashed(pts);
 				ctx.globalAlpha = 1;
+				if (off) {
+					// the same points on both sides of the stage's top edge, so the dashes meet there
+					if (!lead) {
+						const host = svg('svg', { class: 'lead-line', 'aria-hidden': 'true' }, helloBox);
+						lead = {
+							line: svg('path', { fill: 'none', stroke: TONE.trail, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-dasharray': '7 5' }, host),
+							dot: svg('circle', { r: 4.5, fill: TONE.trail }, host)
+						};
+					}
+					const down = box.height;
+					lead.line.setAttribute('d', 'M' + pts.map(q => q[0].toFixed(2) + ' ' + (q[1] + down).toFixed(2)).join('L'));
+					lead.dot.setAttribute('cx', from[0]);
+					lead.dot.setAttribute('cy', from[1] + down);
+					lead.dot.setAttribute('opacity', ramp(early, 0, 0.15));
+				}
 			}
 
 			const line = route.map(to);
@@ -297,10 +310,8 @@
 			const way = bow(KK, peak, 0.05).map(to);
 			if (road > 0) dashed(shape(way, road));
 			const names = 1 - ramp(u, 0, 0.25);
-			if (off < H * 0.7) {
-				spot(kl, 1);
-				name('Kuala Lumpur', kl, small ? 'below' : 'left', names);
-			}
+			spot(kl, 1);
+			name('Kuala Lumpur', kl, small ? 'below' : 'left', names);
 			if (t > 0.97) spot(kk, 1);
 			name('Kota Kinabalu', kk, small ? 'below' : 'corner', ramp(t, 0.9, 1) * names);
 			if (road > 0) {
