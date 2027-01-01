@@ -84,7 +84,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 os.chdir(REPO)
 
 ZH_PAGES_ON = "\nPAGES_ON = True" in open("scripts/build-zh-pages.py").read()
-SKIP_DIRS = {"zh", "dist", "node_modules", ".archive", ".vercel", ".git", "pacey", "biwa-ride"}
+SKIP_DIRS = {"zh", "dist", "node_modules", ".archive", "legacy", ".vercel", ".git", "pacey", "biwa-ride"}
 FAILS = []
 
 

@@ -1,7 +1,7 @@
 # Site design — implementation reference
 
 Factual map of the personal site's shared UI systems as of
-**16 October 2026**. Design intent lives in [`.impeccable.md`](../.impeccable.md);
+**1 January 2027**. Design intent lives in [`.impeccable.md`](../.impeccable.md);
 this file records where each behavior is implemented and how to verify it.
 For product-specific rules see [Pacey](../pacey/PRODUCT.md) +
 [`pacey/.impeccable.md`](../pacey/.impeccable.md) and
@@ -14,7 +14,7 @@ The audience is unrestricted — anyone can visit. The site's character is
 typography- and photography-led: a quiet editorial layout in navy and paper
 tones where photos and handwriting accents carry the personality. This
 document covers the shared header, footer, type scale, motion, image
-pipeline, and the 25 pages that load `js/footer.js`. It does not cover
+pipeline, and the 24 pages that load `js/footer.js`. It does not cover
 Pacey, Biwa, `.archive/` pages, or self-contained playground experiments,
 which keep their own chrome. OneCraft's look is described in
 [`onecraft-design.md`](onecraft-design.md).
@@ -24,21 +24,22 @@ which keep their own chrome. OneCraft's look is described in
 | System                           | Lives in                                                                      | Consumers                                            |
 | -------------------------------- | ----------------------------------------------------------------------------- | ---------------------------------------------------- |
 | Type scale (tokens only)         | `styles/site-typography.css`                                                  | imported by nav/footer/page sheets + linked in heads |
-| Header layout                    | `styles/site-header.css`                                                      | 25 pages, semantic `.site-header` markup             |
+| Header layout                    | `styles/site-header.css`                                                      | 24 pages, semantic `.site-header` markup             |
 | Navigation                       | `styles/site-navigation.css`                                                  | via `site-header.css`                                |
-| Footer + back-to-top             | `js/footer.js`, `styles/site-footer.css`                                      | injected on the 25 footer.js pages                   |
+| Footer + back-to-top             | `js/footer.js`, `styles/site-footer.css`                                      | injected on the 24 footer.js pages                   |
 | Motion (press, page transitions) | `styles/site-motion.css`                                                      | via `site-header.css`                                |
 | Reading progress                 | `js/article-reading.js`, `styles/site-reading-progress.css`                   | 14 article pages + `[data-reading-progress]` opt-ins |
 | Image viewer                     | `js/site-image-viewer.js`, `styles/site-image-viewer.css`                     | 2 photo articles + the syllabus page                 |
 | Listing styles                   | `articles/articles.css`, `projects/projects.css`, `playground/playground.css` | index + listing pages                                |
 | Syllabus planner landing         | `projects/teaching-syllabus-template/teaching-syllabus-template.css`          | `/projects/teaching-syllabus-template`               |
-| Homepage                         | `styles/homepage.css`                                                         | `index.html`                                         |
-| Image pipeline                   | `scripts/optimize-site-images.py`, `resources/optimized/` + `manifest.json`   | markup on the 25 pages                               |
+| Home page                        | `styles/home/`, `js/home/`, `resources/home/`                                 | `index.html` (see Home page)                         |
+| Old home page                    | `styles/homepage.css`                                                         | `legacy/home/index.html`, `zh/index.html` (both off) |
+| Image pipeline                   | `scripts/optimize-site-images.py`, `resources/optimized/` + `manifest.json`   | markup on the 24 pages                               |
 | Public showcase                  | `articles/my-website-style-guide.html` + `articles/website-style-guide.css`   | linked from the articles page                        |
 
 ## Head loading
 
-Each of the 25 pages links the same five shared sheets directly, in this
+Each of the 24 pages links the same five shared sheets directly, in this
 order (parallel download instead of an `@import` waterfall), then the
 page's own utility/legacy/page stylesheets in whatever order that page
 already used — a few legacy pages omit `styles/style.css` entirely and
@@ -90,11 +91,11 @@ override the root font size, so browser zoom keeps working. Roles:
 | `--site-text-page-title`    | article titles                  | clamp ≈ 1.875–2.5rem     |
 | `--site-text-section-title` | subtitles, section titles       | clamp ≈ 1.5–2rem         |
 | `--site-text-brand`         | site name in header             | clamp ≈ 1.5–1.875rem     |
-| `--site-text-display`       | homepage hero                   | clamp ≈ 2.5–4.5rem       |
+| `--site-text-display`       | old home hero                   | clamp ≈ 2.5–4.5rem       |
 | `--site-text-quote`         | pull quotes                     | clamp ≈ 1.5–2.25rem      |
-| `--site-text-chapter-title` | homepage chapter headings       | clamp ≈ 2–3.5rem         |
-| `--site-text-lede`          | homepage intro/transition text  | clamp ≈ 1.25–1.5rem      |
-| `--site-text-tile-title`    | homepage photo-tile titles      | `1.125rem`               |
+| `--site-text-chapter-title` | old home chapter headings      | clamp ≈ 2–3.5rem         |
+| `--site-text-lede`          | old home intro text             | clamp ≈ 1.25–1.5rem      |
+| `--site-text-tile-title`    | old home photo-tile titles      | `1.125rem`               |
 | `--site-leading-body`       | article paragraphs/lists        | `1.7`                    |
 | `--site-leading-heading`    | headings                        | `1.25`                   |
 | `--site-leading-nav`        | nav links                       | `1.5`                    |
@@ -111,7 +112,7 @@ rather than naming faces locally.
 
 ## Header
 
-All 25 pages share one structure:
+All 24 pages share one structure:
 
 ```html
 <header class="site-header">
@@ -128,7 +129,7 @@ All 25 pages share one structure:
 Mobile/tablet is a centered column; at `min-width: 1024px` the inner
 container becomes a three-column grid `minmax(0, 1fr) auto minmax(0, 1fr)`
 — brand left, nav centered, socials right. Social links are ≥44px tap
-targets around 28px icons. The homepage uses the same navy and blue header as every page. At
+targets around 28px icons. At
 `max-width: 639px` the header's social links are hidden and `js/footer.js`
 shows copies in the footer, leaving a two-row phone header.
 
@@ -175,7 +176,7 @@ one transform write per rAF; updates triggered by passive scroll/resize,
 
 ## Motion
 
-`styles/site-motion.css` is shared by all 25 pages:
+`styles/site-motion.css` is shared by all 24 pages:
 
 - **Page transitions** — `@view-transition { navigation: auto }` inside
   `prefers-reduced-motion: no-preference`: cross-document same-origin
@@ -188,23 +189,19 @@ one transform write per rAF; updates triggered by passive scroll/resize,
 - **Touch press** — under `(hover: none), (pointer: coarse)`,
   `:is(article, a).site-pressable:active` scales to `0.985` over 120ms.
   The `:is()` element raises specificity above the pages' `.card:active`
-  rules. Every listing card/hero and homepage `.article-link` tile
+  rules. Every listing card/hero and old home page `.article-link` tile
   carries `site-pressable`. Reduced motion zeroes both properties.
 - **Hover gating** — card lift/shadow/image-zoom rules in the four page
   sheets are wrapped in `(hover: hover) and (pointer: fine) and
 (prefers-reduced-motion: no-preference)` so they never activate on
   touch or under reduced motion. Color-only hovers stay ungated.
-- **Replays** — homepage photos (`.photo-fade`) slide in once, while the
-  typewriter and card reveals replay when scrolling back; that's a
-  homepage choice, not a shared rule. Pacey's landing animations are
-  one-shot by its own system.
-- **Wheel smoothing** — the homepage loads Lenis on fine-pointer devices
-  without reduced motion.
+- **Wheel smoothing** — the home page loads Lenis, which turns itself off for
+  touch and reduced motion.
 - No loading skeletons are implemented — article text renders directly.
 
 ## Images
 
-Markup policy (all 25 pages): the first hero image on each root listing
+Markup policy (all 24 pages): the first hero image on each root listing
 page is `loading="eager" fetchpriority="high" decoding="async"`; every
 other main-content photo is `loading="lazy" decoding="async"`. Header
 social icons and the `handwriting-crossout` ornament get optimized files
@@ -214,8 +211,7 @@ external dimensions are never guessed.
 
 Every shared-header page uses the small icons `resources/icons/favicon-48.png`
 and `apple-touch-icon-180.png` with a white `theme-color`; `TH-logo.png` stays
-as the share image. The homepage hero takes its full 150svh height before its
-layers load, via an inline script beside `#hero`.
+as the share image.
 
 `scripts/optimize-site-images.py` (requires Pillow) generates
 `resources/optimized/` webp derivatives and rewrites `<img>` markup —
@@ -239,15 +235,45 @@ python3 scripts/optimize-site-images.py --check   # verify manifest + refs
 python3 scripts/optimize-site-images.py --write   # regenerate + rewrite markup
 ```
 
+## Home page
+
+One long page that tells why the owner does each thing, in two halves: nature
+(phthalo green) and tech (navy), then neutral grey from the articles on. One
+orange trail runs through every section; `js/home/home-trail.js` draws it and
+turns it black for the neutral part. At the end it joins a green contour that
+becomes navy 1s and 0s.
+
+| Section | Script and sheet (`js/home/`, `styles/home/`) |
+| --- | --- |
+| Base styles, opening 3D Kinabalu, hike | `home-opening.js`, `home.css` |
+| TNBYY camphike | `home-tnbyy.*` |
+| Map turning into 1s and 0s, closing line | `home-bridge.js` |
+| EdTech canvas | `home-edtech.*` |
+| Coding, then the OneCraft popup over it | `home-coding.*`, `home-onecraft.*` |
+| Pacey | `home-pacey.*` |
+| Conquer. Connect. | `home-story.js`, `home-trail.js` |
+
+- The sheets describe the finished, still page. Motion applies only under
+  `html.is-scrub`, which an inline script sets before first paint when motion is
+  allowed and the window is at least 521px high.
+- Sections tell the trail where things are through inline properties such as
+  `--after-peak`, `--bulb-x` and `--caret-y`, and through the events
+  `onecraft:thrown`, `onecraft:back`, `onecraft:pencil` and `closing:contour`.
+- The coding stretch and the popup share one pinned scroll (`.code-run`,
+  608svh); Pacey waits underneath it (`.pacey.is-behind`). Change those lengths
+  together.
+- Chinese is off for this page. Its stored translations belong to the old page.
+
 ## Verification
 
 All checks are static/offline — no server, no Lighthouse, no rendering
 claims:
 
 ```bash
+python3 tests/check-home-page.py          # home page files, links, photo sizes
 python3 tests/check-site-images.py        # manifest integrity + markup refs
 python3 tests/check-site-loading.py       # eager/lazy policy + transitions CSS
-python3 tests/check-site-header.py        # shared header structure, 25 pages
+python3 tests/check-site-header.py        # shared header structure, 24 pages
 python3 tests/check-site-typography.py    # token usage + coverage
 python3 tests/check-article-reading.py    # progress-bar wiring + press classes
 node tests/article-reading.test.js        # progress math, mocked DOM

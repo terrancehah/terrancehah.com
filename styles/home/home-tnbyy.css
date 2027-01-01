@@ -1,0 +1,62 @@
+/* TNBYY camphike. Static by default; pinned when .is-scrub and the map has loaded. */
+.jungle { padding: 0; background: var(--paper); color: var(--night-text); }
+.trek-head { padding: clamp(4rem, 12vh, 8rem) var(--gutter) 1.5rem; }
+.trek-head .lede { color: var(--leaf); font-size: clamp(1.5rem, 3vw, 2.25rem); line-height: 1.3; margin: 0.75rem 0 0; }
+.trek-day { display: none; }
+.jungle-map { display: block; width: 100%; height: 70vh; height: 70svh; }
+.trek-window { padding: 0 var(--gutter) clamp(4rem, 12vh, 8rem); }
+.days { list-style: none; margin: 0 auto; padding: 0; max-width: 40rem; }
+.days li { padding: 1.25rem 0; }
+.days figure { margin: 0; }
+.days img { width: 100%; height: auto; aspect-ratio: var(--ar); object-fit: cover; }
+.days .tall img { width: min(100%, 22rem); }
+.days figcaption { margin-top: 0.5rem; color: var(--leaf); }
+.days h3 { margin: 2rem 0 0; font-weight: 400; font-size: 1.75rem; }
+.days h3 span { color: var(--leaf); margin-left: 0.75rem; }
+.days .felt { margin-top: 0.25rem; }
+
+.is-scrub .jungle.is-ready .trek { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden; }
+.is-scrub .jungle.is-ready .jungle-map { position: absolute; inset: 0; height: 100%; }
+.is-scrub .jungle.is-ready .trek-head { position: absolute; z-index: 2; left: 0; top: 0; padding: clamp(1.5rem, 6vh, 4rem) var(--gutter) 0; pointer-events: none; text-shadow: 0 0 10px var(--paper), 0 0 3px var(--paper); }
+.is-scrub .jungle.is-ready .trek-day { display: block; margin-top: 1.5rem; }
+.trek-count { display: flex; align-items: center; gap: 0.25em; margin: 0; font-size: clamp(3.5rem, 8vw, 6.5rem); line-height: 1; }
+.trek-reel { display: block; height: 1em; overflow: hidden; color: var(--trail); min-width: 0.65em; font-variant-numeric: tabular-nums; }
+.trek-reel > span { display: block; transition: transform 0.7s cubic-bezier(0.25, 0.6, 0.2, 1); }
+.trek-reel > span > span { display: block; height: 1em; }
+.trek-ticks { display: flex; gap: 0.5rem; margin: 0.75rem 0 0; padding: 0; list-style: none; font: 400 0.875rem/1.4 var(--mono); }
+.trek-ticks li { min-width: 4.75rem; padding-top: 0.5rem; border-top: 3px solid var(--contour); color: var(--night-muted); transition: border-color 0.3s 0.4s, color 0.3s 0.4s; }
+.trek-ticks li.is-on { border-color: var(--trail); color: #fff; }
+
+.is-scrub .jungle.is-ready .trek-window { position: absolute; z-index: 1; top: 0; bottom: 0; right: 0; width: min(44%, 36rem); padding: 0 var(--gutter) 0 0; overflow: clip; }
+.is-scrub .jungle.is-ready .days { position: relative; max-width: none; will-change: transform; }
+.is-scrub .jungle.is-ready .days li { padding: 0 0 11svh; }
+.is-scrub .jungle.is-ready .days .shot { width: var(--w, 100%); margin-left: var(--x, 0); }
+.is-scrub .jungle.is-ready .days img { display: block; }
+/* the exact size is known before a photo loads: its shape, and a height limit turned into a width */
+.is-scrub .jungle.is-ready .days .tall img { width: min(100%, 52vh * var(--ar)); width: min(100%, 52svh * var(--ar)); }
+.is-scrub .jungle.is-ready .days-end { padding: 0; transition: opacity 0.3s; }
+.is-scrub .jungle.is-ready .days li:nth-last-child(2) { padding-bottom: 2svh; }
+.is-scrub .jungle.is-ready .days figcaption { text-shadow: 0 0 8px var(--paper), 0 0 3px var(--paper); }
+/* day headings stay for screen readers; the counter shows them to everyone else */
+.is-scrub .jungle.is-ready .days .day-head { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* the bridge starts on the same flat map, laid exactly over the end of the camphike */
+.is-scrub .bridge { height: 320vh; }
+.is-scrub .jungle.is-ready + .bridge { position: relative; z-index: 2; margin-top: -112vh; margin-top: -112svh; }
+.is-scrub .jungle.is-ready + .bridge:not(.is-live) { visibility: hidden; }
+
+@media (max-width: 43.74rem) {
+	.is-scrub .jungle.is-ready .trek-head { right: 0; padding-top: 1rem; }
+	.is-scrub .jungle.is-ready .trek-head h2 { font-size: 2rem; }
+	.is-scrub .jungle.is-ready .trek-head .lede { font-size: 1.125rem; margin-top: 0.25rem; }
+	.is-scrub .jungle.is-ready .trek-day { display: flex; align-items: flex-end; justify-content: space-between; gap: 0.75rem; margin-top: 0.5rem; }
+	.is-scrub .jungle.is-ready .trek-count { font-size: 2.75rem; }
+	.is-scrub .jungle.is-ready .trek-ticks { margin: 0 0 0.25rem; gap: 0.35rem; font-size: 13px; }
+	.is-scrub .jungle.is-ready .trek-ticks li { min-width: 3.5rem; }
+	/* photos keep to the lower part and fade in at its upper edge */
+	.is-scrub .jungle.is-ready .trek-window { top: 54%; left: 0; width: auto; padding: 0 var(--gutter); -webkit-mask-image: linear-gradient(transparent, #000 2rem); mask-image: linear-gradient(transparent, #000 2rem); }
+	.is-scrub .jungle.is-ready .days li { padding-bottom: 7svh; }
+	.is-scrub .jungle.is-ready .days .shot { width: var(--pw, 86%); margin-left: var(--px, 0); }
+	.is-scrub .jungle.is-ready .days .shot img { width: min(100%, 32vh * var(--ar)); width: min(100%, 32svh * var(--ar)); }
+	.is-scrub .jungle.is-ready .days li:nth-last-child(2) { padding-bottom: 1svh; }
+}

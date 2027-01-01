@@ -1,0 +1,14 @@
+/* One orange trail down the whole page; home-trail.js draws it, one piece per section. */
+.trail { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.trail path { stroke: var(--trail-dark); stroke-width: 2; }
+.trail .t-dash { stroke-dasharray: 7 6; }
+.trail .t-pad { fill: var(--navy); }
+.trail.is-neutral .t-pad { fill: #F2F2F0; stroke: #1F1F1E; }
+.trail circle { stroke: var(--trail-dark); stroke-width: 2; fill: var(--paper); }
+.trail.is-neutral circle { stroke: #1F1F1E; fill: #F2F2F0; }
+
+/* Pacey's own underline turns orange, so the pencil line flows straight into it */
+.pacey h2 .pm-underline path { stroke: var(--trail-dark); }
+
+/* the travelled part of the climb */
+.profile .trail path.t-climb { stroke-width: 2.25; }

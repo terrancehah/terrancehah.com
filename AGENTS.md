@@ -53,6 +53,10 @@ Do not treat Pacey's users, colours or dark theme as the whole site's design.
 - The public style-guide article is a visual specimen sheet. Reuse real shared component rules in previews; do not replace the showcase with long-form prose.
 - Run the relevant offline checks listed in `docs/site-design.md`. Static tests do not establish rendered layout, Core Web Vitals or real-device behaviour.
 
+### Home Page
+
+`index.html` has its own look and its own files: `styles/home/`, `js/home/` and `resources/home/` (map data and the sunrise photo). It does not use the shared header, footer or type scale. Read "Home page" in `docs/site-design.md` before changing it. The page before 1 January 2027 is kept, unpublished, in `legacy/home/`.
+
 ### Project-Specific Design
 
 OneCraft (`playground/onecraft*`) has its own look: read `docs/onecraft-design.md` before changing its UI. Its ink rubber stamps must not be restyled without the user's approval.

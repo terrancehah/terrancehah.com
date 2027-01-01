@@ -1,0 +1,117 @@
+/* Pacey: sheets of paper on the navy desk, everything on them in pencil and handwriting.
+   This is the finished, still picture; home-pacey.js writes and draws it. */
+.pacey { padding: clamp(4rem, 12vh, 8rem) var(--gutter); overflow: clip; text-align: center; }
+.pacey.is-behind { position: relative; z-index: 2; margin-top: -153vh; margin-top: -153svh; background: var(--navy); }
+.is-scrub .pacey.is-behind { padding-top: 0; }
+.pacey.is-behind.pm-away { visibility: hidden; }
+
+.pacey .pm-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.pacey .pm-word { display: inline-block; white-space: nowrap; }
+.pacey .pm-ch { display: inline-block; }
+
+.pacey .pm-head { min-width: 0; }
+.pacey h2 { position: relative; width: fit-content; margin: 0 auto 0.5rem; padding: 0 0.25rem 0.9rem; font: 700 clamp(3rem, min(13vw, 10vh), 6rem)/1 Caveat, cursive; }
+.pacey .pm-underline { position: absolute; left: 0; bottom: 0; width: 100%; height: 0.9rem; overflow: visible; }
+.pacey .pm-underline path { fill: none; stroke: var(--trail-dark, #FF8A3D); stroke-width: 4.5; stroke-linecap: round; }
+.pacey .pm-head > p { margin: 0 0 0.25rem; font: 500 1.5rem/1.2 Caveat, cursive; }
+.pacey .pm-links { display: flex; justify-content: center; }
+.pacey .pm-links a { position: relative; display: inline-flex; align-items: center; min-height: 44px; font: 700 1.75rem/1 Caveat, cursive; text-decoration: none; }
+.pacey .pm-link-line { position: absolute; left: 0; bottom: 4px; width: 100%; height: 9px; overflow: visible; }
+.pacey .pm-link-line path { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; vector-effect: none; }
+.pacey .pm-cap { max-width: 34rem; margin: 10px 0 0; font: 500 1.5rem/1.2 Caveat, cursive; color: #1d3557; text-align: left; }
+.pacey .pm-head > .pm-cap-side { display: none; }
+
+.pacey .pm-step { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; width: 100%; max-width: 44rem; margin: 0 auto; }
+.pacey .pm-charts { max-width: 72rem; margin: 0 auto; }
+.pacey .pm-track { min-width: 0; padding: 16px 0; }
+.pacey .pm-hold { position: relative; display: flex; flex-direction: column; justify-content: center; }
+.pacey .pm-desk { display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 38rem; margin: 0 auto; }
+
+/* held on screen while it is written; the script only holds what fits */
+.is-scrub .pacey { padding-top: 2rem; padding-bottom: 2rem; }
+.is-scrub .pacey .pm-track.is-held { padding: 0; height: 170vh; height: 170svh; }
+.is-scrub .pacey .pm-track-radar.is-held { height: 240vh; height: 240svh; }
+.is-scrub .pacey .pm-one .pm-track.is-held { height: 220vh; height: 220svh; }
+.is-scrub .pacey .is-held > .pm-hold { position: sticky; top: 0; height: 100vh; height: 100svh; }
+.pacey .pm-one .pm-track + .pm-track { display: none; }
+
+/* the heading stays: a strip that sticks for the whole section, navy once the heading is small */
+.pacey .pm-title { position: sticky; top: 0; z-index: 6; height: 0; text-align: left; }
+.pacey .pm-title::before { content: ""; position: absolute; top: 0; left: calc(-1 * var(--gutter)); right: calc(-1 * var(--gutter)); height: 56px; background: var(--navy); opacity: var(--pm-u, 0); }
+.pacey .pm-title h2 { position: absolute; left: 0; top: 0; margin: 0; white-space: nowrap; transform-origin: 0 0; }
+.pacey .pm-slot { margin: 0 auto 0.5rem; }
+.pacey.pm-kept .pm-charts .pm-hold { box-sizing: border-box; padding-top: 56px; }
+/* phones: only the radar is held; the charts follow close behind it, so part of the last card stays in view */
+@media (max-width: 699.98px) {
+	.is-scrub .pacey .pm-track-radar.is-held { height: 190vh; height: 190svh; }
+	.pacey.pm-kept .pm-charts .pm-hold { padding-top: 0; }
+	.pacey .pm-track-chart { padding: 10px 0; }
+}
+
+/* sheets: a straight edge, a neat pencilled border, tape or a pin */
+.pacey .pm-card { position: relative; isolation: isolate; min-width: 0; color: #1d3557; padding: 20px; }
+.pacey .pm-paper { position: absolute; inset: 0; z-index: -1; }
+.pacey .pm-paper::before { content: ""; position: absolute; inset: 0; border-radius: 4px; box-shadow: 0 5px 9px rgb(0 0 0 / 0.32), 0 20px 40px rgb(0 0 0 / 0.3); }
+.pacey .pm-paper i { position: relative; display: block; width: 100%; height: 100%; border-radius: 4px; background: #fbfaf4; }
+.pacey .pm-frame { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.pacey .pm-tape { position: absolute; top: -11px; left: 50%; width: 92px; height: 24px; margin-left: -46px; transform: rotate(-3deg); background: rgb(236 222 170 / 0.72); box-shadow: 0 1px 2px rgb(0 0 0 / 0.18); }
+.pacey .pm-pin { position: absolute; top: 3px; left: 50%; width: 16px; height: 16px; margin-left: -8px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #ef8a7e, #a93627 70%); box-shadow: 1px 3px 3px rgb(0 0 0 / 0.4); }
+.pacey .pm-radar-card { transform: rotate(-0.6deg); }
+.pacey .pm-mileage-card { transform: rotate(-1.6deg); width: 98%; }
+.pacey .pm-pace-card { transform: rotate(2.4deg); width: 84%; align-self: flex-end; margin-right: 1%; }
+.pacey .pm-card h3 { margin: 0 0 0.5rem; font: 700 2rem/1.1 Caveat, cursive; text-align: left; }
+
+.pacey .pm-radar { position: relative; min-height: 18rem; }
+.pacey .pm-plot { position: relative; height: 17rem; }
+.pacey .pm-sketch { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; z-index: 1; pointer-events: none; }
+.pacey .pm-sketch path, .pacey .pm-frame path, .pacey .pm-arrow path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.pacey .pm-label { position: absolute; font: 700 clamp(0.875rem, 2.4vw, 1.125rem)/1.2 "Fuzzy Bubbles", cursive; text-align: center; white-space: nowrap; }
+.pacey .pm-note { position: absolute; top: 0; right: 0; margin: 0; font: 700 22px/1 Caveat, cursive; text-align: left; white-space: nowrap; color: #b8402f; transform: rotate(-3deg); }
+.pacey .pm-tick { position: absolute; font: 400 13px/1.2 "Fuzzy Bubbles", cursive; color: #56616d; text-align: center; white-space: nowrap; transform: translateX(-50%); }
+.pacey .pm-tick.is-side { transform: translateX(-100%); }
+.pacey .pm-tick.is-unit { transform: none; }
+.pacey .pm-tick.is-race { font-weight: 700; color: #2f6a40; }
+.pacey .pm-tick.is-peak { font-weight: 700; color: #b8402f; }
+
+/* notes in the margin, in pale ink on the navy */
+.pacey .pm-margin { position: relative; margin: 0; font: 500 1.5rem/1.2 Caveat, cursive; color: #e9eef8; text-align: left; }
+.pacey .pm-margin-mile { padding: 30px 0 0; }
+.pacey .pm-margin-pace { max-width: 22rem; padding: 0 0 32px; }
+.pacey .pm-arrow { position: absolute; width: 36px; height: 29px; overflow: visible; }
+.pacey .pm-arrow.is-up { left: 24px; top: -2px; }
+.pacey .pm-arrow.is-down { right: 30%; bottom: 0; }
+.pacey .pm-arrow.is-left { left: -6px; top: 4px; }
+
+/* the orange pencil that drops out of the thrown window; it lives above the whole page */
+.pm-dropped { position: fixed; left: 0; top: 0; width: 1px; height: 1px; z-index: 1000; pointer-events: none; transform-origin: 0 0; filter: drop-shadow(3px 5px 3px rgb(0 0 0 / 0.35)); }
+
+/* the pencil, and what the rubber leaves behind */
+.pacey .pm-pencil { position: absolute; left: 0; top: 0; width: 1px; height: 1px; z-index: 5; opacity: 0; pointer-events: none; filter: drop-shadow(2px 3px 2px rgb(0 0 0 / 0.35)); }
+.pacey .pm-pencil svg { overflow: visible; }
+.pacey .pm-smudge { position: absolute; z-index: 4; width: 22%; height: 9%; border-radius: 50%; opacity: 0; pointer-events: none; transform: rotate(-12deg); background: radial-gradient(closest-side, rgb(140 146 158 / 0.22), rgb(140 146 158 / 0)); }
+.pacey .pm-noscript { margin: 0; padding: 4rem 0 0; }
+
+@media (min-width: 48rem) {
+	.pacey .pm-card { padding: 28px; }
+	.pacey .pm-head > p, .pacey .pm-cap, .pacey .pm-margin { font-size: 1.75rem; }
+	.pacey .pm-note { font-size: 28px; }
+	.pacey .pm-pace-card { width: 74%; }
+}
+/* a loose desk: one big sheet upper left, a smaller taller one lower right */
+@media (min-width: 64rem) {
+	.pacey .pm-desk.pm-collage { display: grid; grid-template-columns: minmax(0, 62fr) minmax(0, 38fr); grid-template-areas: "mile saymile" "mile pace" "mile saypace"; grid-template-rows: auto auto auto; column-gap: 0; row-gap: 6px; max-width: 72rem; }
+	.pacey .pm-collage .pm-mileage-card { grid-area: mile; align-self: center; width: auto; margin-bottom: 4rem; padding-right: 36px; transform: rotate(-2deg); }
+	.pacey .pm-collage .pm-pace-card { grid-area: pace; z-index: 2; width: auto; margin: 0 0 0 -18px; align-self: start; transform: rotate(3deg); }
+	.pacey .pm-collage .pm-margin-mile { grid-area: saymile; align-self: end; padding: 0 0 8px 44px; }
+	.pacey .pm-collage .pm-margin-pace { grid-area: saypace; max-width: none; padding: 30px 0 0 8px; }
+	.pacey .pm-collage .pm-margin-pace .pm-arrow { left: 40px; top: -2px; }
+}
+/* wide and low: the words beside the radar, so the radar can be big */
+@media (min-width: 60rem) and (min-aspect-ratio: 5 / 4) {
+	.pacey .pm-step { grid-template-columns: minmax(0, 1fr) minmax(0, 40rem); align-items: center; column-gap: 3rem; max-width: 72rem; }
+	.pacey .pm-head { text-align: left; }
+	.pacey h2, .pacey .pm-slot { margin-left: 0; }
+	.pacey .pm-links { justify-content: flex-start; }
+	.pacey .pm-head > .pm-cap-side { display: block; margin-top: 1rem; color: inherit; }
+	.pacey .pm-radar-card .pm-cap { display: none; }
+}

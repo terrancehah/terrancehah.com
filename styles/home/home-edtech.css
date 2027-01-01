@@ -1,0 +1,117 @@
+/* Education: chalk notes on a navy board organise themselves into the canvas.
+   Base (no JS, reduced motion) is the static board; everything pinned is under .is-chalk. */
+/* one sentence: the second half is written in after the first, which stays */
+.education .chalk-say { margin: 2rem 0 0; text-align: center; font-size: clamp(1.25rem, 2.4vw, 1.875rem); line-height: 1.25; }
+.education .say-a { display: inline-block; white-space: nowrap; }
+.education .say-b { display: inline-block; position: relative; white-space: nowrap; font-family: var(--hand); font-weight: 500; font-size: 1.5em; line-height: 1.05; color: #FF8A3D; }
+.education .chalk-layer, .education .chalk-dust, .education .card-ring { display: none; }
+.education .chalk-ember { position: absolute; left: 0; top: 0; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: radial-gradient(#FFD9B8 20%, #FF8A3D 60%); box-shadow: 0 0 12px 4px rgb(255 138 61 / 0.5); }
+
+/* the board reads like the real canvas: Lato, one line per card, every card the same height */
+.education .board { font-family: Lato, system-ui, sans-serif; }
+.education .board-columns { align-items: start; }
+.education .board-column { gap: 8px; padding: 10px; }
+.education .board-stage { font-weight: 700; font-size: 1.25rem; line-height: 1.4; }
+.education .board-card { display: flex; align-items: center; height: 44px; padding: 0 12px; font-weight: 500; font-size: 15px; line-height: 1.2; white-space: nowrap; }
+@media (max-width: 413.98px) { .education .board-card { padding: 0 8px; } }
+@media (max-width: 374.98px) { .education .board-card { font-size: 14px; } }
+@media (max-width: 359.98px) { .education .board-card { padding: 0 6px; font-size: 13.5px; } }
+@media (min-width: 64rem) {
+	.education .board-columns { --between: 12px; }
+	.education .board-column { padding: 12px; }
+	.education .board-stage { font-size: 1.375rem; }
+	.education .board-card { height: 48px; font-size: 1rem; }
+}
+@media (min-width: 90rem) { .education .board-card { font-size: 1.125rem; } }
+.is-scrub .education.is-chalk .chalk-track { height: 340vh; margin: 2rem calc(-1 * var(--gutter)) 0; }
+.is-scrub .education.is-chalk .chalk-stage { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden; background: var(--navy); }
+/* wiped smears left on the blackboard */
+.is-scrub .education.is-chalk .chalk-stage::before { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: var(--smear, 1); background:
+	radial-gradient(42% 11% at 24% 30%, rgb(230 236 248 / 0.05), transparent 70%),
+	radial-gradient(34% 8% at 71% 58%, rgb(230 236 248 / 0.045), transparent 70%),
+	radial-gradient(48% 9% at 46% 82%, rgb(230 236 248 / 0.035), transparent 70%),
+	radial-gradient(22% 14% at 84% 20%, rgb(230 236 248 / 0.035), transparent 70%); }
+.is-scrub .education.is-chalk .chalk-inner { position: relative; z-index: 1; display: flex; flex-direction: column; height: 100%; padding: 0.75rem var(--gutter); }
+.is-scrub .education.is-chalk .chalk-say { margin: 0; }
+.is-scrub .education.is-chalk .chalk-inner > .board { position: relative; isolation: isolate; margin: auto 0 0; flex: none; background: none; border-color: transparent; }
+.is-scrub .education.is-chalk .chalk-inner > .board::before { content: ""; position: absolute; z-index: -1; inset: -1px; border: 1px solid var(--digit-dim); border-radius: 12px; opacity: var(--frame, 0); background: radial-gradient(rgb(143 176 232 / 0.16) 1px, transparent 1px) 0 0 / 20px 20px #09132B; }
+.is-scrub .education.is-chalk .chalk-inner > .board:hover::before { border-color: var(--digit); }
+.is-scrub .education.is-chalk .chalk-foot { flex: none; margin-bottom: auto; padding-top: clamp(0.5rem, 2vh, 1.25rem); text-align: center; }
+.is-scrub .education.is-chalk .chalk-foot p { margin: 0; }
+
+/* each card's border draws round it as its note lands */
+.is-scrub .education.is-chalk .chalk-inner .board-card { position: relative; border-color: transparent; }
+.is-scrub .education.is-chalk .chalk-inner .card-ring { display: block; position: absolute; left: -1px; top: -1px; pointer-events: none; }
+.is-scrub .education.is-chalk .card-ring rect { fill: none; stroke: var(--digit-dim); stroke-width: 1; stroke-dasharray: 1 1; }
+
+/* phones and tablets: 2 by 2, inside the page gutters */
+@media (max-width: 63.99rem) {
+	.is-scrub .education.is-chalk .chalk-inner .board { width: 100%; max-width: 36rem; align-self: center; padding: 0.375rem; }
+	.is-scrub .education.is-chalk .chalk-inner .board-columns { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 10px; }
+	.is-scrub .education.is-chalk .chalk-inner .arrow-down { display: none; }
+	.is-scrub .education.is-chalk .chalk-inner .board-card { height: clamp(40px, 5.2vh, 44px); }
+}
+/* phones: one frame round the whole canvas, none round each column, so each word gets its full line */
+@media (max-width: 39.99rem) {
+	.is-scrub .education.is-chalk .chalk-inner .board { padding: 10px 8px; }
+	.is-scrub .education.is-chalk .chalk-inner .board-column { padding: 0; background: none; border: 0; }
+	.is-scrub .education.is-chalk .chalk-inner .board-stage { font-size: 1.125rem; }
+}
+@media (max-width: 359.98px) {
+	.is-scrub .education.is-chalk .chalk-inner { padding-inline: 12px; }
+	.is-scrub .education.is-chalk .chalk-inner .board-columns { column-gap: 8px; }
+}
+
+@media (max-width: 374.98px) { .is-scrub .education.is-chalk .chalk-inner .board-card { padding: 0 6px; font-size: 13px; } }
+
+/* short windows: close everything up */
+.is-scrub .education.is-chalk.is-tight .chalk-inner { padding-block: 0.375rem; }
+.is-scrub .education.is-chalk.is-tight .chalk-say { font-size: 1.25rem; }
+.is-scrub .education.is-chalk.is-tight .chalk-inner .board-columns { row-gap: 6px; }
+.is-scrub .education.is-chalk.is-tight .chalk-inner .board-column { gap: 6px; }
+.is-scrub .education.is-chalk.is-tight .chalk-inner .board-card { height: 34px; }
+.is-scrub .education.is-chalk.is-tight .chalk-inner .board-return { height: 1.5rem; }
+@media (min-width: 64rem) {
+	.is-scrub .education.is-chalk.is-tight .chalk-inner .board-column { padding: 8px; }
+	.is-scrub .education.is-chalk.is-tight .chalk-inner .board-card { height: 40px; }
+}
+
+.is-scrub .education.is-chalk .chalk-dust { display: block; position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.is-scrub .education.is-chalk .chalk-layer { display: block; position: absolute; z-index: 2; inset: 0; pointer-events: none; }
+.education .chalk-note { position: absolute; left: 0; top: 0; width: max-content; font-family: var(--hand); font-weight: 500; line-height: 1.05; text-align: center; white-space: pre; color: var(--navy-text); text-shadow: 0 0 1px rgb(230 236 248 / 0.55); will-change: transform, opacity; }
+
+/* the sketches: one chalk stroke for doodles, clouds and the bulb */
+.education .chalk-art, .education .chalk-bulb { position: absolute; left: 0; top: 0; color: var(--navy-text); will-change: transform, opacity; }
+.education .chalk-art svg, .education .chalk-bulb svg { overflow: visible; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
+.education .chalk-art svg { position: absolute; }
+.education .chalk-holder { left: 0; top: 0; width: 100%; height: 100%; stroke-width: 1.7; }
+.education .chalk-bulb svg { overflow: visible; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
+.education .chalk-art svg { position: absolute; }
+.education .chalk-holder { left: 0; top: 0; width: 100%; height: 100%; stroke-width: 1.7; }
+.education .chalk-rays { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; fill: none; stroke: #FFF0BF; stroke-width: 2.4; stroke-linecap: round; }
+.education .chalk-bulb svg { width: 100%; height: 100%; stroke: #FFE08A; stroke-width: 2.4; }
+.education .chalk-bulb .bulb-fill { fill: #FFEDA8; stroke: none; opacity: 0; }
+
+/* the section's heading stays in the frame for the whole stage */
+.is-scrub .education.is-chalk { padding-top: 0; }
+.is-scrub .education.is-chalk.head-out { padding-top: clamp(4rem, 12vh, 8rem); }
+.is-scrub .education.is-chalk:not(.head-out) .chalk-track { margin-top: 0; }
+.is-scrub .education.is-chalk .chalk-inner .chalk-head { flex: none; text-align: center; }
+.is-scrub .education.is-chalk .chalk-inner .chalk-head h2 { font-size: clamp(1.5rem, 3.4vw, 2.75rem); line-height: 1.15; }
+.is-scrub .education.is-chalk .chalk-inner .chalk-head .lead { max-width: none; margin: 0.25rem 0 0.75rem; font-size: clamp(1.0625rem, 1.8vw, 1.5rem); line-height: 1.3; }
+.is-scrub .education.is-chalk.is-tight .chalk-inner .chalk-head h2 { font-size: 1.375rem; }
+.is-scrub .education.is-chalk.is-tight .chalk-inner .chalk-head .lead { margin: 0.125rem 0 0.375rem; font-size: 1rem; }
+
+/* room to breathe: above the heading, and before the sentence that starts the next thought */
+.is-scrub .education.is-chalk:not(.head-out) .chalk-inner { padding-top: 2rem; }
+.is-scrub .education.is-chalk .chalk-inner .chalk-head .lead { margin-bottom: 3rem; }
+.is-scrub .education.is-chalk .chalk-say { font-size: 2.125rem; }
+.is-scrub .education.is-chalk.is-tight .chalk-inner .chalk-head .lead { margin-bottom: 2.5rem; }
+@media (max-width: 63.99rem) {
+	.is-scrub .education.is-chalk .chalk-say { font-size: 1.5rem; }
+}
+@media (max-width: 39.99rem) {
+	.is-scrub .education.is-chalk .chalk-say, .is-scrub .education.is-chalk.is-tight .chalk-say { font-size: 1.25rem; }
+	.is-scrub .education.is-chalk .chalk-inner .chalk-head .lead,
+	.is-scrub .education.is-chalk.is-tight .chalk-inner .chalk-head .lead { margin-bottom: 1.5rem; font-size: 1rem; }
+}

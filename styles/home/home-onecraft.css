@@ -1,0 +1,138 @@
+/* OneCraft: a program window holding a comic page. The base rules are the
+   finished window standing in the page; .is-scrub .plate.oc-live makes it the popup. */
+
+section.plate {
+	--oc-ink: #1b140f;
+	--oc-paper: #f1e6cf;
+	--oc-sheet: #f8f0de;
+	--oc-red: #b53a22;
+	--oc-cream: #fff6e6;
+	--oc-title: "IM Fell English SC", Georgia, serif;
+	--oc-shout: "Fuzzy Bubbles", "Comic Sans MS", cursive;
+	position: relative;
+	overflow-x: clip;
+	padding: clamp(4rem, 12vh, 8rem) var(--gutter);
+	background: #101F42;
+	color: #E6ECF8;
+}
+
+.plate .oc-stage { width: 100%; max-width: 62rem; margin: 0 auto; }
+.plate .oc-scrim, .plate .oc-loader { display: none; }
+/* the program window: cream edge, heavy unsteady ink frame, no pretend buttons */
+.plate .oc-window {
+	display: flex;
+	flex-direction: column;
+	background: var(--oc-paper);
+	color: var(--oc-ink);
+	border: 5px solid var(--oc-ink);
+	border-radius: 18px 12px 20px 10px / 11px 19px 12px 17px;
+	box-shadow: 0 0 0 7px var(--oc-paper), 10px 12px 0 7px #081127;
+}
+.plate .oc-bar { flex: none; padding: 0.4rem 1rem; background: var(--oc-sheet); border-bottom: 4px solid var(--oc-ink); border-radius: 12px 8px 0 0; text-align: center; }
+.plate .oc-title { margin: 0; font-size: clamp(1.5rem, 3vw, 2.25rem); line-height: 1.15; }
+.plate .oc-foot { flex: none; display: flex; justify-content: center; padding: 0.6rem 1rem 0.75rem; border-top: 4px solid var(--oc-ink); }
+.plate .oc-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.plate .oc-panel { position: relative; width: 100%; height: clamp(26rem, 58vw, 36rem); min-height: 0; }
+.plate .oc-canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; max-width: none; pointer-events: none; }
+
+.plate .oc-caps { position: absolute; z-index: 2; left: 4%; right: 4%; top: 24px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.5rem; pointer-events: none; }
+.plate .oc-cap { position: relative; display: flex; justify-content: center; align-items: center; margin: 0; }
+.plate .oc-cap span {
+	position: relative;
+	padding: 0.3rem 0.75rem;
+	background: var(--oc-sheet);
+	color: var(--oc-ink);
+	border: 3px solid var(--oc-ink);
+	border-radius: 8px 16px 7px 13px / 15px 8px 14px 9px;
+	box-shadow: 4px 4px 0 var(--oc-ink);
+	font: 700 clamp(1.125rem, 2vw, 1.75rem)/1.2 var(--oc-shout);
+	white-space: nowrap;
+}
+.plate .oc-cap.oc-now span { color: var(--oc-red); }
+/* speed lines that flash behind a caption as it lands */
+.plate .oc-cap::before {
+	content: "";
+	position: absolute;
+	left: -4%;
+	right: -4%;
+	top: -1.75rem;
+	bottom: -1.75rem;
+	background: repeating-conic-gradient(var(--oc-ink) 0 3deg, transparent 3deg 14deg);
+	-webkit-mask: radial-gradient(closest-side, transparent 48%, #000 66%, transparent);
+	mask: radial-gradient(closest-side, transparent 48%, #000 66%, transparent);
+	opacity: var(--oc-burst, 0);
+}
+.plate.oc-tall .oc-caps { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.4rem; top: 18px; }
+.plate.oc-tall .oc-cap span { font-size: 1.125rem; padding: 0.15rem 0.6rem; }
+@media (max-width: 37.4375rem) {
+	/* also before the script has run */
+	.plate .oc-caps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+.plate .oc-weapons { position: absolute; z-index: 1; left: 4%; right: 4%; bottom: 20px; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0.25rem; margin: 0; padding: 0; list-style: none; }
+.plate .oc-weapons li { display: flex; justify-content: center; min-width: 0; margin: 0; }
+.plate .oc-weapons svg { display: block; width: 100%; height: clamp(5rem, 16vw, 11rem); overflow: visible; }
+.plate.oc-tall .oc-weapons { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.plate.oc-tall .oc-weapons svg { height: 5.5rem; }
+
+/* why the game exists: the first page of the popup; standing in the page, it sits above the picture */
+.plate .oc-why { padding: 1.5rem 1rem 0.5rem; font: 700 clamp(1.75rem, 4.4vw, 3.5rem)/1.3 var(--oc-shout); text-align: center; text-wrap: balance; }
+.plate .oc-why p { margin: 0.25em 0; }
+.plate .oc-why p:last-child { color: var(--oc-red); }
+/* the pencil line that strikes it out, row by row */
+.plate .oc-why span { background: linear-gradient(var(--oc-ink), var(--oc-ink)) no-repeat 0 56% / var(--oc-strike, 0%) 0.13em; }
+
+/* the red button, outlined in cream */
+.plate .oc-go { margin: 0; }
+.plate .oc-play {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-height: 48px;
+	padding: 0.4rem 2rem;
+	background: var(--oc-red);
+	color: var(--oc-cream);
+	border: 3px solid var(--oc-ink);
+	border-radius: 8px 16px 7px 13px / 15px 8px 14px 9px;
+	box-shadow: 0 0 0 3px var(--oc-paper), 5px 5px 0 3px var(--oc-ink);
+	font: 700 1.25rem/1 var(--oc-shout);
+	text-decoration: none;
+}
+.plate .oc-play:hover { background: #9d2f1a; }
+.plate .oc-play:active { transform: translate(3px, 3px); box-shadow: 0 0 0 3px var(--oc-paper), 2px 2px 0 3px var(--oc-ink); }
+.plate .oc-play:focus-visible { outline: 3px solid var(--oc-ink); outline-offset: 5px; }
+
+/* ---------- the popup over the code page ---------- */
+
+.is-scrub section.plate.oc-live { position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; height: 418vh; height: 418svh; padding: 0; background: none; overflow: visible; pointer-events: none; }
+.is-scrub .plate.oc-live .oc-stage { position: sticky; top: 0; height: 100vh; height: 100svh; max-width: none; display: flex; align-items: center; justify-content: center; overflow-x: clip; }
+.is-scrub .plate.oc-live .oc-scrim { display: block; position: absolute; inset: 0; background: #101F42; opacity: 0; }
+.is-scrub .plate.oc-live .oc-window { position: relative; visibility: hidden; flex: none; width: min(62rem, 78vw); height: 78vh; height: 78svh; pointer-events: auto; }
+.is-scrub .plate.oc-live .oc-panel { flex: 1 1 0; height: auto; }
+.is-scrub .plate.oc-live .oc-why { position: absolute; z-index: 3; left: 0; right: 0; top: 0; display: flex; flex-direction: column; justify-content: center; padding: 0 1.25rem; pointer-events: none; }
+.is-scrub .plate.oc-live .oc-why p { opacity: 0; }
+.is-scrub .plate.oc-live .oc-cap { opacity: 0; }
+.is-scrub .plate.oc-live .oc-weapons li { opacity: 0; }
+.is-scrub .plate.oc-live .oc-weapons svg { height: 19svh; }
+.is-scrub .plate.oc-live.oc-tall .oc-weapons svg { height: 8.5svh; }
+/* the build: a small dark panel that grows into the window */
+.is-scrub .plate.oc-live .oc-loader { display: block; position: absolute; z-index: 2; left: 50%; top: 50%; width: min(22rem, 88vw); transform: translate(-50%, -50%); padding: 1.1rem 1.25rem; visibility: hidden; background: #0B1733; border: 1px solid #4D6BA3; border-radius: 10px; box-shadow: 0 18px 50px rgb(3 8 24 / 0.6); color: #E6ECF8; font: 400 1.0625rem/1.4 var(--mono); }
+.plate .oc-loader p { margin: 0; opacity: var(--oc-words, 1); }
+.plate .oc-loader .run-line { display: flex; align-items: center; gap: 0.6rem; margin-top: 0.7rem; white-space: nowrap; }
+.plate .oc-loader .run-bar { display: flex; flex: 1; gap: 2px; min-width: 0; }
+.plate .oc-loader .run-bar i { flex: 1; height: 20px; background: rgb(143 176 232 / 0.22); }
+.plate .oc-loader .run-bar i.is-on { background: #FF8A3D; }
+.plate .oc-loader .run-pct { min-width: 4ch; text-align: right; font-variant-numeric: tabular-nums; }
+/* the loader's dark, still on the window as it grows out of it */
+.is-scrub .plate.oc-live .oc-window::after { content: ""; position: absolute; z-index: 5; inset: -13px; background: #0B1733; border: 2px solid #4D6BA3; border-radius: inherit; clip-path: inset(calc((1 - var(--oc-dark, 0)) * 100%) 0 0 0); visibility: var(--oc-seen, hidden); pointer-events: none; }
+@media (max-width: 37.4375rem) {
+	.is-scrub .plate.oc-live .oc-window { width: calc(100% - 2 * var(--gutter)); height: 74vh; height: 74svh; }
+	.plate .oc-bar { padding: 0.25rem 0.75rem; }
+	.plate .oc-foot { padding: 0.4rem 0.75rem 0.5rem; }
+}
+@media (max-height: 600px) {
+	.plate .oc-bar { padding: 0.2rem 0.75rem; }
+	.plate .oc-title { font-size: 1.5rem; }
+	.plate .oc-foot { padding: 0.35rem 0.75rem 0.45rem; }
+}

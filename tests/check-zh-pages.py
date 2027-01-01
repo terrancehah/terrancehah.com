@@ -40,7 +40,7 @@ check(result.returncode == 0, (result.stdout + result.stderr).strip())
 tracked = subprocess.check_output(["git", "ls-files", "-co", "--exclude-standard", "*.html"], cwd=ROOT,
                                   text=True).split()
 for name in tracked:
-    if not name.startswith("zh/") and "footer.js" in (ROOT / name).read_text():
+    if not name.startswith(("zh/", "legacy/")) and "footer.js" in (ROOT / name).read_text():
         check(name in build.PAGES or name in APP_PAGES, f"{name}: has no Chinese version")
 
 sitemap = (ROOT / "sitemap.xml").read_text()

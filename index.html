@@ -1,62 +1,45 @@
 <!doctype html>
 <html lang="en">
-	<head>
-		<meta charset="UTF-8" />
-		<meta name="viewport" content="width=device-width, initial-scale=1" />
-		<meta name="description" content="The personal website of Terrance Hah — runner, adventurer and self-taught programmer. Personal articles, projects and small experiments." />
-		<!-- Fonts: one consolidated request listing only the weights the
-		     site uses. preconnect warms the gstatic origin so the font
-		     files start as soon as the CSS arrives. -->
-		<link rel="preconnect" href="https://fonts.googleapis.com" />
-		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-		<link
-			href="https://fonts.googleapis.com/css2?family=Baskervville:ital,wght@0,400;1,400&family=Caveat:wght@400;700&family=Lato:ital,wght@0,400;0,600;0,700;1,400&family=Raleway:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&display=swap"
-			rel="stylesheet" />
-		<!-- Shared sheets linked directly so they download in parallel
-		     rather than queueing behind style.css's nested @imports.
-		     Order mirrors the old depth-first import order; the @imports
-		     stay in the sheets for pages that link them directly, and
-		     identical URLs are deduped by the browser. -->
-		<link href="./styles/site-typography.css" rel="stylesheet" />
-		<link href="./styles/site-footer.css" rel="stylesheet" />
-		<link href="./styles/site-navigation.css" rel="stylesheet" />
-		<link href="./styles/site-motion.css" rel="stylesheet" />
-		<link href="./styles/site-header.css" rel="stylesheet" />
-		<link href="./styles/style.css" type="text/css" rel="stylesheet" />
-		<link href="./styles/output.css" rel="stylesheet" />
-		<link href="./styles/homepage.css" type="text/css" rel="stylesheet" />
-		<meta property="og:title" content="Terrance Hah | Personal Website" />
-		<meta property="og:description" content="The personal website of Terrance Hah — runner, adventurer and self-taught programmer. Personal articles, projects and small experiments." />
-		<link
-			rel="icon"
-			href="/resources/icons/favicon-48.png"
-			type="image/png" />
-		<link rel="apple-touch-icon" href="/resources/icons/apple-touch-icon-180.png" />
-		<meta name="theme-color" content="#ffffff" />
-		<meta
-			property="og:image"
-			content="https://terrancehah.com/resources/icons/TH-logo.png" />
-		<meta property="og:type" content="website" />
-		<!-- Preferred clean URL — Vercel cleanUrls serves this page extensionless. -->
-		<link rel="canonical" href="https://terrancehah.com/" />
-		<!-- zh-off: Chinese is off here, see docs/chinese-style-guide.md
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Terrance Hah | Personal Website</title>
+	<meta name="description" content="The personal website of Terrance Hah — runner, adventurer and self-taught programmer. Personal articles, projects and small experiments." />
+	<link rel="canonical" href="https://terrancehah.com/" />
+	<!-- zh-off: Chinese is off here, see docs/chinese-style-guide.md
 		<link rel="alternate" hreflang="en" href="https://terrancehah.com/" />
 		<link rel="alternate" hreflang="zh-Hans" href="https://terrancehah.com/zh" />
 		<link rel="alternate" hreflang="x-default" href="https://terrancehah.com/" />
 		zh-off -->
-		<script src="/js/site-lang.js"></script>
-		<link rel="alternate" type="application/rss+xml" title="Terrance Hah: Articles" href="https://terrancehah.com/feed.xml" />
-		<meta property="og:url" content="https://terrancehah.com/" />
-		<meta name="twitter:card" content="summary">
-		<meta property="twitter:domain" content="terrancehah.com">
-		<meta property="twitter:url" content="https://terrancehah.com/">
-		<meta name="twitter:title" content="Terrance Hah | Personal Website">
-		<meta name="twitter:description" content="The personal website of Terrance Hah — runner, adventurer and self-taught programmer. Personal articles, projects and small experiments.">
-		<meta name="twitter:image" content="https://terrancehah.com/resources/icons/TH-logo.png">
-
-		<script src="./js/footer.js" defer></script>
-		<title>Terrance Hah | Personal Website</title>
-		<!-- Machine-readable description of this page. Only fields grounded in the visible content are serialised — no ratings, offers or invented dates. -->
+	<script src="/js/site-lang.js"></script>
+	<link rel="alternate" type="application/rss+xml" title="Terrance Hah: Articles" href="https://terrancehah.com/feed.xml" />
+	<link rel="icon" href="/resources/icons/favicon-48.png" type="image/png" />
+	<link rel="apple-touch-icon" href="/resources/icons/apple-touch-icon-180.png" />
+	<meta name="theme-color" content="#123524">
+	<meta property="og:title" content="Terrance Hah | Personal Website" />
+	<meta property="og:description" content="The personal website of Terrance Hah — runner, adventurer and self-taught programmer. Personal articles, projects and small experiments." />
+	<meta property="og:image" content="https://terrancehah.com/resources/icons/TH-logo.png" />
+	<meta property="og:type" content="website" />
+	<meta property="og:url" content="https://terrancehah.com/" />
+	<meta name="twitter:card" content="summary">
+	<meta property="twitter:domain" content="terrancehah.com">
+	<meta property="twitter:url" content="https://terrancehah.com/">
+	<meta name="twitter:title" content="Terrance Hah | Personal Website">
+	<meta name="twitter:description" content="The personal website of Terrance Hah — runner, adventurer and self-taught programmer. Personal articles, projects and small experiments.">
+	<meta name="twitter:image" content="https://terrancehah.com/resources/icons/TH-logo.png">
+	<link rel="preconnect" href="https://fonts.googleapis.com">
+	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+	<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baskervville:ital,wght@0,400..600;1,400..600&family=Caveat:wght@500;700&family=Fuzzy+Bubbles:wght@400;700&family=Bangers&family=IM+Fell+English+SC&family=Lato:wght@500;700&family=Spline+Sans+Mono:wght@400;500&display=swap">
+	<link rel="stylesheet" href="/styles/home/home.css">
+	<link rel="stylesheet" href="/styles/home/home-tnbyy.css">
+	<link rel="stylesheet" href="/styles/home/home-edtech.css">
+	<link rel="stylesheet" href="/styles/home/home-coding.css">
+	<link rel="stylesheet" href="/styles/home/home-onecraft.css">
+	<link rel="stylesheet" href="/styles/home/home-pacey.css">
+	<link rel="stylesheet" href="/styles/home/home-trail.css">
+	<!-- Decide the layout before first paint so the page does not jump -->
+	<script>if (matchMedia('(prefers-reduced-motion: no-preference) and (min-height: 521px)').matches) document.documentElement.classList.add('is-scrub');</script>
+	<!-- Machine-readable description of this page. Only fields grounded in the visible content are serialised — no ratings, offers or invented dates. -->
 		<script type="application/ld+json">
 			{
 			  "@context": "https://schema.org",
@@ -96,989 +79,449 @@
 			  ]
 			}
 		</script>
-	</head>
-
-	<body
-		class="home-page m-0 relative h-full w-full bg-white overflow-x-hidden">
-		<header class="site-header">
-			<div class="site-header-inner">
-				<!-- Left: Logo -->
-				<div class="site-header-brand">
-					<p class="site-header-title">Terrance's Playground</p>
+</head>
+<body>
+	<main>
+		<section class="opening" aria-labelledby="hello">
+			<div class="stage">
+				<div class="sheet">
+					<canvas class="map" aria-hidden="true"></canvas>
+					<header class="top">
+						<a class="brand" href="/">Terrance’s Playground</a>
+						<nav class="top-nav" aria-label="Main">
+							<a href="/" aria-current="page">Home</a>
+							<a href="/articles">Articles</a>
+							<a href="/projects">Projects</a>
+							<a href="/playground">Playground</a>
+						</nav>
+					</header>
+					<div class="intro">
+						<h1 id="hello">Hi, I am Terrance!</h1>
+						<p class="why"><span>I enjoy diving into new experiences.</span> <span>Maybe I am way too adventurous: I start things before I am even ready.</span></p>
+						<p class="why-so">Mount Kinabalu was one of them.</p>
+					</div>
 				</div>
+				<p class="readout" aria-hidden="true"></p>
+				<figure class="summit">
+					<img class="summit-photo" src="/resources/home/hero-sunrise.webp" width="2239" height="3981" alt="Sunrise seen from the peak of Mount Kinabalu">
+					<figcaption>
+						<p class="data">Sunrise from Low’s Peak</p>
+					</figcaption>
+				</figure>
+			</div>
+		</section>
 
-				<!-- Middle: Nav buttons (homepage variant — green theme) -->
-				<nav class="site-nav">
-					<!-- Active page: Home — solid green pill -->
-					<a href="/" aria-current="page">Home</a>
-					<a href="/articles">Articles</a>
-					<a href="/projects">Projects</a>
-					<a href="/playground">Playground</a>
-				</nav>
+		<section class="hike" aria-labelledby="kinabalu">
+			<div class="wrap">
+				<div class="climb">
+				<h2 id="kinabalu">Mount Kinabalu</h2>
+				<blockquote class="lead-quote">
+					<p>“Probably just another ordinary hike.”</p>
+					<footer class="data">Me, before the hike</footer>
+				</blockquote>
+				<p class="lead">I was wrong.</p>
+				<div class="profile"></div>
+				<div class="log-track">
+				<ol class="log">
+					<li data-key="park" style="--r: 0.75" tabindex="0">
+						<img src="/resources/optimized/articles/mount-kinabalu/park-sign-jpeg-640.webp" srcset="/resources/optimized/articles/mount-kinabalu/park-sign-jpeg-640.webp 361w, /resources/optimized/articles/mount-kinabalu/park-sign-jpeg-1182.webp 666w" sizes="(min-width: 64rem) 26rem, (min-width: 40rem) 46vw, 92vw" width="361" height="640" loading="lazy" alt="Kinabalu Park World Heritage Site sign">
+						<p class="data">Kinabalu Park, 16:35</p>
+					</li>
+					<li data-key="arrive" style="--r: 0.75" tabindex="0">
+						<img src="/resources/optimized/articles/mount-kinabalu/panalaban-jpeg-640.webp" srcset="/resources/optimized/articles/mount-kinabalu/panalaban-jpeg-640.webp 480w, /resources/optimized/articles/mount-kinabalu/panalaban-jpeg-1024.webp 768w" sizes="(min-width: 64rem) 26rem, (min-width: 40rem) 46vw, 92vw" width="480" height="640" loading="lazy" alt="Me at the Panalaban sign">
+						<p class="data">Panalaban</p>
+					</li>
+					<li data-key="panalaban" style="--r: 0.75" tabindex="0">
+						<img src="/resources/optimized/articles/mount-kinabalu/panalaban-sunset-jpg-640.webp" srcset="/resources/optimized/articles/mount-kinabalu/panalaban-sunset-jpg-640.webp 360w, /resources/optimized/articles/mount-kinabalu/panalaban-sunset-jpg-1280.webp 720w, /resources/optimized/articles/mount-kinabalu/panalaban-sunset-jpg-1920.webp 1080w" sizes="(min-width: 64rem) min(23vw, 20rem), (min-width: 40rem) 46vw, 92vw" width="360" height="640" loading="lazy" alt="Sunset from Panalaban">
+						<p class="data">Panalaban, 18:33</p>
+					</li>
+					<li data-key="attack" style="--r: 0.75" tabindex="0">
+						<img src="/resources/optimized/articles/mount-kinabalu/sayat-sayat-jpg-640.webp" srcset="/resources/optimized/articles/mount-kinabalu/sayat-sayat-jpg-640.webp 360w, /resources/optimized/articles/mount-kinabalu/sayat-sayat-jpg-1280.webp 720w, /resources/optimized/articles/mount-kinabalu/sayat-sayat-jpg-1920.webp 1080w" sizes="(min-width: 64rem) min(23vw, 20rem), (min-width: 40rem) 46vw, 92vw" width="360" height="640" loading="lazy" alt="Sayat Sayat checkpoint">
+						<p class="data">Summit attack, 02:30</p>
+					</li>
+					<li data-key="milkyway" style="--r: 0.75" tabindex="0">
+						<img src="/resources/optimized/articles/mount-kinabalu/milky-way-jpg-640.webp" srcset="/resources/optimized/articles/mount-kinabalu/milky-way-jpg-640.webp 360w, /resources/optimized/articles/mount-kinabalu/milky-way-jpg-1280.webp 720w, /resources/optimized/articles/mount-kinabalu/milky-way-jpg-1920.webp 1080w" sizes="(min-width: 64rem) min(23vw, 20rem), (min-width: 40rem) 46vw, 92vw" width="360" height="640" loading="lazy" alt="The Milky Way above Mount Kinabalu">
+						<p class="data">05:04</p>
+					</li>
+					<li data-key="peak" style="--r: 1.7778" tabindex="0">
+						<img src="/resources/optimized/articles/mount-kinabalu/peak-sunrise-landscape-jpeg-1280.webp" srcset="/resources/optimized/articles/mount-kinabalu/peak-sunrise-landscape-jpeg-1280.webp 1280w, /resources/optimized/articles/mount-kinabalu/peak-sunrise-landscape-jpeg-1920.webp 1920w" sizes="(min-width: 64rem) 47rem, (min-width: 40rem) 109vw, 218vw" width="1280" height="720" loading="lazy" alt="Orange sunrise clouds over the ridges from Low’s Peak">
+						<p class="data">Low’s Peak, 06:00</p>
+					</li>
+					<li data-key="group" style="--r: 0.75" tabindex="0">
+						<img src="/resources/optimized/articles/mount-kinabalu/group-photo-jpeg-640.webp" srcset="/resources/optimized/articles/mount-kinabalu/group-photo-jpeg-640.webp 480w, /resources/optimized/articles/mount-kinabalu/group-photo-jpeg-1024.webp 768w" sizes="(min-width: 64rem) 26rem, (min-width: 40rem) 46vw, 92vw" width="480" height="640" loading="lazy" alt="Me and fellow hikers at Low’s Peak">
+						<p class="data">Low’s Peak, 06:13</p>
+					</li>
+				</ol>
+				</div>
+				</div>
+				<p><a class="text-link nudge" href="/articles/mount-kinabalu">Read the story<svg class="nudge-arrow" viewBox="0 0 22 12" aria-hidden="true" focusable="false"><path d="M1 6H20M15 1L20 6L15 11"/></svg></a></p>
+			</div>
+		</section>
 
-				<!-- Right side: Social Icons (site-social-* classes give
-                 each icon a >=44px tap target; see styles/site-header.css) -->
-				<div class="site-social-links">
-					<a
-						href="https://facebook.com/terrancehah/"
-						target="_blank"
-						class="site-social-link">
-						<img
-						 src="/resources/optimized/icons/facebook-png-128.webp"
-							alt="facebook"
-							class="site-social-icon" />
-					</a>
-					<a
-						href="https://instagram.com/terrancehah/"
-						target="_blank"
-						class="site-social-link">
-						<img
-						 src="/resources/optimized/icons/instagram-png-128.webp"
-							alt="instagram"
-							class="site-social-icon" />
-					</a>
-					<a
-						href="https://x.com/terrance_hah"
-						target="_blank"
-						class="site-social-link">
-						<img
-						 src="/resources/optimized/icons/x-png-128.webp"
-							alt="x"
-							class="site-social-icon" />
-					</a>
-					<a
-						href="https://linkedin.com/in/terrancehah/"
-						target="_blank"
-						class="site-social-link">
-						<img
-						 src="/resources/optimized/icons/linkedin-png-128.webp"
-							alt="linkedin"
-							class="site-social-icon" />
-					</a>
-					<a
-						href="https://github.com/terrancehah"
-						target="_blank"
-						class="site-social-link">
-						<img
-						 src="/resources/optimized/icons/github-png-128.webp"
-							alt="github"
-							class="site-social-icon" />
-					</a>
-					<!-- zh-off
-					<a
-						href="/zh"
-						class="site-lang-switch"
-						hreflang="zh-Hans"
-						lang="zh-Hans"
-						data-site-lang="zh"
-						>中文</a
-					>
-					zh-off -->
+		<section class="connect" aria-labelledby="connect">
+			<div class="connect-stage">
+				<div class="wrap connect-grid">
+					<div class="connect-run">
+						<div class="connect-words">
+							<h2 id="connect"><del class="conquer">Conquer.</del> <span class="connect-word">Connect.</span></h2>
+							<blockquote class="connect-caption"><p>“It is not the mountain we conquer but ourselves.”</p><footer>- Sir Edmund Hillary</footer></blockquote>
+						</div>
+					</div>
+					<figure class="sign">
+						<img src="/resources/optimized/articles/rethinking-relationship-between-human-and-nature/trees-leaves-jpeg-640.webp" srcset="/resources/optimized/articles/rethinking-relationship-between-human-and-nature/trees-leaves-jpeg-640.webp 480w, /resources/optimized/articles/rethinking-relationship-between-human-and-nature/trees-leaves-jpeg-1280.webp 960w, /resources/optimized/articles/rethinking-relationship-between-human-and-nature/trees-leaves-jpeg-1920.webp 1440w" sizes="(min-width: 64rem) 32rem, min(90vw, 32rem)" width="480" height="640" loading="lazy" alt="Treetops in silhouette against a clear blue sky">
+						<figcaption>
+							<p class="question">Are we, as human, parasites to the earth?</p>
+							<p><a class="text-link nudge" href="/articles/rethinking-relationship-between-human-and-nature">Read the essay<svg class="nudge-arrow" viewBox="0 0 22 12" aria-hidden="true" focusable="false"><path d="M1 6H20M15 1L20 6L15 11"/></svg></a></p>
+						</figcaption>
+					</figure>
 				</div>
 			</div>
-		</header>
+		</section>
 
-		<main class="w-full">
-			<!-- ========================================
-             HERO BANNER - Silhouette background image
-             ======================================== -->
-			<section id="hero" class="hero-section">
-				<!-- Take the full scroll height before first paint, so nothing below moves when the layers load. -->
-				<script>
-					if (matchMedia("(prefers-reduced-motion: no-preference)").matches) document.getElementById("hero").classList.add("hero-active");
-				</script>
-				<div class="hero-stage">
-				<!-- Background image with overlay -->
-				<div class="hero-bg">
-					<img
-					 src="/resources/optimized/articles/tnbyy-my-first-camphike/silhouette-jpg-1920.webp"
-						alt="Mountain Silhouette"
-						class="hero-image"
-						loading="eager"
-						fetchpriority="high"
-						decoding="async"
-					 width="1920"
-					 height="1080"
-					
-					  srcset="/resources/optimized/articles/tnbyy-my-first-camphike/silhouette-jpg-640.webp 640w, /resources/optimized/articles/tnbyy-my-first-camphike/silhouette-jpg-1280.webp 1280w, /resources/optimized/articles/tnbyy-my-first-camphike/silhouette-jpg-1920.webp 1920w" sizes="(max-width: 1536px) 100vw, 1536px"/>
-					<div class="hero-layers" aria-hidden="true"></div>
-					<div class="hero-overlay"></div>
-				</div>
-				<!-- Hero content -->
-				<div class="hero-content">
-					<h1 class="hero-title fade-in">Hi, I am Terrance!</h1>
-					<p class="hero-subtitle fade-in-delay">
-						An Adventurer • A Runner<span class="hero-role-separator"> • </span> <span class="hero-programmer-role">A Self-taught Programmer</span>
-					</p>
-					<p class="hero-now fade-in-delay">After years in the classroom, I'm exploring how EdTech and AI can actually help someone learn.</p>
-					<div class="home-actions fade-in-delay"><a class="home-button" href="#things-i-build">See what I've built</a><a class="home-button home-button--ghost" href="/articles">Read my articles</a></div>
-					</div>
-					<!-- Hero intro -->
-					<div class="hero-intro">
-						<p
-							class="section-intro-text typewriter"
-							data-typewriter>
-							I believe the world is full of amazing experiences waiting to be discovered.
-						</p>
+		<section class="jungle" aria-labelledby="tnbyy">
+			<div class="trek">
+				<div class="trek-head">
+					<h2 id="tnbyy">TNBYY camphike</h2>
+					<p class="lede">Three days. No phone signal.</p>
+					<div class="trek-day" aria-hidden="true">
+						<p class="trek-count">Day <span class="trek-reel"><span>1</span></span></p>
+						<ol class="trek-ticks"><li class="is-on">30 Aug</li><li>31 Aug</li><li>1 Sep</li></ol>
 					</div>
 				</div>
-			</section>
-
-			<!-- ========================================
-             NATURE / ADVENTURE SECTION
-             Light green tinted background
-             ======================================== -->
-			<section id="nature-section" class="w-full bg-nature-300">
-				<div class="max-w-6xl mx-auto">
-					<!-- Chapter Card: Mount Kinabalu -->
-					<article class="chapter-card scroll-fade bg-nature-500">
-						<h2
-							class="chapter-title text-nature-100 title-correction"
-							style="margin-bottom: 0.3rem">
-							<span class="word-to-cross">Conquer.</span>
-							<img
-							 src="/resources/optimized/site/crossout-handwriting-png-640.webp"
-								alt=""
-								class="handwriting-crossout"
-								aria-hidden="true" />
-						</h2>
-						<h2
-							class="chapter-title text-nature-100 title-correction">
-							<span class="word-replacement">Connect.</span>
-						</h2>
-
-						<p class="chapter-text text-nature-50">
-							Every mountain we hike, every jungle we trek, they
-							allow us to connect with nature in ways that cities
-							never could.
-						</p>
-
-						<div
-							class="photo-grid chapter-grid chapter-grid--kinabalu">
-							<div class="photo-item landscape">
-								<img
-								 src="/resources/optimized/articles/mount-kinabalu/peak-sunrise-landscape-jpeg-1920.webp"
-									alt="Peak Sunrise"
-									loading="lazy"
-									decoding="async"
-								 width="1920"
-								 height="1080"
-								
-								  srcset="/resources/optimized/articles/mount-kinabalu/peak-sunrise-landscape-jpeg-640.webp 640w, /resources/optimized/articles/mount-kinabalu/peak-sunrise-landscape-jpeg-1280.webp 1280w, /resources/optimized/articles/mount-kinabalu/peak-sunrise-landscape-jpeg-1920.webp 1920w" sizes="(max-width: 767px) calc(100vw - 2rem), 560px"/>
-							</div>
-							<div class="photo-item square">
-								<img
-								 src="/resources/optimized/articles/mount-kinabalu/me-at-peak-jpg-1920.webp"
-									alt="Me at Peak"
-									loading="lazy"
-									decoding="async"
-								 width="1440"
-								 height="1920"
-								
-								  srcset="/resources/optimized/articles/mount-kinabalu/me-at-peak-jpg-640.webp 480w, /resources/optimized/articles/mount-kinabalu/me-at-peak-jpg-1280.webp 960w, /resources/optimized/articles/mount-kinabalu/me-at-peak-jpg-1920.webp 1440w" sizes="(max-width: 767px) calc(100vw - 2rem), 560px"/>
-							</div>
-							<div class="photo-item square blank"></div>
-							<div class="photo-item square blank"></div>
-							<div class="photo-item square">
-								<img
-								 src="/resources/optimized/articles/mount-kinabalu/lows-peak-under-stars-jpeg-1182.webp"
-									alt="Low's Peak Under Stars"
-									loading="lazy"
-									decoding="async"
-								 width="666"
-								 height="1182"
-								
-								  srcset="/resources/optimized/articles/mount-kinabalu/lows-peak-under-stars-jpeg-640.webp 361w, /resources/optimized/articles/mount-kinabalu/lows-peak-under-stars-jpeg-1182.webp 666w" sizes="(max-width: 767px) calc(100vw - 2rem), 560px"/>
-							</div>
-							<a
-								href="/articles/mount-kinabalu"
-								class="photo-item article-link site-pressable article-link-short bg-nature-200">
-								<div class="article-link-inner text-nature-900">
-									<span class="article-link-label"
-										>Read my <br />full story</span
-									>
-									<span class="article-link-title"
-										>Mount Kinabalu</span
-									>
-									<span class="article-link-arrow">↗</span>
-								</div>
-							</a>
-						</div>
-					</article>
-
-					<!-- Transitional Pull Quote between Kinabalu & TNBYY -->
-					<blockquote
-						class="pull-quote pull-quote-standalone text-nature-900 border-nature-500 scroll-fade">
-						<p class="pull-quote-text">
-							It's not the mountain we conquer, but ourselves.
-						</p>
-						<footer class="pull-quote-cite text-nature-700">
-							— Sir Edmund Hillary
-						</footer>
-					</blockquote>
-
-					<!-- Chapter Card: TNBYY -->
-					<article class="chapter-card scroll-fade bg-nature-500">
-						<h2 class="chapter-title text-nature-100">
-							TNBYY Camphike
-						</h2>
-						<p class="chapter-text text-nature-50">
-							Three days, two nights in the jungle. No phone
-							signal, no safety net. Just me and the trail.
-						</p>
-
-						<!-- Pull Quote from TNBYY article -->
-						<blockquote
-							class="pull-quote scroll-fade text-nature-50 border-nature-100">
-							<p class="pull-quote-text">
-								The jungle answered with something better than
-								confidence—honesty.
-							</p>
-							<footer class="pull-quote-cite text-nature-100">
-								— from my TNBYY journal
-							</footer>
-						</blockquote>
-
-						<div
-							class="photo-grid chapter-grid chapter-grid--tnbyy">
-							<div class="photo-item landscape">
-								<img
-								 src="/resources/optimized/articles/tnbyy-my-first-camphike/merdeka-at-yongyap-jpeg-1920.webp"
-									alt="Merdeka at Yongyap"
-									style="object-position: center 80%"
-									loading="lazy"
-									decoding="async"
-								 width="1920"
-								 height="1080"
-								
-								  srcset="/resources/optimized/articles/tnbyy-my-first-camphike/merdeka-at-yongyap-jpeg-640.webp 640w, /resources/optimized/articles/tnbyy-my-first-camphike/merdeka-at-yongyap-jpeg-1280.webp 1280w, /resources/optimized/articles/tnbyy-my-first-camphike/merdeka-at-yongyap-jpeg-1920.webp 1920w" sizes="(max-width: 767px) calc(100vw - 2rem), 560px"/>
-							</div>
-							<div class="photo-item square">
-								<img
-								 src="/resources/optimized/articles/tnbyy-my-first-camphike/mossy-vibe-jpg-1920.webp"
-									alt="Mossy Vibe"
-									loading="lazy"
-									decoding="async"
-								 width="1440"
-								 height="1920"
-								
-								  srcset="/resources/optimized/articles/tnbyy-my-first-camphike/mossy-vibe-jpg-640.webp 480w, /resources/optimized/articles/tnbyy-my-first-camphike/mossy-vibe-jpg-1280.webp 960w, /resources/optimized/articles/tnbyy-my-first-camphike/mossy-vibe-jpg-1920.webp 1440w" sizes="(max-width: 767px) calc(100vw - 2rem), 560px"/>
-							</div>
-							<div class="photo-item square blank"></div>
-							<a
-								href="/articles/tnbyy-my-first-camphike"
-								class="photo-item article-link site-pressable article-link-short bg-nature-200">
-								<div class="article-link-inner text-nature-900">
-									<span class="article-link-label"
-										>Read my <br />full story</span
-									>
-									<span class="article-link-title"
-										>TNBYY Camphike</span
-									>
-									<span class="article-link-arrow">↗</span>
-								</div>
-							</a>
-							<div class="photo-item square">
-								<img
-								 src="/resources/optimized/articles/tnbyy-my-first-camphike/elephant-moss-jpg-1920.webp"
-									alt="Elephant Moss"
-									loading="lazy"
-									decoding="async"
-								 width="1080"
-								 height="1920"
-								
-								  srcset="/resources/optimized/articles/tnbyy-my-first-camphike/elephant-moss-jpg-640.webp 360w, /resources/optimized/articles/tnbyy-my-first-camphike/elephant-moss-jpg-1280.webp 720w, /resources/optimized/articles/tnbyy-my-first-camphike/elephant-moss-jpg-1920.webp 1080w" sizes="(max-width: 767px) calc(100vw - 2rem), 560px"/>
-							</div>
-						</div>
-					</article>
-					<br />
-					<br />
-
-					<!-- Chapter Card: Reflection about Nature and Human Being -->
-					<article class="chapter-card scroll-fade bg-nature-500">
-						<h2 class="chapter-title text-nature-100">
-							Reflections
-						</h2>
-						<p class="chapter-text text-nature-50">
-							Each experience got me into more realisation about
-							myself and the world around me. We are all here to
-							experience whatever Earth has to offer.
-						</p>
-
-						<div
-							class="photo-grid chapter-grid chapter-grid--kinabalu">
-							<div class="photo-item landscape">
-								<img
-								 src="/resources/optimized/articles/mount-kinabalu/squatting-guide-jpg-1920.webp"
-									alt="Squatting Guide"
-									loading="lazy"
-									decoding="async"
-								 width="1920"
-								 height="1080"
-								
-								  srcset="/resources/optimized/articles/mount-kinabalu/squatting-guide-jpg-640.webp 640w, /resources/optimized/articles/mount-kinabalu/squatting-guide-jpg-1280.webp 1280w, /resources/optimized/articles/mount-kinabalu/squatting-guide-jpg-1920.webp 1920w" sizes="(max-width: 767px) calc(100vw - 2rem), 560px"/>
-							</div>
-							<div class="photo-item square">
-								<img
-								 src="/resources/optimized/articles/mount-kinabalu/milky-way-jpg-1920.webp"
-									alt="Milky Way"
-									loading="lazy"
-									decoding="async"
-								 width="1080"
-								 height="1920"
-								
-								  srcset="/resources/optimized/articles/mount-kinabalu/milky-way-jpg-640.webp 360w, /resources/optimized/articles/mount-kinabalu/milky-way-jpg-1280.webp 720w, /resources/optimized/articles/mount-kinabalu/milky-way-jpg-1920.webp 1080w" sizes="(max-width: 767px) calc(100vw - 2rem), 560px"/>
-							</div>
-							<div class="photo-item square blank"></div>
-							<div class="photo-item square blank"></div>
-							<div
-								class="photo-item square"
-								style="object-position: center 30%">
-								<img
-								 src="/resources/optimized/articles/tnbyy-my-first-camphike/from-behind-tok-nenek-jpg-1920.webp"
-									alt="From Behind Tok Nenek"
-									loading="lazy"
-									decoding="async"
-								 width="1440"
-								 height="1920"
-								
-								  srcset="/resources/optimized/articles/tnbyy-my-first-camphike/from-behind-tok-nenek-jpg-640.webp 480w, /resources/optimized/articles/tnbyy-my-first-camphike/from-behind-tok-nenek-jpg-1280.webp 960w, /resources/optimized/articles/tnbyy-my-first-camphike/from-behind-tok-nenek-jpg-1920.webp 1440w" sizes="(max-width: 767px) calc(100vw - 2rem), 560px"/>
-							</div>
-							<a
-								href="/articles/rethinking-relationship-between-human-and-nature"
-								class="photo-item article-link site-pressable article-link-short bg-nature-200">
-								<div class="article-link-inner text-nature-900">
-									<span class="article-link-label"
-										>Read the <br />full article</span
-									>
-									<span class="article-link-title"
-										>Reflections on Human and Nature</span
-									>
-									<span class="article-link-arrow">↗</span>
-								</div>
-							</a>
-							<div
-								class="photo-item square"
-								style="object-position: center 30%">
-								<img
-								 src="/resources/optimized/articles/mount-kinabalu/surfing-board-jpg-1920.webp"
-									alt="Surfing Board"
-									loading="lazy"
-									decoding="async"
-								 width="1080"
-								 height="1920"
-								
-								  srcset="/resources/optimized/articles/mount-kinabalu/surfing-board-jpg-640.webp 360w, /resources/optimized/articles/mount-kinabalu/surfing-board-jpg-1280.webp 720w, /resources/optimized/articles/mount-kinabalu/surfing-board-jpg-1920.webp 1080w" sizes="(max-width: 767px) calc(100vw - 2rem), 560px"/>
-							</div>
-							<div class="photo-item square blank"></div>
-							<a
-								href="/articles/muscle-tension-dysphonia"
-								class="photo-item article-link site-pressable article-link-short bg-nature-200">
-								<div class="article-link-inner text-nature-900">
-									<span class="article-link-label"
-										>Read my <br />full story</span
-									>
-									<span class="article-link-title"
-										>Muscle Tension Dysphonia</span
-									>
-									<span class="article-link-arrow">↗</span>
-								</div>
-							</a>
-							<div class="photo-item landscape">
-								<img
-									src="/resources/optimized/articles/muscle-tension-dysphonia/josh-eckstein-634kbk3axna-unsplash-jpg-640.webp"
-									alt="Illuminated mute buttons on an audio mixing console"
-									loading="lazy"
-									decoding="async"
-									width="640"
-									height="427"
-									srcset="/resources/optimized/articles/muscle-tension-dysphonia/josh-eckstein-634kbk3axna-unsplash-jpg-320.webp 320w, /resources/optimized/articles/muscle-tension-dysphonia/josh-eckstein-634kbk3axna-unsplash-jpg-480.webp 480w, /resources/optimized/articles/muscle-tension-dysphonia/josh-eckstein-634kbk3axna-unsplash-jpg-640.webp 640w"
-									sizes="(max-width: 767px) calc(100vw - 2rem), 560px" />
-								<span class="image-credit"
-									>Photo by
-									<a
-										href="https://unsplash.com/@dcejoshe"
-										target="_blank"
-										rel="noopener"
-										>Josh Eckstein</a
-									></span
-								>
-							</div>
-						</div>
-					</article>
+				<canvas class="jungle-map" role="img" aria-label="Terrain of the camphike loop through Tok Nenek, Bubu and Yong Yap, with the route marked"></canvas>
+				<div class="trek-window">
+					<ol class="days">
+					<li class="day-head"><h3>Day 1 <span class="data">30 Aug</span></h3></li>
+					<li class="shot tall" data-day="1" data-km="0" style="--w:62%;--x:6%;--pw:52%;--px:4%;--ar:0.75">
+						<figure>
+							<img src="/resources/optimized/articles/tnbyy-my-first-camphike/bags-on-4wd-jpeg-640.webp" srcset="/resources/optimized/articles/tnbyy-my-first-camphike/bags-on-4wd-jpeg-640.webp 360w, /resources/optimized/articles/tnbyy-my-first-camphike/bags-on-4wd-jpeg-1280.webp 720w, /resources/optimized/articles/tnbyy-my-first-camphike/bags-on-4wd-jpeg-1920.webp 1080w" sizes="(min-width: 64rem) 22rem, 60vw" width="360" height="640" loading="lazy" alt="Pile of hiking backpacks on a four-wheel drive">
+							<figcaption class="data">Day 1, 08:27</figcaption>
+						</figure>
+					</li>
+					<li class="shot" data-day="1" data-km="junction:tokNenek:0.8" style="--w:88%;--x:12%;--pw:84%;--px:16%;--ar:1.3333">
+						<figure>
+							<img src="/resources/optimized/articles/tnbyy-my-first-camphike/kem-berlumut-camps-jpg-640.webp" srcset="/resources/optimized/articles/tnbyy-my-first-camphike/kem-berlumut-camps-jpg-640.webp 640w, /resources/optimized/articles/tnbyy-my-first-camphike/kem-berlumut-camps-jpg-1280.webp 1280w, /resources/optimized/articles/tnbyy-my-first-camphike/kem-berlumut-camps-jpg-1920.webp 1920w" sizes="(min-width: 64rem) min(40vw, 32rem), 86vw" width="640" height="480" loading="lazy" alt="Setting up camps at Kem Berlumut">
+							<figcaption class="data">Day 1, Kem Berlumut, 16:42</figcaption>
+						</figure>
+					</li>
+					<li class="day-head"><h3>Day 2 <span class="data">31 Aug</span></h3></li>
+					<li class="shot" data-day="2" data-km="junction:tokNenek:0.8" style="--w:90%;--x:0%;--pw:86%;--px:0%;--ar:1.7778">
+						<figure>
+							<img src="/resources/optimized/articles/tnbyy-my-first-camphike/starry-night-sky-jpeg-640.webp" srcset="/resources/optimized/articles/tnbyy-my-first-camphike/starry-night-sky-jpeg-640.webp 640w, /resources/optimized/articles/tnbyy-my-first-camphike/starry-night-sky-jpeg-1280.webp 1280w, /resources/optimized/articles/tnbyy-my-first-camphike/starry-night-sky-jpeg-1920.webp 1920w" sizes="(min-width: 64rem) min(40vw, 32rem), 86vw" width="640" height="360" loading="lazy" alt="Starry night sky, clear to the bare eye">
+							<figcaption class="data">Day 2, 06:00</figcaption>
+						</figure>
+					</li>
+					<li class="shot" data-day="2" data-km="tokNenek" style="--w:100%;--x:0%;--pw:90%;--px:10%;--ar:1.7778">
+						<figure>
+							<img src="/resources/optimized/articles/tnbyy-my-first-camphike/silhouette-jpg-640.webp" srcset="/resources/optimized/articles/tnbyy-my-first-camphike/silhouette-jpg-640.webp 640w, /resources/optimized/articles/tnbyy-my-first-camphike/silhouette-jpg-1280.webp 1280w, /resources/optimized/articles/tnbyy-my-first-camphike/silhouette-jpg-1920.webp 1920w" sizes="(min-width: 64rem) min(40vw, 32rem), 86vw" width="640" height="360" loading="lazy" alt="My silhouette at the peak of Mount Tok Nenek">
+							<figcaption class="data">Day 2, Tok Nenek, 06:51</figcaption>
+						</figure>
+					</li>
+					<li class="shot tall" data-day="2" data-km="bubu" style="--w:64%;--x:28%;--pw:56%;--px:40%;--ar:0.75">
+						<figure>
+							<img src="/resources/optimized/articles/tnbyy-my-first-camphike/bubu-sign-jpeg-640.webp" srcset="/resources/optimized/articles/tnbyy-my-first-camphike/bubu-sign-jpeg-640.webp 360w, /resources/optimized/articles/tnbyy-my-first-camphike/bubu-sign-jpeg-1280.webp 720w, /resources/optimized/articles/tnbyy-my-first-camphike/bubu-sign-jpeg-1920.webp 1080w" sizes="(min-width: 64rem) 22rem, 60vw" width="360" height="640" loading="lazy" alt="Summit sign of Mount Bubu, 1,974 metres">
+							<figcaption class="data">Day 2, Bubu, 12:54</figcaption>
+						</figure>
+					</li>
+					<li class="shot tall" data-day="2" data-km="bubu:yongYap:0.75" style="--w:58%;--x:4%;--pw:50%;--px:6%;--ar:0.75">
+						<figure>
+							<img src="/resources/optimized/articles/tnbyy-my-first-camphike/otw-to-yongyap-jpeg-640.webp" srcset="/resources/optimized/articles/tnbyy-my-first-camphike/otw-to-yongyap-jpeg-640.webp 360w, /resources/optimized/articles/tnbyy-my-first-camphike/otw-to-yongyap-jpeg-1280.webp 720w, /resources/optimized/articles/tnbyy-my-first-camphike/otw-to-yongyap-jpeg-1920.webp 1080w" sizes="(min-width: 64rem) 22rem, 60vw" width="360" height="640" loading="lazy" alt="Very steep climb to the peak of Mount Yong Yap">
+							<figcaption class="data">Day 2, Uphill, 16:52</figcaption>
+						</figure>
+					</li>
+					<li class="shot" data-day="2" data-km="yongYap" style="--w:96%;--x:4%;--pw:92%;--px:4%;--ar:1.7778">
+						<figure>
+							<img src="/resources/optimized/articles/tnbyy-my-first-camphike/merdeka-at-yongyap-jpeg-640.webp" srcset="/resources/optimized/articles/tnbyy-my-first-camphike/merdeka-at-yongyap-jpeg-640.webp 640w, /resources/optimized/articles/tnbyy-my-first-camphike/merdeka-at-yongyap-jpeg-1280.webp 1280w, /resources/optimized/articles/tnbyy-my-first-camphike/merdeka-at-yongyap-jpeg-1920.webp 1920w" sizes="(min-width: 64rem) min(40vw, 32rem), 86vw" width="640" height="360" loading="lazy" alt="Celebrating Malaysia’s Independence Day at the summit of Mount Yong Yap">
+							<figcaption class="data">Day 2, Yong Yap, 17:17</figcaption>
+						</figure>
+						<p class="felt">Merdeka!</p>
+					</li>
+					<li class="shot tall" data-day="2" data-km="yongYap:junctionBack:0.3" style="--w:68%;--x:24%;--pw:60%;--px:30%;--ar:0.75">
+						<figure>
+							<img src="/resources/optimized/articles/tnbyy-my-first-camphike/mossy-vibe-jpg-640.webp" srcset="/resources/optimized/articles/tnbyy-my-first-camphike/mossy-vibe-jpg-640.webp 480w, /resources/optimized/articles/tnbyy-my-first-camphike/mossy-vibe-jpg-1280.webp 960w, /resources/optimized/articles/tnbyy-my-first-camphike/mossy-vibe-jpg-1920.webp 1440w" sizes="(min-width: 64rem) 22rem, 60vw" width="480" height="640" loading="lazy" alt="Moss-covered forest">
+							<figcaption class="data">Day 2, Mossy forest</figcaption>
+						</figure>
+					</li>
+					<li class="day-head"><h3>Day 3 <span class="data">1 Sep</span></h3></li>
+					<li class="shot tall" data-day="3" data-km="yongYap:junctionBack:0.55" style="--w:72%;--x:0%;--pw:62%;--px:2%;--ar:0.75">
+						<figure>
+							<img src="/resources/optimized/articles/tnbyy-my-first-camphike/kem-sungai-jeruk-jpg-640.webp" srcset="/resources/optimized/articles/tnbyy-my-first-camphike/kem-sungai-jeruk-jpg-640.webp 480w, /resources/optimized/articles/tnbyy-my-first-camphike/kem-sungai-jeruk-jpg-1280.webp 960w, /resources/optimized/articles/tnbyy-my-first-camphike/kem-sungai-jeruk-jpg-1920.webp 1440w" sizes="(min-width: 64rem) 22rem, 60vw" width="480" height="640" loading="lazy" alt="Kem Sungai Jeruk on the third morning">
+							<figcaption class="data">Day 3, Kem Sungai Jeruk, 07:25</figcaption>
+						</figure>
+					</li>
+					<li class="shot tall" data-day="3" data-km="junctionBack:trailhead:0.2" style="--w:56%;--x:36%;--pw:50%;--px:44%;--ar:0.75">
+						<figure>
+							<img src="/resources/optimized/articles/tnbyy-my-first-camphike/national-flag-on-tree-jpeg-640.webp" srcset="/resources/optimized/articles/tnbyy-my-first-camphike/national-flag-on-tree-jpeg-640.webp 360w, /resources/optimized/articles/tnbyy-my-first-camphike/national-flag-on-tree-jpeg-1280.webp 720w, /resources/optimized/articles/tnbyy-my-first-camphike/national-flag-on-tree-jpeg-1920.webp 1080w" sizes="(min-width: 64rem) 22rem, 60vw" width="360" height="640" loading="lazy" alt="Jalur Gemilang, the Malaysian flag, under a tree">
+							<figcaption class="data">Day 3, 11:16</figcaption>
+						</figure>
+					</li>
+					<li class="shot tall" data-day="3" data-km="junctionBack:trailhead:0.85" style="--w:70%;--x:10%;--pw:60%;--px:12%;--ar:0.75">
+						<figure>
+							<img src="/resources/optimized/articles/tnbyy-my-first-camphike/hidden-waterfall-jpg-640.webp" srcset="/resources/optimized/articles/tnbyy-my-first-camphike/hidden-waterfall-jpg-640.webp 480w, /resources/optimized/articles/tnbyy-my-first-camphike/hidden-waterfall-jpg-1280.webp 960w, /resources/optimized/articles/tnbyy-my-first-camphike/hidden-waterfall-jpg-1920.webp 1440w" sizes="(min-width: 64rem) 22rem, 60vw" width="480" height="640" loading="lazy" alt="The not so hidden Hidden Waterfall near the trailhead">
+							<figcaption class="data">Day 3, 15:18</figcaption>
+						</figure>
+					</li>
+					<li class="days-end" data-day="3" data-km="end">
+						<p><a class="text-link nudge" href="/articles/tnbyy-my-first-camphike">Read the story<svg class="nudge-arrow" viewBox="0 0 22 12" aria-hidden="true" focusable="false"><path d="M1 6H20M15 1L20 6L15 11"/></svg></a></p>
+					</li>
+					</ol>
 				</div>
-			</section>
+			</div>
+		</section>
 
-			<!-- ========================================
-             TRANSITION SECTION - Gradient bridge
-             ======================================== -->
-			<section id="transition" class="transition-section">
-				<div class="max-w-4xl mx-auto px-6 sm:px-8 lg:px-10">
-					<div class="scroll-fade">
-						<p class="transition-text">
-							The same curiosity that drives me into the mountains
-							led me to question our education system and embrace
-							technology.
-						</p>
+		<section class="bridge">
+			<div class="bridge-stage">
+				<p class="bridge-text"><span class="bridge-a">The curiosity that drives me into the mountains</span> <span class="bridge-b">led me to tech.</span></p>
+				<canvas class="bridge-map" aria-hidden="true"></canvas>
+				<canvas class="bridge-paper" aria-hidden="true"></canvas>
+				<p class="bridge-readout" aria-hidden="true"></p>
+			</div>
+		</section>
+
+		<div class="tech">
+		<section class="education" aria-labelledby="education">
+			<div class="wrap chalk-before"></div>
+			<div class="chalk-track">
+			<div class="chalk-stage">
+			<div class="wrap chalk-inner">
+				<div class="chalk-head">
+					<h2 id="education">From teaching to EdTech</h2>
+					<p class="lead">I built the EdTech Knowledge Canvas to prepare.</p>
+				</div>
+				<p class="chalk-say"><span class="say-a">Everything I learnt in my career,</span> <span class="say-b">in one canvas.</span></p>
+				<a class="board" href="/playground/edtech-knowledge-canvas" aria-label="Open the EdTech Knowledge Canvas">
+					<div aria-hidden="true">
+						<div class="board-columns">
+							<div class="board-column design">
+								<span class="board-stage">Design</span>
+								<span class="board-card">Learning objectives</span>
+								<span class="board-card">Assessment planning</span>
+								<span class="board-card">Product discovery</span>
+								<span class="board-card">Accessible materials</span>
+								<span class="board-card">Worksheet design</span>
+								<svg class="arrow-next" viewBox="0 0 24 12" preserveAspectRatio="none" focusable="false"><path d="M1 6H22M17 1L22 6L17 11"/></svg>
+								<svg class="arrow-down" viewBox="0 0 12 24" preserveAspectRatio="none" focusable="false"><path d="M6 1V22M1 17L6 22L11 17"/></svg>
+							</div>
+							<div class="board-column teach">
+								<span class="board-stage">Teach</span>
+								<span class="board-card">Scaffolding</span>
+								<span class="board-card">Formative assessment</span>
+								<span class="board-card">Platform onboarding</span>
+								<span class="board-card">Tutoring</span>
+								<span class="board-card">Game-based learning</span>
+								<svg class="arrow-next" viewBox="0 0 24 12" preserveAspectRatio="none" focusable="false"><path d="M1 6H22M17 1L22 6L17 11"/></svg>
+								<svg class="arrow-down" viewBox="0 0 12 24" preserveAspectRatio="none" focusable="false"><path d="M6 1V22M1 17L6 22L11 17"/></svg>
+							</div>
+							<div class="board-column assess">
+								<span class="board-stage">Assess</span>
+								<span class="board-card">Rubric design</span>
+								<span class="board-card">Rubric scoring</span>
+								<span class="board-card">Learning analytics</span>
+								<span class="board-card">Quiz review</span>
+								<svg class="arrow-next" viewBox="0 0 24 12" preserveAspectRatio="none" focusable="false"><path d="M1 6H22M17 1L22 6L17 11"/></svg>
+								<svg class="arrow-down" viewBox="0 0 12 24" preserveAspectRatio="none" focusable="false"><path d="M6 1V22M1 17L6 22L11 17"/></svg>
+							</div>
+							<div class="board-column feedback">
+								<span class="board-stage">Feedback</span>
+								<span class="board-card">Actionable feedback</span>
+								<span class="board-card">Reteaching</span>
+								<span class="board-card">Product iteration</span>
+								<span class="board-card">Revision tracking</span>
+							</div>
+						</div>
+						<div class="board-return">
+							<svg class="return-line" viewBox="0 0 100 40" preserveAspectRatio="none" focusable="false"><path d="M100 0V39H0V2"/></svg>
+							<svg class="return-head" viewBox="0 0 12 8" preserveAspectRatio="none" focusable="false"><path d="M1 7L6 1L11 7"/></svg>
+						</div>
+					</div>
+				</a>
+				<div class="chalk-foot">
+				<p><a class="text-link" href="/playground/edtech-knowledge-canvas">Explore the canvas</a></p>
+				</div>
+			</div>
+			</div>
+			</div>
+		</section>
+		<!-- the popup opens over the code that builds it, so both share one pinned stretch -->
+		<div class="code-run">
+		<section class="coding" aria-labelledby="coding">
+			<div class="code-stage">
+				<div class="code-page">
+					<div class="page">
+						<h2 id="coding">Coding and tech</h2>
+						<p class="lead"><span>Started as a gamer kid.</span> <span>Taught myself to code.</span></p>
+						<ul class="builds">
+							<li data-build="planner">
+								<a href="/projects/teaching-syllabus-template">
+									<svg class="build-art" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><path class="fl soft" d="M7 16a5 5 0 0 1 5-5h40a5 5 0 0 1 5 5v7H7Z" style="--d:0.35s"/><path class="ln draw" pathLength="1" style="--d:0s" d="M12 11H52a5 5 0 0 1 5 5V53a5 5 0 0 1-5 5H12a5 5 0 0 1-5-5V16a5 5 0 0 1 5-5Z"/><path class="ln draw" pathLength="1" style="--d:0.15s" d="M7 23H57"/><path class="ln draw" pathLength="1" style="--d:0.25s" d="M19 6V15"/><path class="ln draw" pathLength="1" style="--d:0.25s" d="M32 6V15"/><path class="ln draw" pathLength="1" style="--d:0.25s" d="M45 6V15"/><rect class="fl soft" x="12.5" y="28" width="11" height="14" rx="2" style="--d:0.45s"/><rect class="fl soft" x="12.5" y="45" width="11" height="8" rx="2" style="--d:0.5s"/><rect class="fl soft" x="26.5" y="28" width="11" height="7" rx="2" style="--d:0.55s"/><rect class="ac soft" x="26.5" y="38" width="11" height="15" rx="2" style="--d:0.75s"/><rect class="fl soft" x="40.5" y="28" width="11" height="10" rx="2" style="--d:0.6s"/><rect class="fl soft" x="40.5" y="41" width="11" height="12" rx="2" style="--d:0.65s"/></svg>
+									<span class="build-text"><span class="build-name">Notion Syllabus Planner</span> <time class="build-date" datetime="2024">2024</time></span>
+								</a>
+							</li>
+							<li data-build="travel">
+								<a href="https://www.travelrizz.app">
+									<svg class="build-art" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><path class="fl soft" d="M7 18L23 12V52L7 58Z" style="--d:0.45s"/><path class="fd soft" d="M23 12L41 18V58L23 52Z" style="--d:0.45s"/><path class="fl soft" d="M41 18L57 12V52L41 58Z" style="--d:0.45s"/><path class="ln draw" pathLength="1" style="--d:0s" d="M7 18L23 12L41 18L57 12V52L41 58L23 52L7 58Z"/><path class="ln draw" pathLength="1" style="--d:0.2s" d="M23 12V52"/><path class="ln draw" pathLength="1" style="--d:0.25s" d="M41 18V58"/><path class="route soft" d="M13 49C18 39 26 51 32 43S41 40 45 38" style="--d:0.6s"/><circle class="lf soft" cx="13" cy="49" r="2.6" style="--d:0.55s"/><path class="ac pinline soft" d="M45 38C40 31 35 26 35 19a10 10 0 0 1 20 0c0 7-5 12-10 19Z" style="--d:0.8s"/><circle class="hole soft" cx="45" cy="19" r="3.6" style="--d:0.85s"/></svg>
+									<span class="build-text"><span class="build-name">Travel-Rizz</span> <time class="build-date" datetime="2025">2025</time></span>
+								</a>
+							</li>
+							<li data-build="sphere">
+								<a href="/playground/philosophy-sphere">
+									<svg class="build-art" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><circle class="fd soft" cx="32" cy="32" r="26" style="--d:0.35s"/><path class="ln draw" pathLength="1" style="--d:0s" d="M6 32a26 26 0 1 0 52 0a26 26 0 1 0-52 0"/><path class="dim draw" pathLength="1" style="--d:0.2s" d="M6 32a26 9.5 0 0 0 52 0a26 9.5 0 0 0-52 0"/><path class="dim draw" pathLength="1" style="--d:0.3s" d="M32 6a11.5 26 0 0 0 0 52a11.5 26 0 0 0 0-52"/><path class="ln draw" pathLength="1" style="--d:0.5s" d="M17 19L40 17L48 38L28 47L15 36"/><path class="ln draw" pathLength="1" style="--d:0.6s" d="M40 17L28 47"/><circle class="lf soft" cx="17" cy="19" r="3.8" style="--d:0.6s"/><circle class="lf soft" cx="48" cy="38" r="3.8" style="--d:0.7s"/><circle class="lf soft" cx="28" cy="47" r="3.8" style="--d:0.75s"/><circle class="lf soft" cx="15" cy="36" r="3.8" style="--d:0.8s"/><circle class="ac soft" cx="40" cy="17" r="5.2" style="--d:0.9s"/></svg>
+									<span class="build-text"><span class="build-name">Philosophy Sphere</span> <time class="build-date" datetime="2025">2025</time></span>
+								</a>
+							</li>
+							<li data-build="runner">
+								<a href="/projects/running-posture-analyser">
+									<svg class="build-art" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><path class="ln draw" pathLength="1" style="--d:0s" d="M5 15V9a4 4 0 0 1 4-4h6"/><path class="ln draw" pathLength="1" style="--d:0s" d="M49 5h6a4 4 0 0 1 4 4v6"/><path class="ln draw" pathLength="1" style="--d:0s" d="M59 49v6a4 4 0 0 1-4 4h-6"/><path class="ln draw" pathLength="1" style="--d:0s" d="M15 59H9a4 4 0 0 1-4-4v-6"/><circle class="limbfill soft" cx="42" cy="14" r="5.8" style="--d:0.3s"/><path class="limb draw" pathLength="1" style="--d:0.15s" d="M37 23L31 36"/><path class="limb draw" pathLength="1" style="--d:0.25s" d="M37 23L46 30L52 24"/><path class="limb draw" pathLength="1" style="--d:0.25s" d="M37 23L26 22L20 30"/><path class="limb draw" pathLength="1" style="--d:0.35s" d="M31 36L43 40L47 52L53 50"/><path class="limb draw" pathLength="1" style="--d:0.35s" d="M31 36L22 45L11 42"/><path class="acl soft" d="M45.6 48.1A8.5 8.5 0 0 1 34.9 37.4" style="--d:0.9s"/><circle class="lf soft" cx="37" cy="23" r="1.9" style="--d:0.65s"/><circle class="lf soft" cx="31" cy="36" r="1.9" style="--d:0.6900000000000001s"/><circle class="lf soft" cx="43" cy="40" r="1.9" style="--d:0.73s"/><circle class="lf soft" cx="22" cy="45" r="1.9" style="--d:0.77s"/><circle class="lf soft" cx="47" cy="52" r="1.9" style="--d:0.81s"/><circle class="lf soft" cx="11" cy="42" r="1.9" style="--d:0.8500000000000001s"/></svg>
+									<span class="build-text"><span class="build-name">Running Posture Analyser</span> <time class="build-date" datetime="2026">2026</time></span>
+								</a>
+							</li>
+							</ul>
 					</div>
 				</div>
-			</section>
-
-			<!-- ========================================
-             EDUCATION / TECH SECTION
-             Light blue tinted background
-             ======================================== -->
-			<section id="tech-section" class="w-full bg-tech-200">
-				<div class="max-w-6xl mx-auto">
-					<!-- Chapter Card: Coding & Tech -->
-					<article class="chapter-card scroll-fade bg-tech-900">
-						<h2 class="chapter-title text-tech-100">
-							Coding & Tech
-						</h2>
-						<p class="chapter-text text-tech-200">
-							Started as a gamer kid, I became curious about how
-							tech worked. So I taught myself to code. HTML, CSS,
-							JavaScript, Python, AI.
-							<br />
-							<br />
-							Eventually I started building things of my own. Most began as a small "what if?", and each one taught me something new.
-						</p>
-
-						<!-- Pull Quote from articles -->
-						<blockquote
-							class="pull-quote scroll-fade text-tech-200 border-tech-400">
-							<p class="pull-quote-text">
-								The more I learn, the more I realize how much I
-								don't know.
-							</p>
-							<footer class="pull-quote-cite text-tech-400">
-								— Albert Einstein
-							</footer>
-						</blockquote>
-
-						<div id="things-i-build" class="photo-grid chapter-grid chapter-grid--tech">
-							<div class="photo-item landscape">
-								<img
-									src="./resources/site/florian-olivo-4hbJ-eymZ1o-unsplash.jpg"
-									alt="HTML code on a screen"
-									loading="lazy"
-									decoding="async"
-									width="1600"
-									height="1067" />
-								<span class="image-credit"
-									>Photo by
-									<a
-										href="https://unsplash.com/@florianolv"
-										target="_blank"
-										rel="noopener"
-										>Florian Olivo</a
-									></span
-								>
-							</div>
-							<div class="photo-item square blank"></div>
-							<a
-								href="/playground/edtech-knowledge-canvas"
-								class="photo-item article-link site-pressable article-link-short bg-tech-100">
-								<div class="article-link-inner text-tech-900">
-									<span class="article-link-label"
-										>My Tool</span
-									>
-									<span class="article-link-title"
-										>EdTech Knowledge Canvas</span
-									>
-									<span class="article-link-arrow">↗</span>
-								</div>
-							</a>
-							<a
-								href="/pacey/"
-								class="photo-item article-link site-pressable article-link-short bg-tech-100">
-								<div class="article-link-inner text-tech-900">
-									<span class="article-link-label"
-										>My Marathon Planner</span
-									>
-									<span class="article-link-title"
-										>Pacey</span
-									>
-									<span class="article-link-arrow">↗</span>
-								</div>
-							</a>
-							<div class="photo-item square">
-								<img
-									src="/resources/optimized/site/mathias-reding-g96xgokbtum-unsplash-jpg-1920.webp"
-									alt="Runner on a tree-lined path — Pacey's race-readiness companion"
-									loading="lazy"
-									decoding="async"
-									width="1920"
-									height="1280"
-									srcset="/resources/optimized/site/mathias-reding-g96xgokbtum-unsplash-jpg-640.webp 640w, /resources/optimized/site/mathias-reding-g96xgokbtum-unsplash-jpg-1280.webp 1280w, /resources/optimized/site/mathias-reding-g96xgokbtum-unsplash-jpg-1920.webp 1920w"
-									sizes="(max-width: 767px) calc(100vw - 2rem), 560px" />
-								<span class="image-credit">Photo by
-									<a href="https://unsplash.com/photos/G96xGokbTUM" target="_blank" rel="noopener">Mathias Reding</a>
-									</span>
-							</div>
-							<div class="photo-item landscape">
-								<img
-									src="/resources/optimized/playground/onecraft-forge-hall-jpg-1920.webp"
-									alt="OneCraft's forge hall: the bear-hooded smith brings his hammer down on the anvil in a burst of sparks, racks of forged weapons behind him"
-									loading="lazy"
-									decoding="async"
-									width="1920"
-									height="960"
-									srcset="/resources/optimized/playground/onecraft-forge-hall-jpg-640.webp 640w, /resources/optimized/playground/onecraft-forge-hall-jpg-1280.webp 1280w, /resources/optimized/playground/onecraft-forge-hall-jpg-1920.webp 1920w"
-									sizes="(max-width: 767px) calc(100vw - 2rem), 560px" />
-							</div>
-							<div class="photo-item square blank"></div>
-							<a
-								href="/playground/onecraft"
-								class="photo-item article-link site-pressable article-link-short bg-tech-100">
-								<div class="article-link-inner text-tech-900">
-									<span class="article-link-label"
-										>My Game</span
-									>
-									<span class="article-link-title"
-										>OneCraft</span
-									>
-									<span class="article-link-arrow">↗</span>
-								</div>
-							</a>
+				<div class="editor" aria-hidden="true">
+					<p class="editor-file">index.html</p>
+					<div class="editor-view"><ol class="editor-lines"></ol></div>
+				</div>
+			</div>
+		</section>
+		<section class="plate" aria-labelledby="onecraft">
+			<div class="oc-stage">
+				<div class="oc-scrim" aria-hidden="true"></div>
+				<div class="oc-loader" aria-hidden="true">
+					<p>Building OneCraft</p>
+					<p class="run-line"><span class="run-bar"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><span class="run-pct">0%</span><span class="run-done">Done</span></p>
+				</div>
+				<div class="oc-window">
+				<div class="oc-bar">
+					<h2 class="oc-title" id="onecraft">OneCraft</h2>
+				</div>
+				<div class="oc-why">
+					<p><span>I have always loved gaming.</span></p>
+					<p><span>So I built a game of my own.</span></p>
+				</div>
+				<p class="oc-sr">Draw a weapon in one stroke and the smith forges it in 3D. Quench it for a power, take a blessing, then send it into the arena.</p>
+				<div class="oc-panel">
+				<canvas class="oc-canvas" aria-hidden="true"></canvas>
+				<div class="oc-caps" aria-hidden="true">
+					<p class="oc-cap"><span>Draw it.</span></p>
+					<p class="oc-cap"><span>Forge it.</span></p>
+					<p class="oc-cap"><span>Quench it.</span></p>
+					<p class="oc-cap"><span>Fight.</span></p>
+				</div>
+				<ul class="oc-weapons">
+					<li data-weapon="sword"><span class="oc-sr">Sword</span></li>
+					<li data-weapon="mace"><span class="oc-sr">Mace</span></li>
+					<li data-weapon="spear"><span class="oc-sr">Spear</span></li>
+					<li data-weapon="scythe"><span class="oc-sr">Scythe</span></li>
+					<li data-weapon="wand"><span class="oc-sr">Wand</span></li>
+					<li data-weapon="bow"><span class="oc-sr">Bow</span></li>
+				</ul>
+				</div>
+				<div class="oc-foot">
+					<p class="oc-go"><a class="oc-play" href="/playground/onecraft">Play OneCraft</a></p>
+				</div>
+				</div>
+			</div>
+		</section>
+		</div>
+		<section class="pacey" aria-labelledby="pacey">
+			<div class="pm-track pm-track-radar">
+				<div class="pm-hold">
+					<div class="pm-step">
+						<div class="pm-head" data-ink>
+							<h2 id="pacey">Pacey<svg class="pm-underline" viewBox="0 0 240 14" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path pathLength="1" d="M5 8 C 70 5.5, 150 9.5, 235 7"/></svg></h2>
+							<p class="pm-line">I am very into running, so I built Pacey to help me analyse my runs.</p>
+							<p class="pm-links"><a class="text-link" href="/pacey">Open Pacey</a></p>
+							<p class="pm-cap pm-cap-side">Am I ready for the time I want?</p>
 						</div>
-					</article>
-
-					<!-- Section Intro -->
-					<div class="section-intro scroll-fade">
-						<p
-							class="section-intro-text typewriter text-tech-900"
-							data-typewriter>
-							I entered education with optimism. What I found was
-							a system that fails the students it's meant to
-							serve.
-						</p>
-					</div>
-
-					<!-- Chapter Card: Education -->
-					<article class="chapter-card scroll-fade bg-tech-900">
-						<h2 class="chapter-title text-tech-100">Education</h2>
-						<p class="chapter-text text-tech-200">
-							For years in education, I’ve seen how much
-							it matters for students to think for themselves and
-							get feedback they can use.
-						</p>
-						<p class="chapter-text text-tech-200">
-							I’m now exploring how those classroom lessons can
-							shape education technology and AI, especially how we
-							design rubrics and judge whether a tool actually helps
-							someone learn.
-						</p>
-
-						<div class="photo-grid chapter-grid chapter-grid--edu">
-							<div class="photo-item landscape">
-								<img
-									src="./resources/site/element5-digital-OyCl7Y4y0Bk-unsplash.jpg"
-									alt="Apple on a stack of books beside alphabet blocks"
-									loading="lazy"
-									decoding="async"
-									width="1600"
-									height="1130" />
-								<span class="image-credit"
-									>Photo by
-									<a
-										href="https://unsplash.com/@element5digital"
-										target="_blank"
-										rel="noopener"
-										>Element5 Digital</a
-									></span
-								>
+						<div class="pm-card pm-radar-card">
+							<svg class="pm-frame" data-ink aria-hidden="true" focusable="false"></svg>
+							<div class="pm-radar" data-ink>
+								<svg class="pm-sketch" role="img" aria-label="Fitness scores out of 10: Lactate Threshold 6, Aerobic Endurance 7, Running Economy 6, Strength / Durability 6, VO₂max / Speed 7, Fatigue Resistance 6."></svg>
+								<p class="pm-note"><span class="pm-sr">Lactate Threshold: </span>Work on <br>this first</p>
+								<noscript><p class="pm-noscript">Lactate Threshold 6, Aerobic Endurance 7, Running Economy 6, Strength / Durability 6, VO₂max / Speed 7, Fatigue Resistance 6, each out of 10.</p></noscript>
 							</div>
-							<div class="photo-item square">
-								<img
-								 src="/resources/optimized/site/zachary-kadolph-98fitkve9nw-unsplash-jpg-1920.webp"
-									alt="Young child absorbed in a glowing phone screen"
-									loading="lazy"
-									decoding="async"
-								 width="1080"
-								 height="1920"
-								
-								  srcset="/resources/optimized/site/zachary-kadolph-98fitkve9nw-unsplash-jpg-640.webp 360w, /resources/optimized/site/zachary-kadolph-98fitkve9nw-unsplash-jpg-1280.webp 720w, /resources/optimized/site/zachary-kadolph-98fitkve9nw-unsplash-jpg-1920.webp 1080w" sizes="(max-width: 767px) calc(100vw - 2rem), 560px"/>
-								<span class="image-credit"
-									>Photo by
-									<a
-										href="https://unsplash.com/@zacharykadolph"
-										target="_blank"
-										rel="noopener"
-										>Zachary Kadolph</a
-									></span
-								>
-							</div>
-							<div class="photo-item square blank"></div>
-
-							<a
-								href="/articles/about-writing"
-								class="photo-item article-link site-pressable article-link-short bg-tech-100">
-								<div class="article-link-inner text-tech-900">
-									<span class="article-link-label"
-										>Why I write</span
-									>
-									<span class="article-link-title"
-										>About Writing</span
-									>
-									<span class="article-link-arrow">↗</span>
-								</div>
-							</a>
-							<a
-								href="/articles/how-to-be-indistractable"
-								class="photo-item article-link site-pressable article-link-short bg-tech-100">
-								<div class="article-link-inner text-tech-900">
-									<span class="article-link-label"
-										>Talking about Focus</span
-									>
-									<span class="article-link-title"
-										>How to be indistractable</span
-									>
-									<span class="article-link-arrow">↗</span>
-								</div>
-							</a>
+							<p class="pm-cap pm-cap-card" data-ink>Am I ready for the time I want?</p>
 						</div>
-					</article>
-
-					<!-- Section Intro -->
-					<div class="section-intro scroll-fade">
-						<div
-							class="section-intro-text typewriter text-tech-900"
-							data-typewriter>
-							<p>
-								I am still finding my path along the way. This
-								is a space where I share my thoughts and
-								experiences.
-							</p>
-						</div>
-						<div class="home-actions"><a class="home-button home-button--navy" href="/projects">See my projects</a><a class="home-button home-button--outline" href="https://linkedin.com/in/terrancehah/" target="_blank" rel="noopener">Connect on LinkedIn</a></div>
 					</div>
 				</div>
-			</section>
-		</main>
+			</div>
+			<div class="pm-charts">
+				<div class="pm-track pm-track-chart">
+					<div class="pm-hold">
+						<div class="pm-desk">
+							<div class="pm-card pm-mileage-card">
+								<svg class="pm-frame" data-ink aria-hidden="true" focusable="false"></svg>
+								<h3 data-ink>Weekly Mileage</h3>
+								<div class="pm-plot pm-mileage" data-ink>
+									<svg class="pm-sketch" role="img" aria-label="Weekly mileage, kilometres per week: W1 19, W2 22, W3 25, W4 28, W5 25, W6 31, W7 33, W8 30, W9 36, W10 38, W11 36, W12 22."></svg>
+								</div>
+							</div>
+							<p class="pm-margin pm-margin-mile" data-ink>How far should I run next week?</p>
+						</div>
+					</div>
+				</div>
+				<div class="pm-track pm-track-chart">
+					<div class="pm-hold">
+						<div class="pm-desk">
+							<p class="pm-margin pm-margin-pace" data-ink>Are my easy runs really easy?</p>
+							<div class="pm-card pm-pace-card">
+								<svg class="pm-frame" data-ink aria-hidden="true" focusable="false"></svg>
+								<h3 data-ink>Pace Distribution</h3>
+								<div class="pm-plot pm-pace" data-ink>
+									<svg class="pm-sketch" role="img" aria-label="Distance per pace range: under 4:45 per kilometre 12 km, 4:45 to 5:15 race pace 24 km, 5:15 to 5:45 40 km, 5:45 to 6:15 92 km, over 6:15 22 km."></svg>
+								</div>
+							</div>
+						</div>
+					</div>
+				</div>
+			</div>
+		</section>
+		</div>
 
-		<!-- Scroll Animation Script -->
-		<script>
-			// Intersection Observer for scroll-triggered animations
-			document.addEventListener("DOMContentLoaded", function () {
-				let isScrolling = false;
-				let scrollTimeout;
+		<section class="logbook neutral" aria-labelledby="articles">
+			<div class="wrap">
+				<h2 id="articles">Articles</h2>
+				<ul class="rows">
+					<li><a href="/articles/muscle-tension-dysphonia"><time class="data" datetime="2026-12-09">9 December 2026</time><span class="row-body"><span class="row-title">Muscle Tension Dysphonia</span></span></a></li>
+					<li><a href="/articles/rpe-in-running"><time class="data" datetime="2026-10-16">16 October 2026</time><span class="row-body"><span class="row-title">RPE in Running: What Pace and Heart Rate Don’t Tell You</span></span></a></li>
+					<li><a href="/articles/mount-kinabalu"><time class="data" datetime="2026-04-12">12 April 2026</time><span class="row-body"><span class="row-title">Mount Kinabalu, 30-31 March 2026</span></span></a></li>
+					<li><a href="/articles/tnbyy-my-first-camphike"><time class="data" datetime="2025-09-11">11 September 2025</time><span class="row-body"><span class="row-title">TNBYY: My First Camphike</span></span></a></li>
+					<li><a href="/articles/rethinking-relationship-between-human-and-nature"><time class="data" datetime="2025-06-01">1 June 2025</time><span class="row-body"><span class="row-title">Rethinking the Relationship Between Human and Nature</span></span></a></li>
+					<li><a href="/articles/about-writing"><time class="data" datetime="2025-05-20">20 May 2025</time><span class="row-body"><span class="row-title">About Writing</span></span></a></li>
+					<li><a href="/articles/making-things-look-easy-is-hard"><time class="data" datetime="2021-12-19">19 December 2021</time><span class="row-body"><span class="row-title">Making Things Look Easy is Hard</span></span></a></li>
+				</ul>
+				<p class="more"><a class="text-link" href="/articles">All articles</a> <a class="text-link" href="/projects">All projects</a></p>
+			</div>
+		</section>
 
-				// Track when user is actively scrolling
-				window.addEventListener(
-					"scroll",
-					function () {
-						isScrolling = true;
-						clearTimeout(scrollTimeout);
+		<section class="closing neutral">
+			<p class="closing-words">I am still finding my path along the way.</p>
+			<canvas class="closing-band" aria-hidden="true"></canvas>
+			<p class="closing-link"><a class="text-link" href="/projects">See my projects</a></p>
+		</section>
+	</main>
 
-						// Mark as not scrolling after 150ms of no scroll events
-						scrollTimeout = setTimeout(function () {
-							isScrolling = false;
-						}, 150);
-					},
-					{ passive: true },
-				);
-
-				const observerOptions = {
-					threshold: 0.1,
-					rootMargin: "0px 0px -50px 0px",
-				};
-
-				// Scroll reveals are fail-open: the CSS only hides .scroll-fade
-				// and friends once .reveal-enabled lands on <html>, which happens
-				// below — after the observers are registered. If IntersectionObserver
-				// is missing or fails, nothing is ever hidden in the first place.
-				const canObserve = "IntersectionObserver" in window;
-
-				if (canObserve) {
-					// Main observer: toggles scroll-fade class + (re)runs typewriter
-					// every time an element enters the viewport, and resets it when
-					// it leaves, so the animation plays on every scroll-past.
-					const observer = new IntersectionObserver(function (
-						entries,
-					) {
-						entries.forEach((entry) => {
-							if (entry.isIntersecting) {
-								entry.target.classList.add("visible");
-
-								// Kick off typewriter (or restart it) for intros
-								const typeTarget =
-									entry.target.querySelector(
-										"[data-typewriter]",
-									);
-								if (typeTarget) {
-									runTypewriter(typeTarget);
-								}
-							} else {
-								// Only remove visibility if user is actively scrolling
-								// This prevents jiggling when stopped at threshold boundary
-								if (isScrolling) {
-									entry.target.classList.remove("visible");
-
-									// Also reset any typewriter inside so it restarts from blank
-									const typeTarget =
-										entry.target.querySelector(
-											"[data-typewriter]",
-										);
-									if (typeTarget) {
-										resetTypewriter(typeTarget);
-									}
-								}
-							}
-						});
-					}, observerOptions);
-
-					// Observe all scroll-fade elements
-					const fadeElements =
-						document.querySelectorAll(".scroll-fade");
-					fadeElements.forEach((element) => {
-						observer.observe(element);
-					});
-				}
-
-				// Position handwriting crossout based on actual word size
-				function positionHandwritingCrossout() {
-					const wordToCross =
-						document.querySelector(".word-to-cross");
-					const crossoutImg = document.querySelector(
-						".handwriting-crossout",
-					);
-
-					if (wordToCross && crossoutImg) {
-						const wordRect = wordToCross.getBoundingClientRect();
-						const wordWidth = wordRect.width;
-						const wordHeight = wordRect.height;
-
-						// Make image 25% wider than the word
-						const imgWidth = wordWidth * 1.4;
-
-						// Position to center over the word
-						crossoutImg.style.width = `${imgWidth * 0.9}px`;
-						crossoutImg.style.left = `${-imgWidth * 0.05}px`; // Center it (offset by 12.5% on each side)
-						crossoutImg.style.top = `${wordHeight * 0.02}px`; // Center vertically
-					}
-				}
-
-				// Position on load and resize
-				positionHandwritingCrossout();
-				window.addEventListener("resize", positionHandwritingCrossout);
-
-				if (canObserve) {
-					// Separate observer for individual photo-item fade-in with stagger.
-					// Each photo slides in once, then is no longer observed.
-					const photoObserver = new IntersectionObserver(
-						function (entries) {
-							entries.forEach((entry) => {
-								if (entry.isIntersecting) {
-									const delay = parseInt(
-										entry.target.dataset.photoDelay || "0",
-										10,
-									);
-									entry.target.style.transitionDelay = `${delay}ms`;
-									entry.target.classList.add("photo-visible");
-									photoObserver.unobserve(entry.target);
-								}
-							});
-						},
-						{ threshold: 0.15, rootMargin: "0px 0px -30px 0px" },
-					);
-
-					// Register each photo-item (skip blanks) with staggered delay per grid
-					document.querySelectorAll(".photo-grid").forEach((grid) => {
-						const items = grid.querySelectorAll(
-							".photo-item:not(.blank)",
-						);
-						items.forEach((item, i) => {
-							item.classList.add("photo-fade");
-							// Stagger: 80ms per item, capped so later items don't wait too long
-							item.dataset.photoDelay = Math.min(i * 80, 480);
-							photoObserver.observe(item);
-						});
-					});
-
-					// All observers are live — arm the reveal styles. Until this
-					// class lands, .scroll-fade/.photo-fade/etc. stay visible.
-					document.documentElement.classList.add("reveal-enabled");
-				}
-
-				// Cancellation tokens per element so fast scroll up/down cannot
-				// spawn overlapping typewriter runs on the same paragraph.
-				const typewriterTokens = new WeakMap();
-
-				// Typewriter effect: reveals text char-by-char while KEEPING
-				// the container's final size reserved from the start, so the
-				// layout doesn't shift as characters appear.
-				//
-				// Cursor is a real inline element that moves after each visible
-				// character, then stays at the end when typing completes.
-				function runTypewriter(el, speed = 22) {
-					// Cancel any in-flight run on this element
-					const prev = typewriterTokens.get(el);
-					if (prev) prev.cancelled = true;
-
-					// Cache the original text once so we can always restart cleanly
-					if (!el.dataset.originalText) {
-						el.dataset.originalText = el.textContent.trim().replace(/\s+/g, " ");
-					}
-					const fullText = el.dataset.originalText;
-
-					// Clear current content and rebuild the char-span skeleton
-					el.textContent = "";
-					const spans = [];
-					for (const ch of fullText) {
-						const span = document.createElement("span");
-						span.className = "tw-char";
-						span.textContent = ch;
-						el.appendChild(span);
-						spans.push(span);
-					}
-
-					// Insert blinking cursor element at the start
-					const cursor = document.createElement("span");
-					cursor.className = "tw-cursor";
-					cursor.textContent = "|";
-					el.insertBefore(cursor, spans[0]);
-
-					const token = { cancelled: false };
-					typewriterTokens.set(el, token);
-
-					let i = 0;
-
-					function tick() {
-						if (token.cancelled) return;
-						if (i < spans.length) {
-							spans[i].classList.add("tw-visible");
-							// Move cursor to after the newly visible character
-							if (i + 1 < spans.length) {
-								el.insertBefore(cursor, spans[i + 1]);
-							} else {
-								// Typing done — cursor stays at the end
-								el.appendChild(cursor);
-							}
-							i++;
-							setTimeout(tick, speed);
-						}
-					}
-					tick();
-				}
-
-				// Reset typewriter element back to an empty, space-reserved state
-				// so it can be replayed next time it enters the viewport.
-				function resetTypewriter(el) {
-					const prev = typewriterTokens.get(el);
-					if (prev) prev.cancelled = true;
-
-					// Keep the original text cached; just clear rendered content
-					if (!el.dataset.originalText) {
-						el.dataset.originalText = el.textContent.trim().replace(/\s+/g, " ");
-					}
-
-					// Rebuild invisible char spans so the block keeps its size
-					el.textContent = "";
-					for (const ch of el.dataset.originalText) {
-						const span = document.createElement("span");
-						span.className = "tw-char"; // opacity: 0 by default
-						span.textContent = ch;
-						el.appendChild(span);
-					}
-
-					// Cursor is removed automatically by el.textContent = ''
-				}
-
-				// Subtle parallax effect for the six photographic layers
-				const hero = document.getElementById("hero");
-				const scene = hero.querySelector(".hero-layers");
-				const motion = matchMedia("(prefers-reduced-motion: no-preference)");
-				const intro = hero.querySelector("[data-typewriter]");
-				let introStarted = false;
-				let loading;
-				let frame = 0;
-
-				function renderHero() {
-					frame = 0;
-					if (!motion.matches) return;
-					const bounds = hero.getBoundingClientRect();
-					const travel = hero.clientHeight - scene.clientHeight;
-					const distance = Math.min(Math.max(0, travel), Math.max(0, -bounds.top));
-					// Keep layer timing independent of the reading space below.
-					const motionTravel = scene.clientHeight * 0.85;
-					const hold = motionTravel * 0.05;
-					const greetingEnd = motionTravel * 0.24;
-					const fadeLength = Math.max(1, motionTravel * 0.14);
-					const greetingOpacity = Math.min(1, Math.max(0, (greetingEnd - distance) / fadeLength));
-					hero.style.setProperty("--greeting-opacity", greetingOpacity);
-					const progressAfterGreeting = Math.max(0, distance - greetingEnd - hold);
-					const layerDistance = Math.min(motionTravel,
-						Math.min(distance, greetingEnd) + progressAfterGreeting);
-					scene.style.setProperty("--hero-scroll", layerDistance + "px");
-					hero.classList.toggle("past-hero-greeting", travel > 0 && distance >= greetingEnd);
-					const showIntro = travel > 0 && distance >= greetingEnd + hold;
-					if (!introStarted && showIntro) {
-						hero.classList.add("show-hero-intro");
-						introStarted = true;
-						runTypewriter(intro, 30);
-					} else if (introStarted && !showIntro) {
-						hero.classList.remove("show-hero-intro");
-						introStarted = false;
-						resetTypewriter(intro);
-					}
-				}
-
-				function scheduleHero() {
-					if (!frame) frame = requestAnimationFrame(renderHero);
-				}
-
-				async function prepareLayer(name) {
-					const image = new Image(1672, 941);
-					image.className = "hero-layer hero-layer-" + name;
-					image.alt = "";
-					image.src = "/resources/hero-layers/" + name + ".webp";
-					await image.decode();
-					return image;
-				}
-
-				async function updateHero() {
-					if (!motion.matches) {
-						hero.classList.remove("hero-active", "show-hero-intro", "past-hero-greeting");
-						if (intro.dataset.originalText) {
-							resetTypewriter(intro);
-							intro.textContent = intro.dataset.originalText;
-						}
-						introStarted = false;
-						scene.hidden = true;
-						window.removeEventListener("scroll", scheduleHero);
-						window.removeEventListener("resize", scheduleHero);
-						return;
-					}
-					hero.classList.add("hero-active");
-					scene.hidden = false;
-					if (!introStarted) resetTypewriter(intro);
-					renderHero();
-					window.addEventListener("scroll", scheduleHero, { passive: true });
-					window.addEventListener("resize", scheduleHero);
-					try {
-						loading ??= Promise.all(["sky", "ridges-far", "ridges-middle", "ridges-near", "rocks", "hiker"].map(prepareLayer));
-						const layers = await loading;
-						if (!motion.matches) return;
-						if (!scene.childElementCount) scene.append(...layers);
-					} catch {
-						// Keep the responsive photograph visible if any layer fails to load.
-						loading = null;
-					}
-				}
-
-				motion.addEventListener("change", updateHero);
-				updateHero();
-
-				// Smooths the mouse wheel on desktop. `lerp` is the feel: higher
-				// (0.15) is quicker/lighter, lower (0.07) is longer/heavier.
-				if (matchMedia("(hover: hover) and (pointer: fine)").matches && motion.matches) {
-					const lenisScript = document.createElement("script");
-					lenisScript.src = "/js/vendor/lenis-1.3.32.min.js";
-					lenisScript.onload = () => new Lenis({ autoRaf: true, anchors: true, lerp: 0.15 });
-					document.body.append(lenisScript);
-				}
-			});
-		</script>
-	</body>
+	<footer class="foot neutral">
+		<nav aria-label="Elsewhere">
+			<a href="https://github.com/terrancehah">GitHub</a>
+			<a href="https://linkedin.com/in/terrancehah/">LinkedIn</a>
+			<a href="https://x.com/terrance_hah">X</a>
+			<a href="https://instagram.com/terrancehah/">Instagram</a>
+			<a href="https://facebook.com/terrancehah/">Facebook</a>
+		</nav>
+		<p class="data">Elevation: <a href="https://www.opentopodata.org/">NASA SRTM via Open Topo Data</a>. Trail: <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>.</p>
+	</footer>
+	<script src="/js/vendor/lenis-1.3.32.min.js" defer></script>
+	<script src="/js/home/home-scroll.js" defer></script>
+	<script src="/js/home/home-opening.js" defer onerror="document.documentElement.classList.remove('is-scrub')"></script>
+	<script src="/js/home/home-bridge.js" defer onerror="document.querySelector('.bridge').classList.add('no-map')"></script>
+	<script src="/js/home/home-story.js" defer></script>
+	<script src="/js/home/home-tnbyy.js" defer></script>
+	<script src="/js/home/home-edtech.js" defer></script>
+	<script src="/js/home/home-coding.js" defer></script>
+	<script src="/js/home/home-onecraft.js" defer></script>
+	<script src="/js/home/home-pacey.js" defer></script>
+	<script src="/js/home/home-trail.js" defer></script>
+</body>
 </html>

@@ -99,13 +99,13 @@ for path, names in (("articles.html", ("article-hero", "article-card")),
         if total == 0 or marked != total:
             FAILS.append(f"{path}: {name} pressable {marked}/{total}")
 
-idx = open("index.html").read()
+idx = open("legacy/home/index.html").read()
 tiles = len(re.findall(r'class="[^"]*\barticle-link site-pressable\b', idx))
 stray = re.findall(r'class="[^"]*article-link-(?:inner|label|title|arrow)[^"]*site-pressable', idx)
 if tiles == 0:
-    FAILS.append("index.html: no .article-link.site-pressable tiles")
+    FAILS.append("legacy/home/index.html: no .article-link.site-pressable tiles")
 if stray:
-    FAILS.append(f"index.html: site-pressable on non-tile parts {len(stray)}")
+    FAILS.append(f"legacy/home/index.html: site-pressable on non-tile parts {len(stray)}")
 
 motion = open("styles/site-motion.css").read()
 # the element-qualified :is(article, a).site-pressable:active selector

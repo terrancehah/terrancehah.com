@@ -200,7 +200,7 @@ def reaches_typography(css_path, seen=None):
     return any(reaches_typography(i, seen) for i in sheet_imports(css_path))
 
 
-SKIP = {"zh", "node_modules", ".archive", ".vercel", ".git", "pacey",
+SKIP = {"zh", "node_modules", ".archive", "legacy", ".vercel", ".git", "pacey",
         "biwa-ride", ".venv", "venv"}
 n = 0
 for root, dirs, files in os.walk("."):
