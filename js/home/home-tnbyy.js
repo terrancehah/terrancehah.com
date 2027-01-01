@@ -753,11 +753,15 @@
 			else allocate();
 		}
 
-		// keyboard users: bring a focused link to the reading line
+		// keyboard users: bring a focused link to the reading line. Never for a click, nor for a
+		// link already in view (coming back to the tab focuses it again): the page must not move by itself
 		list.addEventListener('focusin', event => {
 			const li = event.target.closest('li');
 			if (!layout || !scrub() || !li) return;
 			pane.scrollTop = 0;
+			const box = event.target.getBoundingClientRect();
+			const inView = box.top > 0 && box.bottom < H && progress().y >= layout.after && progress().q < 0.1;
+			if (inView || !event.target.matches(':focus-visible')) return;
 			const y = layout.arrive[items.indexOf(li)];
 			scrollTo(0, section.getBoundingClientRect().top + scrollY + y);
 		});
