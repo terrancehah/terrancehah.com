@@ -182,7 +182,23 @@
 		return r.json();
 	});
 
-	Object.assign(kit, { $, css, clamp, ramp, metres, el, loadJson, SUMMIT, SUMMIT_HEIGHT });
+	// the phone's toolbar slides away on scroll: how tall the page is without it, and how much it covers.
+	// `vh` is the tall size and never changes while scrolling, unlike innerHeight
+	let probes = null;
+	const view = () => {
+		if (!probes) {
+			probes = ['100vh', '100svh'].map(height => {
+				const node = document.createElement('div');
+				node.style.cssText = 'position:absolute;left:0;top:0;width:0;visibility:hidden;pointer-events:none;height:100vh;height:' + height;
+				document.body.appendChild(node);
+				return node;
+			});
+		}
+		const [tall, short] = probes.map(node => node.offsetHeight);
+		return { tall, bar: Math.max(0, tall - short) };
+	};
+
+	Object.assign(kit, { $, css, clamp, ramp, metres, el, loadJson, view, SUMMIT, SUMMIT_HEIGHT });
 
 	// ---------- Opening map ----------
 
@@ -281,6 +297,11 @@
 		let headerPoints = [];
 		let visible = true;
 		let queued = false;
+		// the model's sheets, drawn by the graphics chip where there is one
+		let sheets = root.classList.contains('is-scrub') && kit.glSheets ? kit.glSheets(full, () => {
+			sheets = null;
+			build();
+		}) : null;
 
 		const project = (lat, lon) => [ox + (lon - west) * K * s, oy + (north - lat) * s];
 		const cellW = () => (east - west) * K * s / (full.cols - 1);
@@ -345,8 +366,12 @@
 			canvas.height = Math.round(H * dpr);
 
 			// uniform scale that puts the summit on its focus point and never uncovers an edge
-			const fx = W < 700 ? 0.55 : 0.68;
-			const fy = W < 700 ? 0.3 : 0.4;
+			const narrow = W < 700;
+			const scrubbed = root.classList.contains('is-scrub');
+			const text = textRect();
+			const fx = narrow ? 0.55 : 0.68;
+			// on phones the intro is on top: the still map keeps its summit below it
+			const fy = !narrow ? 0.4 : scrubbed ? 0.3 : clamp((text.y + text.h + 90) / H, 0.3, 0.75);
 			const wx = (SUMMIT[1] - west) * K;
 			const wy = north - SUMMIT[0];
 			const ww = (east - west) * K;
@@ -365,11 +390,10 @@
 			sub = gridPart(x0, y0, x1, y1);
 			sorted = Float32Array.from(sub.v).sort();
 
-			const text = textRect();
 			const head = brand.parentElement.getBoundingClientRect();
 			const occupied = [text, { x: 0, y: 0, w: W, h: head.height + 4 }];
 			// keep ticks and labels out of the corner where the live readout appears
-			if (root.classList.contains('is-scrub')) occupied.push({ x: W - 180, y: H - 60, w: 180, h: 60 });
+			if (root.classList.contains('is-scrub')) occupied.push({ x: W - 180, y: H - kit.view().bar - 60, w: 180, h: 60 });
 
 			const [baseC, base] = layer();
 			const [whiteC, white] = layer();
@@ -488,7 +512,16 @@
 
 			// paper veil that keeps the intro readable over the lines
 			const [veilC, veil] = layer();
-			if (root.classList.contains('is-scrub')) {
+			if (narrow && scrubbed) {
+				// from the top down to just under the words
+				const foot = text.y + text.h;
+				const g = veil.createLinearGradient(0, 0, 0, foot + 70);
+				g.addColorStop(0, color.paper);
+				g.addColorStop(foot / (foot + 70), color.paper + 'E6');
+				g.addColorStop(1, color.paper + '00');
+				veil.fillStyle = g;
+				veil.fillRect(0, 0, W, foot + 70);
+			} else if (scrubbed) {
 				// an oval with a long falloff, so no edge of it can be seen
 				const rx = text.w * 1.15;
 				const ry = (H - text.y) * 1.45;
@@ -506,7 +539,7 @@
 				veil.shadowBlur = 48 * dpr;
 				veil.shadowOffsetX = far * dpr;
 				veil.fillStyle = color.paper;
-				for (let i = 0; i < 2; i++) veil.fillRect(-200 - far, text.y - 24, text.w + 232, H);
+				for (let i = 0; i < 2; i++) veil.fillRect(-200 - far, narrow ? -200 : text.y - 24, text.w + 232, narrow ? text.y + text.h + 224 : H);
 				for (const x of [marks, over]) {
 					x.globalCompositeOperation = 'destination-out';
 					x.setTransform(1, 0, 0, 1, 0, 0);
@@ -741,7 +774,10 @@
 			const levels = [];
 			// half steps over the granite at the top, in 3D only
 			for (let h = Math.ceil(min / 100) * 100; h < SUMMIT_HEIGHT; h += h >= 3700 ? 50 : 100) {
-				const level = { h, fill: new Path2D(), line: new Path2D() };
+				const level = { h };
+				levels.push(level);
+				if (sheets) continue;
+				Object.assign(level, { fill: new Path2D(), line: new Path2D() });
 				for (const l of contour(g, h, true)) addLine(level.fill, l, g);
 				for (const l of contour(g, h, false)) addLine(level.line, l, g);
 				if (h >= lo) {
@@ -761,21 +797,23 @@
 						pen = on;
 					}
 				}
-				levels.push(level);
 			}
-			// wide: right of centre beside the intro; narrow: above it
+			// wide: right of centre beside the intro; narrow: below it, clear of the phone's toolbar
 			const narrow = W < 700;
+			const safe = H - kit.view().bar;
 			const box = {
 				left: narrow ? 0.03 * W : 0.3 * W,
 				right: 0.97 * W,
-				top: headBottom + (narrow ? 12 : 24),
+				top: narrow ? text.y + text.h + 10 : headBottom + 24,
 				// room under the base for the hint
-				bottom: (narrow ? Math.min(text.y - 4, 0.64 * H) : 0.86 * H) - 26
+				bottom: (narrow ? safe - 10 : 0.86 * H) - 26
 			};
 			box.bottom = Math.max(box.bottom, box.top + 120);
 			// far enough to cover every corner of the screen by the end of the tilt
 			const cover = Math.max(...[[0, 0], [W, 0], [0, H], [W, H]].map(q => Math.hypot(q[0] - cx, q[1] - cy))) + 4;
-			return { ...route, levels, lo, ppm: px * RISE, centre: [cx, cy], radius, cover, off: Math.hypot(sx - cx, sy - cy), box };
+			const [west_, north_] = screen(0, 0, g);
+			const extent = [west_, north_, west_ + (g.cols - 1) * cw, north_ + (g.rows - 1) * ch];
+			return { ...route, levels, lo, extent, ppm: px * RISE, centre: [cx, cy], radius, cover, off: Math.hypot(sx - cx, sy - cy), box };
 		}
 
 		// the turning control sits over the model as it stands at the top
@@ -850,6 +888,39 @@
 				from = to;
 			}
 
+			// small screens draw half the levels until the map has nearly flattened
+			const strength = h => {
+				let alpha = small && h % 500 && h % 200 ? ramp(1 - tilt, 0.6, 1) : 1;
+				// ground below the base only joins as the map flattens
+				if (h < r.lo) alpha *= whole ? ramp(1 - tilt, 0, 0.5) : 0;
+				if (h % 100) alpha *= ramp(tilt, 0, 0.5);
+				return alpha;
+			};
+			const tint = h => mix(color.paper, color.contour, tilt * (0.1 + 0.65 * Math.max(0, (h - r.lo) / (SUMMIT_HEIGHT - r.lo)) ** 1.5));
+			const ghost = () => {
+				// the stretches behind the mountain show through as a faint ghost
+				if (tilt > 0) {
+					ctx.globalAlpha = 0.45 * tilt;
+					ctx.beginPath();
+					r.trail.forEach((q, i) => ctx[i ? 'lineTo' : 'moveTo'](...at(q)));
+					trailStyle(ctx);
+					ctx.stroke();
+					ctx.setLineDash([]);
+				}
+				ctx.globalAlpha = 1;
+				ctx.setTransform(1, 0, 0, 1, 0, 0);
+			};
+			if (sheets) {
+				const levels = r.levels.map(({ h }) => {
+					const alpha = strength(h);
+					return { h, alpha, lift: liftOf(h), index: h % 500 === 0, fill: tint(h), rim: h >= r.lo ? alpha * ramp(tilt, 0.3, 1) : 0 };
+				});
+				sheets.draw({ W, H, dpr, m, centre: r.centre, radius, grid: [ox, oy, cellW(), cellH()], extent: r.extent, tilt, levels, runs, colors: color });
+				ctx.globalAlpha = 1;
+				ctx.drawImage(sheets.canvas, 0, 0, W, H);
+				return ghost();
+			}
+
 			const stroke = (path, alpha, index) => {
 				if (tilt > 0) {
 					// a shadow under each cut sheet
@@ -868,11 +939,7 @@
 			for (const level of r.levels) {
 				const { h } = level;
 				const index = h % 500 === 0;
-				// small screens draw half the levels until the map has nearly flattened
-				let alpha = small && !index && h % 200 ? ramp(1 - tilt, 0.6, 1) : 1;
-				// ground below the base only joins as the map flattens
-				if (h < r.lo) alpha *= whole ? ramp(1 - tilt, 0, 0.5) : 0;
-				if (h % 100) alpha *= ramp(tilt, 0, 0.5);
+				const alpha = strength(h);
 				if (alpha) {
 					const matrix = new DOMMatrix([m.a, m.b, m.c, m.d, m.e, m.f - liftOf(h)]);
 					const moved = path => {
@@ -886,7 +953,7 @@
 						ctx.clip();
 					}
 					ctx.globalAlpha = alpha;
-					ctx.fillStyle = mix(color.paper, color.contour, tilt * (0.1 + 0.65 * Math.max(0, (h - r.lo) / (SUMMIT_HEIGHT - r.lo)) ** 1.5));
+					ctx.fillStyle = tint(h);
 					ctx.fill(moved(whole ? level.fill : level.discFill));
 					stroke(moved(whole ? level.line : level.discLine), alpha, index);
 					ctx.restore();
@@ -904,17 +971,7 @@
 					ctx.lineDashOffset = 0;
 				}
 			}
-			// the stretches behind the mountain show through as a faint ghost
-			if (tilt > 0) {
-				ctx.globalAlpha = 0.45 * tilt;
-				ctx.beginPath();
-				r.trail.forEach((q, i) => ctx[i ? 'lineTo' : 'moveTo'](...at(q)));
-				trailStyle(ctx);
-				ctx.stroke();
-				ctx.setLineDash([]);
-			}
-			ctx.globalAlpha = 1;
-			ctx.setTransform(1, 0, 0, 1, 0, 0);
+			ghost();
 		}
 
 		function buildPhoto() {
@@ -991,7 +1048,8 @@
 				const r = section.getBoundingClientRect();
 				p = clamp(-r.top / Math.max(1, r.height - H), 0, 1);
 			}
-			const textAlpha = scrub ? 1 - ramp(p, 0.2, 0.3) : 1;
+			// on phones the map grows up into the words, so they leave first
+			const textAlpha = scrub ? 1 - (W < 700 ? ramp(p, 0.05, 0.14) : ramp(p, 0.2, 0.3)) : 1;
 			const f = layers.photo ? ramp(p, 0.44, 0.84) : 0;
 			const level = f <= 0 ? Infinity : f >= 1 ? -Infinity : sorted[Math.floor((1 - f) * (sorted.length - 1))];
 			const marksAlpha = scrub ? 1 - ramp(p, 0.46, 0.56) : 1;
@@ -1348,7 +1406,7 @@
 				rest = scrollY + r.top + r.height / 2 - (heading.offsetHeight + box.offsetHeight + innerHeight) / 2;
 			}
 			const end = scrollY + section.getBoundingClientRect().bottom - innerHeight;
-			section.style.setProperty('--after-peak', clamp((scrollY - rest) / Math.max(1, end - rest), 0, 1).toFixed(4));
+			section.afterPeak = clamp((scrollY - rest) / Math.max(1, end - rest), 0, 1);
 		}
 
 		// the dot follows the photo in view

@@ -201,7 +201,7 @@
 		const pad = getComputedStyle(inner);
 		let need = parseFloat(pad.paddingTop) + parseFloat(pad.paddingBottom) + 8;
 		for (const node of inner.children) need += node.offsetHeight;
-		return need <= H;
+		return need <= H - globalThis.Draft.view().bar;
 	}
 
 	// hand the board back to the stylesheet: the static, finished canvas
@@ -424,7 +424,7 @@
 	function* arrange() {
 		const small = W < 640;
 		const top = say.getBoundingClientRect().bottom - stage.getBoundingClientRect().top + 16;
-		const areaH = H - top - 8;
+		const areaH = H - globalThis.Draft.view().bar - top - 8;
 		// clear space between ideas, and from the screen's edges
 		const apart = small ? 12 : 24, edge = small ? 12 : 32;
 		core.size = small ? clamp(areaH * 0.16, 64, 96) : clamp(areaH * 0.24, 96, 180);
@@ -476,7 +476,7 @@
 			const sides = [0, 0, 0, 0];
 			for (const n of queue_) {
 				const hw = n.boxW / 2, hh = n.boxH / 2;
-				const spanX = W - edge * 2 - n.boxW, spanY = H - top - edge - n.boxH;
+				const spanX = W - edge * 2 - n.boxW, spanY = H - globalThis.Draft.view().bar - top - edge - n.boxH;
 				if (spanX < 0 || spanY < 0) continue;
 				let best = null;
 				for (let t = 0; t < 500; t++) {
@@ -787,7 +787,7 @@
 		dead = true;
 		job = null;
 		removeEventListener('scroll', queue);
-		removeEventListener('resize', relayout);
+		removeEventListener('resize', resized);
 		section.classList.remove('is-chalk', 'is-tight');
 		placeHead(false);
 		section.classList.remove('head-out');
@@ -798,7 +798,11 @@
 	}
 
 	addEventListener('scroll', queue, { passive: true });
-	addEventListener('resize', relayout);
+	// a phone's toolbar sliding is a resize too, but the stage keeps its size
+	const resized = () => {
+		if (stage.clientWidth !== W || stage.clientHeight !== H) relayout();
+	};
+	addEventListener('resize', resized);
 	track.addEventListener('focusin', queue);
 	track.addEventListener('focusout', queue);
 	// home-opening.js drops .is-scrub if its data fails: fall back to the static board

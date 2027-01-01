@@ -28,7 +28,9 @@
 			section.classList.add('is-pinned');
 			const text = [...words.children].reduce((sum, node) => sum + node.offsetHeight, 24);
 			const need = wide.matches ? Math.max(text, $('.sign').offsetHeight) : text;
-			if (need > window.innerHeight - 32) section.classList.remove('is-pinned');
+			// the short height, which a phone's sliding toolbar never changes, so the page keeps its length
+			const { tall, bar } = kit.view();
+			if (need > tall - bar - 32) section.classList.remove('is-pinned');
 		};
 		fit();
 		addEventListener('resize', fit);

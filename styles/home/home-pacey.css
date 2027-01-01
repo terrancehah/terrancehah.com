@@ -1,7 +1,7 @@
 /* Pacey: sheets of paper on the navy desk, everything on them in pencil and handwriting.
    This is the finished, still picture; home-pacey.js writes and draws it. */
 .pacey { padding: clamp(4rem, 12vh, 8rem) var(--gutter); overflow: clip; text-align: center; }
-.pacey.is-behind { position: relative; z-index: 2; margin-top: -153vh; margin-top: -153svh; background: var(--navy); }
+.pacey.is-behind { position: relative; z-index: 2; margin-top: -153vh; background: var(--navy); }
 .is-scrub .pacey.is-behind { padding-top: 0; }
 .pacey.is-behind.pm-away { visibility: hidden; }
 
@@ -29,10 +29,10 @@
 
 /* held on screen while it is written; the script only holds what fits */
 .is-scrub .pacey { padding-top: 2rem; padding-bottom: 2rem; }
-.is-scrub .pacey .pm-track.is-held { padding: 0; height: 170vh; height: 170svh; }
-.is-scrub .pacey .pm-track-radar.is-held { height: 240vh; height: 240svh; }
-.is-scrub .pacey .pm-one .pm-track.is-held { height: 220vh; height: 220svh; }
-.is-scrub .pacey .is-held > .pm-hold { position: sticky; top: 0; height: 100vh; height: 100svh; }
+.is-scrub .pacey .pm-track.is-held { padding: 0; height: 170vh; }
+.is-scrub .pacey .pm-track-radar.is-held { height: 240vh; }
+.is-scrub .pacey .pm-one .pm-track.is-held { height: 220vh; }
+.is-scrub .pacey .is-held > .pm-hold { position: sticky; top: 0; height: 100vh; box-sizing: border-box; padding-bottom: var(--toolbar); }
 .pacey .pm-one .pm-track + .pm-track { display: none; }
 
 /* the heading stays: a strip that sticks for the whole section, navy once the heading is small */
@@ -43,7 +43,7 @@
 .pacey.pm-kept .pm-charts .pm-hold { box-sizing: border-box; padding-top: 56px; }
 /* phones: only the radar is held; the charts follow close behind it, so part of the last card stays in view */
 @media (max-width: 699.98px) {
-	.is-scrub .pacey .pm-track-radar.is-held { height: 190vh; height: 190svh; }
+	.is-scrub .pacey .pm-track-radar.is-held { height: 190vh; }
 	.pacey.pm-kept .pm-charts .pm-hold { padding-top: 0; }
 	.pacey .pm-track-chart { padding: 10px 0; }
 }
@@ -83,11 +83,11 @@
 .pacey .pm-arrow.is-left { left: -6px; top: 4px; }
 
 /* the orange pencil that drops out of the thrown window; it lives above the whole page */
-.pm-dropped { position: fixed; left: 0; top: 0; width: 1px; height: 1px; z-index: 1000; pointer-events: none; transform-origin: 0 0; filter: drop-shadow(3px 5px 3px rgb(0 0 0 / 0.35)); }
+.pm-dropped { position: fixed; left: 0; top: 0; z-index: 1000; pointer-events: none; will-change: transform; }
 
 /* the pencil, and what the rubber leaves behind */
-.pacey .pm-pencil { position: absolute; left: 0; top: 0; width: 1px; height: 1px; z-index: 5; opacity: 0; pointer-events: none; filter: drop-shadow(2px 3px 2px rgb(0 0 0 / 0.35)); }
-.pacey .pm-pencil svg { overflow: visible; }
+.pacey .pm-pencil { position: absolute; left: -4px; top: -16px; width: 96px; height: 32px; z-index: 5; opacity: 0; pointer-events: none; transform-origin: 4px 16px; will-change: transform; }
+.pacey .pm-pencil svg, .pm-dropped svg { display: block; }
 .pacey .pm-smudge { position: absolute; z-index: 4; width: 22%; height: 9%; border-radius: 50%; opacity: 0; pointer-events: none; transform: rotate(-12deg); background: radial-gradient(closest-side, rgb(140 146 158 / 0.22), rgb(140 146 158 / 0)); }
 .pacey .pm-noscript { margin: 0; padding: 4rem 0 0; }
 

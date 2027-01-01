@@ -144,8 +144,10 @@
 		return node;
 	};
 
-	// tip at 0,0, the rubber at the far end
-	const PENCIL = '<svg width="1" height="1" viewBox="0 0 1 1"><g class="pm-tool">' +
+	// tip at 0,0, the rubber at the far end. The box holds all of it, shadow included: Safari leaves
+	// bits behind when something moves that is drawn outside its own box
+	const PENCIL = '<svg width="96" height="32" viewBox="-4 -16 96 32"><g class="pm-tool">' +
+		'<path d="M2 3 16 -3H71Q75 -3 75 3T71 9H16Z" fill="#000" opacity="0.22"/>' +
 		'<path d="M0 0 14 -6V6Z" fill="#e8c9a0"/><path d="M0 0 5 -2.2V2.2Z" fill="#23262b"/>' +
 		'<path d="M14 -6H56V6H14Z" fill="#f2c230"/><path d="M14 -2H56V2H14Z" fill="#dfae1c"/>' +
 		'<path d="M56 -6H63V6H56Z" fill="#b9bfc6"/><path d="M63 -6H69Q73 -6 73 0T69 6H63Z" fill="#e58a8a"/></g></svg>';
@@ -667,7 +669,7 @@
 	}
 
 	// short, six-sided and orange, tip at 0,0, drawn as loosely as everything else
-	const dropped = length => '<svg width="1" height="1" viewBox="0 0 1 1" style="overflow:visible"><g transform="scale(' + (length / 110).toFixed(3) + ')" stroke="#3a2416" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round">' +
+	const dropped = length => '<svg width="' + 130 * length / 110 + '" height="' + 44 * length / 110 + '" viewBox="-8 -22 130 44"><g stroke="#3a2416" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round">' +
 		'<path d="M0 0 25 -10.5Q24 0 26 10.5Z" fill="#ecd3ab"/><path d="M0 0 9 -3.8Q10 0 9 3.8Z" fill="#23262b"/>' +
 		'<path d="M25 -10.5C52 -11.4 80 -9.8 105 -10.6Q111 0 105 10.6C80 9.6 52 11.5 26 10.5Q29 7 25.5 3.6Q30 0 25.5 -3.6Q29 -7 25 -10.5Z" fill="#FF8A3D"/>' +
 		'<path d="M26 -3.6C54 -4.2 82 -3 107 -3.8M26 3.6C50 3 84 4.6 107 3.6" fill="none" stroke-width="1.2" opacity="0.75"/>' +
@@ -691,6 +693,9 @@
 		node.setAttribute('aria-hidden', 'true');
 		const length = small() ? 70 : 110;
 		node.innerHTML = dropped(length);
+		// the tip sits at the node's corner
+		node.style.margin = -22 * length / 110 + 'px 0 0 ' + -8 * length / 110 + 'px';
+		node.style.transformOrigin = 8 * length / 110 + 'px ' + 22 * length / 110 + 'px';
 		document.body.appendChild(node);
 		flight = { node, length, from: detail, began: performance.now(), done: null, left: null };
 		headed(0, 0);
@@ -784,7 +789,7 @@
 	function fit(step, content, drawing) {
 		if (!motion()) return Infinity;
 		step.track.classList.add('is-held');
-		return step.hold.clientHeight - 24 - (kept ? BAND : 0) - (content.offsetHeight - drawing.offsetHeight);
+		return step.hold.clientHeight - globalThis.Draft.view().bar - 24 - (kept ? BAND : 0) - (content.offsetHeight - drawing.offsetHeight);
 	}
 
 	// one desk from 64rem up, two steps below it
@@ -1161,7 +1166,7 @@
 
 	let size = '';
 	let pending = 0;
-	const measure = () => section.clientWidth + 'x' + window.innerHeight + (plate && plate.classList.contains('oc-live') ? 'l' : '');
+	const measure = () => section.clientWidth + 'x' + globalThis.Draft.view().tall + (plate && plate.classList.contains('oc-live') ? 'l' : '');
 	function resized() {
 		const next = measure();
 		if (next === size) return;

@@ -10,6 +10,8 @@
 	const LAND = '#1E7A4C';
 	// no line grows or shrinks faster than this, px a second
 	const SPEED = 1400;
+	// length of one drawn piece: whole dashes (7 on, 6 off), so they run on across the joins
+	const BIT = 390;
 
 	// ---------- Shapes ----------
 
@@ -110,9 +112,20 @@
 		return l.at[a] + (l.at[b] - l.at[a]) * (y - l.s[a]) / (l.s[b] - l.s[a] || 1);
 	}
 
+	// the first point further along than d
+	function after(l, d) {
+		let a = 0;
+		let b = l.at.length;
+		while (a < b) {
+			const m = (a + b) >> 1;
+			if (l.at[m] > d) b = m;
+			else a = m + 1;
+		}
+		return a;
+	}
+
 	function pointAt(l, d) {
-		let i = 1;
-		while (i < l.at.length - 1 && l.at[i] < d) i++;
+		const i = clamp(after(l, d), 1, l.at.length - 1);
 		const t = clamp((d - l.at[i - 1]) / (l.at[i] - l.at[i - 1] || 1), 0, 1);
 		return [l.pts[i - 1][0] + (l.pts[i][0] - l.pts[i - 1][0]) * t, l.pts[i - 1][1] + (l.pts[i][1] - l.pts[i - 1][1]) * t];
 	}
@@ -122,7 +135,7 @@
 		if (to - from < 0.5) return '';
 		const f = p => p[0].toFixed(1) + ' ' + p[1].toFixed(1);
 		let d = 'M' + f(pointAt(l, from));
-		for (let i = 0; i < l.pts.length; i++) if (l.at[i] > from && l.at[i] < to) d += 'L' + f(l.pts[i]);
+		for (let i = after(l, from); i < l.pts.length && l.at[i] < to; i++) d += 'L' + f(l.pts[i]);
 		return d + 'L' + f(pointAt(l, to));
 	}
 
@@ -331,7 +344,7 @@
 				route(climb, String(points), () => points);
 			};
 			const after = env => {
-				const set = parseFloat(host.style.getPropertyValue('--after-peak'));
+				const set = host.afterPeak;
 				const leaving = ramp(env.vh * 1.32 - host.getBoundingClientRect().bottom, 0, env.vh * 0.32);
 				return Math.max(Number.isFinite(set) ? clamp(set, 0, 1) : 0, leaving);
 			};
@@ -450,16 +463,18 @@
 				// a scribble is a fast pen: much more line than scroll, so it may not lag behind the reader
 				l.speed = D => (D < d1 ? 3600 : D < d4 ? 9000 : SPEED);
 				let said = 0;
+				const REST = 0.72;
 				l.want = env => {
 					const r = track.getBoundingClientRect();
 					const span = Math.max(1, r.height - H);
-					const p = -r.top / span;
+					// on wide screens the line is done early, and everything rests before the camphike
+					const p = -r.top / span / (wide ? REST : 1);
 					said = ramp(p, 0.66, 0.76);
 					// it crosses the whole width, so that is spread over all of the way in
 					const inAt = top => d1 * ramp(env.vh * TIP - top, 0, env.vh * TIP + 0.1 * span);
 					const outAt = Math.max(d4, reach(l, d4, env.vh * TIP, H));
 					if (p <= 0) return inAt(r.top);
-					if (p >= 1) return Math.max(outAt, reach(l, d4, env.vh * TIP - r.top - span, H));
+					if (-r.top >= span) return Math.max(outAt, reach(l, d4, env.vh * TIP - r.top - span, H));
 					const steps = [[0, inAt(0)], [0.1, d1], [0.36, d2], [0.48, d3], [0.66, d4], [0.76, d4], [0.96, outAt]];
 					let k = 0;
 					while (k < steps.length - 2 && p > steps[k + 1][0]) k++;
@@ -870,8 +885,9 @@
 					part.node = svgEl('path', part.dash ? { class: 't-dash' } : {}, svg);
 					part.node.style.strokeWidth = part.w;
 				}
-			} else l.node = svgEl('path', l.cls ? { class: l.cls } : {}, svg);
-			if (l.stroke || colour) l.node.style.stroke = l.stroke || colour;
+			} else l.node = svgEl('g', {}, svg);
+			l.bits = [];
+			l.ink = l.stroke || colour;
 			for (const m of l.marks) {
 				const [x, y] = m.p;
 				m.node = m.type === 'summit'
@@ -890,7 +906,22 @@
 			l.shown = key;
 			if (l.parts) {
 				for (const part of l.parts) part.node.setAttribute('d', data(l, part.a, Math.min(to, part.b)));
-			} else l.node.setAttribute('d', data(l, 0, to));
+			} else {
+				// in short pieces, so a growing line only repaints the one at its tip
+				for (let k = 0; k * BIT < to || k < l.bits.length; k++) {
+					const end = Math.min(to, (k + 1) * BIT);
+					if (!l.bits[k]) {
+						l.bits[k] = { node: svgEl('path', l.cls ? { class: l.cls } : {}, l.node), d: '', end: 0, route: null };
+						if (l.ink) l.bits[k].node.style.stroke = l.ink;
+					}
+					const bit = l.bits[k];
+					if (bit.end === end && bit.route === l.pts) continue;
+					bit.end = end;
+					bit.route = l.pts;
+					const d = data(l, k * BIT, end);
+					if (d !== bit.d) bit.node.setAttribute('d', bit.d = d);
+				}
+			}
 		}
 		for (const m of l.marks) m.node.style.display = !m.off && to > 0.5 && to >= m.d - 0.5 ? '' : 'none';
 	}
@@ -982,7 +1013,7 @@
 
 	// what a route depends on: the sizes and layouts of the sections
 	function shape() {
-		const parts = [root.clientWidth, window.innerHeight, root.className.includes('is-scrub'), still.matches];
+		const parts = [root.clientWidth, globalThis.Draft.view().tall, root.className.includes('is-scrub'), still.matches];
 		for (const node of document.querySelectorAll('main > section, main > div > section, .chalk-stage, .trek-head, .pm-track, .profile, .connect-run, .log-track')) parts.push(node.offsetHeight, node.offsetWidth);
 		for (const node of document.querySelectorAll('.education, .pacey, .jungle, .connect, .coding')) parts.push(node.className);
 		return parts.join();
@@ -999,7 +1030,7 @@
 	addEventListener('scroll', request, { passive: true });
 	// values other sections publish as their own animations run
 	const told = new MutationObserver(request);
-	for (const sel of ['.hike', '.chalk-stage', '.code-stage']) {
+	for (const sel of ['.chalk-stage', '.code-stage']) {
 		const node = $(sel);
 		if (node) told.observe(node, { attributes: true, attributeFilter: ['style'] });
 	}
@@ -1007,7 +1038,8 @@
 	if (pacey) told.observe(pacey, { attributes: true, attributeFilter: ['class'] });
 	const chartNode = $('.profile');
 	if (chartNode) told.observe(chartNode, { childList: true, subtree: true, attributes: true, attributeFilter: ['cx'] });
-	addEventListener('resize', rebuild);
+	// a phone's toolbar sliding is a resize too, but nothing here depends on it
+	addEventListener('resize', check);
 	addEventListener('load', check);
 	still.addEventListener('change', rebuild);
 	document.addEventListener('closing:contour', rebuild);

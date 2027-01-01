@@ -15,7 +15,7 @@
 .days h3 span { color: var(--leaf); margin-left: 0.75rem; }
 .days .felt { margin-top: 0.25rem; }
 
-.is-scrub .jungle.is-ready .trek { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden; }
+.is-scrub .jungle.is-ready .trek { position: sticky; top: 0; height: 100vh; overflow: hidden; }
 .is-scrub .jungle.is-ready .jungle-map { position: absolute; inset: 0; height: 100%; }
 .is-scrub .jungle.is-ready .trek-head { position: absolute; z-index: 2; left: 0; top: 0; padding: clamp(1.5rem, 6vh, 4rem) var(--gutter) 0; pointer-events: none; text-shadow: 0 0 10px var(--paper), 0 0 3px var(--paper); }
 .is-scrub .jungle.is-ready .trek-day { display: block; margin-top: 1.5rem; }
@@ -42,7 +42,7 @@
 
 /* the bridge starts on the same flat map, laid exactly over the end of the camphike */
 .is-scrub .bridge { height: 320vh; }
-.is-scrub .jungle.is-ready + .bridge { position: relative; z-index: 2; margin-top: -112vh; margin-top: -112svh; }
+.is-scrub .jungle.is-ready + .bridge { position: relative; z-index: 2; margin-top: -112vh; }
 .is-scrub .jungle.is-ready + .bridge:not(.is-live) { visibility: hidden; }
 
 @media (max-width: 43.74rem) {

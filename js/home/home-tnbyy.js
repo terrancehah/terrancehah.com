@@ -201,6 +201,8 @@
 		let dpr = 1;
 		let flat = null;
 		let mesh = null;
+		// the ground drawn by the graphics chip where there is one; `mesh` is the fallback
+		let terrain = null;
 		let meshKey = '';
 		let flatLines = null;
 		let tiltLines = null;
@@ -269,6 +271,8 @@
 			};
 		}
 
+		// low, middle and high ground
+		const SLOPES = ['#35745A', '#68AB8B', '#B6E0C6'];
 		const SHADES = 8;
 		const FADES = 5;
 		let inks = null;
@@ -389,6 +393,13 @@
 			}
 		}
 
+		function ground3d(c, mesh, contour) {
+			terrain.draw({
+				W, H, dpr, c, base: BASE, rise: RISE, width: W < 700 ? 0.8 : 0.9, mesh, contour,
+				colors: { ground, mesh: SLOPES, thin: css('--contour'), thick: css('--contour-index') }
+			});
+		}
+
 		// q runs 0..1 over the handover: words leave, then the ground lies down
 		function draw(q) {
 			const e = ease(ramp(q, 0.12, 0.92));
@@ -403,12 +414,17 @@
 			}
 			const c = camera(e);
 			const project = projector(c);
-			paintMesh(c);
-			ctx.globalAlpha = 1 - ramp(e, 0.4, 0.95);
-			ctx.drawImage(mesh, 0, 0, W, H);
-
+			const toMesh = 1 - ramp(e, 0.4, 0.95);
 			const toContour = ramp(e, 0.2, 0.85);
-			if (toContour > 0) {
+			if (terrain) {
+				ground3d(c, toMesh, toContour);
+				ctx.drawImage(terrain.canvas, 0, 0, W, H);
+			} else {
+				paintMesh(c);
+				ctx.globalAlpha = toMesh;
+				ctx.drawImage(mesh, 0, 0, W, H);
+			}
+			if (!terrain && toContour > 0) {
 				const cos = Math.cos(flat.psi);
 				const sin = Math.sin(flat.psi);
 				const thin = css('--contour');
@@ -497,6 +513,27 @@
 			if (!scrub()) return;
 			yield;
 			sampleMesh();
+			yield;
+			if (!terrain) return;
+			terrain.mesh(nodes, cols, rows);
+			yield;
+			// the contours back from the flat map to kilometres on the ground
+			const cos = Math.cos(flat.psi);
+			const sin = Math.sin(flat.psi);
+			terrain.contours(tiltLines.map(line => {
+				const pts = new Float32Array(line.pts.length);
+				for (let i = 0; i < pts.length; i += 2) {
+					const xr = (line.pts[i] - flat.Cx) / flat.s;
+					const yr = (flat.Cy - line.pts[i + 1]) / flat.s;
+					pts[i] = xr * cos + yr * sin;
+					pts[i + 1] = -xr * sin + yr * cos;
+				}
+				return { ...line, pts };
+			}));
+			yield;
+			// drawn once, unseen: the chip's first drawing takes a third of a second, which would stop a scroll later
+			ground3d(camera(0.5), 1, 1);
+			if (!near) terrain.drop();
 			yield;
 		}
 		const ready = () => job && job.done;
@@ -627,7 +664,8 @@
 
 		// something still changed size: lay out again and keep the reader on the same photo
 		function relayout() {
-			if (!layout || !scrub() || signature() === layout.sig) return;
+			// Safari tries other sizes on a page it has put in the background: nobody is reading then
+			if (!layout || !scrub() || document.hidden || signature() === layout.sig) return;
 			const box = section.getBoundingClientRect();
 			const inside = box.top < 0 && box.bottom > H;
 			const past = box.bottom <= H;
@@ -667,6 +705,7 @@
 			drawn = '';
 			canvas.width = canvas.height = 0;
 			if (mesh) mesh.width = mesh.height = 0;
+			if (terrain) terrain.drop();
 		}
 
 		// laid out even when far off, so the page keeps one height
@@ -688,11 +727,19 @@
 				allocate();
 				return;
 			}
-			mesh ||= document.createElement('canvas');
+			if (terrain === null) {
+				terrain = kit.glTerrain ? kit.glTerrain(() => {
+					terrain = false;
+					build();
+				}) : null;
+				// false: tried, and not to be had
+				terrain ||= false;
+			}
+			mesh = terrain ? null : mesh || document.createElement('canvas');
 			inks = [];
 			for (let s = 0; s < SHADES; s++) {
 				const p = s / (SHADES - 1);
-				const colour = p < 0.6 ? mix('#35745A', '#68AB8B', p / 0.6) : mix('#68AB8B', '#B6E0C6', (p - 0.6) / 0.4);
+				const colour = p < 0.6 ? mix(SLOPES[0], SLOPES[1], p / 0.6) : mix(SLOPES[1], SLOPES[2], (p - 0.6) / 0.4);
 				const hex = '#' + colour.match(/\d+/g).map(n => (+n).toString(16).padStart(2, '0')).join('');
 				for (let d = 0; d < FADES; d++) inks.push(mix(ground, hex, lerp(0.38, 1, d / (FADES - 1))));
 			}

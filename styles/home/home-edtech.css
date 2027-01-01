@@ -24,14 +24,14 @@
 }
 @media (min-width: 90rem) { .education .board-card { font-size: 1.125rem; } }
 .is-scrub .education.is-chalk .chalk-track { height: 340vh; margin: 2rem calc(-1 * var(--gutter)) 0; }
-.is-scrub .education.is-chalk .chalk-stage { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden; background: var(--navy); }
+.is-scrub .education.is-chalk .chalk-stage { position: sticky; top: 0; height: 100vh; overflow: hidden; background: var(--navy); }
 /* wiped smears left on the blackboard */
 .is-scrub .education.is-chalk .chalk-stage::before { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: var(--smear, 1); background:
 	radial-gradient(42% 11% at 24% 30%, rgb(230 236 248 / 0.05), transparent 70%),
 	radial-gradient(34% 8% at 71% 58%, rgb(230 236 248 / 0.045), transparent 70%),
 	radial-gradient(48% 9% at 46% 82%, rgb(230 236 248 / 0.035), transparent 70%),
 	radial-gradient(22% 14% at 84% 20%, rgb(230 236 248 / 0.035), transparent 70%); }
-.is-scrub .education.is-chalk .chalk-inner { position: relative; z-index: 1; display: flex; flex-direction: column; height: 100%; padding: 0.75rem var(--gutter); }
+.is-scrub .education.is-chalk .chalk-inner { position: relative; z-index: 1; display: flex; flex-direction: column; height: calc(100% - var(--toolbar)); padding: 0.75rem var(--gutter); }
 .is-scrub .education.is-chalk .chalk-say { margin: 0; }
 .is-scrub .education.is-chalk .chalk-inner > .board { position: relative; isolation: isolate; margin: auto 0 0; flex: none; background: none; border-color: transparent; }
 .is-scrub .education.is-chalk .chalk-inner > .board::before { content: ""; position: absolute; z-index: -1; inset: -1px; border: 1px solid var(--digit-dim); border-radius: 12px; opacity: var(--frame, 0); background: radial-gradient(rgb(143 176 232 / 0.16) 1px, transparent 1px) 0 0 / 20px 20px #09132B; }

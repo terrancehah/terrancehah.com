@@ -105,8 +105,8 @@ section.plate {
 
 /* ---------- the popup over the code page ---------- */
 
-.is-scrub section.plate.oc-live { position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; height: 418vh; height: 418svh; padding: 0; background: none; overflow: visible; pointer-events: none; }
-.is-scrub .plate.oc-live .oc-stage { position: sticky; top: 0; height: 100vh; height: 100svh; max-width: none; display: flex; align-items: center; justify-content: center; overflow-x: clip; }
+.is-scrub section.plate.oc-live { position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; height: 418vh; padding: 0; background: none; overflow: visible; pointer-events: none; }
+.is-scrub .plate.oc-live .oc-stage { position: sticky; top: 0; height: 100vh; padding-bottom: var(--toolbar); max-width: none; display: flex; align-items: center; justify-content: center; overflow-x: clip; }
 .is-scrub .plate.oc-live .oc-scrim { display: block; position: absolute; inset: 0; background: #101F42; opacity: 0; }
 .is-scrub .plate.oc-live .oc-window { position: relative; visibility: hidden; flex: none; width: min(62rem, 78vw); height: 78vh; height: 78svh; pointer-events: auto; }
 .is-scrub .plate.oc-live .oc-panel { flex: 1 1 0; height: auto; }

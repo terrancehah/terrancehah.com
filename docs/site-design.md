@@ -195,7 +195,7 @@ one transform write per rAF; updates triggered by passive scroll/resize,
   sheets are wrapped in `(hover: hover) and (pointer: fine) and
 (prefers-reduced-motion: no-preference)` so they never activate on
   touch or under reduced motion. Color-only hovers stay ungated.
-- **Wheel smoothing** — the home page loads Lenis, which turns itself off for
+- **Wheel smoothing** — the home page starts Lenis for a mouse only, never for
   touch and reduced motion.
 - No loading skeletons are implemented — article text renders directly.
 
@@ -246,6 +246,7 @@ becomes navy 1s and 0s.
 | Section | Script and sheet (`js/home/`, `styles/home/`) |
 | --- | --- |
 | Base styles, opening 3D Kinabalu, hike | `home-opening.js`, `home.css` |
+| Both mountains on the graphics chip (WebGL 2) | `home-gl.js` |
 | TNBYY camphike | `home-tnbyy.*` |
 | Map turning into 1s and 0s, closing line | `home-bridge.js` |
 | EdTech canvas | `home-edtech.*` |
@@ -257,11 +258,21 @@ becomes navy 1s and 0s.
   `html.is-scrub`, which an inline script sets before first paint when motion is
   allowed and the window is at least 521px high.
 - Sections tell the trail where things are through inline properties such as
-  `--after-peak`, `--bulb-x` and `--caret-y`, and through the events
+  `--bulb-x` and `--caret-y`, through the hike's `afterPeak` property, and through the events
   `onecraft:thrown`, `onecraft:back`, `onecraft:pencil` and `closing:contour`.
 - The coding stretch and the popup share one pinned scroll (`.code-run`,
-  608svh); Pacey waits underneath it (`.pacey.is-behind`). Change those lengths
+  608vh); Pacey waits underneath it (`.pacey.is-behind`). Change those lengths
   together.
+- **Phone toolbar:** pinned screens are `100vh`, the height with Safari's toolbar
+  tucked away, so nothing shows under them when it shrinks. Whatever must be seen
+  stays above `--toolbar`, the part the toolbar covers when it is out. Scripts get
+  both from `Draft.view()`; never size or rebuild anything from `innerHeight`,
+  which changes while the reader scrolls.
+- **Smoothness:** per-frame values that only scripts read are plain properties, not
+  CSS variables (a variable restyles the whole section). The trail is drawn in
+  short pieces, so only its tip repaints. Anything that moves must fit inside its
+  own box, with no CSS `filter`, or Safari leaves bits of it behind.
+- Without WebGL 2 the mountains are drawn on a 2D canvas, which is slower.
 - Chinese is off for this page. Its stored translations belong to the old page.
 
 ## Verification
