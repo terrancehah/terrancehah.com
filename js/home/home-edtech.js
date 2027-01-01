@@ -447,7 +447,7 @@
 		let chosen = null, clouds = [];
 		for (let attempt = 0, shrink = 1; attempt < 9; attempt++, shrink *= 0.95) {
 			const rand = seeded(W * 3 + H + attempt * 17);
-			const least = small ? 17 : Math.max(20, Math.round(23 * scale * shrink));
+			const least = small ? 15 : Math.max(20, Math.round(23 * scale * shrink));
 			for (const n of notes) build(n, least, small);
 			yield;
 			// two cloud sizes: each fits the largest block of its word size

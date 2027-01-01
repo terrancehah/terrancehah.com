@@ -82,12 +82,7 @@
 .pacey .pm-arrow.is-down { right: 30%; bottom: 0; }
 .pacey .pm-arrow.is-left { left: -6px; top: 4px; }
 
-/* the orange pencil that drops out of the thrown window; it lives above the whole page */
-.pm-dropped { position: fixed; left: 0; top: 0; z-index: 1000; pointer-events: none; will-change: transform; }
-
-/* the pencil, and what the rubber leaves behind */
-.pacey .pm-pencil { position: absolute; left: -4px; top: -16px; width: 96px; height: 32px; z-index: 5; opacity: 0; pointer-events: none; transform-origin: 4px 16px; will-change: transform; }
-.pacey .pm-pencil svg, .pm-dropped svg { display: block; }
+/* what the rubber leaves behind */
 .pacey .pm-smudge { position: absolute; z-index: 4; width: 22%; height: 9%; border-radius: 50%; opacity: 0; pointer-events: none; transform: rotate(-12deg); background: radial-gradient(closest-side, rgb(140 146 158 / 0.22), rgb(140 146 158 / 0)); }
 .pacey .pm-noscript { margin: 0; padding: 4rem 0 0; }
 

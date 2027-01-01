@@ -237,14 +237,16 @@ python3 scripts/optimize-site-images.py --write   # regenerate + rewrite markup
 
 ## Home page
 
-One long page that tells why the owner does each thing, in two halves: nature
-(phthalo green) and tech (navy), then neutral grey from the articles on. One
+One long page that tells why the owner does each thing. The intro and the flight
+to Kinabalu are neutral grey, then come two halves: nature (phthalo green) and
+tech (navy), and neutral grey again from the articles on. One
 orange trail runs through every section; `js/home/home-trail.js` draws it and
 turns it black for the neutral part. At the end it joins a green contour that
 becomes navy 1s and 0s.
 
 | Section | Script and sheet (`js/home/`, `styles/home/`) |
 | --- | --- |
+| Intro, flight from KL to Kinabalu (`resources/home/malaysia.json`) | `home-flight.*`, driven by `home-opening.js` |
 | Base styles, opening 3D Kinabalu, hike | `home-opening.js`, `home.css` |
 | Both mountains on the graphics chip (WebGL 2) | `home-gl.js` |
 | TNBYY camphike | `home-tnbyy.*` |
@@ -259,7 +261,7 @@ becomes navy 1s and 0s.
   allowed and the window is at least 521px high.
 - Sections tell the trail where things are through inline properties such as
   `--bulb-x` and `--caret-y`, through the hike's `afterPeak` property, and through the events
-  `onecraft:thrown`, `onecraft:back`, `onecraft:pencil` and `closing:contour`.
+  `onecraft:thrown`, `onecraft:back`, `onecraft:released` and `closing:contour`.
 - The coding stretch and the popup share one pinned scroll (`.code-run`,
   608vh); Pacey waits underneath it (`.pacey.is-behind`). Change those lengths
   together.

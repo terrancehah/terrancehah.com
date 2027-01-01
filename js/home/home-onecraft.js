@@ -1139,26 +1139,6 @@
 		}
 	}
 
-	// where it starts and how it is moving; it is aimed at Pacey's heading under this gravity
-	function dropPencil() {
-		const { W, H, points } = toss;
-		let x = 0;
-		let y = 0;
-		for (const p of points) {
-			x += p.x / points.length;
-			y += p.y / points.length;
-		}
-		x = clamp(x, W * 0.1, W * 0.9);
-		y = clamp(y, H * 0.1, H * 0.8);
-		const heading = document.querySelector('#pacey');
-		const r = heading && heading.getBoundingClientRect();
-		const to = r && r.width && r.top < H && r.bottom > 0 ? [r.left + Math.min(r.width, 160) / 2, r.top + r.height / 2] : [W / 2, H * 0.3];
-		const flight = 0.9;
-		document.dispatchEvent(new CustomEvent('onecraft:pencil', {
-			detail: { x, y, vx: (to[0] - x) / flight, vy: (to[1] - y - H * 1.1 * flight * flight) / flight, angle: -0.8, spin: 9, size: clamp(Math.min(W, H) * 0.1, 48, 96) }
-		}));
-	}
-
 	function step(dt) {
 		const t = toss.done + dt;
 		toss.done = t;
@@ -1167,7 +1147,8 @@
 		if (!held && !toss.released) {
 			toss.released = true;
 			fling(W * 0.25, H * 1.45, 5.5, dt, 0.2);
-			dropPencil();
+			// Pacey's heading can start writing itself
+			document.dispatchEvent(new CustomEvent('onecraft:released'));
 		}
 		const limp = clamp(t / 0.4, 0, 1);
 		// wrenched off the page it crumples smaller, so the whole body can be seen flailing

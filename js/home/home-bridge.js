@@ -168,35 +168,7 @@
 		return { sub, left, top, cw, ch, lines, heightAt };
 	}
 
-	// the stretch of a real contour between its west and east ends; a loop gives the shorter side
-	function bandArc(pts, closed) {
-		const n = pts.length / 2;
-		let w = 0;
-		let e = 0;
-		for (let i = 1; i < n; i++) {
-			if (pts[i * 2] < pts[w * 2]) w = i;
-			if (pts[i * 2] > pts[e * 2]) e = i;
-		}
-		// an open line has no way round: walking past its end would jump across the map
-		if (!closed) {
-			const part = [];
-			for (let i = Math.min(w, e); i <= Math.max(w, e); i++) part.push([pts[i * 2], pts[i * 2 + 1]]);
-			return w < e ? part : part.reverse();
-		}
-		const walk = (from, to, dir) => {
-			const out = [];
-			for (let i = from; ; i = (i + dir + n) % n) {
-				out.push([pts[i * 2], pts[i * 2 + 1]]);
-				if (i === to) return out;
-			}
-		};
-		const length = list => list.reduce((sum, p, i) => (i ? sum + Math.hypot(p[0] - list[i - 1][0], p[1] - list[i - 1][1]) : 0), 0);
-		const a = walk(w, e, 1);
-		const b = walk(w, e, -1);
-		return length(a) < length(b) ? a : b;
-	}
-
-	kit.tech = { placeGlyphs, toPixels, fitView, kinabaluView, bandArc };
+	kit.tech = { placeGlyphs, toPixels, fitView, kinabaluView };
 	if (typeof document === 'undefined') return;
 
 	// ---------- Binary contours ----------
@@ -689,52 +661,161 @@
 		if (document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', () => near && scrub() && build());
 	}
 
-	// ---------- Closing: one contour, drawn on the left and digital on the right ----------
+	const svgNode = (name, attrs) => {
+		const node = document.createElementNS('http://www.w3.org/2000/svg', name);
+		for (const key in attrs) node.setAttribute(key, attrs[key]);
+		return node;
+	};
 
+	// ---------- Closing: contours drawn on the left, digital on the right ----------
+
+	// cuts the corners of a flat [x, y, ...] line: the map's squares show at this size
+	const rounded = (p, closed) => {
+		const n = p.length;
+		const out = closed ? [] : [p[0], p[1]];
+		for (let i = 0; i < (closed ? n : n - 2); i += 2) {
+			const [x, y, u, v] = [p[i], p[i + 1], p[(i + 2) % n], p[(i + 3) % n]];
+			out.push(x * 0.75 + u * 0.25, y * 0.75 + v * 0.25, x * 0.25 + u * 0.75, y * 0.25 + v * 0.75);
+		}
+		if (!closed) out.push(p[n - 2], p[n - 1]);
+		return out;
+	};
+
+	// Mount Kinabalu just below Panalaban, at true shape. The strong line is 2,950 m, which the
+	// summit trail crosses once, in this stretch; the lighter ones are the heights around it.
 	function startClosing(data) {
 		// the closing has its own neutral palette, so read it from the section
 		const tone = name => getComputedStyle($('.closing')).getPropertyValue(name).trim();
 		const canvas = $('.closing-band');
 		const full = upsample(data.grid, data.cols, data.rows);
-		// at this height the contour crosses half the map with little doubling back
-		const level = 2800;
+		const LEVEL = 2950;
+		const AROUND = [2650, 2750, 2850, 3050, 3150, 3250];
+		// the stretch on show, km from the map's north-west corner
+		const WEST = 8.47;
+		const MIDDLE = 6.53;
+		const WIDE = 5.4;
+		const TALL = 1.44;
+		const { north, south, east, west } = data.bounds;
+		const cellX = (east - west) * Math.cos(6.065 * Math.PI / 180) * 111.32 / (full.cols - 1);
+		const cellY = (north - south) * 110.57 / (full.rows - 1);
 		// the tech half's navy, light enough to tell from the black text
 		const DIGITS = '#2450A8';
-		const loop = contour(full, level, false).sort((a, b) => b.pts.length - a.pts.length)[0];
-		if (!loop) return;
-		const arc = bandArc(loop.pts, loop.closed);
-		const xs = arc.map(p => p[0]);
-		const ys = arc.map(p => p[1]);
-		const x0 = Math.min(...xs);
-		const y0 = Math.min(...ys);
-		const spanX = Math.max(...xs) - x0 || 1;
-		const spanY = Math.max(...ys) - y0 || 1;
+		const PALE_DIGITS = '#A9BBE0';
+		const main = contour(full, LEVEL, false).sort((a, b) => b.pts.length - a.pts.length)[0];
+		if (!main) return;
+		const around = AROUND.flatMap(level => contour(full, level, false).map(line => ({ ...line, value: level })));
+		const lines = svgNode('svg', { class: 'closing-lines' });
+		canvas.after(lines);
 		let binary = null;
 
 		function build() {
 			const W = canvas.clientWidth;
 			const H = canvas.clientHeight;
 			if (!W || !H) return;
-			const pts = [];
-			for (const [x, y] of arc) pts.push((x - x0) / spanX * W, 8 + (y - y0) / spanY * (H - 16));
+			const scale = Math.max(W / WIDE, H / TALL);
+			const pixels = line => rounded(rounded(toPixels(line, -WEST * scale, H / 2 - MIDDLE * scale, cellX * scale, cellY * scale), line.closed), line.closed);
+			const inside = (x, y) => x > -20 && x < W + 20 && y >= 0 && y <= H;
+			// the stretch of the main line on screen, from the left edge to the right
+			let pts = pixels(main);
+			const count = pts.length / 2;
+			let best = [0, 0];
+			for (let i = 0, from = -1; i <= count; i++) {
+				const on = i < count && inside(pts[i * 2], pts[i * 2 + 1]);
+				if (on && from < 0) from = i;
+				if (!on && from >= 0) {
+					if (i - from > best[1] - best[0]) best = [from, i];
+					from = -1;
+				}
+			}
+			pts = pts.slice(best[0] * 2, best[1] * 2);
+			if (pts.length < 4) return;
+			if (pts[0] > pts[pts.length - 2]) pts = pts.flatMap((v, i) => (i % 2 ? [] : [[v, pts[i + 1]]])).reverse().flat();
 			// a line up to the middle, digits from there on
 			let cut = 0;
 			while (cut < pts.length - 2 && pts[cut] < W / 2) cut += 2;
 			const run = [];
 			for (let i = 0; i <= cut; i += 2) run.push([pts[i], pts[i + 1]]);
-			const right = [{ pts: pts.slice(cut), closed: false, value: level, strong: true }];
+			const right = [{ pts: pts.slice(cut), closed: false, value: LEVEL, strong: true }];
+			// the lighter lines change over at the middle too, each at the very point it crosses
+			let drawn = '';
+			const M = W / 2;
+			const draw = p => {
+				for (let i = 0; i < p.length; i += 2) drawn += (i ? 'L' : 'M') + p[i].toFixed(1) + ' ' + p[i + 1].toFixed(1);
+			};
+			for (const line of around) {
+				const p = pixels(line);
+				if (line.closed) p.push(p[0], p[1]);
+				let part = [];
+				let crossed = false;
+				const flush = (side, cross) => {
+					if (part.length > 2) {
+						if (side) right.push({ pts: part, closed: false, value: line.value, joins: [crossed, cross] });
+						else draw(part);
+					}
+					part = [];
+					crossed = cross;
+				};
+				for (let i = 0; i < p.length; i += 2) {
+					const [x, y] = [p[i], p[i + 1]];
+					const was = part.length && part[part.length - 2] > M;
+					if (!inside(x, y)) {
+						flush(was, false);
+						continue;
+					}
+					if (part.length && was !== x > M) {
+						const [u, v] = part.slice(-2);
+						const at = [M, v + (y - v) * (M - u) / (x - u || 1)];
+						part.push(...at);
+						flush(was, true);
+						part.push(...at);
+					}
+					part.push(x, y);
+				}
+				flush(part.length && part[part.length - 2] > M, false);
+			}
 			const size = { width: W, height: H, minGlyphs: 1 };
 			const glyphs = placeGlyphs(right, size);
 			// the line goes on until it touches the first digit
-			const first = glyphs.reduce((a, g) => (!a || g.x < a.x ? g : a), null);
-			for (let i = cut + 2; first && i < pts.length && pts[i] < first.x - 4; i += 2) run.push([pts[i], pts[i + 1]]);
-			if (first) run.push([first.x - 4, first.y]);
+			const first = glyphs.reduce((a, g) => (g.strong && (!a || g.slot < a.slot) ? g : a), null);
+			if (first) {
+				const [x, y] = run[run.length - 1];
+				const away = Math.hypot(x - first.x, y - first.y);
+				if (away > 4) run.push([first.x + (x - first.x) * 4 / away, first.y + (y - first.y) * 4 / away]);
+			}
+			// every light line carries on until it touches its own first digit, so none of them breaks
+			right.forEach((line, index) => {
+				if (!line.joins) return;
+				const own = glyphs.filter(g => g.line === index);
+				for (const end of [0, 1]) {
+					if (!line.joins[end]) continue;
+					const p = [];
+					for (let i = 0; i < line.pts.length; i += 2) p.push([line.pts[i], line.pts[i + 1]]);
+					if (end) p.reverse();
+					const next = own.reduce((a, g) => (!a || (end ? g.slot > a.slot : g.slot < a.slot) ? g : a), null);
+					const path = [...p[0]];
+					for (let i = 1; i < p.length; i++) {
+						const [a, b] = [p[i - 1], p[i]];
+						const length = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+						// how far along this piece the digit sits, if it is on it
+						const t = next ? ((next.x - a[0]) * (b[0] - a[0]) + (next.y - a[1]) * (b[1] - a[1])) / (length * length) : 2;
+						const q = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+						if (next && t >= 0 && t <= 1 && Math.hypot(q[0] - next.x, q[1] - next.y) < 1) {
+							const stop = Math.max(0, t - 3 / length);
+							path.push(a[0] + (b[0] - a[0]) * stop, a[1] + (b[1] - a[1]) * stop);
+							break;
+						}
+						path.push(...b);
+					}
+					draw(path);
+				}
+			});
+			lines.replaceChildren(svgNode('path', { d: drawn }));
 			if (binary) binary.destroy();
 			binary = binaryContours(canvas, right, {
 				...size, glyphs, ground: tone('--paper'),
-				colors: { dim: DIGITS, strong: DIGITS }
+				colors: { dim: PALE_DIGITS, strong: DIGITS }
 			});
-			// home-trail.js draws this part, as the end of the trail
+			// home-trail.js draws this part, and uncovers the rest with it
 			canvas.contourRun = run;
 			document.dispatchEvent(new CustomEvent('closing:contour'));
 		}

@@ -244,9 +244,11 @@
 		function camera(e) {
 			const small = W < 700;
 			const L = layout;
-			const S = small ? W / 11.6 : Math.min(W * 0.58 / 14, H / 13);
+			// on a wide screen the highest summit keeps clear of the dates, and the route's end stays in view
+			const head = (L ? L.headBottom : H * 0.45) + 60;
+			const S = small ? W / 11.6 : Math.min(W * 0.58 / 14, H / 13, Math.max(H / 23, (H - 36 - head) / 8.1));
 			const cx = small ? W * 0.5 : W * 0.34;
-			const cy = small ? L.mountain : H * 0.69;
+			const cy = small ? L.mountain : Math.max(H * 0.69, head + 3.6 * S);
 			// turn the short way round to the flat heading
 			let from = now.psi;
 			while (from - flat.psi > Math.PI) from -= 2 * Math.PI;
@@ -654,9 +656,10 @@
 			}
 			const headBottom = head.getBoundingClientRect().bottom - box.top;
 			layout = {
+				headBottom,
 				line, knots, arrive, after, handFrom: y, handSpan: H * 1.3,
 				// on short phones the highest summit's name must stay clear of the heading
-				mountain: Math.max(headBottom + (winTop - headBottom) * 0.55, headBottom + 44 + 3.6 * W / 11.6),
+				mountain: Math.max(headBottom + (winTop - headBottom) * 0.55, headBottom + (W < 700 ? 60 : 44) + 3.6 * W / 11.6),
 				sig: signature()
 			};
 			section.style.height = Math.round(layout.handFrom + layout.handSpan + H * 0.16 + H) + 'px';

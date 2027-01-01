@@ -113,5 +113,7 @@
 @media (max-width: 39.99rem) {
 	.is-scrub .education.is-chalk .chalk-say, .is-scrub .education.is-chalk.is-tight .chalk-say { font-size: 1.25rem; }
 	.is-scrub .education.is-chalk .chalk-inner .chalk-head .lead,
-	.is-scrub .education.is-chalk.is-tight .chalk-inner .chalk-head .lead { margin-bottom: 1.5rem; font-size: 1rem; }
+	.is-scrub .education.is-chalk.is-tight .chalk-inner .chalk-head .lead { margin: 0.375rem -0.625rem 1.5rem; font-size: clamp(0.9375rem, 4.35vw, 1.25rem); text-wrap: balance; }
+	.is-scrub .education.is-chalk .chalk-inner .chalk-head h2 { font-size: clamp(1.75rem, 7.8vw, 2.25rem); }
+	.is-scrub .education.is-chalk.is-tight .chalk-inner .chalk-head h2 { font-size: clamp(1.625rem, 7.2vw, 2rem); }
 }

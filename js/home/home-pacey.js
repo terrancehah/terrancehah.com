@@ -1,4 +1,4 @@
-// Pacey: the readiness radar and two training charts, made by one pencil in front
+// Pacey: the readiness radar and two training charts, drawn and written by hand in front
 // of the visitor, with rough.js, the library the app’s own charts are drawn with.
 // Each held step is a function of one number, its own seconds: time moves it,
 // scrolling on pushes it forward, and at the end of the hold it is rubbed out.
@@ -144,23 +144,10 @@
 		return node;
 	};
 
-	// tip at 0,0, the rubber at the far end. The box holds all of it, shadow included: Safari leaves
-	// bits behind when something moves that is drawn outside its own box
-	const PENCIL = '<svg width="96" height="32" viewBox="-4 -16 96 32"><g class="pm-tool">' +
-		'<path d="M2 3 16 -3H71Q75 -3 75 3T71 9H16Z" fill="#000" opacity="0.22"/>' +
-		'<path d="M0 0 14 -6V6Z" fill="#e8c9a0"/><path d="M0 0 5 -2.2V2.2Z" fill="#23262b"/>' +
-		'<path d="M14 -6H56V6H14Z" fill="#f2c230"/><path d="M14 -2H56V2H14Z" fill="#dfae1c"/>' +
-		'<path d="M56 -6H63V6H56Z" fill="#b9bfc6"/><path d="M63 -6H69Q73 -6 73 0T69 6H63Z" fill="#e58a8a"/></g></svg>';
-
-	// One held step: its drawing on a timeline, and the pencil that makes it
+	// One held step: its drawing on a timeline
 	function makeStep(track) {
 		const hold = track.querySelector('.pm-hold');
-		const pencil = document.createElement('div');
-		pencil.className = 'pm-pencil';
-		pencil.setAttribute('aria-hidden', 'true');
-		pencil.innerHTML = PENCIL;
-		hold.appendChild(pencil);
-		return { track, hold, pencil, end: 0, rub: false, off: false, strokes: [], groups: [], writes: [], items: [], began: null, t: 0, shown: null, erased: null };
+		return { track, hold, end: 0, rub: false, off: false, strokes: [], groups: [], writes: [], items: [], began: null, t: 0, shown: null, erased: null };
 	}
 
 	function reset(step) {
@@ -616,16 +603,16 @@
 		title.style.setProperty('--pm-u', e.toFixed(2));
 	}
 
-	// ---------- The orange line, and the pencil that brings it ----------
+	// ---------- The heading and its orange line ----------
 
-	// The heading and its underline are simply there, unless a pencil has just dropped out
-	// of the thrown window: then it writes them. The underline runs right to left and curls
+	// The heading and its underline are simply there, unless the popup has just
+	// been thrown away: then they are written. The underline runs right to left and curls
 	// down into the gutter, where the page’s trail takes over.
-	const FLY = 900;
+	const WAIT = 500;
 	const WRITE = 220;
 	const LINE = 750;
-	const DOWN = 650;
-	let flight = null;
+	// when the writing of the heading began, while it lasts
+	let writing = null;
 	let curled = '';
 
 	const small = () => root.clientWidth < 700;
@@ -668,120 +655,33 @@
 		ink(underline, stroke);
 	}
 
-	// short, six-sided and orange, tip at 0,0, drawn as loosely as everything else
-	const dropped = length => '<svg width="' + 130 * length / 110 + '" height="' + 44 * length / 110 + '" viewBox="-8 -22 130 44"><g stroke="#3a2416" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round">' +
-		'<path d="M0 0 25 -10.5Q24 0 26 10.5Z" fill="#ecd3ab"/><path d="M0 0 9 -3.8Q10 0 9 3.8Z" fill="#23262b"/>' +
-		'<path d="M25 -10.5C52 -11.4 80 -9.8 105 -10.6Q111 0 105 10.6C80 9.6 52 11.5 26 10.5Q29 7 25.5 3.6Q30 0 25.5 -3.6Q29 -7 25 -10.5Z" fill="#FF8A3D"/>' +
-		'<path d="M26 -3.6C54 -4.2 82 -3 107 -3.8M26 3.6C50 3 84 4.6 107 3.6" fill="none" stroke-width="1.2" opacity="0.75"/>' +
-		'<path d="M29 -7.4 101 -7.1" fill="none" stroke="#ffc394" stroke-width="2.2"/></g></svg>';
-
 	function ground() {
-		if (!flight) return;
-		flight.node.remove();
-		flight = null;
+		if (writing === null) return;
+		writing = null;
 		headed(1, 1);
 	}
 
-	function drop(detail) {
+	function writeHeading() {
 		ground();
-		if (!ready || !motion() || !detail) return;
+		if (!ready || !motion()) return;
 		const spot = (kept ? slot : heading).getBoundingClientRect();
-		// only onto a heading that is on the screen
+		// only a heading that is on the screen
 		if (!spot.width || spot.bottom < 0 || spot.top > window.innerHeight) return;
-		const node = document.createElement('div');
-		node.className = 'pm-dropped';
-		node.setAttribute('aria-hidden', 'true');
-		const length = small() ? 70 : 110;
-		node.innerHTML = dropped(length);
-		// the tip sits at the node's corner
-		node.style.margin = -22 * length / 110 + 'px 0 0 ' + -8 * length / 110 + 'px';
-		node.style.transformOrigin = 8 * length / 110 + 'px ' + 22 * length / 110 + 'px';
-		document.body.appendChild(node);
-		flight = { node, length, from: detail, began: performance.now(), done: null, left: null };
+		writing = performance.now();
 		headed(0, 0);
-		// the rest is written again, starting as this pencil gets to work
+		// the rest is written again, starting once the heading has
 		radarStep.began = null;
 		radarStep.t = 0;
 		wake();
 	}
 
-	function pose(x, y, turn, opacity, grow) {
-		flight.node.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px) rotate(' + turn.toFixed(1) + 'deg)' + (grow && grow !== 1 ? ' scale(' + grow.toFixed(3) + ')' : '');
-		flight.node.style.opacity = opacity === undefined ? '1' : opacity.toFixed(2);
-	}
-
-	function onLine(p) {
-		const m = underline.ownerSVGElement.getScreenCTM();
-		if (!m) return [0, 0];
-		const at = underline.getPointAtLength(underline.getTotalLength() * p);
-		return [m.a * at.x + m.c * at.y + m.e, m.b * at.x + m.d * at.y + m.f];
-	}
-
-	function onWord(p) {
-		const i = Math.min(words.title.length - 1, Math.floor(p * words.title.length));
-		const q = p * words.title.length - i;
-		const r = words.title[i].getBoundingClientRect();
-		return [r.left + r.width * q, r.top + r.height * (0.66 + 0.14 * Math.sin(q * Math.PI * 2))];
-	}
-
-	// where it is at this moment; returns whether it still needs frames
-	function fly(now) {
-		const t = now - flight.began;
-		const vh = window.innerHeight;
-		// scrolled well on: everything is just there
-		if (progress(radarStep) > 0.4 || section.getBoundingClientRect().top > vh * 0.5) return ground(), false;
-		const WRITING = -52 * Math.PI / 180;
-		const half = flight.length / 2;
-		const degrees = turn => turn * 180 / Math.PI;
-		if (t < FLY) {
-			// the popup’s throw: speeds in px/s, angles in radians, falling at 2.2 screens a second squared
-			const d = flight.from;
-			const start = onWord(0);
-			const to = [start[0] + Math.cos(WRITING) * half, start[1] + Math.sin(WRITING) * half];
-			const air = FLY * 0.78;
-			const u = clamp(t / air, 0, 1);
-			const turn0 = d.angle || 0;
-			const turn1 = WRITING + Math.PI * 2 * Math.round((turn0 + (d.spin || 9) * air / 1000 - WRITING) / (Math.PI * 2));
-			let centre;
-			if (u < 1) {
-				const s = u * 0.9;
-				const at = time => [d.x + (d.vx || 0) * time, d.y + (d.vy || 0) * time + vh * 1.1 * time * time];
-				const here = at(s);
-				const miss = at(0.9);
-				// steered a little, so that it comes down exactly by the word
-				centre = [here[0] + (to[0] - miss[0]) * u * u, here[1] + (to[1] - miss[1]) * u * u];
-			} else {
-				// one light bounce
-				centre = [to[0], to[1] - Math.sin((t - air) / (FLY - air) * Math.PI) * 16];
-			}
-			const turn = turn0 + (turn1 - turn0) * (1 - (1 - u) * (1 - u));
-			// as small as it left the window, full size as it lands
-			const grow = d.size > 20 ? d.size / flight.length + (1 - d.size / flight.length) * u : 1;
-			pose(centre[0] - Math.cos(turn) * half * grow, centre[1] - Math.sin(turn) * half * grow, degrees(turn), 1, grow);
-			return true;
-		}
-		if (t < FLY + WRITE + LINE) {
-			const word = clamp((t - FLY) / WRITE, 0, 1);
-			const q = clamp((t - FLY - WRITE) / LINE, 0, 1);
-			const stroke = q * q * (3 - 2 * q);
-			headed(word, stroke);
-			const at = word < 1 ? onWord(word) : onLine(stroke);
-			pose(at[0], at[1], degrees(WRITING));
-			return true;
-		}
-		headed(1, 1);
-		// it goes on down the gutter to where the trail’s tip is, and leads it a little way
-		const foot = onLine(1);
-		const u = clamp((t - FLY - WRITE - LINE) / DOWN, 0, 1);
-		if (flight.left === null) {
-			flight.left = window.scrollY;
-			flight.done = now + DOWN;
-		}
-		const e = u * u * (3 - 2 * u);
-		const tip = Math.max(foot[1], vh * 0.68);
-		const gone = Math.max(clamp(Math.abs(window.scrollY - flight.left) / (vh * 0.4), 0, 1), clamp((now - flight.done - 1600) / 500, 0, 1));
-		if (gone >= 1) return ground(), false;
-		pose(foot[0], foot[1] + (tip - foot[1]) * e, degrees(WRITING) - 38 * e, 1 - gone);
+	// how far the heading has got; returns whether it still needs frames
+	function writeOn(now) {
+		const t = now - writing - WAIT;
+		// scrolled well on, or finished: everything is just there
+		if (t >= WRITE + LINE || progress(radarStep) > 0.4 || section.getBoundingClientRect().top > window.innerHeight * 0.5) return ground(), false;
+		const q = clamp((t - WRITE) / LINE, 0, 1);
+		headed(clamp(t / WRITE, 0, 1), q * q * (3 - 2 * q));
 		return true;
 	}
 
@@ -888,52 +788,9 @@
 		}
 	}
 
-	// where the pencil touches the page for one mark, within the held screen
-	function touch(item, p, home) {
-		if (item.svg) {
-			const m = item.svg.getScreenCTM();
-			if (!m) return null;
-			const at = item.node.getPointAtLength(item.node.getTotalLength() * p);
-			return [m.a * at.x + m.c * at.y + m.e - home.left, m.b * at.x + m.d * at.y + m.f - home.top];
-		}
-		const r = item.node.getBoundingClientRect();
-		return [r.left + r.width * p - home.left, r.top + r.height * (0.66 + 0.14 * Math.sin(p * Math.PI * 2)) - home.top];
-	}
-
-	function place(step, point, turn, reach) {
-		step.pencil.style.opacity = point ? '1' : '0';
-		if (!point) return;
-		step.pencil.style.transform = 'translate(' + point[0].toFixed(1) + 'px,' + point[1].toFixed(1) + 'px) rotate(' + turn + 'deg) translate(' + -reach + 'px,0)';
-	}
-
-	function follow(step, t) {
-		// one pencil at a time: this one waits while the dropped one writes
-		if (!motion() || t <= 0 || t >= step.end || (flight && flight.left === null)) return place(step, null);
-		let active = null;
-		let before = null;
-		let after = null;
-		for (const item of step.items) {
-			if (item.at > t) {
-				after = item;
-				break;
-			}
-			if (t < item.at + item.dur) active = item;
-			else if (!before || item.at + item.dur > before.at + before.dur) before = item;
-		}
-		const home = step.hold.getBoundingClientRect();
-		if (active) return place(step, touch(active, (t - active.at) / active.dur, home), -52, 0);
-		if (!before || !after) return place(step, null);
-		// lifted on its way to the next mark
-		const from = touch(before, 1, home);
-		const to = touch(after, 0, home);
-		if (!from || !to) return place(step, null);
-		const q = clamp((t - before.at - before.dur) / Math.max(0.001, after.at - before.at - before.dur), 0, 1);
-		place(step, [from[0] + (to[0] - from[0]) * q, from[1] + (to[1] - from[1]) * q - Math.sin(q * Math.PI) * 14], -52, 0);
-	}
-
 	// ---------- Rubbing out ----------
 
-	// everything to the left of a ragged front is gone, and the rubber rides on it
+	// everything to the left of a ragged front is gone
 	function erase(step, e) {
 		if (e === step.erased) return;
 		step.erased = e;
@@ -945,7 +802,6 @@
 		}
 		const home = step.hold.getBoundingClientRect();
 		const W = step.hold.offsetWidth;
-		const H = step.hold.offsetHeight;
 		const front = -60 + e * (W + 120);
 		for (const node of targets) {
 			const r = node.getBoundingClientRect();
@@ -958,10 +814,6 @@
 		step.hold.querySelectorAll('.pm-smudge').forEach((node, i) => {
 			node.style.opacity = clamp((front - (0.15 + 0.3 * i) * W) / 120, 0, 1).toFixed(2);
 		});
-		// up and down as it crosses
-		const zig = Math.abs((e * 6) % 2 - 1);
-		if (e < 1) place(step, [front, H * (0.14 + 0.72 * zig)], 128, 73);
-		else place(step, null);
 	}
 
 	for (const step of steps) {
@@ -998,8 +850,8 @@
 			return (step.t = 0);
 		}
 		const rect = step.track.getBoundingClientRect();
-		// the dropped pencil is still in the air
-		if (flight && step === radarStep && now - flight.began < FLY && progress(step) < 0.4) return (step.t = 0);
+		// the heading goes first
+		if (writing !== null && step === radarStep && now - writing < WAIT && progress(step) < 0.4) return (step.t = 0);
 		// gone past, or come back from below: finished
 		if (screen.bottom <= 0 || rect.bottom <= 0) return (step.t = step.end);
 		if (step.began === null) {
@@ -1029,20 +881,16 @@
 		let again = false;
 		glide();
 		curl();
-		if (flight && fly(now)) again = true;
-		else if (!flight) headed(1, 1);
+		if (writing !== null && writeOn(now)) again = true;
+		else if (writing === null) headed(1, 1);
 		for (const step of steps) {
 			if (step.off) continue;
 			const t = advance(step, now, screen, window.innerHeight, behind);
 			const e = motion() && step.rub && t >= step.end ? clamp((progress(step) - 0.86) / 0.14, 0, 1) : 0;
 			const moved = t !== step.shown;
 			if (moved) show(step, (step.shown = t));
-			if (e) erase(step, e);
-			else {
-				erase(step, 0);
-				follow(step, t);
-			}
-			if (motion() && (step.began !== null || flight) && t < step.end) again = true;
+			erase(step, e);
+			if (motion() && (step.began !== null || writing !== null) && t < step.end) again = true;
 		}
 		const inked = !section.classList.contains('pm-away') && underline.style.visibility !== 'hidden' &&
 			!underline.style.strokeDasharray && (kept || !radarStep.erased);
@@ -1066,7 +914,7 @@
 			step.end = step.items.reduce((max, i) => Math.max(max, i.at + i.dur), 0);
 			step.erased = null;
 			yield;
-			// every mark unmade, ready for the pencil
+			// every mark unmade, ready to be drawn
 			show(step, (step.shown = motion() ? 0 : Infinity));
 		}
 	}
@@ -1143,9 +991,9 @@
 		wake();
 	}
 	document.addEventListener('onecraft:thrown', thrown);
-	document.addEventListener('onecraft:pencil', event => {
+	document.addEventListener('onecraft:released', () => {
 		tuck();
-		drop(event.detail);
+		writeHeading();
 	});
 	document.addEventListener('onecraft:back', () => {
 		ground();

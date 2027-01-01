@@ -215,16 +215,21 @@
 		const RISE = 1;
 		// thickness of the round base, px
 		const BASE = 14;
-		// the reason is read first, then the mountain rises (ms after the page opens)
-		const WHY_MS = 1500;
+		// screens of scroll before the map lies down: the intro, the flight, and the mountain standing still
+		const HELLO = 1;
+		const FLIGHT = 3.9;
+		const STAND = 0.6;
+		const flight = kit.startFlight(data.land, geo);
+		// 0 to 1: how far the camera has come down from the map of Malaysia to the mountain
+		let down = 1;
 		const canvas = $('.map');
 		const ctx = canvas.getContext('2d');
 		const sheet = $('.sheet');
 		const section = $('.opening');
-		const intro = $('.intro');
-		const brand = $('.brand');
-		const nav = $('.top-nav');
-		const header = $('.top');
+		const intro = $('.sheet .intro');
+		const brand = $('.sheet .brand');
+		const nav = $('.sheet .top-nav');
+		const header = $('.sheet .top');
 		const caption = $('.summit figcaption');
 		const readout = $('.readout');
 		const photo = $('.summit-photo');
@@ -550,6 +555,7 @@
 			layers = { base: baseC, white: whiteC, marks: marksC, over: overC, veil: veilC, photo: null };
 			relief = root.classList.contains('is-scrub') ? buildRelief(route, text, headBottom) : null;
 			if (relief) Object.assign(relief, { text, headBottom });
+			else flight.still([SUMMIT[1], SUMMIT[0]]);
 			placeTurn();
 			buildPhoto();
 
@@ -1046,7 +1052,15 @@
 			let p = 0;
 			if (scrub) {
 				const r = section.getBoundingClientRect();
-				p = clamp(-r.top / Math.max(1, r.height - H), 0, 1);
+				const before = (HELLO + FLIGHT + STAND) * H;
+				p = clamp((-r.top - before) / Math.max(1, r.height - H - before), 0, 1);
+				down = relief ? flight.draw({
+					y: -r.top, W, H, dpr, bar: kit.view().bar, hello: HELLO * H, length: FLIGHT * H,
+					model: view(relief, 1), relief, scale: s, canvas, sheet, request,
+					lonLat: [west + (relief.centre[0] - ox) / (K * s), north - (relief.centre[1] - oy) / s]
+				}) : 1;
+				if (down < 1) born = null;
+				if (!down) return;
 			}
 			// on phones the map grows up into the words, so they leave first
 			const textAlpha = scrub ? 1 - (W < 700 ? ramp(p, 0.05, 0.14) : ramp(p, 0.2, 0.3)) : 1;
@@ -1063,7 +1077,7 @@
 			last = now;
 			let stand = null;
 			// it turns slowly by itself at the top, easing in 3 s after a hand lets go
-			const turning = relief && p < 0.002 && !still.matches;
+			const turning = relief && down === 1 && p < 0.002 && !still.matches;
 			if (turning && born !== null && now - born > 1600 && !drag && !velocity && now - touched > 3000) {
 				spinGain = Math.min(1, spinGain + dt / 1.5);
 				spin += spinGain * dt * 2 * Math.PI / 80;
@@ -1075,14 +1089,13 @@
 			}
 			if (p < 0.005) home = Math.round(spin / (2 * Math.PI)) * 2 * Math.PI;
 			if (relief && p < FLAT) {
-				if (born === null) born = p > 0.02 ? now - 1e6 : Math.max(now, WHY_MS);
-				// timed on arrival, but scrolling always finishes it
-				rise = Math.max(ramp(now - born, 0, 1600), ramp(p, 0, 0.06));
+				if (born === null && down === 1) born = now;
+				// it rises as the camera comes down to it
+				rise = ramp(down, 0.5, 1);
 				const u = p / FLAT;
 				stand = [1 - u * u * (3 - 2 * u), rise * rise * (3 - 2 * rise)];
 				drawRelief(...stand);
-				canvas.style.opacity = Math.max(ramp(now - born, 0, 500), ramp(p, 0, 0.03));
-				if (turn) turn.style.opacity = canvas.style.opacity;
+				if (turn) turn.style.opacity = ramp(down, 0.95, 1);
 				// the last sliver blends into the flat layers, so the handover cannot be seen
 				const blend = ramp(p, FLAT - 0.007, FLAT);
 				if (blend > 0) {
@@ -1091,10 +1104,8 @@
 					ctx.drawImage(layers.marks, 0, 0);
 				}
 			} else if (f >= 1) {
-				canvas.style.opacity = 1;
 				ctx.drawImage(layers.photo, 0, 0);
 			} else {
-				canvas.style.opacity = 1;
 				ctx.drawImage(layers.base, 0, 0);
 				if (f > 0) {
 					const lines = contour(sub, level, true);
@@ -1115,13 +1126,13 @@
 				}
 			}
 			if (textAlpha > 0) {
-				ctx.globalAlpha = textAlpha * 0.94;
+				ctx.globalAlpha = textAlpha * 0.94 * ramp(down, 0.8, 1);
 				ctx.drawImage(layers.veil, 0, 0);
 			}
 			// over the veil; the label steps out of the intro's way by itself
 			ctx.globalAlpha = 1;
 			// they give way to the flat layer's own copies as it blends in
-			if (stand) standMarks(...stand, textAlpha, 1 - ramp(p, FLAT - 0.007, FLAT));
+			if (stand && down > 0.85) standMarks(...stand, textAlpha, (1 - ramp(p, FLAT - 0.007, FLAT)) * ramp(down, 0.85, 1));
 			if (!(relief && p < FLAT) && marksAlpha > 0) {
 				ctx.globalAlpha = marksAlpha;
 				ctx.drawImage(layers.marks, 0, 0);
@@ -1129,10 +1140,10 @@
 				ctx.drawImage(layers.over, 0, 0);
 			}
 			ctx.globalAlpha = 1;
-			// keep going while the model is rising, turning or coasting after a drag
-			if (turning || (relief && (rise < 1 || (velocity && !drag)))) request();
+			// keep going while the model is turning or coasting after a drag
+			if (turning || (relief && velocity && !drag)) request();
 			if (turn) {
-				turn.style.visibility = relief && p < 0.05 ? '' : 'hidden';
+				turn.style.visibility = relief && down === 1 && p < 0.05 ? '' : 'hidden';
 				hint.style.opacity = turned ? 0 : 1 - ramp(p, 0, 0.03);
 				const degrees = Math.round(((spin / DEG) % 360 + 360) % 360);
 				turn.setAttribute('aria-valuenow', degrees);
@@ -1504,14 +1515,15 @@
 	// the later deferred scripts have run by DOMContentLoaded, so their hooks exist
 	document.addEventListener('DOMContentLoaded', () => {
 		kit.kinabalu = loadJson('/resources/home/kinabalu.json');
-		// the opening alone uses the finer summit heights, and manages without them
-		Promise.all([kit.kinabalu, loadJson('/resources/home/kinabalu-summit.json').catch(() => null)]).then(([data, fine]) => {
-			startMap({ ...data, fine });
+		// the opening alone uses the finer summit heights and the map of Malaysia, and manages without them
+		Promise.all([kit.kinabalu, ...['/resources/home/kinabalu-summit.json', '/resources/home/malaysia.json'].map(url => loadJson(url).catch(() => null))]).then(([data, fine, land]) => {
+			startMap({ ...data, fine, land });
 			startProfile(data);
 		}).catch(error => {
 			console.error(error);
 			root.classList.remove('is-scrub');
 			$('.profile').hidden = true;
+			$('.flight').hidden = true;
 		});
 		if (kit.startTech) kit.startTech();
 	});

@@ -258,7 +258,7 @@
 			W, narrow, upright, left, right,
 			// bottom of the opening, by the caption
 			open: 0,
-			jungle: narrow ? right : left,
+			jungle: left,
 			edu: narrow ? 6 : Math.round(clamp((ink.length ? Math.min(...ink.map(r => r.x)) : W * 0.33) - 40, left, W / 2)),
 			code: upright ? W - 4 : !editor || !moving() ? right : Math.round(W * 0.58 - 14),
 			pacey: narrow ? 9 : Math.round(clamp(Math.min(left, words - 22), 12, W / 2)),
@@ -282,7 +282,8 @@
 			l.marks.push({ type: 'dot', p: ring, d: 0, r: 4.5 });
 			l.want = env => {
 				const r = section.getBoundingClientRect();
-				return l.len * ramp(-r.top / Math.max(1, r.height - H), 0.9, 0.98);
+				// the mountain's own scroll is the last 3.4 screens of the opening
+				return l.len * ramp(1 - (r.bottom - H) / (3.4 * H), 0.9, 0.98);
 			};
 			return { host, z: 3, lines: [l] };
 		},
@@ -291,7 +292,7 @@
 			const host = $('.hike');
 			const H = host.offsetHeight;
 			const profile = $('.profile');
-			const lead = $('.climb .lead');
+			const title = $('.climb h2');
 			const across = Math.min(30, parseFloat(getComputedStyle(host).paddingTop) / 2);
 			const head = wind([[P.open, 0], [P.open, across], [P.left, across + 12], [P.left, across + 60]], 0, 14);
 			const chart = () => {
@@ -300,13 +301,15 @@
 				return d ? d.slice(1).split('L').map(p => p.split(' ').map(Number)) : [];
 			};
 			let points = chart();
-			if (points.length < 2 || !lead) {
+			if (points.length < 2) {
 				const l = line(head.concat(wind([[P.left, across + 60], [P.left, H - 60], [P.right, H - 24], [P.right, H]], 3, 14)), { cls: 't-dash', h: H });
 				return { host, z: -1, lines: [l] };
 			}
 			const amp = P.narrow ? 2 : 6;
 			const home = rel(profile, host);
-			const y0 = rel(lead, host).b + (parseFloat(getComputedStyle(profile).marginTop) || 0);
+			// the heading sticks, so the chart's resting place is worked out from the block it is in
+			const space = [parseFloat(getComputedStyle(title).marginBottom) || 0, parseFloat(getComputedStyle(profile).marginTop) || 0];
+			const y0 = rel($('.climb'), host).y + title.offsetHeight + (space[1] < 0 ? space[0] + space[1] : Math.max(...space));
 			// where the chart is held just now, in the section's own coordinates
 			const at = () => {
 				const p = profile.getBoundingClientRect();
@@ -424,11 +427,22 @@
 			const i3 = pts.length - 1;
 			pts = pts.concat(bez(U0, [U0[0] + c.w / 3, U0[1]], [U1[0] - c.w / 3, U1[1]], U1, 40));
 			const i4 = pts.length - 1;
+			let i5 = i4;
 
-			// out: beside the caption, then to the bottom port
-			const bx = P.narrow ? P.right : Math.min(P.right, Math.max(cap.r, c.r) + 36);
-			const turn = Math.min(40, bx - U1[0]);
-			pts = pts.concat(bez(U1, [U1[0] + turn, U1[1]], [bx, U1[1] + 12], [bx, U1[1] + 48]));
+			// out: beside the caption, then to the bottom port; on phones the pen turns round at the
+			// end of the word and comes back under it, to leave on the left
+			const bx = P.narrow ? P.jungle : Math.min(P.right, Math.max(cap.r, c.r) + 36);
+			if (P.narrow) {
+				const B0 = [U1[0] - 6, U1[1] + 9];
+				const B1 = [c.x + 12, U0[1] + 12];
+				pts = pts.concat(bez(U1, [U1[0] + 12, U1[1]], [U1[0] + 10, B0[1]], B0, 12));
+				pts = pts.concat(bez(B0, [B0[0] - c.w / 3, B0[1] - 1], [B1[0] + c.w / 3, B1[1] - 3], B1, 40));
+				i5 = pts.length - 1;
+				pts = pts.concat(bez(B1, [bx + 4, B1[1] + 1], [bx, B1[1] + 10], [bx, U1[1] + 48]));
+			} else {
+				const turn = Math.min(40, bx - U1[0]);
+				pts = pts.concat(bez(U1, [U1[0] + turn, U1[1]], [bx, U1[1] + 12], [bx, U1[1] + 48]));
+			}
 			const gap = bx - P.jungle;
 			if (Math.abs(gap) < 2) {
 				pts = pts.concat(wind([[bx, U1[1] + 48], [bx, H]], amp).slice(1));
@@ -442,14 +456,14 @@
 				pts = pts.concat(wind([[P.jungle, y + 60], [P.jungle, H]], amp).slice(1));
 			}
 			const l = line(pts, { h: pinned ? 0 : H });
-			const [d1, d2, d3, d4] = [i1, i2, i3, i4].map(i => l.at[i]);
+			const [d1, d2, d3, d4, d5] = [i1, i2, i3, i4, i5].map(i => l.at[i]);
 			// the trail turns into pen strokes and back again over 30px
 			const piece = base => ([a, b, width]) => ({ a: base + a, b: base + b, w: width });
 			l.parts = [{ a: 0, b: d1 - 30, w: 2, dash: true },
 				...[[0, 6, 2.4], [10, 17, 3], [20, 26, 3.7], [28, 30, 4.3]].map(piece(d1 - 30)),
-				{ a: d1, b: d4, w: P.narrow ? 2.75 : 4.5 },
-				...[[0, 2, 4.3], [4, 10, 3.7], [13, 20, 3], [23, 30, 2.4]].map(piece(d4)),
-				{ a: d4 + 36, b: l.len, w: 2, dash: true }];
+				{ a: d1, b: d5, w: P.narrow ? 2.75 : 4.5 },
+				...[[0, 2, 4.3], [4, 10, 3.7], [13, 20, 3], [23, 30, 2.4]].map(piece(d5)),
+				{ a: d5 + 36, b: l.len, w: 2, dash: true }];
 
 			const letters = [...next.children].map(node => ({ node, mid: rel(node, host).x + node.offsetWidth / 2 }));
 			// the words follow the line
@@ -463,7 +477,7 @@
 			section.classList.add('has-trail');
 			if (pinned) {
 				// a scribble is a fast pen: much more line than scroll, so it may not lag behind the reader
-				l.speed = D => (D < d1 ? 3600 : D < d4 ? 9000 : SPEED);
+				l.speed = D => (D < d1 ? 3600 : D < d5 ? 9000 : SPEED);
 				let said = 0;
 				const REST = 0.72;
 				l.want = env => {
@@ -474,16 +488,16 @@
 					said = ramp(p, 0.66, 0.76);
 					// it crosses the whole width, so that is spread over all of the way in
 					const inAt = top => d1 * ramp(env.vh * TIP - top, 0, env.vh * TIP + 0.1 * span);
-					const outAt = Math.max(d4, reach(l, d4, env.vh * TIP, H));
+					const outAt = Math.max(d5, reach(l, d5, env.vh * TIP, H));
 					if (p <= 0) return inAt(r.top);
-					if (-r.top >= span) return Math.max(outAt, reach(l, d4, env.vh * TIP - r.top - span, H));
-					const steps = [[0, inAt(0)], [0.1, d1], [0.36, d2], [0.48, d3], [0.66, d4], [0.76, d4], [0.96, outAt]];
+					if (-r.top >= span) return Math.max(outAt, reach(l, d5, env.vh * TIP - r.top - span, H));
+					const steps = [[0, inAt(0)], [0.1, d1], [0.36, d2], [0.48, d3], [0.66, d5], [0.76, d5], [0.96, outAt]];
 					let k = 0;
 					while (k < steps.length - 2 && p > steps[k + 1][0]) k++;
 					const [a, b] = [steps[k], steps[k + 1]];
 					return a[1] + (b[1] - a[1]) * ramp(p, a[0], b[0]);
 				};
-				l.after = (D, env) => show(env.full ? null : D, D >= d4 - 1 ? said : 0);
+				l.after = (D, env) => show(env.full ? null : D, D >= d5 - 1 ? said : 0);
 			}
 			if (!pinned || wide) return seg;
 			const rest = rel(track, section).b;
@@ -502,8 +516,10 @@
 				const all = $('.jungle');
 				return { host: all, z: -1, lines: [line(wind([[P.jungle, 0], [P.jungle, all.offsetHeight]], amp), { cls: 't-dash' })] };
 			}
+			// on a phone it crosses halfway between the lede and the day, touching neither
+			const across = (rel($('.trek-head .lede'), host).b + rel($('.trek-count'), host).y) / 2;
 			const pts = P.narrow
-				? [[P.jungle, 0], [P.jungle, t.y - 22], [P.jungle - 10, t.y - 7], [t.x + 20, t.y - 7], [t.x + 12, t.y + 1.5]]
+				? [[P.jungle, 0], [P.jungle, across - 11], [P.jungle + 10, across], [t.x + 2, across], [t.x + 12, across + 11], [t.x + 12, t.y + 1.5]]
 				: [[P.jungle, 0], [P.jungle, t.y - 20], [P.jungle + 8, t.y + 1.5], [t.x + 10, t.y + 1.5]];
 			return { host, z: -1, lines: [line(wind(pts, P.narrow ? 0 : amp, 12), { cls: 't-dash' })], rectOf: $('.trek') };
 		},
@@ -808,28 +824,33 @@
 			// above the band, whose own ground would hide it
 			const seg = { host, z: 1, neutral: true, lines: [l] };
 			if (!run) return seg;
-			// the way on, still dashed, comes down onto the contour where the contour passes below it
+			// the trail goes on past the words and runs into the contour, which then draws both ways
 			const b = rel(band, host);
-			let from = run.length - 1;
-			while (from > 0 && run[from][0] > tx + 26) from--;
-			const way = run.slice(from).map(p => [p[0] + b.x, p[1] + b.y]);
-			const [jx, jy] = way[0];
-			const more = line([[tx, ty + 7]].concat(wind([[tx, ty + 7], [tx, jy - 30]], 2, 12).slice(1), bez([tx, jy - 30], [tx, jy - 8], [jx - 12, jy - 2], [jx, jy])), { cls: 't-dash' });
-			const contour = line(way, { stroke: LAND });
+			const all = run.map(p => [p[0] + b.x, p[1] + b.y]);
+			const join = Math.max(1, all.findIndex(p => p[0] >= tx + 16));
+			const [jx, jy] = all[join];
+			const before = all[join - 1];
+			const slope = Math.atan2(jy - before[1], jx - before[0]);
+			const more = line([[tx, ty + 7], [tx, jy - 40]].concat(bez([tx, jy - 40], [tx, jy - 18], [jx - 16 * Math.cos(slope), jy - 16 * Math.sin(slope)], [jx, jy]).slice(1)), {});
+			const contour = line(all.slice(join), { stroke: LAND });
+			const back = line(all.slice(0, join + 1).reverse(), { stroke: LAND });
+			const pale = $('.closing-lines');
 			const shown = () => {
 				const r = band.getBoundingClientRect();
 				return ramp(window.innerHeight - r.top, r.height * 0.6, r.height + 110);
 			};
-			// the page ends before its usual height is reached, so the strip coming in moves it on too
+			// the page may end before the trail's usual height, so the map coming in moves it on too
 			more.want = env => {
 				if (env.full) return more.len;
 				const r = band.getBoundingClientRect();
 				return Math.max(lengthAt(more, env.tip), more.len * ramp(window.innerHeight - r.top, 0, r.height * 0.6));
 			};
 			contour.want = env => (env.full ? contour.len : contour.len * ramp(shown(), 0, 0.5));
+			back.want = env => (env.full ? back.len : back.len * ramp(shown(), 0, 0.3));
 			contour.speed = () => 2400;
 			let open = 0;
 			contour.after = (D, env) => {
+				if (pale) pale.style.clipPath = env.full || D >= contour.len - 1 ? '' : 'inset(0 ' + Math.max(0, b.w - pointAt(contour, D)[0]).toFixed(1) + 'px 0 ' + (D > 0 ? Math.max(0, jx * (1 - ramp(shown(), 0, 0.3))) : jx).toFixed(1) + 'px)';
 				// the digits carry on from its tip
 				const goal = env.full ? 1 : D >= contour.len - 1 ? ramp(shown(), 0.5, 1) : 0;
 				open = env.jump ? goal : open + clamp(goal - open, -1.6 * env.dt, 1.6 * env.dt);
@@ -837,8 +858,8 @@
 				band.style.clipPath = open >= 1 ? '' : 'inset(0 ' + (50 * (1 - open)).toFixed(2) + '% 0 0)';
 				band.style.visibility = open > 0 ? '' : 'hidden';
 			};
-			seg.reset = () => { band.style.clipPath = band.style.visibility = ''; };
-			seg.lines.push(more, contour);
+			seg.reset = () => { band.style.clipPath = band.style.visibility = ''; if (pale) pale.style.clipPath = ''; };
+			seg.lines.push(more, back, contour);
 			return seg;
 		}
 	};

@@ -38,10 +38,12 @@ html.lenis, html.lenis body { height: auto; }
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 body {
 	margin: 0;
-	background: var(--paper);
+	/* seen past both ends of the page, which are neutral */
+	background: #F2F2F0;
 	color: var(--ink);
 	font: 400 1.125rem/1.55 var(--serif);
 }
+main { background: var(--paper); }
 .lead { font-size: clamp(1.5rem, 3vw, 2.25rem); line-height: 1.3; max-width: 30ch; margin: 1.25rem 0 0; }
 .coding .lead { margin: 0 0 1.25rem; }
 blockquote { margin: 0; }
@@ -76,17 +78,9 @@ a:focus-visible, li:focus-visible, button:focus-visible { outline: 2px solid cur
 .top-nav { display: flex; flex-wrap: wrap; column-gap: clamp(1rem, 2.5vw, 2rem); }
 .brand, .top-nav { color: var(--ink); text-shadow: 0 0 6px var(--paper), 0 0 2px var(--paper); transition: color 0.2s; }
 .brand.is-light, .top-nav.is-light { color: var(--night-text); text-shadow: 0 0 6px var(--night), 0 0 2px var(--night); }
-.intro { position: relative; z-index: 2; margin-top: auto; padding: 2rem var(--gutter) 3rem; max-width: calc(34rem + var(--gutter) * 2); }
-.intro h1 { font-size: clamp(3rem, 7.5vw, 6.5rem); line-height: 1; letter-spacing: -0.025em; max-width: 11ch; margin-bottom: 1.25rem; }
-.intro p { max-width: 30rem; }
-.intro p:last-child { margin-bottom: 0; }
-.intro .why { max-width: 21em; margin-bottom: 0.6em; font-size: clamp(1.25rem, 1.9vw, 1.625rem); line-height: 1.35; }
-.intro .why span { display: block; }
+.intro { position: relative; z-index: 2; margin-top: auto; padding: 2rem var(--gutter) 3rem; }
 /* phones: the words on top, the mountain below them */
 @media (max-width: 699.98px) { .intro { margin-top: 0; padding-top: 1rem; padding-bottom: 1rem; } }
-/* said first; then the mountain rises (WHY_MS in home-opening.js) */
-.is-scrub .intro p > span { animation: say-in 0.7s ease-out both; }
-.is-scrub .intro .why span:nth-child(1) { animation-delay: 0.5s; }
 @keyframes say-in { from { opacity: 0; transform: translateY(0.5em); } }
 .readout { display: none; }
 .summit { position: relative; margin: 0; background: var(--night); color: var(--night-text); }
@@ -94,7 +88,8 @@ a:focus-visible, li:focus-visible, button:focus-visible { outline: 2px solid cur
 .summit figcaption { padding: 1rem var(--gutter); }
 .summit .data { color: var(--night-muted); margin: 0; }
 
-.is-scrub .opening { height: 440vh; }
+/* the intro, flight and standing mountain (5.5 screens, home-opening.js), then the mountain's 3.4 and the screen itself */
+.is-scrub .opening { height: 990vh; }
 /* drag area over the 3D model; vertical swipes still scroll the page */
 .turn { position: absolute; z-index: 1; border-radius: 40%; cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
 .turn.is-grabbing { cursor: grabbing; }
@@ -134,16 +129,14 @@ a:focus-visible, li:focus-visible, button:focus-visible { outline: 2px solid cur
 @media (min-height: 521px) {
 	.hike { --bar: 3rem; --plot: calc(38vh - var(--bar)); --plot: calc(38svh - var(--bar)); }
 	.hike h2 { position: sticky; top: 0; z-index: 3; height: var(--bar); margin-bottom: var(--plot); font-size: clamp(1.5rem, 3vw, 2rem); line-height: var(--bar); background: var(--night); }
-	.hike .climb .lead { margin-top: calc(1.5rem - var(--plot)); }
-	.profile { position: sticky; top: var(--bar); z-index: 2; height: var(--plot); margin: 2rem 0 1.5rem; background: var(--night); }
+	.profile { position: sticky; top: var(--bar); z-index: 2; height: var(--plot); margin: calc(2rem - var(--plot)) 0 1.5rem; background: var(--night); }
 	.log li { width: min(100%, calc((100svh - var(--bar) - var(--plot) - 4rem) * var(--r))); scroll-margin-top: calc(var(--bar) + var(--plot)); }
 }
 /* wide: one strip that moves sideways as the page scrolls; home-opening.js adds the class */
 .hike.is-carousel { --plot: min(calc(45vh - var(--bar)), 22rem); --plot: min(calc(45svh - var(--bar)), 22rem); --shot: calc(100svh - var(--bar) - var(--plot) - 4.5rem); --row: calc(var(--shot) + 54px); overflow-x: clip; }
 /* the extra margins make heading, profile and strip let go at the same moment */
 .is-carousel h2 { margin-bottom: calc(var(--plot) + var(--row)); }
-.hike.is-carousel .climb .lead { margin-top: calc(1.5rem - var(--plot) - var(--row)); }
-.is-carousel .profile { margin-bottom: var(--row); }
+.is-carousel .profile { margin-top: calc(2rem - var(--plot) - var(--row)); margin-bottom: var(--row); }
 .is-carousel .log-track { height: calc(var(--row) + 270svh); margin-top: calc(1rem - var(--row)); }
 .is-carousel .log { position: sticky; top: calc(var(--bar) + var(--plot)); display: flex; align-items: center; gap: 2.5rem; width: max-content; margin: 0; padding-top: 1rem; cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
 .is-carousel .log:active { cursor: grabbing; }
@@ -179,15 +172,16 @@ a:focus-visible, li:focus-visible, button:focus-visible { outline: 2px solid cur
 }
 /* narrow: only the words are held, the photo follows */
 @media (max-width: 63.999rem) {
+	.is-scrub .hike { padding-bottom: 2rem; }
 	.is-scrub .connect.is-pinned { padding-top: 0; }
 	.is-scrub .connect.is-pinned .connect-grid { display: block; }
 	.is-scrub .connect.is-pinned .connect-run { height: 230svh; margin: 0 calc(-1 * var(--gutter)); }
-	.is-scrub .connect.is-pinned .connect-words { position: sticky; top: 0; display: flex; flex-direction: column; justify-content: center; height: 100vh; height: 100svh; padding: 0 var(--gutter); }
+	.is-scrub .connect.is-pinned .connect-words { position: sticky; top: 0; display: flex; flex-direction: column; justify-content: flex-start; height: 100vh; height: 100svh; padding: clamp(3rem, 12svh, 7rem) var(--gutter) 0; }
 }
 
 /* the essay rests on screen for a moment before the camphike */
 @media (max-width: 63.999rem) and (min-height: 521px) {
-	.is-scrub .connect.is-pinned .sign { position: sticky; top: 0; display: flex; flex-direction: column; justify-content: center; min-height: 100vh; min-height: 100svh; margin-top: -12svh; }
+	.is-scrub .connect.is-pinned .sign { position: sticky; top: 0; display: flex; flex-direction: column; justify-content: center; min-height: 100vh; min-height: 100svh; margin-top: -34svh; }
 	.is-scrub .connect.is-pinned .connect-grid::after { content: ""; display: block; height: 70vh; }
 }
 
@@ -282,7 +276,10 @@ a:focus-visible, li:focus-visible, button:focus-visible { outline: 2px solid cur
 /* Closing */
 .closing { padding-left: 0; padding-right: 0; text-align: center; }
 .closing-words { font-size: clamp(1.75rem, 4vw, 3.25rem); line-height: 1.28; max-width: calc(28ch + var(--gutter) * 2); margin: 0 auto; padding: 0 var(--gutter); }
-.closing-band { display: block; width: 100%; height: clamp(8rem, 18vw, 14rem); margin: 3rem 0 2rem; }
+/* Kinabalu at true shape: about 5.4 km across on wide screens */
+.closing-map { position: relative; height: max(10rem, 27vw); margin: 3rem 0 2rem; }
+.closing-band { display: block; width: 100%; height: 100%; }
+.closing-lines { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke: #A3CBB3; stroke-width: 1.25; }
 .closing-link { margin: 0; }
 
 /* Footer */
