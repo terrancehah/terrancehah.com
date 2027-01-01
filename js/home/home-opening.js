@@ -216,7 +216,7 @@
 		// thickness of the round base, px
 		const BASE = 14;
 		// the reason is read first, then the mountain rises (ms after the page opens)
-		const WHY_MS = 3200;
+		const WHY_MS = 1500;
 		const canvas = $('.map');
 		const ctx = canvas.getContext('2d');
 		const sheet = $('.sheet');
@@ -1363,8 +1363,18 @@
 		const stops = [0, ...marks];
 		// wide screens move the photos sideways; the same test as home.css
 		const carousel = matchMedia('(min-width: 64rem) and (min-height: 521px) and (prefers-reduced-motion: no-preference)');
-		const smooth = t => t * t * (3 - 2 * t);
 		let centres = [];
+		// where each photo's rest starts along the held scroll; between rests the strip keeps one
+		// speed, so a wide photo takes longer to pass instead of flying by
+		let starts = [];
+		let rest = 0;
+		let pace = 1;
+		function share() {
+			const total = Math.max(1, track.offsetHeight - log.offsetHeight);
+			rest = Math.min(kit.view().tall * 0.12, total * 0.5 / shots.length);
+			pace = (total - rest * shots.length) / (centres[centres.length - 1] - centres[0] || 1);
+			starts = centres.map((c, i) => i * rest + (c - centres[0]) * pace);
+		}
 		let place = 0;
 		let queued = false;
 		let grab = null;
@@ -1372,17 +1382,18 @@
 		// page scroll position that rests photo i in the middle
 		const scrollFor = i => {
 			const pin = parseFloat(getComputedStyle(log).top) || 0;
-			return scrollY + track.getBoundingClientRect().top - pin + i / (shots.length - 1) * (track.offsetHeight - log.offsetHeight);
+			return scrollY + track.getBoundingClientRect().top - pin + starts[i] + rest / 2;
 		};
 		const go = i => scrollTo({ top: scrollFor(clamp(i, 0, shots.length - 1)), behavior: 'smooth' });
 
 		function slide() {
 			const r = track.getBoundingClientRect();
 			const pin = parseFloat(getComputedStyle(log).top) || 0;
-			const at = clamp((pin - r.top) / Math.max(1, r.height - log.offsetHeight), 0, 1) * (shots.length - 1);
-			const i = Math.min(shots.length - 2, Math.floor(at));
+			const at = pin - r.top;
+			let i = 0;
+			while (i < shots.length - 2 && at >= starts[i + 1]) i++;
 			// each photo waits in the middle before the next one comes
-			const e = smooth(ramp(at - i, 0.3, 0.7));
+			const e = ramp(at, starts[i] + rest, starts[i + 1]);
 			place = i + e;
 			const middle = root.clientWidth / 2 - r.left;
 			log.style.transform = 'translateX(' + (middle - centres[i] - (centres[i + 1] - centres[i]) * e).toFixed(1) + 'px)';
@@ -1443,6 +1454,7 @@
 			}
 			// sizes come from CSS and each photo's ratio, so they are right before any photo loads
 			centres = shots.map(li => li.offsetLeft + li.offsetWidth / 2);
+			if (on) share();
 			render();
 			follow();
 		};
@@ -1453,8 +1465,9 @@
 			};
 			li.addEventListener('pointerenter', jump);
 			li.addEventListener('focus', () => {
-				if (section.classList.contains('is-carousel')) go(i);
-				else jump();
+				if (!section.classList.contains('is-carousel')) return jump();
+				// for the keyboard only: coming back to the tab focuses a photo again, and must not scroll
+				if (li.matches(':focus-visible') && Math.round(place) !== i) go(i);
 			});
 		});
 		// dragging the strip scrolls the page, which moves the strip
@@ -1469,9 +1482,7 @@
 			const dx = e.clientX - grab.x;
 			if (!grab.moved && Math.abs(dx) < 6) return;
 			grab.moved = true;
-			const gap = (centres[centres.length - 1] - centres[0]) / (shots.length - 1);
-			const step = (track.offsetHeight - log.offsetHeight) / (shots.length - 1);
-			scrollTo({ top: grab.y - dx * step / gap, behavior: 'instant' });
+			scrollTo({ top: grab.y - dx * pace, behavior: 'instant' });
 		});
 		const drop = e => {
 			if (!grab || e.pointerId !== grab.id) return;

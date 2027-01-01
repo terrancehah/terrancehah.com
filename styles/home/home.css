@@ -46,9 +46,6 @@ body {
 .coding .lead { margin: 0 0 1.25rem; }
 blockquote { margin: 0; }
 /* italic is kept for quoted words */
-.lead-quote { margin-top: 1.5rem; }
-.lead-quote p { font-style: italic; font-size: clamp(1.5rem, 3vw, 2.25rem); line-height: 1.3; max-width: 30ch; margin: 0 0 0.5rem; }
-.lead-quote footer { color: var(--night-muted); }
 h1, h2 { font-weight: 400; letter-spacing: -0.015em; margin: 0; }
 h2 { font-size: clamp(2.25rem, 5vw, 4rem); line-height: 1.05; }
 p { margin: 0 0 0.8em; }
@@ -85,14 +82,11 @@ a:focus-visible, li:focus-visible, button:focus-visible { outline: 2px solid cur
 .intro p:last-child { margin-bottom: 0; }
 .intro .why { max-width: 21em; margin-bottom: 0.6em; font-size: clamp(1.25rem, 1.9vw, 1.625rem); line-height: 1.35; }
 .intro .why span { display: block; }
-.intro .why-so { font-size: clamp(1.25rem, 1.9vw, 1.625rem); line-height: 1.35; color: var(--muted); }
 /* phones: the words on top, the mountain below them */
 @media (max-width: 699.98px) { .intro { margin-top: 0; padding-top: 1rem; padding-bottom: 1rem; } }
-/* said one line at a time; the mountain rises with the last one (WHY_MS in home-opening.js) */
-.is-scrub .intro p > span, .is-scrub .intro .why-so { animation: say-in 0.7s ease-out both; }
+/* said first; then the mountain rises (WHY_MS in home-opening.js) */
+.is-scrub .intro p > span { animation: say-in 0.7s ease-out both; }
 .is-scrub .intro .why span:nth-child(1) { animation-delay: 0.5s; }
-.is-scrub .intro .why span:nth-child(2) { animation-delay: 1.5s; }
-.is-scrub .intro .why-so { animation-delay: 3.2s; }
 @keyframes say-in { from { opacity: 0; transform: translateY(0.5em); } }
 .readout { display: none; }
 .summit { position: relative; margin: 0; background: var(--night); color: var(--night-text); }
@@ -140,7 +134,7 @@ a:focus-visible, li:focus-visible, button:focus-visible { outline: 2px solid cur
 @media (min-height: 521px) {
 	.hike { --bar: 3rem; --plot: calc(38vh - var(--bar)); --plot: calc(38svh - var(--bar)); }
 	.hike h2 { position: sticky; top: 0; z-index: 3; height: var(--bar); margin-bottom: var(--plot); font-size: clamp(1.5rem, 3vw, 2rem); line-height: var(--bar); background: var(--night); }
-	.hike .lead-quote { margin-top: calc(1.5rem - var(--plot)); }
+	.hike .climb .lead { margin-top: calc(1.5rem - var(--plot)); }
 	.profile { position: sticky; top: var(--bar); z-index: 2; height: var(--plot); margin: 2rem 0 1.5rem; background: var(--night); }
 	.log li { width: min(100%, calc((100svh - var(--bar) - var(--plot) - 4rem) * var(--r))); scroll-margin-top: calc(var(--bar) + var(--plot)); }
 }
@@ -148,7 +142,7 @@ a:focus-visible, li:focus-visible, button:focus-visible { outline: 2px solid cur
 .hike.is-carousel { --plot: min(calc(45vh - var(--bar)), 22rem); --plot: min(calc(45svh - var(--bar)), 22rem); --shot: calc(100svh - var(--bar) - var(--plot) - 4.5rem); --row: calc(var(--shot) + 54px); overflow-x: clip; }
 /* the extra margins make heading, profile and strip let go at the same moment */
 .is-carousel h2 { margin-bottom: calc(var(--plot) + var(--row)); }
-.hike.is-carousel .lead-quote { margin-top: calc(1.5rem - var(--plot) - var(--row)); }
+.hike.is-carousel .climb .lead { margin-top: calc(1.5rem - var(--plot) - var(--row)); }
 .is-carousel .profile { margin-bottom: var(--row); }
 .is-carousel .log-track { height: calc(var(--row) + 270svh); margin-top: calc(1rem - var(--row)); }
 .is-carousel .log { position: sticky; top: calc(var(--bar) + var(--plot)); display: flex; align-items: center; gap: 2.5rem; width: max-content; margin: 0; padding-top: 1rem; cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; }

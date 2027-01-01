@@ -393,18 +393,20 @@
 			const fig = rel($('.sign'), host);
 			const amp = P.narrow ? 1.5 : 4;
 			const T = w.h * 0.09;
-			const V = [[0, 0.66], [1, 0.34], [0.06, 0.74], [0.97, 0.45], [0.1, 0.82], [1.01, 0.57], [-0.01, 0.86]]
-				.map(([x, y], i) => [w.x + w.w * x - (i ? 0 : 4), w.y + w.h * y]);
+			const V = [[1.01, 0.34], [0.06, 0.74], [0.97, 0.45], [0.1, 0.82], [1.01, 0.57], [-0.01, 0.86]]
+				.map(([x, y]) => [w.x + w.w * x, w.y + w.h * y]);
 
-			// in: along the top, down the left side, into the first stroke
+			// in: down the right of the word, into the first stroke, which runs right to left
 			const top = pinned && wide ? Math.min(w.y, fig.y) : w.y;
 			const across = Math.max(20, top - 36);
 			const down = Math.max(across + 20, V[0][1] - 30);
-			let pts = wind([[P.right, 0], [P.right, across], [P.left, across], [P.left, down]], amp, 24);
-			pts = pts.concat(bez([P.left, down], [P.left, down + 20], [V[0][0] - clamp(V[0][0] - P.left, 0, 16), V[0][1]], V[0]));
+			// wide screens have the photo on the right, so the line passes over it first
+			const side = wide ? Math.min(P.right, w.x + w.w + 48) : P.right;
+			let pts = wind(side < P.right - 2 ? [[P.right, 0], [P.right, across], [side, across], [side, down]] : [[side, 0], [side, down]], amp, 24);
+			pts = pts.concat(bez([side, down], [side, down + 20], [V[0][0] + clamp(side - V[0][0], 0, 16), V[0][1]], V[0]));
 			const i1 = pts.length - 1;
 			for (let i = 0; i < V.length - 1; i++) {
-				const out = i ? [V[i][0], V[i][1] + T] : [V[0][0] + w.w * 0.18, V[0][1]];
+				const out = i ? [V[i][0], V[i][1] + T] : [V[0][0] - w.w * 0.18, V[0][1]];
 				pts = pts.concat(bez(V[i], out, [V[i + 1][0], V[i + 1][1] - T * (i === V.length - 2 ? 2.5 : 1)], V[i + 1]));
 			}
 			const i2 = pts.length - 1;

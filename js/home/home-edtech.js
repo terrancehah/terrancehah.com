@@ -292,17 +292,13 @@
 		}
 	}
 
-	// the first half starts centred and makes room as the second is written
-	let shift = 0, ink = null;
+	let ink = null;
 	function measureSentence() {
-		sayA.style.transform = '';
 		const base = stage.getBoundingClientRect();
-		const line = say.getBoundingClientRect();
 		const a = sayA.getBoundingClientRect();
 		const b = sayB.getBoundingClientRect();
 		// wrapped: each half is already centred on its own line
 		const oneLine = b.left >= a.right - 1;
-		shift = oneLine ? line.left + line.width / 2 - (a.left + a.width / 2) : 0;
 		ink = { left: b.left - base.left, right: b.right - base.left, base: b.top - base.top + b.height * 0.72 };
 		// the finished sentence, for the trail that underlines it
 		stage.chalkSay = { x: (oneLine ? a.left : b.left) - base.left, r: ink.right, y: b.bottom - base.top + 1 };
@@ -652,7 +648,8 @@
 		// order: ideas held, bulb gathers .25, spark travels .29, writes .35 to .52 while the ideas
 		// regroup, arrows and names by .63, then a long hold
 		const light = spark(raw);
-		sayA.style.transform = 'translateX(' + (shift * (1 - ease(ramp(p, 0.26, 0.31)))).toFixed(1) + 'px)';
+		// said once the ideas are out, just before the spark finishes it
+		sayA.style.opacity = ramp(p, 0.24, 0.3).toFixed(3);
 		sayB.style.clipPath = light.written >= 1 ? 'none' : 'inset(-40% ' + (101 - light.written * 101).toFixed(1) + '% -40% -5%)';
 		sayB.style.visibility = light.written > 0 ? 'visible' : 'hidden';
 		stage.style.setProperty('--smear', 1 - 0.7 * ramp(p, 0.25, 0.55));
