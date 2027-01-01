@@ -30,7 +30,7 @@
 
 .is-scrub .jungle.is-ready .trek-window { position: absolute; z-index: 1; top: 0; bottom: 0; right: 0; width: min(44%, 36rem); padding: 0 var(--gutter) 0 0; overflow: clip; }
 .is-scrub .jungle.is-ready .days { position: relative; max-width: none; will-change: transform; }
-.is-scrub .jungle.is-ready .days li { padding: 0 0 11svh; }
+.is-scrub .jungle.is-ready .days li { padding: 0 0 9svh; }
 .is-scrub .jungle.is-ready .days .shot { width: var(--w, 100%); margin-left: var(--x, 0); }
 .is-scrub .jungle.is-ready .days img { display: block; }
 /* the exact size is known before a photo loads: its shape, and a height limit turned into a width */

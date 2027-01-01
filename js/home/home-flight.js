@@ -11,7 +11,7 @@
 		const helloBox = $('.hello');
 		const layer = $('.flight');
 		const claim = $('.flight .claim');
-		const last = $('.hello .why');
+		const last = $('.hello .likes');
 		const TONE = { paper: '#F2F2F0', land: '#E5E5E0', coast: '#C8C8C4', line: '#A3A39E', edge: '#6E6E69', ink: '#1F1F1E', trail: '#E8621A' };
 		// the two airports, and the mountain's gate
 		const KL = [101.7099, 2.7456];
@@ -230,7 +230,7 @@
 				const a = rects[rects.length - 1];
 				const box = layer.getBoundingClientRect();
 				const from = [a.right - box.left + 14, a.top - box.top + a.height * 0.58];
-				const early = ramp(performance.now() - began, 1700, 2900);
+				const early = ramp(performance.now() - began, 2500, 3700);
 				if (early < 1) o.request();
 				// where KL sits before the plane leaves; the line then travels with the map
 				const sight = small ? [103.3, 4.3] : look;

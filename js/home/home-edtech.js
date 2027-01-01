@@ -447,7 +447,7 @@
 		let chosen = null, clouds = [];
 		for (let attempt = 0, shrink = 1; attempt < 9; attempt++, shrink *= 0.95) {
 			const rand = seeded(W * 3 + H + attempt * 17);
-			const least = small ? 15 : Math.max(20, Math.round(23 * scale * shrink));
+			const least = small ? 15 : Math.max(15, Math.round(17 * scale * shrink));
 			for (const n of notes) build(n, least, small);
 			yield;
 			// two cloud sizes: each fits the largest block of its word size
@@ -626,8 +626,8 @@
 		if (dead || !pinned) return;
 		const view = window.innerHeight;
 		const rect = track.getBoundingClientRect();
-		// progress counts in units of three screens; the track ends at .8
-		let raw = -rect.top / Math.max(1, H * 3);
+		// progress counts in units of 2.7 screens; the track ends at .74
+		let raw = -rect.top / Math.max(1, H * 2.7);
 		// keyboard focus inside the stage shows the finished canvas, so nothing focused is ever unseen
 		const active = document.activeElement;
 		if (active && track.contains(active) && active.matches(':focus-visible')) raw = 1;
@@ -646,7 +646,7 @@
 		const p = clamp(raw, 0, 1);
 
 		// order: ideas held, bulb gathers .25, spark travels .29, writes .35 to .52 while the ideas
-		// regroup, arrows and names by .63, then a long hold
+		// regroup, arrows and names by .63, then a short hold
 		const light = spark(raw);
 		// said once the ideas are out, just before the spark finishes it
 		sayA.style.opacity = ramp(p, 0.24, 0.3).toFixed(3);

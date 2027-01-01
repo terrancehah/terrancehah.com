@@ -17,6 +17,7 @@
 	--navy-deep: #0B1733;
 	--digit: #8FB0E8;
 	--digit-dim: #4D6BA3;
+	--digit-hot: #FFFFFF;
 	--navy-text: #E6ECF8;
 	--navy-muted: #A9B9DA;
 	--serif: "Baskervville", Baskerville, "Times New Roman", serif;
@@ -44,6 +45,9 @@ body {
 	font: 400 1.125rem/1.55 var(--serif);
 }
 main { background: var(--paper); }
+/* it follows the section being read (home-story.js) */
+html[data-around="green"] body, html[data-around="opening"]:has(.opening.is-open) body { background: var(--paper); }
+html[data-around="navy"] body { background: var(--navy); }
 .lead { font-size: clamp(1.5rem, 3vw, 2.25rem); line-height: 1.3; max-width: 30ch; margin: 1.25rem 0 0; }
 .coding .lead { margin: 0 0 1.25rem; }
 blockquote { margin: 0; }
@@ -89,7 +93,7 @@ a:focus-visible, li:focus-visible, button:focus-visible { outline: 2px solid cur
 .summit .data { color: var(--night-muted); margin: 0; }
 
 /* the intro, flight and standing mountain (5.5 screens, home-opening.js), then the mountain's 3.4 and the screen itself */
-.is-scrub .opening { height: 990vh; }
+.is-scrub .opening { height: 865vh; }
 /* drag area over the 3D model; vertical swipes still scroll the page */
 .turn { position: absolute; z-index: 1; border-radius: 40%; cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
 .turn.is-grabbing { cursor: grabbing; }
@@ -105,7 +109,7 @@ a:focus-visible, li:focus-visible, button:focus-visible { outline: 2px solid cur
 .is-scrub .readout { display: block; position: absolute; z-index: 3; right: 1rem; bottom: calc(1rem + var(--toolbar)); margin: 0; padding: 0.35rem 0.6rem; background: var(--night); color: var(--night-text); font-family: var(--mono); font-size: 0.875rem; font-variant-numeric: tabular-nums; visibility: hidden; }
 
 /* Hike */
-.hike { background: var(--night); color: var(--night-text); padding: 4rem var(--gutter) 6rem; }
+.hike { background: var(--night); color: var(--night-text); padding: 4rem var(--gutter) 6rem; overflow-anchor: none; }
 .wrap { max-width: 80rem; margin: 0 auto; }
 .profile { height: clamp(15rem, 40vh, 22rem); margin: 2rem 0 3rem; touch-action: pan-y; }
 .profile svg { display: block; overflow: visible; font-family: var(--mono); font-size: 13px; }
@@ -137,10 +141,10 @@ a:focus-visible, li:focus-visible, button:focus-visible { outline: 2px solid cur
 /* the extra margins make heading, profile and strip let go at the same moment */
 .is-carousel h2 { margin-bottom: calc(var(--plot) + var(--row)); }
 .is-carousel .profile { margin-top: calc(2rem - var(--plot) - var(--row)); margin-bottom: var(--row); }
-.is-carousel .log-track { height: calc(var(--row) + 270svh); margin-top: calc(1rem - var(--row)); }
-.is-carousel .log { position: sticky; top: calc(var(--bar) + var(--plot)); display: flex; align-items: center; gap: 2.5rem; width: max-content; margin: 0; padding-top: 1rem; cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
-.is-carousel .log:active { cursor: grabbing; }
-.is-carousel .log li { flex: none; width: calc(var(--shot) * var(--r)); transform-origin: 50% 45%; }
+/* as much scroll as the strip is long (5.53 photo heights and six gaps), then a short hold on the last photo */
+.is-carousel .log-track { height: calc(var(--row) + var(--shot) * 4.2639 + 12.5rem + 10svh); margin-top: calc(1rem - var(--row)); }
+.is-carousel .log { position: sticky; top: calc(var(--bar) + var(--plot)); display: flex; align-items: center; gap: 2.5rem; width: max-content; margin: 0; padding-top: 1rem; will-change: transform; }
+.is-carousel .log li { flex: none; width: calc(var(--shot) * var(--r)); background: var(--night); transform-origin: 50% 45%; will-change: transform; }
 .is-carousel .log .data { line-height: 1.75rem; white-space: nowrap; }
 .is-carousel .log li.is-now .data { font-size: 1.25rem; color: var(--night-text); }
 
@@ -163,7 +167,7 @@ a:focus-visible, li:focus-visible, button:focus-visible { outline: 2px solid cur
 @media (min-width: 64rem) {
 	.connect-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 32rem); }
 	.sign { margin-top: 8rem; }
-	.is-scrub .connect.is-pinned { height: 280svh; padding-top: 0; padding-bottom: 0; }
+	.is-scrub .connect.is-pinned { height: 245svh; padding-top: 0; padding-bottom: 0; }
 	.is-scrub .connect.is-pinned .connect-stage { position: sticky; top: 0; display: flex; align-items: center; height: 100vh; height: 100svh; margin: 0 calc(-1 * var(--gutter)); padding: 0 var(--gutter); }
 	.is-scrub .connect.is-pinned .connect-grid { width: 100%; align-items: center; }
 	.is-scrub .connect.is-pinned .sign { margin-top: 0; }
@@ -175,7 +179,7 @@ a:focus-visible, li:focus-visible, button:focus-visible { outline: 2px solid cur
 	.is-scrub .hike { padding-bottom: 2rem; }
 	.is-scrub .connect.is-pinned { padding-top: 0; }
 	.is-scrub .connect.is-pinned .connect-grid { display: block; }
-	.is-scrub .connect.is-pinned .connect-run { height: 230svh; margin: 0 calc(-1 * var(--gutter)); }
+	.is-scrub .connect.is-pinned .connect-run { height: 205svh; margin: 0 calc(-1 * var(--gutter)); }
 	.is-scrub .connect.is-pinned .connect-words { position: sticky; top: 0; display: flex; flex-direction: column; justify-content: flex-start; height: 100vh; height: 100svh; padding: clamp(3rem, 12svh, 7rem) var(--gutter) 0; }
 }
 
@@ -278,6 +282,13 @@ a:focus-visible, li:focus-visible, button:focus-visible { outline: 2px solid cur
 .closing-words { font-size: clamp(1.75rem, 4vw, 3.25rem); line-height: 1.28; max-width: calc(28ch + var(--gutter) * 2); margin: 0 auto; padding: 0 var(--gutter); }
 /* Kinabalu at true shape: about 5.4 km across on wide screens */
 .closing-map { position: relative; height: max(10rem, 27vw); margin: 3rem 0 2rem; }
+/* wide screens: the sentence, the map, the link and the footer all fit at the end of the page.
+   Under 22vw the map would cut its strong line. */
+@media (min-width: 44rem) {
+	.closing { padding-bottom: clamp(2rem, 6vh, 4rem); }
+	.closing-words { font-size: clamp(1.75rem, min(4vw, 6vh), 3.25rem); }
+	.closing-map { height: max(10rem, 22vw, min(27vw, 100vh - 32rem)); margin: clamp(1.5rem, 5vh, 3rem) 0 clamp(1rem, 3vh, 2rem); }
+}
 .closing-band { display: block; width: 100%; height: 100%; }
 .closing-lines { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke: #A3CBB3; stroke-width: 1.25; }
 .closing-link { margin: 0; }

@@ -14,12 +14,12 @@
 .pacey .pm-underline { position: absolute; left: 0; bottom: 0; width: 100%; height: 0.9rem; overflow: visible; }
 .pacey .pm-underline path { fill: none; stroke: var(--trail-dark, #FF8A3D); stroke-width: 4.5; stroke-linecap: round; }
 .pacey .pm-head > p { margin: 0 0 0.25rem; font: 500 1.5rem/1.2 Caveat, cursive; }
-.pacey .pm-links { display: flex; justify-content: center; }
-.pacey .pm-links a { position: relative; display: inline-flex; align-items: center; min-height: 44px; font: 700 1.75rem/1 Caveat, cursive; text-decoration: none; }
-.pacey .pm-link-line { position: absolute; left: 0; bottom: 4px; width: 100%; height: 9px; overflow: visible; }
+.pacey .pm-head > .pm-links { display: flex; justify-content: center; margin: 1rem 0 0.5rem; }
+/* a paper label on the desk, so it reads as the way in */
+.pacey .pm-links a { position: relative; display: inline-flex; align-items: center; min-height: 52px; padding: 0 1.5rem; border-radius: 4px; background: #fbfaf4; color: #1d3557; box-shadow: 0 3px 6px rgb(0 0 0 / 0.3); transform: rotate(-1.5deg); font: 700 2rem/1 Caveat, cursive; text-decoration: none; }
+.pacey .pm-link-line { position: absolute; left: 1.5rem; bottom: 6px; width: calc(100% - 3rem); height: 9px; overflow: visible; }
 .pacey .pm-link-line path { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; vector-effect: none; }
 .pacey .pm-cap { max-width: 34rem; margin: 10px 0 0; font: 500 1.5rem/1.2 Caveat, cursive; color: #1d3557; text-align: left; }
-.pacey .pm-head > .pm-cap-side { display: none; }
 
 .pacey .pm-step { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; width: 100%; max-width: 44rem; margin: 0 auto; }
 .pacey .pm-charts { max-width: 72rem; margin: 0 auto; }
@@ -29,9 +29,9 @@
 
 /* held on screen while it is written; the script only holds what fits */
 .is-scrub .pacey { padding-top: 2rem; padding-bottom: 2rem; }
-.is-scrub .pacey .pm-track.is-held { padding: 0; height: 170vh; }
-.is-scrub .pacey .pm-track-radar.is-held { height: 240vh; }
-.is-scrub .pacey .pm-one .pm-track.is-held { height: 220vh; }
+.is-scrub .pacey .pm-track.is-held { padding: 0; height: 150vh; }
+.is-scrub .pacey .pm-track-radar.is-held { height: 205vh; }
+.is-scrub .pacey .pm-one .pm-track.is-held { height: 185vh; }
 .is-scrub .pacey .is-held > .pm-hold { position: sticky; top: 0; height: 100vh; box-sizing: border-box; padding-bottom: var(--toolbar); }
 .pacey .pm-one .pm-track + .pm-track { display: none; }
 
@@ -43,7 +43,7 @@
 .pacey.pm-kept .pm-charts .pm-hold { box-sizing: border-box; padding-top: 56px; }
 /* phones: only the radar is held; the charts follow close behind it, so part of the last card stays in view */
 @media (max-width: 699.98px) {
-	.is-scrub .pacey .pm-track-radar.is-held { height: 190vh; }
+	.is-scrub .pacey .pm-track-radar.is-held { height: 170vh; }
 	.pacey.pm-kept .pm-charts .pm-hold { padding-top: 0; }
 	.pacey .pm-track-chart { padding: 10px 0; }
 }
@@ -74,13 +74,9 @@
 .pacey .pm-tick.is-peak { font-weight: 700; color: #b8402f; }
 
 /* notes in the margin, in pale ink on the navy */
-.pacey .pm-margin { position: relative; margin: 0; font: 500 1.5rem/1.2 Caveat, cursive; color: #e9eef8; text-align: left; }
-.pacey .pm-margin-mile { padding: 30px 0 0; }
-.pacey .pm-margin-pace { max-width: 22rem; padding: 0 0 32px; }
-.pacey .pm-arrow { position: absolute; width: 36px; height: 29px; overflow: visible; }
-.pacey .pm-arrow.is-up { left: 24px; top: -2px; }
-.pacey .pm-arrow.is-down { right: 30%; bottom: 0; }
-.pacey .pm-arrow.is-left { left: -6px; top: 4px; }
+.pacey .pm-margin { position: relative; margin: 0; padding: 30px 0 0; font: 500 1.5rem/1.2 Caveat, cursive; color: #e9eef8; text-align: left; }
+.pacey .pm-margin-pace { margin-left: 16%; }
+.pacey .pm-arrow { position: absolute; left: 24px; top: -2px; width: 36px; height: 29px; overflow: visible; }
 
 /* what the rubber leaves behind */
 .pacey .pm-smudge { position: absolute; z-index: 4; width: 22%; height: 9%; border-radius: 50%; opacity: 0; pointer-events: none; transform: rotate(-12deg); background: radial-gradient(closest-side, rgb(140 146 158 / 0.22), rgb(140 146 158 / 0)); }
@@ -91,22 +87,23 @@
 	.pacey .pm-head > p, .pacey .pm-cap, .pacey .pm-margin { font-size: 1.75rem; }
 	.pacey .pm-note { font-size: 28px; }
 	.pacey .pm-pace-card { width: 74%; }
+	.pacey .pm-margin-pace { margin-left: 26%; }
 }
-/* a loose desk: one big sheet upper left, a smaller taller one lower right */
+/* a loose desk: one big sheet on the left, a smaller one on the right, each over its caption */
 @media (min-width: 64rem) {
-	.pacey .pm-desk.pm-collage { display: grid; grid-template-columns: minmax(0, 62fr) minmax(0, 38fr); grid-template-areas: "mile saymile" "mile pace" "mile saypace"; grid-template-rows: auto auto auto; column-gap: 0; row-gap: 6px; max-width: 72rem; }
-	.pacey .pm-collage .pm-mileage-card { grid-area: mile; align-self: center; width: auto; margin-bottom: 4rem; padding-right: 36px; transform: rotate(-2deg); }
-	.pacey .pm-collage .pm-pace-card { grid-area: pace; z-index: 2; width: auto; margin: 0 0 0 -18px; align-self: start; transform: rotate(3deg); }
-	.pacey .pm-collage .pm-margin-mile { grid-area: saymile; align-self: end; padding: 0 0 8px 44px; }
-	.pacey .pm-collage .pm-margin-pace { grid-area: saypace; max-width: none; padding: 30px 0 0 8px; }
-	.pacey .pm-collage .pm-margin-pace .pm-arrow { left: 40px; top: -2px; }
+	.pacey .pm-desk.pm-collage { display: grid; grid-template-columns: minmax(0, 62fr) minmax(0, 38fr); grid-template-areas: "mile pace" "saymile saypace"; column-gap: 0; row-gap: 12px; max-width: 72rem; }
+	.pacey .pm-collage .pm-mileage-card { grid-area: mile; align-self: start; width: auto; padding-right: 36px; transform: rotate(-2deg); }
+	.pacey .pm-collage .pm-pace-card { grid-area: pace; z-index: 2; width: auto; margin: 24px 0 0 -18px; align-self: start; transform: rotate(3deg); }
+	.pacey .pm-collage .pm-margin-mile { grid-area: saymile; padding-left: 24px; }
+	.pacey .pm-collage .pm-margin-pace { grid-area: saypace; margin-left: 0; }
+	/* the heading rests right above the sheets, and leaves the screen with them */
+	.pacey.pm-wide .pm-title { height: 100vh; pointer-events: none; }
+	.pacey.pm-wide .pm-title + .pm-track-radar { margin-top: -100vh; }
 }
 /* wide and low: the words beside the radar, so the radar can be big */
 @media (min-width: 60rem) and (min-aspect-ratio: 5 / 4) {
 	.pacey .pm-step { grid-template-columns: minmax(0, 1fr) minmax(0, 40rem); align-items: center; column-gap: 3rem; max-width: 72rem; }
 	.pacey .pm-head { text-align: left; }
 	.pacey h2, .pacey .pm-slot { margin-left: 0; }
-	.pacey .pm-links { justify-content: flex-start; }
-	.pacey .pm-head > .pm-cap-side { display: block; margin-top: 1rem; color: inherit; }
-	.pacey .pm-radar-card .pm-cap { display: none; }
+	.pacey .pm-head > .pm-links { justify-content: flex-start; }
 }

@@ -40,6 +40,11 @@ tsconfig.tsbuildinfo
 *.swo
 *~
 
+# Camera originals for the Lake Biwa article (too big to publish, and they carry location data)
+resources/articles/lake-biwa/IMG_*
+resources/articles/lake-biwa/dji_export_*
+resources/articles/lake-biwa/fxn *
+
 # System files
 .DS_Store
 .DS_Store?

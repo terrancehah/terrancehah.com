@@ -40,4 +40,14 @@
 	}
 
 	startConnect();
+
+	// ---------- The colour around the page: Safari's bars and the overscroll take it from the body ----------
+
+	const toneOf = section => section.matches('.opening') ? 'opening'
+		: section.matches('.neutral') ? 'neutral'
+		: section.matches('.education, .coding, .plate, .pacey') ? 'navy' : 'green';
+	const around = new IntersectionObserver(entries => {
+		for (const e of entries) if (e.isIntersecting) document.documentElement.dataset.around = toneOf(e.target);
+	}, { rootMargin: '-50% 0px -50% 0px' });
+	for (const section of document.querySelectorAll('main section')) around.observe(section);
 })();

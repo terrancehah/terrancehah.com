@@ -10,10 +10,11 @@
 	// Strong lines go first; where two lines run into each other the later one gives way.
 	// Only different lines are checked against each other, never a line against itself.
 	function* glyphSteps(lines, options) {
-		const step = options.step || 3.8;
+		const size = options.size || 1;
+		const step = options.step || 3.8 * size;
 		// index digits are wider, so they need a little more room
 		const strongStep = options.strongStep || step * 4.4 / 3.8;
-		const gap = options.gap || 5;
+		const gap = options.gap || 5 * size;
 		const minGlyphs = options.minGlyphs === undefined ? 4 : options.minGlyphs;
 		const minRun = options.minRun || 6;
 		const hash = new Map();
@@ -43,7 +44,8 @@
 			yield;
 			const want = line.strong ? strongStep : step;
 			const count = Math.floor(total / want);
-			if (count < minGlyphs) continue;
+			// a tiny loop would only be a blob of digits
+			if (count < minGlyphs || (line.closed && count < 14)) continue;
 			// a loop shares out its remainder so there is no seam; an open line is centred
 			const space = line.closed ? total / count : want;
 			const first = line.closed ? space / 2 : (total - (count - 1) * space) / 2;
@@ -200,7 +202,6 @@
 	};
 
 	// one ticker for every shuffling canvas; it stops when none is on screen.
-	// Half of each 110 ms shuffle is done every 55 ms, to keep each tick small.
 	const live = new Set();
 	const resets = new Set();
 	let timer = 0;
@@ -219,7 +220,9 @@
 		wake();
 	});
 
-	const FACES = [{ size: 5.5, w: 3.6, h: 4.8 }, { size: 6.5, w: 4.2, h: 5.8 }];
+	// how much larger than the smallest readable digits they are set
+	const digitSize = width => (width < 700 ? 1.5 : 1.75);
+	const facesAt = k => [{ size: 5.5 * k, w: 3.6 * k, h: 4.8 * k }, { size: 6.5 * k, w: 4.2 * k, h: 5.8 * k }];
 	const tileCache = new Map();
 	// an opaque tile, so drawing one over the old digit is the whole swap
 	function tile(color, ground, bit, face, dpr) {
@@ -238,7 +241,7 @@
 			x.textAlign = 'center';
 			x.textBaseline = 'middle';
 			x.fillStyle = color;
-			x.fillText(String(bit), face.w / 2, face.h / 2 + 0.3);
+			x.fillText(String(bit), face.w / 2, face.h / 2 + face.size * 0.055);
 			tileCache.set(id, c);
 		}
 		return c;
@@ -246,7 +249,7 @@
 
 	// Draws lines [{pts, closed, value, strong}] as digits and keeps them shuffling.
 	// options: width, height (CSS px), ground (the opaque colour behind the digits),
-	// colors {dim, strong}, watch (element that must be on screen),
+	// colors {dim, strong, hot}, size (see digitSize), watch (element that must be on screen),
 	// reveal {heightOf(x, y), level()} for digits that are covered above a level
 	function binaryContours(canvas, lines, options) {
 		const dpr = ratio();
@@ -255,16 +258,21 @@
 		canvas.width = Math.round(W * dpr);
 		canvas.height = Math.round(H * dpr);
 		const ctx = canvas.getContext('2d');
-		const colors = options.colors || { dim: css('--digit-dim'), strong: css('--digit') };
+		const colors = options.colors || { dim: css('--digit-dim'), strong: css('--digit'), hot: css('--digit-hot') };
+		const FACES = facesAt(options.size || 1);
 		const ground = options.ground || css('--navy');
 		const glyphs = options.glyphs || placeGlyphs(lines, options);
 		const count = glyphs.length;
 		const tiles = [0, 1, 2, 3].map(i => tile(i > 1 ? colors.strong : colors.dim, ground, i % 2, FACES[i >> 1], dpr));
+		// a digit that has just flipped is lit for a moment, so the eye catches the change
+		const lit = [0, 1, 2, 3].map(i => tile(colors.hot, ground, i % 2, FACES[i >> 1], dpr));
 		const place = new Float32Array(count * 4);
 		const bits = new Uint8Array(count);
 		const strong = new Uint8Array(count);
 		const heights = options.reveal && new Float32Array(count);
 		const hidden = new Uint8Array(count);
+		const hot = new Uint8Array(count);
+		const cooling = [];
 		glyphs.forEach((g, i) => {
 			place.set([Math.cos(g.angle) * dpr, Math.sin(g.angle) * dpr, g.x * dpr, g.y * dpr], i * 4);
 			bits[i] = g.bit;
@@ -278,7 +286,7 @@
 			const j = i * 4;
 			const face = FACES[strong[i]];
 			ctx.setTransform(place[j], place[j + 1], -place[j + 1], place[j], place[j + 2], place[j + 3]);
-			ctx.drawImage(tiles[strong[i] * 2 + bits[i]], -face.w / 2, -face.h / 2, face.w, face.h);
+			ctx.drawImage((hot[i] ? lit : tiles)[strong[i] * 2 + bits[i]], -face.w / 2, -face.h / 2, face.w, face.h);
 		};
 		// a caller that works in slices paints the digits itself
 		function* fill() {
@@ -301,23 +309,37 @@
 			ctx.fillRect(-face.w / 2 - 0.25, -face.h / 2 - 0.25, face.w + 0.5, face.h + 0.5);
 		};
 
-		// 6.5% every 55 ms is 13% every 110 ms
+		// 2.5% flip every 55 ms, and each stays lit for five ticks
 		const tick = () => {
+			if (cooling.length >= 5) {
+				for (const i of cooling.shift()) {
+					if (--hot[i] || hidden[i]) continue;
+					paint(i);
+				}
+			}
+			const fresh = [];
+			cooling.push(fresh);
 			const level = heights ? options.reveal.level() : Infinity;
 			if (level === -Infinity) return;
-			for (let n = Math.round(count * 0.065); n > 0; n--) {
+			for (let n = Math.round(count * 0.05); n > 0; n--) {
 				const i = Math.floor(Math.random() * count);
 				if (hidden[i] || (heights && heights[i] > level)) continue;
 				const bit = Math.random() < 0.5 ? 0 : 1;
 				if (bit === bits[i]) continue;
 				bits[i] = bit;
+				hot[i]++;
+				fresh.push(i);
 				paint(i);
 			}
 		};
-		const reset = () => glyphs.forEach((g, i) => {
-			bits[i] = g.bit;
-			if (!hidden[i]) paint(i);
-		});
+		const reset = () => {
+			cooling.length = 0;
+			hot.fill(0);
+			glyphs.forEach((g, i) => {
+				bits[i] = g.bit;
+				if (!hidden[i]) paint(i);
+			});
+		};
 		resets.add(reset);
 
 		const watcher = new IntersectionObserver(entries => {
@@ -485,7 +507,7 @@
 			yield;
 			// the flat map's own levels, so each green line becomes its own line of digits
 			const lines = yield* view.lineSteps(100);
-			const options = { width: W, height: H, ground: css('--navy'), watch: stage, later: true };
+			const options = { width: W, height: H, ground: css('--navy'), watch: stage, later: true, size: digitSize(W) };
 			options.glyphs = yield* glyphSteps(lines, options);
 			options.reveal = scrub() ? { heightOf: view.heightAt, level: () => level } : null;
 			yield;
@@ -701,6 +723,7 @@
 		// the tech half's navy, light enough to tell from the black text
 		const DIGITS = '#2450A8';
 		const PALE_DIGITS = '#A9BBE0';
+		const LIT_DIGITS = '#101F42';
 		const main = contour(full, LEVEL, false).sort((a, b) => b.pts.length - a.pts.length)[0];
 		if (!main) return;
 		const around = AROUND.flatMap(level => contour(full, level, false).map(line => ({ ...line, value: level })));
@@ -713,7 +736,9 @@
 			const H = canvas.clientHeight;
 			if (!W || !H) return;
 			const scale = Math.max(W / WIDE, H / TALL);
-			const pixels = line => rounded(rounded(toPixels(line, -WEST * scale, H / 2 - MIDDLE * scale, cellX * scale, cellY * scale), line.closed), line.closed);
+			// phones: a little to the right, so no contour touches the trail down the edge
+			const shift = W < 700 ? 12 : 0;
+			const pixels = line => rounded(rounded(toPixels(line, shift - WEST * scale, H / 2 - MIDDLE * scale, cellX * scale, cellY * scale), line.closed), line.closed);
 			const inside = (x, y) => x > -20 && x < W + 20 && y >= 0 && y <= H;
 			// the stretch of the main line on screen, from the left edge to the right
 			let pts = pixels(main);
@@ -773,14 +798,15 @@
 				}
 				flush(part.length && part[part.length - 2] > M, false);
 			}
-			const size = { width: W, height: H, minGlyphs: 1 };
+			const size = { width: W, height: H, minGlyphs: 1, size: digitSize(W) };
 			const glyphs = placeGlyphs(right, size);
 			// the line goes on until it touches the first digit
 			const first = glyphs.reduce((a, g) => (g.strong && (!a || g.slot < a.slot) ? g : a), null);
 			if (first) {
 				const [x, y] = run[run.length - 1];
 				const away = Math.hypot(x - first.x, y - first.y);
-				if (away > 4) run.push([first.x + (x - first.x) * 4 / away, first.y + (y - first.y) * 4 / away]);
+				const edge = 2.5 * size.size;
+				if (away > edge) run.push([first.x + (x - first.x) * edge / away, first.y + (y - first.y) * edge / away]);
 			}
 			// every light line carries on until it touches its own first digit, so none of them breaks
 			right.forEach((line, index) => {
@@ -800,7 +826,7 @@
 						const t = next ? ((next.x - a[0]) * (b[0] - a[0]) + (next.y - a[1]) * (b[1] - a[1])) / (length * length) : 2;
 						const q = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
 						if (next && t >= 0 && t <= 1 && Math.hypot(q[0] - next.x, q[1] - next.y) < 1) {
-							const stop = Math.max(0, t - 3 / length);
+							const stop = Math.max(0, t - 2.1 * size.size / length);
 							path.push(a[0] + (b[0] - a[0]) * stop, a[1] + (b[1] - a[1]) * stop);
 							break;
 						}
@@ -813,7 +839,7 @@
 			if (binary) binary.destroy();
 			binary = binaryContours(canvas, right, {
 				...size, glyphs, ground: tone('--paper'),
-				colors: { dim: PALE_DIGITS, strong: DIGITS }
+				colors: { dim: PALE_DIGITS, strong: DIGITS, hot: LIT_DIGITS }
 			});
 			// home-trail.js draws this part, and uncovers the rest with it
 			canvas.contourRun = run;

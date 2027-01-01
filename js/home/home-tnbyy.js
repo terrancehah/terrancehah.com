@@ -637,8 +637,7 @@
 			const last = centres[centres.length - 1];
 			centres.push(Math.max(last, end.offsetTop + end.offsetHeight + 8 - (winH - line)));
 
-			const rest = H * 0.12;
-			let y = H * 0.2;
+			let y = H * 0.1;
 			const knot = (i, y) => ({ y, c: centres[i], km: stops[i].km, psi: stops[i].psi });
 			const knots = [knot(0, 0), knot(0, y)];
 			const arrive = [0];
@@ -647,17 +646,16 @@
 				const home = i === centres.length - 1;
 				if (home) after = y;
 				// one pixel of scroll per pixel of list; the walk home gets its own stretch
-				y += Math.max(centres[i] - centres[i - 1], home ? H * 0.35 : 1);
+				y += Math.max(centres[i] - centres[i - 1], home ? H * 0.25 : 1);
 				arrive.push(y);
 				knots.push(knot(i, y));
-				// each photo rests at the line, and the last view stays still before the ground tilts
-				y += home ? H * 0.4 : rest;
-				knots.push(knot(i, y));
+				// the photos never stop on the way; only the last view stays still before the ground tilts
+				if (home) knots.push(knot(i, y += H * 0.2));
 			}
 			const headBottom = head.getBoundingClientRect().bottom - box.top;
 			layout = {
 				headBottom,
-				line, knots, arrive, after, handFrom: y, handSpan: H * 1.3,
+				line, knots, arrive, after, handFrom: y, handSpan: H * 1.15,
 				// on short phones the highest summit's name must stay clear of the heading
 				mountain: Math.max(headBottom + (winTop - headBottom) * 0.55, headBottom + (W < 700 ? 60 : 44) + 3.6 * W / 11.6),
 				sig: signature()

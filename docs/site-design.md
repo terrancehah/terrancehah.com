@@ -263,13 +263,19 @@ becomes navy 1s and 0s.
   `--bulb-x` and `--caret-y`, through the hike's `afterPeak` property, and through the events
   `onecraft:thrown`, `onecraft:back`, `onecraft:released` and `closing:contour`.
 - The coding stretch and the popup share one pinned scroll (`.code-run`,
-  608vh); Pacey waits underneath it (`.pacey.is-behind`). Change those lengths
+  543vh); Pacey waits underneath it (`.pacey.is-behind`). Change those lengths
   together.
 - **Phone toolbar:** pinned screens are `100vh`, the height with Safari's toolbar
   tucked away, so nothing shows under them when it shrinks. Whatever must be seen
   stays above `--toolbar`, the part the toolbar covers when it is out. Scripts get
   both from `Draft.view()`; never size or rebuild anything from `innerHeight`,
-  which changes while the reader scrolls.
+  which changes while the reader scrolls. Safari tints its bars with the body and
+  section colours, so `home-story.js` keeps the body in the tone of the section
+  being read.
+- **Kinabalu photo strip:** on wide screens it moves one pixel per pixel scrolled, with
+  no stops, and nothing in the section may scroll the page (no click, drag or focus
+  handler). `.log-track` is as tall as the strip is long: change its height when a photo
+  is added or removed.
 - **Smoothness:** per-frame values that only scripts read are plain properties, not
   CSS variables (a variable restyles the whole section). The trail is drawn in
   short pieces, so only its tip repaints. Anything that moves must fit inside its

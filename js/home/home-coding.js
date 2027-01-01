@@ -156,7 +156,7 @@
 	// long enough that nothing travels more than about 11px in 20px of scrolling.
 	function schedule(end) {
 		timedEnd = end;
-		const total = 1.9 * H;
+		const total = 1.65 * H;
 		const unit = clamp(H * 0.0028, 2, 3);
 		const travel = (from, to, widths) => Math.max(...[0, 1].flatMap(i => [
 			Math.abs(boxes[to][i].x - boxes[from][i].x),
@@ -309,9 +309,9 @@
 		if (!root.classList.contains('is-scrub')) return;
 		if (!doc) layout(true);
 		const r = section.getBoundingClientRect();
-		// with the popup, typing takes the first 190svh and the page then stands still behind it
+		// with the popup, typing takes the first 165svh and the page then stands still behind it
 		const popup = Boolean(plate && plate.classList.contains('oc-live'));
-		const total = 1.9 * H;
+		const total = 1.65 * H;
 		const s = clamp(-r.top, 0, total);
 		const end = popup ? 0.97 : 0.94;
 		if (end !== timedEnd) schedule(end);

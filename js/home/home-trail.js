@@ -859,7 +859,8 @@
 				band.style.visibility = open > 0 ? '' : 'hidden';
 			};
 			seg.reset = () => { band.style.clipPath = band.style.visibility = ''; if (pale) pale.style.clipPath = ''; };
-			seg.lines.push(more, back, contour);
+			// on phones the trail comes down the edge of the screen, so it simply turns into the contour
+			seg.lines.push(more, ...(P.narrow ? [] : [back]), contour);
 			return seg;
 		}
 	};

@@ -41,10 +41,10 @@
 	const CREAM = '#fff6e6';
 	const PAD = 0; // the canvas covers exactly the window's content
 	// the popup's scroll, in svh: the build, the reason, four chapters, a rest, the throw, a short tail
-	const LENGTH = 318;
+	const LENGTH = 278;
 	const LOADING = 35;
-	const CHAPTER = 40;
-	const THROW_AT = 265 / LENGTH;
+	const CHAPTER = 34;
+	const THROW_AT = 225 / LENGTH;
 	const LOADED_AT = LOADING / LENGTH;
 	// each chapter: where its film ends in the comic, and how long it takes to play
 	const ENDS = [0, 0.375, 0.597, 0.715, 1];
@@ -1812,7 +1812,7 @@
 		blows = blows.filter(b => now - b.t0 < 900 && played >= BLOWS[b.i]);
 		const pop = showWindow(now);
 		showCard();
-		veil(lerp(0.55, 1, ramp(q * LENGTH, 125, 240)));
+		veil(lerp(0.55, 1, ramp(q * LENGTH, 110, 205)));
 		const held = chapter > 0 && played >= ENDS[chapter];
 		const onScreen = rect.bottom > 0;
 		// (`struck` gives one more picture after the last blow has faded, to clear it)

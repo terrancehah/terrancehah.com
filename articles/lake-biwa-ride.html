@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <!-- Tailwind build and site styles -->
+		<!-- Fonts: one consolidated request listing only the weights the
+		     site uses. preconnect warms the gstatic origin so the font
+		     files start as soon as the CSS arrives. -->
+		<link rel="preconnect" href="https://fonts.googleapis.com" />
+		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+		<link
+			href="https://fonts.googleapis.com/css2?family=Baskervville:ital,wght@0,400;1,400&family=Caveat:wght@400;700&family=Lato:ital,wght@0,400;0,600;0,700;1,400&family=Raleway:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&display=swap"
+			rel="stylesheet" />
+		<!-- Shared sheets linked directly so they download in parallel
+		     rather than queueing behind style.css's nested @imports.
+		     Order mirrors the old depth-first import order; the @imports
+		     stay in the sheets and identical URLs are deduped. -->
+		<link href="../styles/site-typography.css" rel="stylesheet" />
+		<link href="../styles/site-footer.css" rel="stylesheet" />
+		<link href="../styles/site-navigation.css" rel="stylesheet" />
+		<link href="../styles/site-motion.css" rel="stylesheet" />
+		<link href="../styles/site-header.css" rel="stylesheet" />
+        <link href="../styles/output.css" rel="stylesheet">
+        <link href="../styles/style.css" type="text/css" rel="stylesheet">
+        <link href="./articles.css" type="text/css" rel="stylesheet">
+        <link href="/styles/site-image-viewer.css" rel="stylesheet">
+        <link rel="icon" href="/resources/icons/favicon-48.png" type="image/png">
+        <link rel="apple-touch-icon" href="/resources/icons/apple-touch-icon-180.png" />
+        <meta name="theme-color" content="#ffffff" />
+
+        <!-- HTML Meta Tags -->
+        <title>Lake Biwa Ride, 30 October - 1 November 2026 | Terrance Hah</title>
+        <meta name="description" content="Three beginners, three rented bikes, 190km around Lake Biwa in three days. What could possibly go wrong? Well, it rained.">
+
+        <!-- Open Graph / Facebook Meta Tags -->
+        <!-- Preferred clean URL — Vercel cleanUrls serves this page extensionless. -->
+        <link rel="canonical" href="https://terrancehah.com/articles/lake-biwa-ride">
+        <script src="/js/site-lang.js"></script>
+        <link rel="alternate" type="application/rss+xml" title="Terrance Hah: Articles" href="https://terrancehah.com/feed.xml" />
+        <meta property="og:url" content="https://terrancehah.com/articles/lake-biwa-ride">
+        <meta property="og:type" content="article">
+        <meta property="og:title" content="Lake Biwa Ride, 30 October - 1 November 2026 | Terrance Hah">
+        <meta property="og:description" content="Three beginners, three rented bikes, 190km around Lake Biwa in three days. What could possibly go wrong? Well, it rained.">
+        <meta property="og:image" content="https://terrancehah.com/resources/articles/lake-biwa/shirahige-torii-og.jpg">
+
+        <!-- Twitter Meta Tags -->
+        <meta name="twitter:card" content="summary_large_image">
+        <meta property="twitter:domain" content="terrancehah.com">
+        <meta property="twitter:url" content="https://terrancehah.com/articles/lake-biwa-ride">
+        <meta name="twitter:title" content="Lake Biwa Ride, 30 October - 1 November 2026 | Terrance Hah">
+        <meta name="twitter:description" content="Three beginners, three rented bikes, 190km around Lake Biwa in three days. What could possibly go wrong? Well, it rained.">
+        <meta name="twitter:image" content="https://terrancehah.com/resources/articles/lake-biwa/shirahige-torii-og.jpg">
+
+        <!-- Footer script injection -->
+        <script src="../js/footer.js" defer></script>
+
+        <!-- Google Fonts (match existing articles) -->
+
+        <!-- Shared modal viewer lives in /js/site-image-viewer.js;
+             only aspect-ratio auto-detection stays inline. -->
+        <script>
+            document.addEventListener('DOMContentLoaded', function() {
+                // Auto-detect image aspect ratios and apply appropriate classes
+                function applyImageAspectClasses() {
+                    document.querySelectorAll('.article-image').forEach(function(img) {
+                        // Skip if already has aspect class
+                        if (img.classList.contains('portrait') || img.classList.contains('landscape')) {
+                            return;
+                        }
+                        
+                        function checkAspectRatio() {
+                            if (img.naturalWidth && img.naturalHeight) {
+                                const aspectRatio = img.naturalWidth / img.naturalHeight;
+                                
+                                if (aspectRatio < 1) {
+                                    // Portrait: height > width
+                                    img.classList.add('portrait');
+                                } else {
+                                    // Landscape: width >= height
+                                    img.classList.add('landscape');
+                                }
+                            }
+                        }
+                        
+                        if (img.complete) {
+                            checkAspectRatio();
+                        } else {
+                            img.addEventListener('load', checkAspectRatio);
+                        }
+                    });
+                }
+                
+                // Apply aspect classes after DOM is loaded
+                applyImageAspectClasses();
+            });
+        </script>
+        
+        
+        <!-- Embla (shadcn-style carousel base) -->
+        <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+        <!-- Fix Embla UMD script URL per docs: https://www.embla-carousel.com/get-started/cdn/ -->
+        <script defer src="/js/site-image-viewer.js"></script>
+        <script defer src="/js/article-reading.js"></script>
+        <!-- Machine-readable description of this page. Only fields grounded in the visible content are serialised — no ratings, offers or invented dates. -->
+        <script type="application/ld+json">
+            {
+              "@context": "https://schema.org",
+              "@graph": [
+                {
+                  "@type": "Person",
+                  "@id": "https://terrancehah.com/#person",
+                  "name": "Terrance Hah",
+                  "url": "https://terrancehah.com/",
+                  "description": "Runner, adventurer and self-taught programmer. Former tuition teacher who writes about running, hiking, learning and education, and builds Pacey, a marathon race-readiness companion.",
+                  "knowsAbout": ["Running", "Marathon training", "Hiking", "Web development", "Education"],
+                  "sameAs": ["https://github.com/terrancehah", "https://www.linkedin.com/in/terrancehah/", "https://x.com/terrance_hah", "https://instagram.com/terrancehah/", "https://facebook.com/terrancehah/"]
+                },
+                {
+                  "@type": "WebSite",
+                  "@id": "https://terrancehah.com/#website",
+                  "url": "https://terrancehah.com/",
+                  "name": "terrancehah.com",
+                  "publisher": {
+                    "@id": "https://terrancehah.com/#person"
+                  }
+                },
+                {
+                  "@type": "BlogPosting",
+                  "headline": "Lake Biwa Ride, 30 October - 1 November 2026",
+                  "description": "Three beginners, three rented bikes, 190km around Lake Biwa in three days. What could possibly go wrong? Well, it rained.",
+                  "url": "https://terrancehah.com/articles/lake-biwa-ride",
+                  "mainEntityOfPage": {
+                    "@type": "WebPage",
+                    "@id": "https://terrancehah.com/articles/lake-biwa-ride"
+                  },
+                  "author": {
+                    "@type": "Person",
+                    "@id": "https://terrancehah.com/#person",
+                    "name": "Terrance Hah"
+                  },
+                  "inLanguage": "en",
+                  "datePublished": "2027-01-02",
+                  "dateModified": "2027-01-02",
+                  "image": "https://terrancehah.com/resources/articles/lake-biwa/shirahige-torii-og.jpg"
+                }
+              ]
+            }
+        </script>
+</head>
+
+    <body class="m-0 relative bg-white">
+        <!-- Header/Nav copied to match existing article layout -->
+        <header class="site-header">
+            <div class="site-header-inner">
+                <!-- Left: Title -->
+                <div class="site-header-brand">
+                    <p class="site-header-title">
+                        Terrance's Playground
+                    </p>
+                </div>
+
+                <!-- Middle: Nav buttons -->
+                <nav class="site-nav">
+                    <a href="/">Home</a>
+                    <a href="/articles" aria-current="location">Articles</a>
+                    <a href="/projects">Projects</a>
+                    <a href="/playground">Playground</a>
+                </nav>
+            
+                <!-- Right side: Social Icons -->
+                <div class="site-social-links">
+                    <a href="https://facebook.com/terrancehah/" target="_blank" class="site-social-link">
+                        <img src="/resources/optimized/icons/facebook-png-128.webp" alt="facebook" class="site-social-icon">
+                    </a>
+                    <a href="https://instagram.com/terrancehah/" target="_blank" class="site-social-link">
+                        <img src="/resources/optimized/icons/instagram-png-128.webp" alt="instagram" class="site-social-icon">
+                    </a>
+                    <a href="https://x.com/terrance_hah" target="_blank" class="site-social-link">
+                        <img src="/resources/optimized/icons/x-png-128.webp" alt="x" class="site-social-icon">
+                    </a>
+                    <a href="https://www.linkedin.com/in/terrancehah/" target="_blank" class="site-social-link">
+                        <img src="/resources/optimized/icons/linkedin-png-128.webp" alt="linkedin" class="site-social-icon">
+                    </a>
+                    <a href="https://github.com/terrancehah" target="_blank" class="site-social-link">
+                        <img src="/resources/optimized/icons/github-png-128.webp" alt="github" class="site-social-icon">
+                    </a>
+                </div>
+            </div>
+        </header>
+    
+        <main class="article-container">
+            <article class="article-content">
+                <!-- Article Title and Datestamp -->
+                <h1 class="article-title">Lake Biwa Ride, 30 October - 1 November 2026</h1>
+                <p class="article-date">written on <time datetime="2027-01-02">2 January 2027</time></p>
+
+                <!-- Body content uses existing utility classes from articles.css -->
+                <div class="article-body">
+                    <p class="article-paragraph">"Words can't describe how pathetic we are." - me, after the first day of riding around Lake Biwa.</p>
+                    <p class="article-paragraph">Three beginners, three rented bikes, 190km around the largest lake in Japan, three days. What could possibly go wrong?</p>
+                    <p class="article-paragraph">Well, it rained.</p>
+                    <figure class="hero-image-vertical">
+                        <div class="image-container">
+                            <img src="/resources/optimized/articles/lake-biwa/chomeiji-port-jpg-1920.webp" alt="Two friends in raincoats walking towards the lake at Chomeiji port under a grey sky" class="cursor-pointer" loading="lazy" decoding="async" width="1080" height="1920" srcset="/resources/optimized/articles/lake-biwa/chomeiji-port-jpg-640.webp 360w, /resources/optimized/articles/lake-biwa/chomeiji-port-jpg-1280.webp 720w, /resources/optimized/articles/lake-biwa/chomeiji-port-jpg-1920.webp 1080w" sizes="(max-width: 767px) calc(100vw - 4rem), (max-width: 1023px) 80vw, 720px" data-full-src="../resources/articles/lake-biwa/chomeiji-port.jpg">
+                        </div>
+                        <figcaption>Grey sky, grey lake, grey us.</figcaption>
+                    </figure>
+
+                    <h2 class="article-subtitle">The Plan(?)</h2>
+                    <p class="article-paragraph">Otsu to Hikone, 68km. Hikone to Takashima, 82km. Takashima back to Otsu, 40km. Almost every guide on the internet uses these three cities as the bases, so who were we to argue.</p>
+                    <p class="article-paragraph">We went anticlockwise like almost everyone else, as that keeps you right next to the lake the whole way.</p>
+                    <p class="article-paragraph">All three of us were beginners. I exercise quite a lot, my two friends not so much. You can probably guess whose legs were sore by the end of it.</p>
+                    <p class="article-paragraph">Lake Biwa has its own official cycling app, but it wasn't that great to use, so I ended up building my own web app for check-ins and navigation, with Google Maps and Strava doing the rest. 🤓</p>
+                    <p class="article-paragraph">Did the app stop the rain? No.</p>
+                    <figure class="hero-image-vertical">
+                        <div class="image-container">
+                            <img src="/resources/optimized/articles/lake-biwa/biwako-sign-jpg-1920.webp" alt="Three rental bikes lined up under the BIWAKO sign in Otsu" class="cursor-pointer" loading="lazy" decoding="async" width="1080" height="1920" srcset="/resources/optimized/articles/lake-biwa/biwako-sign-jpg-640.webp 360w, /resources/optimized/articles/lake-biwa/biwako-sign-jpg-1280.webp 720w, /resources/optimized/articles/lake-biwa/biwako-sign-jpg-1920.webp 1080w" sizes="(max-width: 767px) calc(100vw - 4rem), (max-width: 1023px) 80vw, 720px" data-full-src="../resources/articles/lake-biwa/biwako-sign.jpg">
+                        </div>
+                        <figcaption>Our bikes at the BIWAKO sign.</figcaption>
+                    </figure>
+
+                    <h2 class="article-subtitle">Day 1 — Otsu to Hikone</h2>
+                    <p class="article-paragraph">68km, 160m+ elevation gain, about 10 degrees, and it rained the entire day.</p>
+                    <p class="article-paragraph">Most of it was along main roads, sharing the lane with trucks, with rain smashing into our faces from every direction. My bottom half was soaked from start to finish.</p>
+                    <blockquote class="article-blockquote">
+                        "Uniqlo Heattech tee.<br>
+                        Decathlon sleeveless base layer.<br>
+                        Decathlon cycling jersey.<br>
+                        Running windbreaker.<br>
+                        Raincoat.<br>
+                        That's five layers.<br>
+                        💀"
+                    </blockquote>
+                    <p class="article-paragraph">I have hiked in the rain before. Riding in the rain is a whole other level. I spent the entire day breaking down and swearing, and until now I still can't figure out how we made it through.</p>
+                    <p class="article-paragraph">By the time we reached the hotel, my brain had stopped working. All I could do was eat a crazy amount of snacks to comfort my wounded soul.</p>
+
+                    <h2 class="article-subtitle">Day 2 — Hikone to Takashima</h2>
+                    <p class="article-paragraph">82km, 200m+ elevation gain. The longest day of the three, plus some scary climbs and mountain roads.</p>
+                    <p class="article-paragraph">I had fully prepared myself mentally before we set off. Turns out being mentally prepared doesn't make the riding any easier hahahaha.</p>
+                    <p class="article-paragraph">But no more rain. Five layers became three, and I could finally look up and enjoy the view. Apart from a sore butt, everything was fine. 💀</p>
+                    <figure class="hero-image">
+                        <img src="/resources/optimized/articles/lake-biwa/day-2-road-jpg-1920.webp" alt="Country road with a blue cycling line, autumn trees and mountains under a blue sky" class="cursor-pointer" loading="lazy" decoding="async" width="1920" height="1080" srcset="/resources/optimized/articles/lake-biwa/day-2-road-jpg-640.webp 640w, /resources/optimized/articles/lake-biwa/day-2-road-jpg-1280.webp 1280w, /resources/optimized/articles/lake-biwa/day-2-road-jpg-1920.webp 1920w" sizes="(max-width: 767px) calc(100vw - 4rem), 1200px" data-full-src="../resources/articles/lake-biwa/day-2-road.jpg">
+                        <figcaption>Finally, blue sky. And a blue line on the road to follow.</figcaption>
+                    </figure>
+                    <section class="journey-grid" aria-label="Countryside on day 2">
+                        <div class="journey-grid-container">
+                            <figure class="journey-grid-item">
+                                <div class="image-container">
+                                    <img src="/resources/optimized/articles/lake-biwa/day-2-selfie-jpg-1920.webp" alt="Terrance in a helmet and cycling jersey in front of green fields and mountains" class="cursor-pointer" loading="lazy" decoding="async" width="1080" height="1920" srcset="/resources/optimized/articles/lake-biwa/day-2-selfie-jpg-640.webp 360w, /resources/optimized/articles/lake-biwa/day-2-selfie-jpg-1280.webp 720w, /resources/optimized/articles/lake-biwa/day-2-selfie-jpg-1920.webp 1080w" sizes="(max-width: 767px) calc(100vw - 4rem), (max-width: 1023px) 80vw, 720px" data-full-src="../resources/articles/lake-biwa/day-2-selfie.jpg">
+                                </div>
+                                <figcaption>Dry, for once.</figcaption>
+                            </figure>
+                            <figure class="journey-grid-item">
+                                <div class="image-container">
+                                    <img src="/resources/optimized/articles/lake-biwa/day-2-lake-jpg-1920.webp" alt="Lake Biwa between the trees, with sunlight breaking through the clouds" class="cursor-pointer" loading="lazy" decoding="async" width="1080" height="1920" srcset="/resources/optimized/articles/lake-biwa/day-2-lake-jpg-640.webp 360w, /resources/optimized/articles/lake-biwa/day-2-lake-jpg-1280.webp 720w, /resources/optimized/articles/lake-biwa/day-2-lake-jpg-1920.webp 1080w" sizes="(max-width: 767px) calc(100vw - 4rem), (max-width: 1023px) 80vw, 720px" data-full-src="../resources/articles/lake-biwa/day-2-lake.jpg">
+                                </div>
+                                <figcaption>The north end of the lake.</figcaption>
+                            </figure>
+                            <figure class="journey-grid-item">
+                                <div class="image-container">
+                                    <img src="/resources/optimized/articles/lake-biwa/day-2-village-jpg-1920.webp" alt="Village roofs and fields below the mountains" class="cursor-pointer" loading="lazy" decoding="async" width="1080" height="1920" srcset="/resources/optimized/articles/lake-biwa/day-2-village-jpg-640.webp 360w, /resources/optimized/articles/lake-biwa/day-2-village-jpg-1280.webp 720w, /resources/optimized/articles/lake-biwa/day-2-village-jpg-1920.webp 1080w" sizes="(max-width: 767px) calc(100vw - 4rem), (max-width: 1023px) 80vw, 720px" data-full-src="../resources/articles/lake-biwa/day-2-village.jpg">
+                                </div>
+                                <figcaption>Mountains, fields, and a few roofs in between.</figcaption>
+                            </figure>
+                            <figure class="journey-grid-item">
+                                <div class="image-container">
+                                    <img src="/resources/optimized/articles/lake-biwa/day-2-harbour-jpg-1920.webp" alt="Small harbour with still water, old houses and a tree turning red" class="cursor-pointer" loading="lazy" decoding="async" width="1920" height="1080" srcset="/resources/optimized/articles/lake-biwa/day-2-harbour-jpg-640.webp 640w, /resources/optimized/articles/lake-biwa/day-2-harbour-jpg-1280.webp 1280w, /resources/optimized/articles/lake-biwa/day-2-harbour-jpg-1920.webp 1920w" sizes="(max-width: 767px) calc(100vw - 4rem), (max-width: 1023px) 80vw, 720px" data-full-src="../resources/articles/lake-biwa/day-2-harbour.jpg">
+                                </div>
+                                <figcaption>A quiet little harbour.</figcaption>
+                            </figure>
+                        </div>
+                    </section>
+                    <p class="article-paragraph">Riding through the countryside, surrounded by mountains and fields, there was only one thought in my head: I might only ever come here once in this life.</p>
+                    <p class="article-paragraph">It's hard to explain that feeling. It's like you know that it might be your once in a lifetime chance to be there in that moment, and you just can't help but fully immerse yourself into it.</p>
+                    <p class="article-paragraph">I didn't expect to lose it like that on a bike. I shouted. I almost cried. But right at that moment, I really felt that being alive is such a great thing.</p>
+
+                    <h2 class="article-subtitle">Day 3 — Takashima to Otsu</h2>
+                    <p class="article-paragraph">Only 40km+. The easiest ride of the three, so of course something else had to go wrong.</p>
+                    <p class="article-paragraph">We couldn't find any way to send our luggage ahead. So the plan was to leave the bags at the train station, ride back to Otsu, return the bikes, then take the train back to collect the bags.</p>
+                    <p class="article-paragraph">The line only had one train an hour, and that day the service got suspended. Like, what are the odds?</p>
+                    <p class="article-paragraph">What saved us was the bike rental service at Takashima station. Turns out the husband has a van, and he helped send my two friends, together with their two bikes, all the way to Otsu.</p>
+                    <p class="article-paragraph">And me? I cycled the whole 40km+ back to Otsu. Alone.</p>
+                    <p class="article-paragraph">My shoulders weren't having a great time either. I'm 173cm, and the bike I rented was an M, made for 160 to 170cm. After two days of leaning too far forward, the back of my shoulders was properly sore. I swapped to my friend's slightly bigger bike on the last day, and it got much better.</p>
+                    <figure class="hero-image">
+                        <img src="/resources/optimized/articles/lake-biwa/shirahige-torii-jpg-1920.webp" alt="The red torii of Shirahige Shrine standing in the lake, seen from the cycling lane" style="object-position: 14% center" class="cursor-pointer" loading="lazy" decoding="async" width="1920" height="1080" srcset="/resources/optimized/articles/lake-biwa/shirahige-torii-jpg-640.webp 640w, /resources/optimized/articles/lake-biwa/shirahige-torii-jpg-1280.webp 1280w, /resources/optimized/articles/lake-biwa/shirahige-torii-jpg-1920.webp 1920w" sizes="(max-width: 767px) calc(100vw - 4rem), 1200px" data-full-src="../resources/articles/lake-biwa/shirahige-torii.jpg">
+                        <figcaption>The torii of Shirahige Shrine, standing in the lake.</figcaption>
+                    </figure>
+
+                    <h2 class="article-subtitle">Getting certified</h2>
+                    <p class="article-paragraph">There is an official certification for riding around the lake. The route is split into four areas, east, south, west and north, and you need to check in at one spot in each of them.</p>
+                    <p class="article-paragraph">Each check-in uses your GPS, plus one question with three options. Got it wrong? Just try again until you get it right LOL.</p>
+                    <p class="article-paragraph">The system is not the most reliable though. Near the end of Day 2, one of my friends found out their check-ins had landed in completely wrong places. We fixed it. Don't ask how. 🙂‍↔️</p>
+
+                    <h2 class="article-subtitle">If you are planning one</h2>
+                    <p class="article-paragraph">The hardest part of Lake Biwa is not the riding. It's the luggage. We lost at least an hour every day to it, so learn from us:</p>
+                    <p class="article-paragraph"><strong>Pick hotels that send and receive luggage.</strong> Search for "Lake Biwa cycling-friendly hotels". The official site has a list.</p>
+                    <p class="article-paragraph"><strong>Get your bike size right.</strong> My shoulders learnt it so yours don't have to.</p>
+                    <p class="article-paragraph"><strong>Consider starting from Hikone.</strong> That puts the 82km on the first day, when your legs are fresh.</p>
+                    <p class="article-paragraph"><strong>Ask the rental shop what is included.</strong> Ours came with a helmet, lock, spare tube, tools, lights and one bottle cage, but no bags.</p>
+                    <p class="article-paragraph"><strong>Leave extra time for trains.</strong> See Day 3.</p>
+                    <p class="article-paragraph"><strong>Go in mid to late November if you can.</strong> The leaves turn red around the lake by then. We went at the end of October, and you know how Day 1 went.</p>
+                    <p class="article-paragraph"><strong>Test your contact lenses before the trip.</strong> I wore mine on a long ride for the first time in Japan. Eye drops literally saved my life.</p>
+                    <p class="article-paragraph">For reference, we averaged about 18 to 20km/h. We also saw people flying past at 30 to 40km/h, probably finishing the whole lake in one day. Respect.</p>
+
+                    <p class="article-paragraph">I might never ride around Lake Biwa again. But for those three days, I was really there, soaked pants and all.</p>
+                    <figure class="hero-image-vertical">
+                        <div class="image-container">
+                            <img src="/resources/optimized/articles/lake-biwa/osaka-beer-jpg-1920.webp" alt="Three glasses raised over a table in Osaka" class="cursor-pointer" loading="lazy" decoding="async" width="1080" height="1920" srcset="/resources/optimized/articles/lake-biwa/osaka-beer-jpg-640.webp 360w, /resources/optimized/articles/lake-biwa/osaka-beer-jpg-1280.webp 720w, /resources/optimized/articles/lake-biwa/osaka-beer-jpg-1920.webp 1080w" sizes="(max-width: 767px) calc(100vw - 4rem), (max-width: 1023px) 80vw, 720px" data-full-src="../resources/articles/lake-biwa/osaka-beer.jpg">
+                        </div>
+                        <figcaption>Osaka, that same evening.</figcaption>
+                    </figure>
+                </div>
+            </article>
+        </main>
+
+        <!-- Footer will be inserted by footer.js -->
+        <footer id="footer"></footer>
+    </body>
+</html>

@@ -71,6 +71,10 @@ for f in os.listdir("styles/home"):
     css = open(f"styles/home/{f}").read()
     check(css.count("{") == css.count("}"), f"{f}: unbalanced braces")
 
+# the Kinabalu photo strip must never scroll the page by itself
+opening = open("js/home/home-opening.js").read()
+check(not re.search(r"scroll(To|By|IntoView)\(", opening), "home-opening.js scrolls the page")
+
 # the old home page is kept, and not published
 check(os.path.isfile("legacy/home/index.html"), "legacy/home/index.html is gone")
 check("/legacy/" in open(".vercelignore").read().split(), ".vercelignore: legacy")

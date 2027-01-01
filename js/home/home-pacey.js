@@ -213,21 +213,17 @@
 		sheet.appendChild(held);
 	}
 
-	// a short arrow beside a margin note, pointing at its sheet
-	const ARROWS = {
-		up: ['M22 30Q12 18 20 4', 'M13 11 20 4 25 13'],
-		down: ['M20 2Q30 14 22 28', 'M15 21 22 28 28 19'],
-		left: ['M38 12Q22 6 4 18', 'M13 10 4 18 16 21']
-	};
-	function arrow(step, margin, way, at) {
+	// a short arrow above a margin note, pointing up at its sheet
+	const ARROW = ['M22 30Q12 18 20 4', 'M13 11 20 4 25 13'];
+	function arrow(step, margin, at) {
 		const old = margin.querySelector('.pm-arrow');
 		if (old) old.remove();
 		const drawing = document.createElementNS(NS, 'svg');
-		drawing.setAttribute('class', 'pm-arrow is-' + way);
+		drawing.setAttribute('class', 'pm-arrow');
 		drawing.setAttribute('viewBox', '0 0 40 32');
 		drawing.setAttribute('aria-hidden', 'true');
 		margin.appendChild(drawing);
-		ARROWS[way].forEach((d, i) => path(step, drawing, d, PALE, 2.2, at + i * 0.18, i ? 0.12 : 0.18));
+		ARROW.forEach((d, i) => path(step, drawing, d, PALE, 2.2, at + i * 0.18, i ? 0.12 : 0.18));
 		return at + 0.3;
 	}
 
@@ -243,7 +239,7 @@
 	const link = $('.pm-links a');
 	const words = {
 		title: split($('h2')), line: split($('.pm-line')), link: split(link),
-		side: split($('.pm-cap-side')), caption: split($('.pm-cap-card')), note: split(note)
+		caption: split($('.pm-cap-card')), note: split(note)
 	};
 	const linkLine = document.createElementNS(NS, 'svg');
 	linkLine.setAttribute('class', 'pm-link-line');
@@ -438,9 +434,7 @@
 		let t = 3.5;
 		labels.forEach(l => (t = write(step, l.letters, t, 46) + 0.02));
 		write(step, words.note, 7.1, 40);
-		write(step, beside.matches ? words.side : words.caption, 7.95, 42);
-		// the caption that is not on show is simply there
-		for (const node of beside.matches ? words.caption : words.side) node.style.visibility = node.style.clipPath = '';
+		write(step, words.caption, 7.95, 42);
 	}
 
 	// ---------- The two training charts ----------
@@ -471,7 +465,7 @@
 	dress(pace.sheet, 'pm-pin');
 
 	// draw one chart into `step`, starting at `from`; returns when its note is written
-	function* buildChart(step, c, from, way) {
+	function* buildChart(step, c, from) {
 		const W = c.plot.clientWidth;
 		const H = c.plot.clientHeight;
 		const left = 30;
@@ -547,7 +541,7 @@
 			t = text(['Race'], px, py - 8, t + 0.1, 'is-race', 24);
 			path(step, marks, loop(px, py, 24, 11), '#2f6a40', 2, t, 0.35);
 		}
-		t = arrow(step, c.margin, way, t + 0.4);
+		t = arrow(step, c.margin, t + 0.4);
 		return write(step, c.said, t, 52);
 	}
 
@@ -597,10 +591,14 @@
 		const from = slot.getBoundingClientRect();
 		const strip = title.getBoundingClientRect();
 		const small = Math.min(1, SMALL / Math.max(1, heading.offsetHeight));
-		const x = (from.left - strip.left) * (1 - e);
-		const y = (from.top - strip.top) * (1 - e) + 4 * e;
+		// with both sheets on one desk it rests right above them, else at the top of the screen
+		const one = paceStep.off;
+		const restX = one ? mileage.sheet.parentNode.getBoundingClientRect().left - strip.left : 0;
+		const restY = one ? mileage.sheet.offsetTop - SMALL - 6 : 4;
+		const x = (from.left - strip.left) * (1 - e) + restX * e;
+		const y = (from.top - strip.top) * (1 - e) + restY * e;
 		heading.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px) scale(' + (1 + (small - 1) * e).toFixed(3) + ')';
-		title.style.setProperty('--pm-u', e.toFixed(2));
+		title.style.setProperty('--pm-u', one ? 0 : e.toFixed(2));
 	}
 
 	// ---------- The heading and its orange line ----------
@@ -697,14 +695,13 @@
 		const one = desk.matches;
 		const [first, second] = section.querySelectorAll('.pm-desk');
 		if (one) {
-			first.appendChild(pace.margin);
-			first.appendChild(pace.sheet);
+			first.append(pace.sheet, pace.margin);
 		} else {
-			second.appendChild(pace.margin);
-			second.appendChild(pace.sheet);
+			second.append(pace.sheet, pace.margin);
 		}
 		first.classList[one ? 'add' : 'remove']('pm-collage');
 		charts.classList[one ? 'add' : 'remove']('pm-one');
+		section.classList[one ? 'add' : 'remove']('pm-wide');
 		paceStep.off = one;
 		return [first, second];
 	}
@@ -728,22 +725,22 @@
 		if (desk.matches) {
 			mileage.plot.style.height = pace.plot.style.height = '170px';
 			const spare = fit(mileStep, first, pace.plot);
-			const tall = fit(mileStep, mileage.sheet, mileage.plot);
-			if (spare < least || tall < least) unhold(mileStep);
-			const size = v => (v === Infinity || !held(mileStep) ? 270 : Math.min(v, 360)) + 'px';
-			pace.plot.style.height = size(spare);
-			mileage.plot.style.height = size(tall - 64);
+			if (spare < least) unhold(mileStep);
+			const size = spare === Infinity || !held(mileStep) ? 270 : Math.min(spare, 360);
+			pace.plot.style.height = size + 'px';
+			// the big sheet starts higher and both end level, over their captions
+			mileage.plot.style.height = size + 24 + 'px';
 			mileStep.rub = false;
-			const next = yield* buildChart(mileStep, mileage, 0, 'left');
-			yield* buildChart(mileStep, pace, next + 0.2, 'up');
+			const next = yield* buildChart(mileStep, mileage, 0);
+			yield* buildChart(mileStep, pace, next + 0.2);
 		} else {
-			for (const [step, c, deskOf, way] of [[mileStep, mileage, first, 'up'], [paceStep, pace, second, 'down']]) {
+			for (const [step, c, deskOf] of [[mileStep, mileage, first], [paceStep, pace, second]]) {
 				const spare = small() ? Infinity : fit(step, deskOf, c.plot);
 				if (small()) unhold(step);
 				if (spare < least) unhold(step);
 				else if (spare < Infinity) c.plot.style.height = Math.min(spare, 360) + 'px';
 				step.rub = step === mileStep && !small();
-				yield* buildChart(step, c, 0, way);
+				yield* buildChart(step, c, 0);
 			}
 		}
 	}

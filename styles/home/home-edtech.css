@@ -23,7 +23,7 @@
 	.education .board-card { height: 48px; font-size: 1rem; }
 }
 @media (min-width: 90rem) { .education .board-card { font-size: 1.125rem; } }
-.is-scrub .education.is-chalk .chalk-track { height: 340vh; margin: 2rem calc(-1 * var(--gutter)) 0; }
+.is-scrub .education.is-chalk .chalk-track { height: 300vh; margin: 2rem calc(-1 * var(--gutter)) 0; }
 .is-scrub .education.is-chalk .chalk-stage { position: sticky; top: 0; height: 100vh; overflow: hidden; background: var(--navy); }
 /* wiped smears left on the blackboard */
 .is-scrub .education.is-chalk .chalk-stage::before { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: var(--smear, 1); background:

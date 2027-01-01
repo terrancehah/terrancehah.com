@@ -25,6 +25,7 @@ This is where I:
 
 ## Latest Writing
 
+- [Lake Biwa Ride, 30 October - 1 November 2026](https://terrancehah.com/articles/lake-biwa-ride) — three beginners, three rented bikes, 190km around the largest lake in Japan (January 2027)
 - [Muscle Tension Dysphonia](https://terrancehah.com/articles/muscle-tension-dysphonia) — losing my voice as a tuition teacher, and getting it back (December 2026)
 - [RPE in Running: What Pace and Heart Rate Don’t Tell You](https://terrancehah.com/articles/rpe-in-running) (October 2026)
 - [Mount Kinabalu, 30-31 March 2026](https://terrancehah.com/articles/mount-kinabalu) (April 2026)

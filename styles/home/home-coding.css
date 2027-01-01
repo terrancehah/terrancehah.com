@@ -33,7 +33,7 @@
 }
 
 /* Pinned: the page starts bare, and each finished line of code switches one rule on */
-.is-scrub .coding.is-live { height: 290vh; padding: 0; }
+.is-scrub .coding.is-live { height: 265vh; padding: 0; }
 .is-scrub .coding.is-live .code-stage { position: sticky; top: 0; height: 100vh; overflow: hidden; isolation: isolate; background: #fff; color: #000; font: 400 16px/1.3 "Times New Roman", Times, serif; }
 .is-scrub .coding.is-live .code-stage::before { content: ""; position: absolute; inset: 0; z-index: -1; background: #101F42; clip-path: inset(0 0 0 100%); transition: clip-path 0.4s ease-out; }
 .is-scrub .coding.is-live .code-stage.on-bg::before { clip-path: inset(0 0 0 0); }
@@ -71,7 +71,7 @@
 @keyframes cd-rise { from { opacity: 0; transform: translateY(10px); } }
 
 /* With the OneCraft popup, the code page stays pinned behind it for the whole run (see handoff.md) */
-.is-scrub .code-run:has(> .coding.is-live):has(> .plate.oc-live) { position: relative; height: 608vh; }
+.is-scrub .code-run:has(> .coding.is-live):has(> .plate.oc-live) { position: relative; height: 543vh; }
 .is-scrub .code-run:has(> .plate.oc-live) > .coding.is-live { height: 100%; }
 
 /* The editor */

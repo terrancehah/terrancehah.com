@@ -217,8 +217,8 @@
 		const BASE = 14;
 		// screens of scroll before the map lies down: the intro, the flight, and the mountain standing still
 		const HELLO = 1;
-		const FLIGHT = 3.9;
-		const STAND = 0.6;
+		const FLIGHT = 3.2;
+		const STAND = 0.45;
 		const flight = kit.startFlight(data.land, geo);
 		// 0 to 1: how far the camera has come down from the map of Malaysia to the mountain
 		let down = 1;
@@ -1060,6 +1060,7 @@
 					lonLat: [west + (relief.centre[0] - ox) / (K * s), north - (relief.centre[1] - oy) / s]
 				}) : 1;
 				if (down < 1) born = null;
+				section.classList.toggle('is-open', down > 0.9);
 				if (!down) return;
 			}
 			// on phones the map grows up into the words, so they leave first
@@ -1369,50 +1370,38 @@
 		const log = $('.log');
 		const shots = [...log.children];
 		const kmOf = key => entries.find(e => e.key === key).km;
-		const where = { park: 0, arrive: kmOf('panalaban'), panalaban: kmOf('panalaban'), attack: kmOf('attack'), milkyway: kmOf('milkyway'), peak: length, group: length };
+		const where = { park: 0, arrive: kmOf('panalaban'), panalaban: kmOf('panalaban'), attack: kmOf('attack'), milkyway: kmOf('milkyway'), peak: length };
 		const marks = shots.map(li => where[li.dataset.key]);
 		const stops = [0, ...marks];
 		// wide screens move the photos sideways; the same test as home.css
 		const carousel = matchMedia('(min-width: 64rem) and (min-height: 521px) and (prefers-reduced-motion: no-preference)');
 		let centres = [];
-		// where each photo's rest starts along the held scroll; between rests the strip keeps one
-		// speed, so a wide photo takes longer to pass instead of flying by
-		let starts = [];
-		let rest = 0;
-		let pace = 1;
-		function share() {
-			const total = Math.max(1, track.offsetHeight - log.offsetHeight);
-			rest = Math.min(kit.view().tall * 0.12, total * 0.5 / shots.length);
-			pace = (total - rest * shots.length) / (centres[centres.length - 1] - centres[0] || 1);
-			starts = centres.map((c, i) => i * rest + (c - centres[0]) * pace);
-		}
-		let place = 0;
+		// The strip moves one pixel for every pixel scrolled, from the first photo to the last: no stops,
+		// no catching up. Nothing in this section may scroll the page: no click, drag or focus handler.
+		const along = i => centres[i] - centres[0];
 		let queued = false;
-		let grab = null;
 
-		// page scroll position that rests photo i in the middle
+		// page scroll position that puts photo i in the middle
 		const scrollFor = i => {
 			const pin = parseFloat(getComputedStyle(log).top) || 0;
-			return scrollY + track.getBoundingClientRect().top - pin + starts[i] + rest / 2;
+			return scrollY + track.getBoundingClientRect().top - pin + along(i);
 		};
-		const go = i => scrollTo({ top: scrollFor(clamp(i, 0, shots.length - 1)), behavior: 'smooth' });
 
 		function slide() {
 			const r = track.getBoundingClientRect();
 			const pin = parseFloat(getComputedStyle(log).top) || 0;
-			const at = pin - r.top;
+			const at = clamp(pin - r.top, 0, along(shots.length - 1));
 			let i = 0;
-			while (i < shots.length - 2 && at >= starts[i + 1]) i++;
-			// each photo waits in the middle before the next one comes
-			const e = ramp(at, starts[i] + rest, starts[i + 1]);
-			place = i + e;
+			while (i < shots.length - 2 && at >= along(i + 1)) i++;
+			const e = ramp(at, along(i), along(i + 1));
+			const place = i + e;
 			const middle = root.clientWidth / 2 - r.left;
-			log.style.transform = 'translateX(' + (middle - centres[i] - (centres[i + 1] - centres[i]) * e).toFixed(1) + 'px)';
+			log.style.transform = 'translateX(' + (middle - centres[0] - at).toFixed(1) + 'px)';
 			shots.forEach((li, j) => {
 				const away = Math.min(1, Math.abs(place - j));
 				li.style.transform = 'scale(' + (1 - 0.18 * away).toFixed(3) + ')';
-				// dimmed, not see-through: nothing behind may show in it
-				li.style.filter = away ? 'brightness(' + (1 - 0.55 * away).toFixed(2) + ')' : '';
+				// opacity, as a CSS filter repaints these large photos on every frame
+				for (const part of li.children) part.style.opacity = (1 - 0.55 * away).toFixed(2);
 				li.classList.toggle('is-now', j === Math.round(place));
 			});
 			move(marks[i] + (marks[i + 1] - marks[i]) * e);
@@ -1420,7 +1409,7 @@
 
 		// 0 with the sunrise photo at rest, 1 at the end of the section; the trail reads it
 		function afterPeak() {
-			const peak = shots.length - 2;
+			const peak = shots.length - 1;
 			let rest;
 			if (section.classList.contains('is-carousel')) rest = scrollFor(peak);
 			else {
@@ -1459,51 +1448,30 @@
 			if (!on) {
 				log.style.transform = '';
 				for (const li of shots) {
-					li.style.transform = li.style.filter = '';
+					li.style.transform = '';
+					for (const part of li.children) part.style.opacity = '';
 					li.classList.remove('is-now');
 				}
 			}
 			// sizes come from CSS and each photo's ratio, so they are right before any photo loads
 			centres = shots.map(li => li.offsetLeft + li.offsetWidth / 2);
-			if (on) share();
 			render();
 			follow();
 		};
 
-		shots.forEach((li, i) => {
-			const jump = () => {
-				if (!section.classList.contains('is-carousel')) move(marks[i]);
-			};
-			li.addEventListener('pointerenter', jump);
-			li.addEventListener('focus', () => {
-				if (!section.classList.contains('is-carousel')) return jump();
-				// for the keyboard only: coming back to the tab focuses a photo again, and must not scroll
-				if (li.matches(':focus-visible') && Math.round(place) !== i) go(i);
-			});
-		});
-		// dragging the strip scrolls the page, which moves the strip
-		log.addEventListener('pointerdown', e => {
-			if (e.button || !section.classList.contains('is-carousel')) return;
-			e.preventDefault();
-			grab = { id: e.pointerId, x: e.clientX, y: scrollY, shot: e.target.closest('li'), moved: false };
-			log.setPointerCapture(e.pointerId);
-		});
-		log.addEventListener('pointermove', e => {
-			if (!grab || e.pointerId !== grab.id) return;
-			const dx = e.clientX - grab.x;
-			if (!grab.moved && Math.abs(dx) < 6) return;
-			grab.moved = true;
-			scrollTo({ top: grab.y - dx * pace, behavior: 'instant' });
-		});
-		const drop = e => {
-			if (!grab || e.pointerId !== grab.id) return;
-			// a drag settles on the nearest photo, a click goes to the one clicked
-			if (grab.moved) go(Math.round(place));
-			else if (e.type === 'pointerup' && grab.shot) go(shots.indexOf(grab.shot));
-			grab = null;
-		};
-		log.addEventListener('pointerup', drop);
-		log.addEventListener('pointercancel', drop);
+		shots.forEach((li, i) => li.addEventListener('pointerenter', () => {
+			if (!section.classList.contains('is-carousel')) move(marks[i]);
+		}));
+		// loaded and decoded before they are needed, not while the strip is moving
+		const near = new IntersectionObserver(entries => {
+			if (!entries.some(e => e.isIntersecting)) return;
+			near.disconnect();
+			for (const img of log.querySelectorAll('img')) {
+				img.loading = 'eager';
+				img.decode().catch(() => {});
+			}
+		}, { rootMargin: '150% 0px' });
+		near.observe(section);
 
 		addEventListener('scroll', ask, { passive: true });
 		carousel.addEventListener('change', redraw);

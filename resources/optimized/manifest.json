@@ -3,6 +3,33 @@
   "resources/optimized/articles/how-to-be-indistractable/apple-screen-time-jpg-1280.webp": "resources/articles/how-to-be-indistractable/apple-screen-time.jpg",
   "resources/optimized/articles/how-to-be-indistractable/apple-screen-time-jpg-1560.webp": "resources/articles/how-to-be-indistractable/apple-screen-time.jpg",
   "resources/optimized/articles/how-to-be-indistractable/apple-screen-time-jpg-640.webp": "resources/articles/how-to-be-indistractable/apple-screen-time.jpg",
+  "resources/optimized/articles/lake-biwa/biwako-sign-jpg-1280.webp": "resources/articles/lake-biwa/biwako-sign.jpg",
+  "resources/optimized/articles/lake-biwa/biwako-sign-jpg-1920.webp": "resources/articles/lake-biwa/biwako-sign.jpg",
+  "resources/optimized/articles/lake-biwa/biwako-sign-jpg-640.webp": "resources/articles/lake-biwa/biwako-sign.jpg",
+  "resources/optimized/articles/lake-biwa/chomeiji-port-jpg-1280.webp": "resources/articles/lake-biwa/chomeiji-port.jpg",
+  "resources/optimized/articles/lake-biwa/chomeiji-port-jpg-1920.webp": "resources/articles/lake-biwa/chomeiji-port.jpg",
+  "resources/optimized/articles/lake-biwa/chomeiji-port-jpg-640.webp": "resources/articles/lake-biwa/chomeiji-port.jpg",
+  "resources/optimized/articles/lake-biwa/day-2-harbour-jpg-1280.webp": "resources/articles/lake-biwa/day-2-harbour.jpg",
+  "resources/optimized/articles/lake-biwa/day-2-harbour-jpg-1920.webp": "resources/articles/lake-biwa/day-2-harbour.jpg",
+  "resources/optimized/articles/lake-biwa/day-2-harbour-jpg-640.webp": "resources/articles/lake-biwa/day-2-harbour.jpg",
+  "resources/optimized/articles/lake-biwa/day-2-lake-jpg-1280.webp": "resources/articles/lake-biwa/day-2-lake.jpg",
+  "resources/optimized/articles/lake-biwa/day-2-lake-jpg-1920.webp": "resources/articles/lake-biwa/day-2-lake.jpg",
+  "resources/optimized/articles/lake-biwa/day-2-lake-jpg-640.webp": "resources/articles/lake-biwa/day-2-lake.jpg",
+  "resources/optimized/articles/lake-biwa/day-2-road-jpg-1280.webp": "resources/articles/lake-biwa/day-2-road.jpg",
+  "resources/optimized/articles/lake-biwa/day-2-road-jpg-1920.webp": "resources/articles/lake-biwa/day-2-road.jpg",
+  "resources/optimized/articles/lake-biwa/day-2-road-jpg-640.webp": "resources/articles/lake-biwa/day-2-road.jpg",
+  "resources/optimized/articles/lake-biwa/day-2-selfie-jpg-1280.webp": "resources/articles/lake-biwa/day-2-selfie.jpg",
+  "resources/optimized/articles/lake-biwa/day-2-selfie-jpg-1920.webp": "resources/articles/lake-biwa/day-2-selfie.jpg",
+  "resources/optimized/articles/lake-biwa/day-2-selfie-jpg-640.webp": "resources/articles/lake-biwa/day-2-selfie.jpg",
+  "resources/optimized/articles/lake-biwa/day-2-village-jpg-1280.webp": "resources/articles/lake-biwa/day-2-village.jpg",
+  "resources/optimized/articles/lake-biwa/day-2-village-jpg-1920.webp": "resources/articles/lake-biwa/day-2-village.jpg",
+  "resources/optimized/articles/lake-biwa/day-2-village-jpg-640.webp": "resources/articles/lake-biwa/day-2-village.jpg",
+  "resources/optimized/articles/lake-biwa/osaka-beer-jpg-1280.webp": "resources/articles/lake-biwa/osaka-beer.jpg",
+  "resources/optimized/articles/lake-biwa/osaka-beer-jpg-1920.webp": "resources/articles/lake-biwa/osaka-beer.jpg",
+  "resources/optimized/articles/lake-biwa/osaka-beer-jpg-640.webp": "resources/articles/lake-biwa/osaka-beer.jpg",
+  "resources/optimized/articles/lake-biwa/shirahige-torii-jpg-1280.webp": "resources/articles/lake-biwa/shirahige-torii.jpg",
+  "resources/optimized/articles/lake-biwa/shirahige-torii-jpg-1920.webp": "resources/articles/lake-biwa/shirahige-torii.jpg",
+  "resources/optimized/articles/lake-biwa/shirahige-torii-jpg-640.webp": "resources/articles/lake-biwa/shirahige-torii.jpg",
   "resources/optimized/articles/metaverse-the-next-big-thing-or-a-gimmick/hand-gesture-png-1280.webp": "resources/articles/metaverse-the-next-big-thing-or-a-gimmick/hand-gesture.png",
   "resources/optimized/articles/metaverse-the-next-big-thing-or-a-gimmick/hand-gesture-png-1366.webp": "resources/articles/metaverse-the-next-big-thing-or-a-gimmick/hand-gesture.png",
   "resources/optimized/articles/metaverse-the-next-big-thing-or-a-gimmick/hand-gesture-png-640.webp": "resources/articles/metaverse-the-next-big-thing-or-a-gimmick/hand-gesture.png",
@@ -306,6 +333,393 @@
      "height": 880,
      "path": "resources/optimized/articles/how-to-be-indistractable/apple-screen-time-jpg-1560.webp",
      "width": 1560
+    }
+   ]
+  },
+  "resources/articles/lake-biwa/biwako-sign.jpg": {
+   "bytes": 701322,
+   "orig_height": 2560,
+   "orig_width": 1440,
+   "recipe": {
+    "format": "webp",
+    "frame": 0,
+    "ladder": [
+     640,
+     1280,
+     1920
+    ],
+    "method": 6,
+    "quality": 72,
+    "source_format": "JPEG",
+    "version": 3
+   },
+   "sha256": "e26bf0cd258a27d90503e91ab73150c8c6595576ec18278fef6cc4b57240a5fb",
+   "skipped_variants": [],
+   "variants": [
+    {
+     "bytes": 14460,
+     "edge": 640,
+     "height": 640,
+     "path": "resources/optimized/articles/lake-biwa/biwako-sign-jpg-640.webp",
+     "width": 360
+    },
+    {
+     "bytes": 51096,
+     "edge": 1280,
+     "height": 1280,
+     "path": "resources/optimized/articles/lake-biwa/biwako-sign-jpg-1280.webp",
+     "width": 720
+    },
+    {
+     "bytes": 119752,
+     "edge": 1920,
+     "height": 1920,
+     "path": "resources/optimized/articles/lake-biwa/biwako-sign-jpg-1920.webp",
+     "width": 1080
+    }
+   ]
+  },
+  "resources/articles/lake-biwa/chomeiji-port.jpg": {
+   "bytes": 523285,
+   "orig_height": 2560,
+   "orig_width": 1440,
+   "recipe": {
+    "format": "webp",
+    "frame": 0,
+    "ladder": [
+     640,
+     1280,
+     1920
+    ],
+    "method": 6,
+    "quality": 72,
+    "source_format": "JPEG",
+    "version": 3
+   },
+   "sha256": "8b609c6e3d5bba937d431004223831ac4892dc07e61cb8f11342c6096795f01c",
+   "skipped_variants": [],
+   "variants": [
+    {
+     "bytes": 9640,
+     "edge": 640,
+     "height": 640,
+     "path": "resources/optimized/articles/lake-biwa/chomeiji-port-jpg-640.webp",
+     "width": 360
+    },
+    {
+     "bytes": 33302,
+     "edge": 1280,
+     "height": 1280,
+     "path": "resources/optimized/articles/lake-biwa/chomeiji-port-jpg-1280.webp",
+     "width": 720
+    },
+    {
+     "bytes": 74706,
+     "edge": 1920,
+     "height": 1920,
+     "path": "resources/optimized/articles/lake-biwa/chomeiji-port-jpg-1920.webp",
+     "width": 1080
+    }
+   ]
+  },
+  "resources/articles/lake-biwa/day-2-harbour.jpg": {
+   "bytes": 696651,
+   "orig_height": 1440,
+   "orig_width": 2560,
+   "recipe": {
+    "format": "webp",
+    "frame": 0,
+    "ladder": [
+     640,
+     1280,
+     1920
+    ],
+    "method": 6,
+    "quality": 72,
+    "source_format": "JPEG",
+    "version": 3
+   },
+   "sha256": "5b4ea97c027eef786968d142a671612e31acb88128ab956349fb50c12e250f92",
+   "skipped_variants": [],
+   "variants": [
+    {
+     "bytes": 25802,
+     "edge": 640,
+     "height": 360,
+     "path": "resources/optimized/articles/lake-biwa/day-2-harbour-jpg-640.webp",
+     "width": 640
+    },
+    {
+     "bytes": 95186,
+     "edge": 1280,
+     "height": 720,
+     "path": "resources/optimized/articles/lake-biwa/day-2-harbour-jpg-1280.webp",
+     "width": 1280
+    },
+    {
+     "bytes": 193960,
+     "edge": 1920,
+     "height": 1080,
+     "path": "resources/optimized/articles/lake-biwa/day-2-harbour-jpg-1920.webp",
+     "width": 1920
+    }
+   ]
+  },
+  "resources/articles/lake-biwa/day-2-lake.jpg": {
+   "bytes": 613275,
+   "orig_height": 2560,
+   "orig_width": 1440,
+   "recipe": {
+    "format": "webp",
+    "frame": 0,
+    "ladder": [
+     640,
+     1280,
+     1920
+    ],
+    "method": 6,
+    "quality": 72,
+    "source_format": "JPEG",
+    "version": 3
+   },
+   "sha256": "84b3aa804f3adc35a84efa71df960f178ff5410e9174a13764cb60fd6023bfab",
+   "skipped_variants": [],
+   "variants": [
+    {
+     "bytes": 18352,
+     "edge": 640,
+     "height": 640,
+     "path": "resources/optimized/articles/lake-biwa/day-2-lake-jpg-640.webp",
+     "width": 360
+    },
+    {
+     "bytes": 59750,
+     "edge": 1280,
+     "height": 1280,
+     "path": "resources/optimized/articles/lake-biwa/day-2-lake-jpg-1280.webp",
+     "width": 720
+    },
+    {
+     "bytes": 120096,
+     "edge": 1920,
+     "height": 1920,
+     "path": "resources/optimized/articles/lake-biwa/day-2-lake-jpg-1920.webp",
+     "width": 1080
+    }
+   ]
+  },
+  "resources/articles/lake-biwa/day-2-road.jpg": {
+   "bytes": 277622,
+   "orig_height": 1080,
+   "orig_width": 1920,
+   "recipe": {
+    "format": "webp",
+    "frame": 0,
+    "ladder": [
+     640,
+     1280,
+     1920
+    ],
+    "method": 6,
+    "quality": 72,
+    "source_format": "JPEG",
+    "version": 3
+   },
+   "sha256": "f9abe42b99c54b9bf69a27408199a3ac6f131262c06d2cf6048f2f1844c35e69",
+   "skipped_variants": [],
+   "variants": [
+    {
+     "bytes": 22134,
+     "edge": 640,
+     "height": 360,
+     "path": "resources/optimized/articles/lake-biwa/day-2-road-jpg-640.webp",
+     "width": 640
+    },
+    {
+     "bytes": 56420,
+     "edge": 1280,
+     "height": 720,
+     "path": "resources/optimized/articles/lake-biwa/day-2-road-jpg-1280.webp",
+     "width": 1280
+    },
+    {
+     "bytes": 96572,
+     "edge": 1920,
+     "height": 1080,
+     "path": "resources/optimized/articles/lake-biwa/day-2-road-jpg-1920.webp",
+     "width": 1920
+    }
+   ]
+  },
+  "resources/articles/lake-biwa/day-2-selfie.jpg": {
+   "bytes": 747829,
+   "orig_height": 2560,
+   "orig_width": 1440,
+   "recipe": {
+    "format": "webp",
+    "frame": 0,
+    "ladder": [
+     640,
+     1280,
+     1920
+    ],
+    "method": 6,
+    "quality": 72,
+    "source_format": "JPEG",
+    "version": 3
+   },
+   "sha256": "834decf6934f297d482fa833512a908884e6eec925fcf824bf27f3080fda6300",
+   "skipped_variants": [],
+   "variants": [
+    {
+     "bytes": 34372,
+     "edge": 640,
+     "height": 640,
+     "path": "resources/optimized/articles/lake-biwa/day-2-selfie-jpg-640.webp",
+     "width": 360
+    },
+    {
+     "bytes": 108160,
+     "edge": 1280,
+     "height": 1280,
+     "path": "resources/optimized/articles/lake-biwa/day-2-selfie-jpg-1280.webp",
+     "width": 720
+    },
+    {
+     "bytes": 203312,
+     "edge": 1920,
+     "height": 1920,
+     "path": "resources/optimized/articles/lake-biwa/day-2-selfie-jpg-1920.webp",
+     "width": 1080
+    }
+   ]
+  },
+  "resources/articles/lake-biwa/day-2-village.jpg": {
+   "bytes": 535160,
+   "orig_height": 2560,
+   "orig_width": 1440,
+   "recipe": {
+    "format": "webp",
+    "frame": 0,
+    "ladder": [
+     640,
+     1280,
+     1920
+    ],
+    "method": 6,
+    "quality": 72,
+    "source_format": "JPEG",
+    "version": 3
+   },
+   "sha256": "c3f57e0341d03d9365bd30ede07066777b5ccc6b02c4da47e137b5a56d022b38",
+   "skipped_variants": [],
+   "variants": [
+    {
+     "bytes": 12518,
+     "edge": 640,
+     "height": 640,
+     "path": "resources/optimized/articles/lake-biwa/day-2-village-jpg-640.webp",
+     "width": 360
+    },
+    {
+     "bytes": 43886,
+     "edge": 1280,
+     "height": 1280,
+     "path": "resources/optimized/articles/lake-biwa/day-2-village-jpg-1280.webp",
+     "width": 720
+    },
+    {
+     "bytes": 88618,
+     "edge": 1920,
+     "height": 1920,
+     "path": "resources/optimized/articles/lake-biwa/day-2-village-jpg-1920.webp",
+     "width": 1080
+    }
+   ]
+  },
+  "resources/articles/lake-biwa/osaka-beer.jpg": {
+   "bytes": 484520,
+   "orig_height": 2560,
+   "orig_width": 1440,
+   "recipe": {
+    "format": "webp",
+    "frame": 0,
+    "ladder": [
+     640,
+     1280,
+     1920
+    ],
+    "method": 6,
+    "quality": 72,
+    "source_format": "JPEG",
+    "version": 3
+   },
+   "sha256": "4a3d6bfb69fa4a167ffc3136be004ceee601d8a8e59e29b70792a8713b812052",
+   "skipped_variants": [],
+   "variants": [
+    {
+     "bytes": 14446,
+     "edge": 640,
+     "height": 640,
+     "path": "resources/optimized/articles/lake-biwa/osaka-beer-jpg-640.webp",
+     "width": 360
+    },
+    {
+     "bytes": 37692,
+     "edge": 1280,
+     "height": 1280,
+     "path": "resources/optimized/articles/lake-biwa/osaka-beer-jpg-1280.webp",
+     "width": 720
+    },
+    {
+     "bytes": 67522,
+     "edge": 1920,
+     "height": 1920,
+     "path": "resources/optimized/articles/lake-biwa/osaka-beer-jpg-1920.webp",
+     "width": 1080
+    }
+   ]
+  },
+  "resources/articles/lake-biwa/shirahige-torii.jpg": {
+   "bytes": 295907,
+   "orig_height": 1080,
+   "orig_width": 1920,
+   "recipe": {
+    "format": "webp",
+    "frame": 0,
+    "ladder": [
+     640,
+     1280,
+     1920
+    ],
+    "method": 6,
+    "quality": 72,
+    "source_format": "JPEG",
+    "version": 3
+   },
+   "sha256": "5936b8403b8046384ef5ea9edca6045731484123abf152739148b47bcfb18355",
+   "skipped_variants": [],
+   "variants": [
+    {
+     "bytes": 24882,
+     "edge": 640,
+     "height": 360,
+     "path": "resources/optimized/articles/lake-biwa/shirahige-torii-jpg-640.webp",
+     "width": 640
+    },
+    {
+     "bytes": 59692,
+     "edge": 1280,
+     "height": 720,
+     "path": "resources/optimized/articles/lake-biwa/shirahige-torii-jpg-1280.webp",
+     "width": 1280
+    },
+    {
+     "bytes": 99442,
+     "edge": 1920,
+     "height": 1080,
+     "path": "resources/optimized/articles/lake-biwa/shirahige-torii-jpg-1920.webp",
+     "width": 1920
     }
    ]
   },
