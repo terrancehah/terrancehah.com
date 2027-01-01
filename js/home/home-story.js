@@ -44,10 +44,17 @@
 	// ---------- The colour around the page: Safari's bars and the overscroll take it from the body ----------
 
 	const toneOf = section => section.matches('.opening') ? 'opening'
+		: section.matches('.hike') ? 'night'
+		: section.matches('.bridge') ? 'bridge'
 		: section.matches('.neutral') ? 'neutral'
 		: section.matches('.education, .coding, .plate, .pacey') ? 'navy' : 'green';
+	const sections = [...document.querySelectorAll('main section')];
+	const across = new Set();
 	const around = new IntersectionObserver(entries => {
-		for (const e of entries) if (e.isIntersecting) document.documentElement.dataset.around = toneOf(e.target);
+		for (const e of entries) across[e.isIntersecting ? 'add' : 'delete'](e.target);
+		// where two overlap, the later one is on top
+		const top = sections.filter(section => across.has(section)).pop();
+		if (top) document.documentElement.dataset.around = toneOf(top);
 	}, { rootMargin: '-50% 0px -50% 0px' });
-	for (const section of document.querySelectorAll('main section')) around.observe(section);
+	for (const section of sections) around.observe(section);
 })();

@@ -246,11 +246,11 @@ becomes navy 1s and 0s.
 
 | Section | Script and sheet (`js/home/`, `styles/home/`) |
 | --- | --- |
-| Intro, flight from KL to Kinabalu (`resources/home/malaysia.json`) | `home-flight.*`, driven by `home-opening.js` |
+| Intro, the two sentences under it (`.passage`), flight from KL to Kinabalu (`resources/home/malaysia.json`) | `home-flight.*`, driven by `home-opening.js` |
 | Base styles, opening 3D Kinabalu, hike | `home-opening.js`, `home.css` |
 | Both mountains on the graphics chip (WebGL 2) | `home-gl.js` |
 | TNBYY camphike | `home-tnbyy.*` |
-| Map turning into 1s and 0s, closing line | `home-bridge.js` |
+| Map turning into 1s and 0s, closing line over the Kuala Lumpur contours (`resources/home/kuala-lumpur.json`) | `home-bridge.js` |
 | EdTech canvas | `home-edtech.*` |
 | Coding, then the OneCraft popup over it | `home-coding.*`, `home-onecraft.*` |
 | Pacey | `home-pacey.*` |
@@ -265,13 +265,19 @@ becomes navy 1s and 0s.
 - The coding stretch and the popup share one pinned scroll (`.code-run`,
   543vh); Pacey waits underneath it (`.pacey.is-behind`). Change those lengths
   together.
+- The opening is 950vh: `HELLO`, `FLIGHT` and `STAND` in `home-opening.js`, then the map.
+  A longer `.passage` needs a larger `HELLO` and a taller `.opening`.
+- Pacey's last chart stays 40vh after it is finished: a taller last track on wide screens
+  (`LAST` in `home-pacey.js`), `--pm-rest` and the space after the charts on phones.
 - **Phone toolbar:** pinned screens are `100vh`, the height with Safari's toolbar
   tucked away, so nothing shows under them when it shrinks. Whatever must be seen
   stays above `--toolbar`, the part the toolbar covers when it is out. Scripts get
   both from `Draft.view()`; never size or rebuild anything from `innerHeight`,
-  which changes while the reader scrolls. Safari tints its bars with the body and
-  section colours, so `home-story.js` keeps the body in the tone of the section
-  being read.
+  which changes while the reader scrolls. Safari tints the strips behind the clock and
+  the toolbar with the colour of whatever is pinned to that edge, and keeps it for later
+  sections. So on iPhone the pinned boxes are `visibility: hidden` with visible contents
+  (end of `home.css`: add any new pinned box to that list), and the strips use the body,
+  which `home-story.js` keeps in the tone of the section being read.
 - **Kinabalu photo strip:** on wide screens it moves one pixel per pixel scrolled, with
   no stops, and nothing in the section may scroll the page (no click, drag or focus
   handler). `.log-track` is as tall as the strip is long: change its height when a photo

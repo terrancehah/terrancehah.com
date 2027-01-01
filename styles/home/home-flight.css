@@ -2,30 +2,37 @@
 .hello, .flight { --paper: #F2F2F0; --ink: #1F1F1E; --muted: #5F5F5C; background: var(--paper); color: var(--ink); }
 .hello { display: flex; flex-direction: column; min-height: 70vh; min-height: 70svh; }
 .words { margin-top: auto; padding: 2rem var(--gutter) 3rem; }
-.words h1 { font-size: clamp(3rem, 7.5vw, 6.5rem); line-height: 1; letter-spacing: -0.025em; max-width: 11ch; margin-bottom: 1.25rem; }
-.words h1 ~ p { max-width: 21em; margin-bottom: 0.5em; font-size: clamp(1.25rem, 1.9vw, 1.625rem); line-height: 1.35; text-wrap: balance; }
-.words .likes { width: fit-content; }
+.words h1 { font-size: clamp(3rem, 7.5vw, 6.5rem); line-height: 1; letter-spacing: -0.025em; max-width: 11ch; margin-bottom: 1.75rem; }
+.words h1 ~ p { max-width: 21em; margin-bottom: 1.1em; font-size: clamp(1.25rem, 1.9vw, 1.625rem); line-height: 1.35; text-wrap: balance; }
+.words .who { width: fit-content; }
+/* two more lines on the way to the map, as big as the one over it */
+.passage { padding: 0 var(--gutter) 3rem; }
+.passage .claim + .claim { margin-top: 1.5rem; }
 .flight-map { display: block; width: 100%; height: clamp(12rem, 38vw, 80vh); }
 .flight .intro { display: none; }
 /* no hairline of the green behind between the two blocks */
 html:not(.is-scrub) .flight { position: relative; margin-top: -1px; }
-.intro .claim { max-width: 15em; margin: 0; font-size: clamp(1.75rem, 3.4vw, 3rem); line-height: 1.2; text-wrap: balance; }
+.claim { max-width: 15em; margin: 0; font-size: clamp(1.75rem, 3.4vw, 3rem); line-height: 1.2; text-wrap: balance; }
 /* the still page has its menu at the very top already */
 html:not(.is-scrub) .sheet .top { visibility: hidden; }
 
-/* said one line at a time; the orange line leaves with the last one (`early` in home-flight.js) */
+/* the orange line leaves when this is said (`early` in home-flight.js) */
 .is-scrub .words h1 ~ p { animation: say-in 0.7s ease-out 0.4s both; }
-.is-scrub .words .why { animation-delay: 1.2s; }
-.is-scrub .words .likes { animation-delay: 2s; }
 .is-scrub .stage { background: #F2F2F0; }
 /* Safari paints the section's own colour under its toolbar: neutral until the mountain opens */
 .is-scrub .opening:not(.is-open) { background: #F2F2F0; }
 .is-scrub .hello, .is-scrub .flight { position: absolute; inset: 0; background: none; }
 .is-scrub .hello { z-index: 4; will-change: transform; }
+.is-scrub .words { padding-bottom: 16vh; }
+/* under the first screen, scrolled through on the way down: HELLO in home-opening.js */
+.is-scrub .passage { position: absolute; left: 0; right: 0; top: 100%; height: 85vh; padding-bottom: 0; }
+.is-scrub .passage .claim { position: absolute; left: var(--gutter); right: calc(var(--gutter) + 1rem); top: 10vh; }
+.is-scrub .passage .claim + .claim { top: 46vh; margin: 0; }
 .is-scrub .flight { z-index: 0; display: flex; flex-direction: column; }
 .is-scrub .flight-map { position: absolute; inset: 0; height: 100%; }
 .is-scrub .flight .intro { display: block; }
-.is-scrub .flight .claim { text-shadow: 0 0 3px var(--paper), 0 0 3px var(--paper), 0 0 6px var(--paper); }
+/* below the screen until the script places it, so it never shows over the greeting while the page loads */
+.is-scrub .flight .claim { transform: translateY(100vh); text-shadow: 0 0 3px var(--paper), 0 0 3px var(--paper), 0 0 6px var(--paper); }
 /* the mountain's sheet opens out of its place on the map */
 .is-scrub .sheet { z-index: 1; visibility: hidden; }
 @media (max-width: 699.98px) {

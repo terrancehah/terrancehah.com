@@ -11,7 +11,8 @@
 		const helloBox = $('.hello');
 		const layer = $('.flight');
 		const claim = $('.flight .claim');
-		const last = $('.hello .likes');
+		const last = $('.hello .who');
+		const passage = [...document.querySelectorAll('.passage .claim')];
 		const TONE = { paper: '#F2F2F0', land: '#E5E5E0', coast: '#C8C8C4', line: '#A3A39E', edge: '#6E6E69', ink: '#1F1F1E', trail: '#E8621A' };
 		// the two airports, and the mountain's gate
 		const KL = [101.7099, 2.7456];
@@ -177,8 +178,8 @@
 		function draw(o) {
 			const { y, W, H, dpr, hello, length, model, relief } = o;
 			const b = (y - hello) / length;
-			helloBox.style.transform = 'translateY(' + Math.round(-Math.min(y, H)) + 'px)';
-			helloBox.style.visibility = y < H ? '' : 'hidden';
+			helloBox.style.transform = 'translateY(' + Math.round(-Math.min(y, hello)) + 'px)';
+			helloBox.style.visibility = y < hello ? '' : 'hidden';
 			const off = Math.max(0, hello - y);
 			claim.style.transform = 'translateY(' + off + 'px)';
 			layer.style.visibility = b >= 1 ? 'hidden' : '';
@@ -222,7 +223,7 @@
 
 			const kl = to(KL);
 			const kk = to(KK);
-			// from the end of the intro's last line, off the screen and down to KL
+			// from the end of the intro's last line, past the two sentences and down to KL
 			if (u < 0.4) {
 				const range = document.createRange();
 				range.selectNodeContents(last);
@@ -230,7 +231,7 @@
 				const a = rects[rects.length - 1];
 				const box = layer.getBoundingClientRect();
 				const from = [a.right - box.left + 14, a.top - box.top + a.height * 0.58];
-				const early = ramp(performance.now() - began, 2500, 3700);
+				const early = ramp(performance.now() - began, 1300, 2500);
 				if (early < 1) o.request();
 				// where KL sits before the plane leaves; the line then travels with the map
 				const sight = small ? [103.3, 4.3] : look;
@@ -240,6 +241,7 @@
 					const m = 1 - k;
 					return [0, 1].map(j => m * m * m * p0[j] + 3 * m * m * k * p1[j] + 3 * m * k * k * p2[j] + k * k * k * p3[j]);
 				});
+				const said = passage.map(node => node.getBoundingClientRect());
 				let way;
 				if (small) {
 					// down the right margin, clear of the words, then across to KL
@@ -249,16 +251,38 @@
 						.concat(cubic([edge, from[1] + 50], [edge, (from[1] + foot) / 2], [edge, (from[1] + foot) / 2], [edge, foot]).slice(1),
 							cubic([edge, foot], [edge, foot + (rest[1] - foot) * 0.5], [rest[0], rest[1] - (rest[1] - foot) * 0.6], rest).slice(1));
 				} else {
-					way = cubic(from, [from[0] + 150, from[1] + 10], [rest[0], rest[1] - (rest[1] - from[1]) * 0.55], rest);
+					// down the right of both sentences, then back across to KL
+					const range = document.createRange();
+					const right = Math.max(...passage.map(node => {
+						range.selectNodeContents(node);
+						return range.getBoundingClientRect().right;
+					}));
+					const side = Math.min(W - 40, right - box.left + 72);
+					const top = said[0].top - box.top;
+					const foot = said[said.length - 1].bottom - box.top;
+					way = cubic(from, [from[0] + (side - from[0]) * 0.8, from[1] + 6], [side, from[1] + (top - from[1]) * 0.25], [side, top])
+						.concat(cubic([side, top], [side, (top + foot) / 2], [side, (top + foot) / 2], [side, foot]).slice(1),
+							cubic([side, foot], [side, foot + (rest[1] - foot) * 0.75], [rest[0], foot + (rest[1] - foot) * 0.35], rest).slice(1));
 				}
 				way = way.map(q => [kl[0] + (q[0] - rest[0]) * z / start, kl[1] + (q[1] - rest[1]) * z / start]);
 				// on a phone the map slides under the words, so the line already flown lifts away first
 				if (small) way = way.slice(Math.min(way.length - 1, Math.round(way.length * ramp(t, 0, 0.05))));
 				// drawn a little way at first, to say there is more below
 				ctx.globalAlpha = 1 - ramp(u, 0.2, 0.4);
-				dashed(shape(way, Math.max(0.3 * ease(early), ramp(y, 0, H * 0.9))));
+				// then its tip keeps to the same height on the screen, whatever the scroll
+				const tip = H * (0.62 + 0.3 * ramp(y, hello * 0.75, hello));
+				let drawn = 0;
+				let gone = 0;
+				for (let i = 1; i < way.length; i++) {
+					const step = Math.hypot(way[i][0] - way[i - 1][0], way[i][1] - way[i - 1][1]);
+					const part = clamp(Math.max((110 * ease(early) - gone) / (step || 1), (tip - way[i - 1][1]) / (Math.max(0.01, way[i][1] - way[i - 1][1]))), 0, 1);
+					drawn += part;
+					gone += step;
+					if (part < 1) break;
+				}
+				dashed(shape(way, y >= hello ? 1 : drawn / (way.length - 1)));
 				ctx.globalAlpha = ramp(early, 0, 0.15);
-				if (y < H) {
+				if (y < hello) {
 					ctx.beginPath();
 					ctx.arc(from[0], from[1], 4.5, 0, Math.PI * 2);
 					ctx.fillStyle = TONE.trail;

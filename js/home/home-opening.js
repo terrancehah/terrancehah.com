@@ -215,8 +215,9 @@
 		const RISE = 1;
 		// thickness of the round base, px
 		const BASE = 14;
-		// screens of scroll before the map lies down: the intro, the flight, and the mountain standing still
-		const HELLO = 1;
+		// screens of scroll before the map lies down: the intro with the two sentences under it
+		// (.passage), the flight, and the mountain standing still
+		const HELLO = 1.85;
 		const FLIGHT = 3.2;
 		const STAND = 0.45;
 		const flight = kit.startFlight(data.land, geo);

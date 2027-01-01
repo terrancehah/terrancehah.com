@@ -220,8 +220,10 @@
 		wake();
 	});
 
-	// how much larger than the smallest readable digits they are set
+	// how much larger than the smallest readable digits they are set: the closing has room around
+	// its lines, the full-screen map needs gaps between them
 	const digitSize = width => (width < 700 ? 1.5 : 1.75);
+	const mapDigitSize = width => (width < 700 ? 1.1 : 1.25);
 	const facesAt = k => [{ size: 5.5 * k, w: 3.6 * k, h: 4.8 * k }, { size: 6.5 * k, w: 4.2 * k, h: 5.8 * k }];
 	const tileCache = new Map();
 	// an opaque tile, so drawing one over the old digit is the whole swap
@@ -507,7 +509,7 @@
 			yield;
 			// the flat map's own levels, so each green line becomes its own line of digits
 			const lines = yield* view.lineSteps(100);
-			const options = { width: W, height: H, ground: css('--navy'), watch: stage, later: true, size: digitSize(W) };
+			const options = { width: W, height: H, ground: css('--navy'), watch: stage, later: true, size: mapDigitSize(W) };
 			options.glyphs = yield* glyphSteps(lines, options);
 			options.reveal = scrub() ? { heightOf: view.heightAt, level: () => level } : null;
 			yield;
@@ -652,6 +654,7 @@
 				ctx.fillRect(0, 0, w, h);
 				ctx.restore();
 			}
+			section.classList.toggle('is-tech', f > 0.5);
 			const showing = f > 0 && f < 1;
 			readout.style.visibility = showing ? 'visible' : 'hidden';
 			if (showing) {
@@ -703,30 +706,33 @@
 		return out;
 	};
 
-	// Mount Kinabalu just below Panalaban, at true shape. The strong line is 2,950 m, which the
-	// summit trail crosses once, in this stretch; the lighter ones are the heights around it.
+	// Kuala Lumpur, where the path has got to: the hills drawn on the left, the lowland in digits
+	// on the right. The data is a strip of ground laid along the page, so north is not up. The
+	// strong line is 48 m, which runs from the left edge past the middle without a break.
 	function startClosing(data) {
 		// the closing has its own neutral palette, so read it from the section
 		const tone = name => getComputedStyle($('.closing')).getPropertyValue(name).trim();
 		const canvas = $('.closing-band');
 		const full = upsample(data.grid, data.cols, data.rows);
-		const LEVEL = 2950;
-		const AROUND = [2650, 2750, 2850, 3050, 3150, 3250];
-		// the stretch on show, km from the map's north-west corner
-		const WEST = 8.47;
-		const MIDDLE = 6.53;
-		const WIDE = 5.4;
-		const TALL = 1.44;
-		const { north, south, east, west } = data.bounds;
-		const cellX = (east - west) * Math.cos(6.065 * Math.PI / 180) * 111.32 / (full.cols - 1);
-		const cellY = (north - south) * 110.57 / (full.rows - 1);
+		const LEVEL = 48;
+		const AROUND = [8, 14, 22, 33, 70, 100, 150, 220];
+		// km: how much of the strip a wide screen and a phone show
+		const WIDE = 38;
+		const NARROW = 34;
+		const cell = data.cell / 2;
+		const across = cell * (full.cols - 1);
+		const MIDDLE = cell * (full.rows - 1) / 2;
 		// the tech half's navy, light enough to tell from the black text
 		const DIGITS = '#2450A8';
 		const PALE_DIGITS = '#A9BBE0';
 		const LIT_DIGITS = '#101F42';
-		const main = contour(full, LEVEL, false).sort((a, b) => b.pts.length - a.pts.length)[0];
+		// the piece that stays in view the longest
+		const seen = line => line.pts.reduce((sum, v, i) => sum + (i % 2 && Math.abs(v * cell - MIDDLE) < WIDE * 0.13 ? 1 : 0), 0);
+		const main = contour(full, LEVEL, false).sort((a, b) => seen(b) - seen(a))[0];
 		if (!main) return;
-		const around = AROUND.flatMap(level => contour(full, level, false).map(line => ({ ...line, value: level })));
+		const around = AROUND.flatMap(level => contour(full, level, false)
+			// no specks
+			.filter(line => !line.closed || line.pts.length > 50).map(line => ({ ...line, value: level })));
 		const lines = svgNode('svg', { class: 'closing-lines' });
 		canvas.after(lines);
 		let binary = null;
@@ -735,10 +741,13 @@
 			const W = canvas.clientWidth;
 			const H = canvas.clientHeight;
 			if (!W || !H) return;
-			const scale = Math.max(W / WIDE, H / TALL);
-			// phones: a little to the right, so no contour touches the trail down the edge
-			const shift = W < 700 ? 12 : 0;
-			const pixels = line => rounded(rounded(toPixels(line, shift - WEST * scale, H / 2 - MIDDLE * scale, cellX * scale, cellY * scale), line.closed), line.closed);
+			const wide = W < 700 ? NARROW : WIDE;
+			const scale = W / wide;
+			// very wide: a little to the right, so the green loop stays clear of the trail
+			const west = (across - wide) / 2 - 1.6 * clamp((W - 1440) / 480, 0, 1);
+			// phones: the light lines start clear of the trail down the edge
+			const margin = W < 700 ? 24 : -20;
+			const pixels = line => rounded(rounded(toPixels(line, -west * scale, H / 2 - MIDDLE * scale, cell * scale, cell * scale), line.closed), line.closed);
 			const inside = (x, y) => x > -20 && x < W + 20 && y >= 0 && y <= H;
 			// the stretch of the main line on screen, from the left edge to the right
 			let pts = pixels(main);
@@ -783,7 +792,7 @@
 				for (let i = 0; i < p.length; i += 2) {
 					const [x, y] = [p[i], p[i + 1]];
 					const was = part.length && part[part.length - 2] > M;
-					if (!inside(x, y)) {
+					if (!inside(x, y) || x < margin) {
 						flush(was, false);
 						continue;
 					}
@@ -819,6 +828,8 @@
 					if (end) p.reverse();
 					const next = own.reduce((a, g) => (!a || (end ? g.slot > a.slot : g.slot < a.slot) ? g : a), null);
 					const path = [...p[0]];
+					// no room for its digits near the middle: it ends there, and does not run on among the others
+					if (!next || Math.hypot(next.x - p[0][0], next.y - p[0][1]) > 6 * size.size) continue;
 					for (let i = 1; i < p.length; i++) {
 						const [a, b] = [p[i - 1], p[i]];
 						const length = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
@@ -852,7 +863,7 @@
 		const failed = error => console.error(error);
 		fontsReady().then(() => {
 			kit.tnbyy.then(startBridge).catch(failed);
-			kit.kinabalu.then(startClosing).catch(failed);
+			kit.loadJson('/resources/home/kuala-lumpur.json').then(startClosing).catch(failed);
 		});
 		// without the map data the bridge stays as its two sentences
 		kit.tnbyy.catch(() => $('.bridge').classList.add('no-map'));

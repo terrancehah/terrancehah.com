@@ -31,13 +31,16 @@
 .is-scrub .pacey { padding-top: 2rem; padding-bottom: 2rem; }
 .is-scrub .pacey .pm-track.is-held { padding: 0; height: 150vh; }
 .is-scrub .pacey .pm-track-radar.is-held { height: 205vh; }
-.is-scrub .pacey .pm-one .pm-track.is-held { height: 185vh; }
+.is-scrub .pacey .pm-one .pm-track.is-held { height: 225vh; }
+/* the last card stays a while once it is finished: LAST in home-pacey.js */
+.is-scrub .pacey .pm-charts:not(.pm-one) .pm-track-chart.is-held:last-child { height: 190vh; }
 .is-scrub .pacey .is-held > .pm-hold { position: sticky; top: 0; height: 100vh; box-sizing: border-box; padding-bottom: var(--toolbar); }
 .pacey .pm-one .pm-track + .pm-track { display: none; }
 
-/* the heading stays: a strip that sticks for the whole section, navy once the heading is small */
+/* the heading stays: a strip that sticks for the whole section, navy once the heading is small.
+   It reaches 80px above the screen, as iPhone Safari shows the page behind its clock */
 .pacey .pm-title { position: sticky; top: 0; z-index: 6; height: 0; text-align: left; }
-.pacey .pm-title::before { content: ""; position: absolute; top: 0; left: calc(-1 * var(--gutter)); right: calc(-1 * var(--gutter)); height: 56px; background: var(--navy); opacity: var(--pm-u, 0); }
+.pacey .pm-title::before { content: ""; position: absolute; top: -80px; left: calc(-1 * var(--gutter)); right: calc(-1 * var(--gutter)); height: 136px; background: var(--navy); opacity: var(--pm-u, 0); }
 .pacey .pm-title h2 { position: absolute; left: 0; top: 0; margin: 0; white-space: nowrap; transform-origin: 0 0; }
 .pacey .pm-slot { margin: 0 auto 0.5rem; }
 .pacey.pm-kept .pm-charts .pm-hold { box-sizing: border-box; padding-top: 56px; }
@@ -46,6 +49,9 @@
 	.is-scrub .pacey .pm-track-radar.is-held { height: 170vh; }
 	.pacey.pm-kept .pm-charts .pm-hold { padding-top: 0; }
 	.pacey .pm-track-chart { padding: 10px 0; }
+	/* the charts stop together when the last one is in full view (--pm-rest), for as long as the space after them */
+	.is-scrub .pacey .pm-charts { position: sticky; top: var(--pm-rest, 0); }
+	.is-scrub .pacey::after { content: ""; display: block; height: 40vh; }
 }
 
 /* sheets: a straight edge, a neat pencilled border, tape or a pin */

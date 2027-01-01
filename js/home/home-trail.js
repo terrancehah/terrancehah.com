@@ -812,28 +812,36 @@
 			const first = rows[0];
 			const left = Math.min(...rows.map(r => r.x));
 			const ty = first.y + first.h / 2;
-			const tx = P.narrow ? P.log : Math.max(P.log, left - 40);
+			const band = $('.closing-band');
+			const run = band.contourRun;
+			const b = rel(band, host);
+			const all = (run || []).map(p => [p[0] + b.x, p[1] + b.y]);
+			const meets = x => Math.max(1, all.findIndex(p => p[0] >= x + 16));
+			let tx = P.narrow ? P.log : Math.max(P.log, left - 40);
+			// left of any loop of the contour that hangs over the point where they meet
+			const blocked = x => all.some(p => Math.abs(p[0] - x) < 24 && p[1] < all[meets(x)][1] - 30);
+			while (!P.narrow && tx > P.log && blocked(tx)) tx = Math.max(P.log, tx - 4);
 			const turn = Math.max(12, ty - 46 - Math.abs(tx - P.log));
 			const path = tx - P.log > 30
 				? [[P.log, 0], [P.log, turn], [P.log + 22, turn + 22], [tx - 22, turn + 22], [tx, turn + 44], [tx, ty + 7]]
 				: [[P.log, 0], [P.log, turn], [tx, ty - 22], [tx, ty + 7]];
 			const l = line(wind(path, 0, 14), {});
 			l.marks.push({ type: 'summit', p: [tx, ty], d: l.len - 10 });
-			const band = $('.closing-band');
-			const run = band.contourRun;
 			// above the band, whose own ground would hide it
 			const seg = { host, z: 1, neutral: true, lines: [l] };
 			if (!run) return seg;
 			// the trail goes on past the words and runs into the contour, which then draws both ways
-			const b = rel(band, host);
-			const all = run.map(p => [p[0] + b.x, p[1] + b.y]);
-			const join = Math.max(1, all.findIndex(p => p[0] >= tx + 16));
+			const join = meets(tx);
 			const [jx, jy] = all[join];
 			const before = all[join - 1];
 			const slope = Math.atan2(jy - before[1], jx - before[0]);
 			const more = line([[tx, ty + 7], [tx, jy - 40]].concat(bez([tx, jy - 40], [tx, jy - 18], [jx - 16 * Math.cos(slope), jy - 16 * Math.sin(slope)], [jx, jy]).slice(1)), {});
 			const contour = line(all.slice(join), { stroke: LAND });
 			const back = line(all.slice(0, join + 1).reverse(), { stroke: LAND });
+			// how far right it has been by each point: it doubles back, and the light lines must not
+			let most = 0;
+			const far = contour.pts.map(p => (most = Math.max(most, p[0])));
+			const reach = d => Math.max(pointAt(contour, d)[0], far[clamp(after(contour, d) - 1, 0, far.length - 1)]);
 			const pale = $('.closing-lines');
 			const shown = () => {
 				const r = band.getBoundingClientRect();
@@ -850,7 +858,7 @@
 			contour.speed = () => 2400;
 			let open = 0;
 			contour.after = (D, env) => {
-				if (pale) pale.style.clipPath = env.full || D >= contour.len - 1 ? '' : 'inset(0 ' + Math.max(0, b.w - pointAt(contour, D)[0]).toFixed(1) + 'px 0 ' + (D > 0 ? Math.max(0, jx * (1 - ramp(shown(), 0, 0.3))) : jx).toFixed(1) + 'px)';
+				if (pale) pale.style.clipPath = env.full || D >= contour.len - 1 ? '' : 'inset(0 ' + Math.max(0, b.w - reach(D)).toFixed(1) + 'px 0 ' + (D > 0 ? Math.max(0, jx * (1 - ramp(shown(), 0, 0.3))) : jx).toFixed(1) + 'px)';
 				// the digits carry on from its tip
 				const goal = env.full ? 1 : D >= contour.len - 1 ? ramp(shown(), 0.5, 1) : 0;
 				open = env.jump ? goal : open + clamp(goal - open, -1.6 * env.dt, 1.6 * env.dt);

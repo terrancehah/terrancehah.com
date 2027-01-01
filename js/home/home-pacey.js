@@ -858,11 +858,22 @@
 		}
 		let t = Math.max(step.t, (now - step.began) / 1000);
 		if (held(step)) {
-			// all written well before the hold ends: 64% if it is then rubbed out, else 80%
-			const scrolled = clamp(progress(step) / (step.rub ? 0.64 : 0.8), 0, 1) * step.end;
+			// all written well before the hold ends: 64% if it is then rubbed out, else 80%, and the
+			// last card earlier still, as its hold is 40vh longer
+			const LAST = paceStep.off ? 0.54 : step === paceStep ? 0.44 : 0.8;
+			const scrolled = clamp(progress(step) / (step.rub ? 0.64 : LAST), 0, 1) * step.end;
 			if (scrolled > t) {
 				t = scrolled;
 				// and it carries on from there when the reader stops
+				step.began = now - t * 1000;
+			}
+		}
+		// phones: all of it is there before the charts move on, however fast the scroll
+		if (small() && step !== radarStep) {
+			const rest = section.clientHeight - parseFloat(getComputedStyle(section).paddingBottom) + screen.top - step.track.parentNode.getBoundingClientRect().bottom;
+			const scrolled = clamp((1 - rest / (vh * 0.4)) / 0.6, 0, 1) * step.end;
+			if (scrolled > t) {
+				t = scrolled;
 				step.began = now - t * 1000;
 			}
 		}
@@ -932,6 +943,10 @@
 			if (!piece.done) return later(slice);
 			curled = '';
 			ready = true;
+			// phones: where the charts stop, with the foot of the last one above the toolbar
+			const { tall, bar } = globalThis.Draft.view();
+			const charts = $('.pm-charts');
+			charts.style.setProperty('--pm-rest', Math.min(BAND, tall - bar - charts.offsetHeight - 20) + 'px');
 			tick();
 		};
 		later(slice);
