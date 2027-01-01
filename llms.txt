@@ -38,6 +38,7 @@
 - [Food Tracker](https://terrancehah.com/projects/foodtracker): A personal collection of food places, browsable by cuisine.
 - [Career Plan](https://terrancehah.com/projects/career-plan): A learning roadmap for web development and machine learning.
 - [Travel-Rizz](https://www.travelrizz.app/): An AI travel planner.
+- [OneCraft](https://terrancehah.com/playground/onecraft): A free browser game. Draw a weapon in one stroke, forge it in 3D, quench it for a power and send it into the arena.
 
 ## Pacey facts
 
