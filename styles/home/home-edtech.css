@@ -17,10 +17,21 @@
 @media (max-width: 374.98px) { .education .board-card { font-size: 14px; } }
 @media (max-width: 359.98px) { .education .board-card { padding: 0 6px; font-size: 13.5px; } }
 @media (min-width: 64rem) {
-	.education .board-columns { --between: 12px; }
+	/* the columns stand level, so the arrows make one row and the return line starts at Feedback */
+	.education .board-columns { --between: 2.25rem; align-items: stretch; }
 	.education .board-column { padding: 12px; }
+	/* centred in the gap: 26px of the 36px, clear of both columns */
+	.education .arrow-next { z-index: 1; left: calc(100% + 0.375rem); top: calc(50% - 0.4375rem); width: 1.625rem; height: 0.875rem; }
+	.education .board svg.arrow-next, .education .board-return svg { stroke: #A9C6F5; stroke-width: 2.5; }
+	/* its ends sit under the middle of the last and first columns */
+	.education .board-return { margin-inline: calc((100% - 6.75rem) / 8); }
 	.education .board-stage { font-size: 1.375rem; }
 	.education .board-card { height: 48px; font-size: 1rem; }
+}
+/* narrow desktops: the gaps leave less for the words */
+@media (min-width: 64rem) and (max-width: 79.99rem) {
+	.education .board-column { padding: 10px; }
+	.education .board-card { padding: 0 8px; font-size: 15px; }
 }
 @media (min-width: 90rem) { .education .board-card { font-size: 1.125rem; } }
 .is-scrub .education.is-chalk .chalk-track { height: 300vh; margin: 2rem calc(-1 * var(--gutter)) 0; }

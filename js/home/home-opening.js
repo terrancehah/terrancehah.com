@@ -215,10 +215,12 @@
 		const RISE = 1;
 		// thickness of the round base, px
 		const BASE = 14;
+		// clear strip kept above the mountain and its labels, px
+		const CLEAR_TOP = 56;
 		// screens of scroll before the map lies down: the intro with the two sentences under it
 		// (.passage), the flight, and the mountain standing still
 		const HELLO = 1.85;
-		const FLIGHT = 3.2;
+		const FLIGHT = 2.2;
 		const STAND = 0.45;
 		const flight = kit.startFlight(data.land, geo);
 		// 0 to 1: how far the camera has come down from the map of Malaysia to the mountain
@@ -228,9 +230,6 @@
 		const sheet = $('.sheet');
 		const section = $('.opening');
 		const intro = $('.sheet .intro');
-		const brand = $('.sheet .brand');
-		const nav = $('.sheet .top-nav');
-		const header = $('.sheet .top');
 		const caption = $('.summit figcaption');
 		const readout = $('.readout');
 		const photo = $('.summit-photo');
@@ -300,7 +299,6 @@
 		// the named places: summit, gate, Panalaban (in the order labels are placed)
 		let places = [];
 		let layers = {};
-		let headerPoints = [];
 		let visible = true;
 		let queued = false;
 		// the model's sheets, drawn by the graphics chip where there is one
@@ -365,8 +363,6 @@
 			W = sheet.clientWidth;
 			H = sheet.clientHeight;
 			if (!W || !H) return;
-			// measure the header where it rests; draw() moves it back
-			header.style.transform = '';
 			dpr = Math.min(window.devicePixelRatio || 1, 2);
 			canvas.width = Math.round(W * dpr);
 			canvas.height = Math.round(H * dpr);
@@ -396,8 +392,7 @@
 			sub = gridPart(x0, y0, x1, y1);
 			sorted = Float32Array.from(sub.v).sort();
 
-			const head = brand.parentElement.getBoundingClientRect();
-			const occupied = [text, { x: 0, y: 0, w: W, h: head.height + 4 }];
+			const occupied = [text, { x: 0, y: 0, w: W, h: CLEAR_TOP + 4 }];
 			// keep ticks and labels out of the corner where the live readout appears
 			if (root.classList.contains('is-scrub')) occupied.push({ x: W - 180, y: H - kit.view().bar - 60, w: 180, h: 60 });
 
@@ -451,7 +446,6 @@
 				{ kind: 'gate', at: route.trail[0], lines: ['Timpohon Gate', metres(climbed[0][1])] },
 				{ kind: 'camp', at: [campX, campY, heightAt(campX, campY)], lines: ['Panalaban', metres(3270)] }
 			];
-			const headBottom = head.bottom - sheet.getBoundingClientRect().top;
 			const flat = places.map(place => place.at);
 			// on the scrubbed map the intro has gone by now, so only the static one keeps clear of it
 			const spots = layLabels(over, flat, trail, root.classList.contains('is-scrub') ? occupied.slice(1) : occupied, []);
@@ -554,17 +548,12 @@
 			}
 
 			layers = { base: baseC, white: whiteC, marks: marksC, over: overC, veil: veilC, photo: null };
-			relief = root.classList.contains('is-scrub') ? buildRelief(route, text, headBottom) : null;
-			if (relief) Object.assign(relief, { text, headBottom });
+			relief = root.classList.contains('is-scrub') ? buildRelief(route, text, CLEAR_TOP) : null;
+			if (relief) Object.assign(relief, { text, headBottom: CLEAR_TOP });
 			else flight.still([SUMMIT[1], SUMMIT[0]]);
 			placeTurn();
 			buildPhoto();
 
-			const a = sheet.getBoundingClientRect();
-			headerPoints = [brand, nav].map(node => {
-				const r = node.getBoundingClientRect();
-				return { node, pts: [0.1, 0.35, 0.65, 0.9].map(u => [r.left - a.left + r.width * u, r.top - a.top + r.height / 2]) };
-			});
 			cancelAnimationFrame(frame);
 			draw();
 		}
@@ -989,7 +978,7 @@
 			const k = Math.max(W / iw, H / ih);
 			// a tall photo on a wide screen: keep the horizon just below the middle
 			x.drawImage(photo, (W - iw * k) * 0.65, clamp(H * 0.58 - ih * k * 0.6, H - ih * k, 0), iw * k, ih * k);
-			// scrim for the header, and a fade so the silhouette runs into the night section
+			// a fade so the silhouette runs into the night section
 			const shadeBand = (y0, y1, from, to) => {
 				const g = x.createLinearGradient(0, y0, 0, y1);
 				g.addColorStop(0, from);
@@ -997,18 +986,11 @@
 				x.fillStyle = g;
 				x.fillRect(0, y0, W, y1 - y0);
 			};
-			shadeBand(0, 170, color.night + 'B3', color.night + '00');
 			shadeBand(H * 0.62, H * 0.96, color.night + '00', color.night);
 			x.fillStyle = color.night;
 			x.fillRect(0, H * 0.96 - 1, W, H * 0.04 + 2);
 			layers.photo = c;
 		}
-
-		const gridAt = (x, y) => {
-			const i = clamp(Math.round((x - ox) / cellW()), 0, full.cols - 1);
-			const j = clamp(Math.round((y - oy) / cellH()), 0, full.rows - 1);
-			return full.v[j * full.cols + i];
-		};
 
 		// bilinear, so the trail does not step from cell to cell
 		function heightAt(x, y) {
@@ -1158,18 +1140,10 @@
 			const words = layers.photo ? ramp(p, 0.88, 0.95) : 0;
 			caption.style.opacity = words;
 			caption.style.visibility = words > 0 ? '' : 'hidden';
-			// the header leaves upwards as the caption arrives
-			const gone = layers.photo ? ramp(p, 0.84, 0.93) : 0;
-			header.style.transform = gone ? 'translateY(' + -gone * 100 + '%)' : '';
-			header.style.visibility = gone >= 1 ? 'hidden' : '';
 			const reveal = f > 0 && f < 1;
 			readout.style.visibility = reveal ? 'visible' : 'hidden';
 			if (reveal) {
 				readout.textContent = 'above ' + metres(level);
-			}
-			for (const { node, pts } of headerPoints) {
-				const covered = pts.filter(q => f >= 1 || gridAt(q[0], q[1]) > level).length;
-				node.classList.toggle('is-light', covered >= 2);
 			}
 		}
 

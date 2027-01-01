@@ -1577,6 +1577,16 @@
 		dirty = true;
 	}
 
+	// open at once, with the comic already where this scroll has it
+	function arrive(q) {
+		open();
+		chapter = reached(q);
+		card = CARD_FULL + 0.25;
+		leave = chapter ? LEAVE : 0;
+		played = chapter ? ENDS[chapter - 1] : 0;
+		openedAt = -1e9;
+	}
+
 	function close() {
 		mode = 'closed';
 		intro = 0;
@@ -1700,14 +1710,8 @@
 		else if (mode === 'leaving' && inside) mode = 'loading';
 		if (mode === 'closed' && inside && q < THROW_AT) {
 			// on load part way down it is simply there; otherwise the build is run first
-			if (fresh && q >= LOADED_AT) {
-				open();
-				chapter = reached(q);
-				card = CARD_FULL + 0.25;
-				leave = chapter ? LEAVE : 0;
-				played = chapter ? ENDS[chapter - 1] : 0;
-				openedAt = -1e9;
-			} else {
+			if (fresh && q >= LOADED_AT) arrive(q);
+			else {
 				mode = 'loading';
 				intro = 0;
 			}
@@ -1853,6 +1857,29 @@
 		}
 		ask();
 	};
+
+	// keyboard users: bring the focused link into an open window. Only right after the Tab key,
+	// never for a click or a link already in view: the page must not move by itself
+	let tabbed = -Infinity;
+	addEventListener('keydown', event => {
+		if (event.key === 'Tab') tabbed = performance.now();
+	}, true);
+	link.addEventListener('focusin', () => {
+		if (!root.classList.contains('is-scrub') || performance.now() - tabbed > 300 || !link.matches(':focus-visible')) return;
+		const top = section.getBoundingClientRect().top;
+		const box = link.getBoundingClientRect();
+		const inView = box.top >= 0 && box.bottom <= globalThis.innerHeight;
+		if (mode === 'open' && win.style.visibility === 'visible' && inView) return;
+		const q = LOADED_AT + 0.01;
+		homeScroll.to(top + scrollY + q * (section.offsetHeight - stage.clientHeight));
+		if (mode === 'thrown') {
+			endToss();
+			tell(false);
+		}
+		arrive(q);
+		cancelAnimationFrame(frame);
+		update(performance.now());
+	});
 
 	function start(data) {
 		buildSword(data.shapes.sword);

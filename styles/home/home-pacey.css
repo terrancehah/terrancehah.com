@@ -4,6 +4,8 @@
 .pacey.is-behind { position: relative; z-index: 2; margin-top: -153vh; background: var(--navy); }
 .is-scrub .pacey.is-behind { padding-top: 0; }
 .pacey.is-behind.pm-away { visibility: hidden; }
+/* not there yet, but Tab and screen readers still find the link */
+.pacey.is-behind.pm-away .pm-links a { visibility: visible; opacity: 0; pointer-events: none; }
 
 .pacey .pm-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .pacey .pm-word { display: inline-block; white-space: nowrap; }
@@ -42,6 +44,8 @@
 .pacey .pm-title { position: sticky; top: 0; z-index: 6; height: 0; text-align: left; }
 .pacey .pm-title::before { content: ""; position: absolute; top: -80px; left: calc(-1 * var(--gutter)); right: calc(-1 * var(--gutter)); height: 136px; background: var(--navy); opacity: var(--pm-u, 0); }
 .pacey .pm-title h2 { position: absolute; left: 0; top: 0; margin: 0; white-space: nowrap; transform-origin: 0 0; }
+/* the way in again, once the first one is rubbed out */
+.pacey .pm-title .pm-again { position: absolute; right: 0; top: 6px; display: inline-flex; align-items: center; min-height: 44px; padding: 0 0.75rem; border-radius: 4px; background: #fbfaf4; color: #1d3557; box-shadow: 0 3px 6px rgb(0 0 0 / 0.3); transform: rotate(-1.5deg); font: 700 1.375rem/1 Caveat, cursive; white-space: nowrap; text-decoration: none; pointer-events: auto; }
 .pacey .pm-slot { margin: 0 auto 0.5rem; }
 .pacey.pm-kept .pm-charts .pm-hold { box-sizing: border-box; padding-top: 56px; }
 /* phones: only the radar is held; the charts follow close behind it, so part of the last card stays in view */

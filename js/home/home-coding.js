@@ -309,7 +309,8 @@
 		if (!root.classList.contains('is-scrub')) return;
 		if (!doc) layout(true);
 		const r = section.getBoundingClientRect();
-		// with the popup, typing takes the first 165svh and the page then stands still behind it
+		// with the popup, typing takes the first 165svh, the finished page holds for 50svh,
+		// and it then stands still behind the popup
 		const popup = Boolean(plate && plate.classList.contains('oc-live'));
 		const total = 1.65 * H;
 		const s = clamp(-r.top, 0, total);
@@ -390,6 +391,28 @@
 		draw();
 		requestAnimationFrame(() => requestAnimationFrame(() => stage.classList.remove('is-quiet')));
 	}
+
+	// keyboard users: bring a focused card to where all four are built and uncovered. Only right
+	// after the Tab key, never for a click: the page must not move by itself
+	let tabbed = -Infinity;
+	addEventListener('keydown', event => {
+		if (event.key === 'Tab') tabbed = performance.now();
+	}, true);
+	stage.querySelector('.builds').addEventListener('focusin', event => {
+		if (!root.classList.contains('is-scrub') || performance.now() - tabbed > 300) return;
+		// focusing may have nudged the clipped boxes
+		stage.scrollTop = 0;
+		area.scrollTop = 0;
+		if (!event.target.matches(':focus-visible')) return;
+		const popup = Boolean(plate && plate.classList.contains('oc-live'));
+		const top = section.getBoundingClientRect().top;
+		const box = event.target.getBoundingClientRect();
+		// finished from the end of the typing until the popup starts, 215svh down
+		const built = -top >= 1.65 * H * (popup ? 0.97 : 0.94) && (!popup || -top <= 2.15 * H);
+		if (built && box.top >= 0 && box.bottom <= H) return;
+		homeScroll.to(top + scrollY + Math.min(1.9 * H, section.offsetHeight - H));
+		settle();
+	});
 
 	section.classList.add('is-live');
 	try {

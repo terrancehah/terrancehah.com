@@ -19,6 +19,8 @@
 .is-scrub .jungle.is-ready .jungle-map { position: absolute; inset: 0; height: 100%; }
 .is-scrub .jungle.is-ready .trek-head { position: absolute; z-index: 2; left: 0; top: 0; padding: clamp(1.5rem, 6vh, 4rem) var(--gutter) 0; pointer-events: none; text-shadow: 0 0 10px var(--paper), 0 0 3px var(--paper); }
 .is-scrub .jungle.is-ready .trek-head .lede { margin-top: 1rem; }
+/* the two lines under the title read as one group */
+.trek-head .lede + .lede, .is-scrub .jungle.is-ready .trek-head .lede + .lede { margin-top: 0.25rem; }
 .is-scrub .jungle.is-ready .trek-day { display: block; margin-top: clamp(1.75rem, 5.5vh, 3.5rem); }
 .trek-count { display: flex; align-items: center; gap: 0.25em; margin: 0; font-size: clamp(3.5rem, 8vw, 6.5rem); line-height: 1; }
 .trek-reel { display: block; height: 1em; overflow: hidden; color: var(--trail); min-width: 0.65em; font-variant-numeric: tabular-nums; }
@@ -50,7 +52,7 @@
 	.is-scrub .jungle.is-ready .trek-head { right: 0; padding-top: 1.75rem; }
 	.is-scrub .jungle.is-ready .trek-head h2 { font-size: 2rem; }
 	.is-scrub .jungle.is-ready .trek-head .lede { font-size: 1.125rem; margin-top: 0.625rem; }
-	.is-scrub .jungle.is-ready .trek-day { display: flex; align-items: flex-end; justify-content: space-between; gap: 0.75rem; margin-top: clamp(2.25rem, 7svh, 3.75rem); }
+	.is-scrub .jungle.is-ready .trek-day { display: flex; align-items: flex-end; justify-content: space-between; gap: 0.75rem; margin-top: clamp(1.75rem, 4svh, 2.25rem); }
 	.is-scrub .jungle.is-ready .trek-count { font-size: 2.75rem; }
 	.is-scrub .jungle.is-ready .trek-ticks { margin: 0 0 0.25rem; gap: 0.35rem; font-size: 13px; }
 	.is-scrub .jungle.is-ready .trek-ticks li { min-width: 3.5rem; }

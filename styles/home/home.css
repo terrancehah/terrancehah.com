@@ -83,8 +83,6 @@ a:focus-visible, li:focus-visible, button:focus-visible { outline: 2px solid cur
 .brand:hover, .top-nav a:hover, .foot nav a:hover { text-decoration: underline; }
 .brand { font-size: 1.25rem; }
 .top-nav { display: flex; flex-wrap: wrap; column-gap: clamp(1rem, 2.5vw, 2rem); }
-.brand, .top-nav { color: var(--ink); text-shadow: 0 0 6px var(--paper), 0 0 2px var(--paper); transition: color 0.2s; }
-.brand.is-light, .top-nav.is-light { color: var(--night-text); text-shadow: 0 0 6px var(--night), 0 0 2px var(--night); }
 .intro { position: relative; z-index: 2; margin-top: auto; padding: 2rem var(--gutter) 3rem; }
 /* phones: the words on top, the mountain below them */
 @media (max-width: 699.98px) { .intro { margin-top: 0; padding-top: 1rem; padding-bottom: 1rem; } }
@@ -95,8 +93,8 @@ a:focus-visible, li:focus-visible, button:focus-visible { outline: 2px solid cur
 .summit figcaption { padding: 1rem var(--gutter); }
 .summit .data { color: var(--night-muted); margin: 0; }
 
-/* the intro, flight and standing mountain (5.5 screens, home-opening.js), then the mountain's 3.4 and the screen itself */
-.is-scrub .opening { height: 950vh; }
+/* the intro, flight and standing mountain (4.5 screens, home-opening.js), then the mountain's 3 and the screen itself */
+.is-scrub .opening { height: 850vh; }
 /* drag area over the 3D model; vertical swipes still scroll the page */
 .turn { position: absolute; z-index: 1; border-radius: 40%; cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
 .turn.is-grabbing { cursor: grabbing; }
@@ -292,7 +290,7 @@ a:focus-visible, li:focus-visible, button:focus-visible { outline: 2px solid cur
 @media (min-width: 44rem) {
 	.closing { padding-bottom: clamp(2rem, 6vh, 4rem); }
 	.closing-words { font-size: clamp(1.75rem, min(4vw, 6vh), 3.25rem); }
-	.closing-map { height: max(10rem, 22vw, min(27vw, 100vh - 32rem)); margin: clamp(1.5rem, 5vh, 3rem) 0 clamp(1rem, 3vh, 2rem); }
+	.closing-map { height: max(10rem, 22vw, min(27vw, 100vh - 35.75rem)); margin: clamp(1.5rem, 5vh, 3rem) 0 clamp(1rem, 3vh, 2rem); }
 }
 .closing-band { display: block; width: 100%; height: 100%; }
 .closing-lines { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke: #A3CBB3; stroke-width: 1.25; }
@@ -303,11 +301,17 @@ a:focus-visible, li:focus-visible, button:focus-visible { outline: 2px solid cur
 .foot nav { display: flex; flex-wrap: wrap; column-gap: 1.75rem; }
 .foot nav a { position: relative; min-width: 0; }
 .foot nav a::after { content: ""; position: absolute; inset: 0 -0.875rem; }
+/* a row each: the site's menu, the socials, the credits. Wide screens put the two menus on one row */
+.foot nav, .foot .data { width: 100%; }
+@media (min-width: 64rem) { .foot nav { width: auto; } }
 @media (max-width: 39.99rem) {
-	.foot nav { width: 100%; justify-content: space-between; column-gap: 0.75rem; }
-	.foot nav a::after { inset: 0 -0.375rem; }
+	.foot nav { column-gap: 1.5rem; }
+	.foot nav a::after { inset: 0 -0.75rem; }
+	/* the five short social links spread across the row */
+	.foot nav[aria-label="Elsewhere"] { justify-content: space-between; column-gap: 0.75rem; }
+	.foot nav[aria-label="Elsewhere"] a::after { inset: 0 -0.375rem; }
 }
-.foot .data { color: var(--muted); margin: 0; align-self: center; }
+.foot .data { color: var(--muted); margin: 0; }
 
 @media (prefers-reduced-motion: reduce) {
 	* { transition: none !important; }

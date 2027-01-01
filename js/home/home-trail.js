@@ -517,7 +517,7 @@
 				return { host: all, z: -1, lines: [line(wind([[P.jungle, 0], [P.jungle, all.offsetHeight]], amp), { cls: 't-dash' })] };
 			}
 			// on a phone it crosses halfway between the lede and the day, touching neither
-			const across = (rel($('.trek-head .lede'), host).b + rel($('.trek-count'), host).y) / 2;
+			const across = (rel($('.trek-head .lede:last-of-type'), host).b + rel($('.trek-count'), host).y) / 2;
 			const pts = P.narrow
 				? [[P.jungle, 0], [P.jungle, across - 11], [P.jungle + 10, across], [t.x + 2, across], [t.x + 12, across + 11], [t.x + 12, t.y + 1.5]]
 				: [[P.jungle, 0], [P.jungle, t.y - 20], [P.jungle + 8, t.y + 1.5], [t.x + 10, t.y + 1.5]];

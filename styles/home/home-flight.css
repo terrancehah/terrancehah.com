@@ -13,8 +13,6 @@
 /* no hairline of the green behind between the two blocks */
 html:not(.is-scrub) .flight { position: relative; margin-top: -1px; }
 .claim { max-width: 15em; margin: 0; font-size: clamp(1.75rem, 3.4vw, 3rem); line-height: 1.2; text-wrap: balance; }
-/* the still page has its menu at the very top already */
-html:not(.is-scrub) .sheet .top { visibility: hidden; }
 
 /* the orange line leaves when this is said (`early` in home-flight.js) */
 .is-scrub .words h1 ~ p { animation: say-in 0.7s ease-out 0.4s both; }

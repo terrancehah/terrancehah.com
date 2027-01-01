@@ -1,7 +1,7 @@
 # Site design — implementation reference
 
 Factual map of the personal site's shared UI systems as of
-**1 January 2027**. Design intent lives in [`.impeccable.md`](../.impeccable.md);
+**2 January 2027**. Design intent lives in [`.impeccable.md`](../.impeccable.md);
 this file records where each behavior is implemented and how to verify it.
 For product-specific rules see [Pacey](../pacey/PRODUCT.md) +
 [`pacey/.impeccable.md`](../pacey/.impeccable.md) and
@@ -12,7 +12,8 @@ their own design systems and are out of scope here.
 
 The audience is unrestricted — anyone can visit. The site's character is
 typography- and photography-led: a quiet editorial layout in navy and paper
-tones where photos and handwriting accents carry the personality. This
+tones where photos and handwriting accents carry the personality. The home page
+is different and has [its own section](#home-page). The rest of this
 document covers the shared header, footer, type scale, motion, image
 pipeline, and the 24 pages that load `js/footer.js`. It does not cover
 Pacey, Biwa, `.archive/` pages, or self-contained playground experiments,
@@ -237,7 +238,8 @@ python3 scripts/optimize-site-images.py --write   # regenerate + rewrite markup
 
 ## Home page
 
-One long page that tells why the owner does each thing. The intro and the flight
+One long page that tells why the owner does each thing; the design rules are in
+[`.impeccable.md`](../.impeccable.md). The intro and the flight
 to Kinabalu are neutral grey, then come two halves: nature (phthalo green) and
 tech (navy), and neutral grey again from the articles on. One
 orange trail runs through every section; `js/home/home-trail.js` draws it and
@@ -257,6 +259,13 @@ becomes navy 1s and 0s.
 | Pacey | `home-pacey.*` |
 | Conquer. Connect. | `home-story.js`, `home-trail.js` |
 
+- Colours and the three faces (Baskervville for words, Spline Sans Mono for data and map
+  labels, Caveat for handwriting) are tokens at the top of `home.css`; the neutral part
+  changes the colours in `.neutral`. OneCraft and Pacey also load their own products' faces.
+- Mountain names and heights are `SUMMITS` in `home-tnbyy.js`. A line break in a label puts
+  the height under the name, so the label does not cover the way back.
+- Photos are webp without location data. Camera originals in `resources/home/` are ignored
+  by git (`*.jpeg`) because they carry it: never publish them.
 - The sheets describe the finished, still page. Motion applies only under
   `html.is-scrub`, which an inline script sets before first paint when motion is
   allowed and the window is at least 521px high.
@@ -264,10 +273,14 @@ becomes navy 1s and 0s.
   `--bulb-x` and `--caret-y`, through the hike's `afterPeak` property, and through the events
   `onecraft:thrown`, `onecraft:back`, `onecraft:released` and `closing:contour`.
 - The coding stretch and the popup share one pinned scroll (`.code-run`,
-  543vh); Pacey waits underneath it (`.pacey.is-behind`). Change those lengths
-  together.
-- The opening is 950vh: `HELLO`, `FLIGHT` and `STAND` in `home-opening.js`, then the map.
+  593vh, of which 50vh hold the finished project cards); Pacey waits underneath it
+  (`.pacey.is-behind`). Change those lengths together.
+- The opening is 850vh: `HELLO`, `FLIGHT` and `STAND` in `home-opening.js`, then the map.
   A longer `.passage` needs a larger `HELLO` and a taller `.opening`.
+- The menu is at the very top and in the footer only, never over a section further down.
+- Links that are not on screen yet (project cards, Play OneCraft, Open Pacey) are `opacity: 0`,
+  not `visibility: hidden`, so Tab reaches them; the focus handlers then bring their section
+  into view, only right after the Tab key.
 - Pacey's last chart stays 40vh after it is finished: a taller last track on wide screens
   (`LAST` in `home-pacey.js`), `--pm-rest` and the space after the charts on phones.
 - **Phone toolbar:** pinned screens are `100vh`, the height with Safari's toolbar
@@ -299,8 +312,10 @@ becomes navy 1s and 0s.
 
 ## Verification
 
-All checks are static/offline — no server, no Lighthouse, no rendering
-claims:
+These checks are static/offline — no server, no Lighthouse, no rendering
+claims. Only the home page's scrolling has a browser test, `tests/home-scroll-browser.mjs`
+(see [Home page](#home-page)); to run one screen, add
+the address and a width: `node tests/home-scroll-browser.mjs http://localhost:3001/ 390`.
 
 ```bash
 python3 tests/check-home-page.py          # home page files, links, photo sizes

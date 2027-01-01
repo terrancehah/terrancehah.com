@@ -109,6 +109,8 @@ section.plate {
 .is-scrub .plate.oc-live .oc-stage { position: sticky; top: 0; height: 100vh; padding-bottom: var(--toolbar); max-width: none; display: flex; align-items: center; justify-content: center; overflow-x: clip; }
 .is-scrub .plate.oc-live .oc-scrim { display: block; position: absolute; inset: 0; background: #101F42; opacity: 0; }
 .is-scrub .plate.oc-live .oc-window { position: relative; visibility: hidden; flex: none; width: min(62rem, 78vw); height: 78vh; height: 78svh; pointer-events: auto; }
+/* window closed: unseen and unclickable, but Tab and screen readers still find the link */
+.is-scrub .plate.oc-live .oc-window:not([style*="visibility: visible"]) .oc-play { visibility: visible; opacity: 0; pointer-events: none; }
 .is-scrub .plate.oc-live .oc-panel { flex: 1 1 0; height: auto; }
 .is-scrub .plate.oc-live .oc-why { position: absolute; z-index: 3; left: 0; right: 0; top: 0; display: flex; flex-direction: column; justify-content: center; padding: 0 1.25rem; pointer-events: none; }
 .is-scrub .plate.oc-live .oc-why p { opacity: 0; }

@@ -561,6 +561,15 @@
 	title.className = 'pm-title';
 	slot.className = 'pm-slot';
 	slot.setAttribute('aria-hidden', 'true');
+	// a second “Open Pacey” in the strip; hidden from the keyboard and readers, as it doubles the first
+	const again = document.createElement('a');
+	again.className = 'pm-again';
+	again.href = $('.pm-links a').getAttribute('href');
+	again.textContent = 'Open Pacey';
+	again.tabIndex = -1;
+	again.setAttribute('aria-hidden', 'true');
+	again.style.visibility = 'hidden';
+	title.appendChild(again);
 	// the strip the small heading needs, and its height in it
 	const BAND = 56;
 	const SMALL = 48;
@@ -599,6 +608,12 @@
 		const y = (from.top - strip.top) * (1 - e) + restY * e;
 		heading.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px) scale(' + (1 + (small - 1) * e).toFixed(3) + ')';
 		title.style.setProperty('--pm-u', one ? 0 : e.toFixed(2));
+		// never 'visible': that would show while the section is still away
+		again.style.visibility = e ? '' : 'hidden';
+		again.style.opacity = e.toFixed(2);
+		// level with the small heading; on one desk, ending where the sheets end
+		again.style.top = restY + (SMALL - 44) / 2 + 'px';
+		again.style.right = one ? strip.right - mileage.sheet.parentNode.getBoundingClientRect().right + 'px' : '';
 	}
 
 	// ---------- The heading and its orange line ----------
@@ -953,6 +968,25 @@
 	}
 
 	// ---------- Events ----------
+
+	// keyboard users: bring the focused link to where it is written. Only right after the Tab key,
+	// never for a click or a link already in view: the page must not move by itself
+	let tabbed = -Infinity;
+	addEventListener('keydown', event => {
+		if (event.key === 'Tab') tabbed = performance.now();
+	}, true);
+	link.addEventListener('focusin', () => {
+		if (!motion() || performance.now() - tabbed > 300 || !link.matches(':focus-visible')) return;
+		const box = link.getBoundingClientRect();
+		const written = !section.classList.contains('pm-away') && !radarStep.erased &&
+			words.link.every(node => node.style.visibility !== 'hidden');
+		if (written && box.top >= 0 && box.bottom <= window.innerHeight) return;
+		// 0.7 of the radar’s hold: all written, not yet rubbed out
+		const y = held(radarStep) ?
+			radarTrack.getBoundingClientRect().top + 0.7 * (radarTrack.offsetHeight - radarStep.hold.offsetHeight) :
+			box.top - window.innerHeight / 2;
+		homeScroll.to(y + scrollY);
+	});
 
 	if (motion()) {
 		// held from the start, so the page below does not move later
