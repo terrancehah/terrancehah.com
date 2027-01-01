@@ -68,6 +68,9 @@ test.js
 # Archive
 .archive/
 
+# Camera originals: they carry the location. Publish stripped copies
+/resources/home/*.jpeg
+
 # Project specific
 travel-rizz-server.js
 .export-to-pdf.js

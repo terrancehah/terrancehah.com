@@ -139,10 +139,46 @@
 
 	// ---------- The pinned section ----------
 
-	const SUMMITS = [['tokNenek', 'Tok Nenek'], ['bubu', 'Bubu, 1,974 m'], ['yongYap', 'Yong Yap, 2,168 m']];
+	// Tok Nenek's height goes under its name: in one line it would cover the way back
+	const SUMMITS = [['tokNenek', 'Tok Nenek\n1,916 m'], ['bubu', 'Bubu, 1,974 m'], ['yongYap', 'Yong Yap, 2,168 m']];
 	const RISE = 1.4;
 	const BASE = 900;
 	const TILT = 60 * DEG;
+
+	// The stretch of scroll each photo takes: marks are [stop, scroll position]. The photos never
+	// stop on the way; only the last view stays still before the ground tilts.
+	function walk(photos, end, line, winH, H) {
+		const centres = photos.map(img => img.offsetTop + img.offsetHeight / 2);
+		// the last stop lifts only as far as it must for the link under the photos to show
+		const last = centres[centres.length - 1];
+		centres.push(Math.max(last, end.offsetTop + end.offsetHeight + 8 - (winH - line)));
+		let y = H * 0.1;
+		const marks = [[0, 0], [0, y]];
+		const arrive = [0];
+		let after = 0;
+		for (let i = 1; i < centres.length; i++) {
+			const home = i === centres.length - 1;
+			if (home) after = y;
+			// one pixel of scroll per pixel of list; the walk home gets its own stretch
+			y += Math.max(centres[i] - centres[i - 1], home ? H * 0.25 : 1);
+			arrive.push(y);
+			marks.push([i, y]);
+			if (home) marks.push([i, y += H * 0.2]);
+		}
+		return { centres, marks, arrive, after, y };
+	}
+	const lengthOf = (y, H) => Math.round(y + H * 1.15 + H * 0.16 + H) + 'px';
+
+	// The section takes its final height at once, from the photos' reserved sizes: waiting for the
+	// map data would move everything below it
+	if (document.documentElement.classList.contains('is-scrub')) {
+		const section = $('.jungle');
+		section.classList.add('is-ready');
+		const items = [...section.querySelectorAll('li.shot, li.days-end')];
+		const winH = $('.trek-window').getBoundingClientRect().height;
+		const H = $('.jungle-map').clientHeight;
+		if (H) section.style.height = lengthOf(walk(items.slice(0, -1).map(li => li.querySelector('img')), items[items.length - 1], winH * 0.5, winH, H).y, H);
+	}
 
 	function start(data) {
 		const section = $('.jungle');
@@ -380,7 +416,8 @@
 		function summits(project, alpha) {
 			const spots = SUMMITS.map(([stop, name]) => [...project(...pointAt(data.stops[stop])).slice(0, 2), name]);
 			// every clearing first, so one name's clearing never covers another
-			for (const [px, py, name] of spots) label(name, px, py - 10, alpha, true);
+			const lines = (name, px, py, clearing) => name.split('\n').forEach((text, i) => label(text, px, py - 10 + i * 17, alpha, clearing));
+			for (const [px, py, name] of spots) lines(name, px, py, true);
 			for (const [px, py, name] of spots) {
 				ctx.globalAlpha = alpha;
 				ctx.beginPath();
@@ -391,7 +428,7 @@
 				ctx.strokeStyle = css('--night-text');
 				ctx.lineWidth = 1.6;
 				ctx.stroke();
-				label(name, px, py - 10, alpha);
+				lines(name, px, py);
 			}
 		}
 
@@ -632,26 +669,8 @@
 			const winTop = window_.top - box.top;
 			const winH = window_.height;
 			const line = winH * 0.5;
-			const centres = photos.map(img => img.offsetTop + img.offsetHeight / 2);
-			// the last stop lifts only as far as it must for the link under the photos to show
-			const last = centres[centres.length - 1];
-			centres.push(Math.max(last, end.offsetTop + end.offsetHeight + 8 - (winH - line)));
-
-			let y = H * 0.1;
-			const knot = (i, y) => ({ y, c: centres[i], km: stops[i].km, psi: stops[i].psi });
-			const knots = [knot(0, 0), knot(0, y)];
-			const arrive = [0];
-			let after = 0;
-			for (let i = 1; i < centres.length; i++) {
-				const home = i === centres.length - 1;
-				if (home) after = y;
-				// one pixel of scroll per pixel of list; the walk home gets its own stretch
-				y += Math.max(centres[i] - centres[i - 1], home ? H * 0.25 : 1);
-				arrive.push(y);
-				knots.push(knot(i, y));
-				// the photos never stop on the way; only the last view stays still before the ground tilts
-				if (home) knots.push(knot(i, y += H * 0.2));
-			}
+			const { centres, marks, arrive, after, y } = walk(photos, end, line, winH, H);
+			const knots = marks.map(([i, y]) => ({ y, c: centres[i], km: stops[i].km, psi: stops[i].psi }));
 			const headBottom = head.getBoundingClientRect().bottom - box.top;
 			layout = {
 				headBottom,
@@ -660,7 +679,7 @@
 				mountain: Math.max(headBottom + (winTop - headBottom) * 0.55, headBottom + (W < 700 ? 60 : 44) + 3.6 * W / 11.6),
 				sig: signature()
 			};
-			section.style.height = Math.round(layout.handFrom + layout.handSpan + H * 0.16 + H) + 'px';
+			section.style.height = lengthOf(y, H);
 		}
 
 		// something still changed size: lay out again and keep the reader on the same photo
@@ -669,7 +688,6 @@
 			if (!layout || !scrub() || document.hidden || signature() === layout.sig) return;
 			const box = section.getBoundingClientRect();
 			const inside = box.top < 0 && box.bottom > H;
-			const past = box.bottom <= H;
 			const here = inside && at(-box.top);
 			const handed = inside ? -box.top - layout.handFrom : 0;
 			measure();
@@ -678,8 +696,8 @@
 			if (here) {
 				const a = layout.knots[here.i - 1];
 				const b = layout.knots[here.i];
-				scrollTo(0, docTop + (handed > 0 ? layout.handFrom + handed : lerp(a.y, b.y, here.f)));
-			} else if (past) scrollTo(0, docTop + next.height - box.bottom);
+				homeScroll.to(docTop + (handed > 0 ? layout.handFrom + handed : lerp(a.y, b.y, here.f)));
+			} else homeScroll.keep();
 			drawn = '';
 			cover();
 			request();
@@ -754,17 +772,21 @@
 			else allocate();
 		}
 
-		// keyboard users: bring a focused link to the reading line. Never for a click, nor for a
-		// link already in view (coming back to the tab focuses it again): the page must not move by itself
+		// keyboard users: bring a focused link to the reading line. Only right after the Tab key, never
+		// for a click or a link already in view: the page must not move by itself
+		let tabbed = -Infinity;
+		addEventListener('keydown', event => {
+			if (event.key === 'Tab') tabbed = performance.now();
+		}, true);
 		list.addEventListener('focusin', event => {
 			const li = event.target.closest('li');
-			if (!layout || !scrub() || !li) return;
+			if (!layout || !scrub() || !li || performance.now() - tabbed > 300) return;
 			pane.scrollTop = 0;
 			const box = event.target.getBoundingClientRect();
 			const inView = box.top > 0 && box.bottom < H && progress().y >= layout.after && progress().q < 0.1;
 			if (inView || !event.target.matches(':focus-visible')) return;
 			const y = layout.arrive[items.indexOf(li)];
-			scrollTo(0, section.getBoundingClientRect().top + scrollY + y);
+			homeScroll.to(section.getBoundingClientRect().top + scrollY + y);
 		});
 
 		section.classList.add('is-ready');
@@ -814,5 +836,7 @@
 	kit.tnbyy.then(start).catch(error => {
 		console.error(error);
 		$('.jungle-map').hidden = true;
+		$('.jungle').classList.remove('is-ready');
+		$('.jungle').style.height = '';
 	});
 })();

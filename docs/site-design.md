@@ -247,6 +247,7 @@ becomes navy 1s and 0s.
 | Section | Script and sheet (`js/home/`, `styles/home/`) |
 | --- | --- |
 | Intro, the two sentences under it (`.passage`), flight from KL to Kinabalu (`resources/home/malaysia.json`) | `home-flight.*`, driven by `home-opening.js` |
+| Smooth wheel, keeping the reader's place, refresh and Back | `home-scroll.js` |
 | Base styles, opening 3D Kinabalu, hike | `home-opening.js`, `home.css` |
 | Both mountains on the graphics chip (WebGL 2) | `home-gl.js` |
 | TNBYY camphike | `home-tnbyy.*` |
@@ -278,6 +279,13 @@ becomes navy 1s and 0s.
   sections. So on iPhone the pinned boxes are `visibility: hidden` with visible contents
   (end of `home.css`: add any new pinned box to that list), and the strips use the body,
   which `home-story.js` keeps in the tone of the section being read.
+- **The page never scrolls by itself.** Only `home-scroll.js` may move it
+  (`homeScroll.to`). A section takes its final height while the scripts run, never after
+  its data, fonts or photos arrive; if one above the reader still changes, `homeScroll.keep`
+  holds their place. The browser's own scroll anchoring is off, as it pulls on pinned
+  sections. A refresh starts from the top; Back returns to the same spot. After any change
+  to a height or to scrolling, run `node tests/home-scroll-browser.mjs` (Chrome, and the
+  site running on port 3001).
 - **Kinabalu photo strip:** on wide screens it moves one pixel per pixel scrolled, with
   no stops, and nothing in the section may scroll the page (no click, drag or focus
   handler). `.log-track` is as tall as the strip is long: change its height when a photo

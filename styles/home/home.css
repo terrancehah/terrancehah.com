@@ -28,6 +28,8 @@
 /* the shared quiet crossfade between pages, as in styles/site-motion.css */
 @media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }
 /* what Lenis asks for */
+/* the page never moves by itself: home-scroll.js keeps the reader's place instead of the browser */
+html, body { overflow-anchor: none; }
 html.lenis, html.lenis body { height: auto; }
 .lenis.lenis-stopped { overflow: clip; }
 .lenis [data-lenis-prevent] { overscroll-behavior: contain; }
@@ -110,7 +112,7 @@ a:focus-visible, li:focus-visible, button:focus-visible { outline: 2px solid cur
 .is-scrub .readout { display: block; position: absolute; z-index: 3; right: 1rem; bottom: calc(1rem + var(--toolbar)); margin: 0; padding: 0.35rem 0.6rem; background: var(--night); color: var(--night-text); font-family: var(--mono); font-size: 0.875rem; font-variant-numeric: tabular-nums; visibility: hidden; }
 
 /* Hike */
-.hike { background: var(--night); color: var(--night-text); padding: 4rem var(--gutter) 6rem; overflow-anchor: none; }
+.hike { background: var(--night); color: var(--night-text); padding: 4rem var(--gutter) 6rem; }
 .wrap { max-width: 80rem; margin: 0 auto; }
 .profile { height: clamp(15rem, 40vh, 22rem); margin: 2rem 0 3rem; touch-action: pan-y; }
 .profile svg { display: block; overflow: visible; font-family: var(--mono); font-size: 13px; }
@@ -142,8 +144,8 @@ a:focus-visible, li:focus-visible, button:focus-visible { outline: 2px solid cur
 /* the extra margins make heading, profile and strip let go at the same moment */
 .is-carousel h2 { margin-bottom: calc(var(--plot) + var(--row)); }
 .is-carousel .profile { margin-top: calc(2rem - var(--plot) - var(--row)); margin-bottom: var(--row); }
-/* as much scroll as the strip is long (5.53 photo heights and six gaps), then a short hold on the last photo */
-.is-carousel .log-track { height: calc(var(--row) + var(--shot) * 4.2639 + 12.5rem + 10svh); margin-top: calc(1rem - var(--row)); }
+/* as much scroll as the strip is long (from the middle of the first photo to the middle of the last: 5.53 photo heights and six gaps), then a short hold on the last photo */
+.is-carousel .log-track { height: calc(var(--row) + var(--shot) * 5.5278 + 15rem + 10svh); margin-top: calc(1rem - var(--row)); }
 .is-carousel .log { position: sticky; top: calc(var(--bar) + var(--plot)); display: flex; align-items: center; gap: 2.5rem; width: max-content; margin: 0; padding-top: 1rem; will-change: transform; }
 .is-carousel .log li { flex: none; width: calc(var(--shot) * var(--r)); background: var(--night); transform-origin: 50% 45%; will-change: transform; }
 .is-carousel .log .data { line-height: 1.75rem; white-space: nowrap; }

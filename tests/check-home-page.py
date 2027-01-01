@@ -71,9 +71,14 @@ for f in os.listdir("styles/home"):
     css = open(f"styles/home/{f}").read()
     check(css.count("{") == css.count("}"), f"{f}: unbalanced braces")
 
-# the Kinabalu photo strip must never scroll the page by itself
-opening = open("js/home/home-opening.js").read()
-check(not re.search(r"scroll(To|By|IntoView)\(", opening), "home-opening.js scrolls the page")
+# the page must never scroll by itself: only home-scroll.js may move it, and the browser may not
+# (tests/home-scroll-browser.mjs tries it for real)
+for f, text in code.items():
+    if f != "home-scroll.js":
+        check(not re.search(r"\bscroll(To|By|IntoView)?\(|\.scrollTop\s*=(?!\s*0)|scrollingElement|new Lenis|\.focus\((?!\{ preventScroll)", text), f"{f} scrolls the page: use homeScroll.to")
+check("history.scrollRestoration = 'manual'" in page, "a refresh must start from the top")
+check("naiveDimensions: true" in code["home-scroll.js"], "the smooth wheel must read the page's real height")
+check("html, body { overflow-anchor: none; }" in open("styles/home/home.css").read(), "home.css: overflow-anchor")
 
 # the old home page is kept, and not published
 check(os.path.isfile("legacy/home/index.html"), "legacy/home/index.html is gone")

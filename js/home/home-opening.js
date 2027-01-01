@@ -1371,11 +1371,9 @@
 		const log = $('.log');
 		const shots = [...log.children];
 		const kmOf = key => entries.find(e => e.key === key).km;
-		const where = { park: 0, arrive: kmOf('panalaban'), panalaban: kmOf('panalaban'), attack: kmOf('attack'), milkyway: kmOf('milkyway'), peak: length };
+		const where = { park: 0, arrive: kmOf('panalaban'), panalaban: kmOf('panalaban'), attack: kmOf('attack'), milkyway: kmOf('milkyway'), peak: length, summit: length };
 		const marks = shots.map(li => where[li.dataset.key]);
 		const stops = [0, ...marks];
-		// wide screens move the photos sideways; the same test as home.css
-		const carousel = matchMedia('(min-width: 64rem) and (min-height: 521px) and (prefers-reduced-motion: no-preference)');
 		let centres = [];
 		// The strip moves one pixel for every pixel scrolled, from the first photo to the last: no stops,
 		// no catching up. Nothing in this section may scroll the page: no click, drag or focus handler.
@@ -1408,7 +1406,7 @@
 			move(marks[i] + (marks[i + 1] - marks[i]) * e);
 		}
 
-		// 0 with the sunrise photo at rest, 1 at the end of the section; the trail reads it
+		// 0 with the last photo at rest, 1 at the end of the section; the trail reads it
 		function afterPeak() {
 			const peak = shots.length - 1;
 			let rest;
@@ -1481,6 +1479,11 @@
 		document.fonts.ready.then(redraw);
 	}
 
+	// wide screens move the photos sideways; the same test as home.css. Said at once, as it sets
+	// the section's height: waiting for the map data would move everything below it
+	const carousel = matchMedia('(min-width: 64rem) and (min-height: 521px) and (prefers-reduced-motion: no-preference)');
+	$('.hike').classList.toggle('is-carousel', carousel.matches);
+
 	// the later deferred scripts have run by DOMContentLoaded, so their hooks exist
 	document.addEventListener('DOMContentLoaded', () => {
 		kit.kinabalu = loadJson('/resources/home/kinabalu.json');
@@ -1491,6 +1494,7 @@
 		}).catch(error => {
 			console.error(error);
 			root.classList.remove('is-scrub');
+			$('.hike').classList.remove('is-carousel');
 			$('.profile').hidden = true;
 			$('.flight').hidden = true;
 		});
