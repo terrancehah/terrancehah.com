@@ -32,13 +32,10 @@ from html.parser import HTMLParser
 FAILS = []
 SKIP = {"zh", "node_modules", ".archive", "legacy", ".vercel", ".git", "pacey",
         "biwa-ride", ".venv", "venv", "dist"}
-ROOT_PAGES = ["./index.html", "./articles.html", "./projects.html",
-              "./playground.html"]
-# Pages allowed an eager first main img — the four listings plus the
-# syllabus landing page's overview hero (deliberate, not a blanket
-# allowance for other pages).
-EAGER_PAGES = ROOT_PAGES + \
-    ["./projects/teaching-syllabus-template/index.html"]
+# Pages allowed an eager first main img: only the syllabus landing page's
+# overview hero. The home page and the three list pages do not use the shared
+# shell; check-home-page.py and check-list-pages.py cover them.
+EAGER_PAGES = ["./projects/teaching-syllabus-template/index.html"]
 ICON_CLASSES = ("site-social-icon", "handwriting-crossout")
 
 

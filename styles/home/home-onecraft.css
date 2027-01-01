@@ -36,19 +36,12 @@ section.plate {
 .plate .oc-panel { position: relative; width: 100%; height: clamp(26rem, 58vw, 36rem); min-height: 0; }
 .plate .oc-canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; max-width: none; pointer-events: none; }
 
-.plate .oc-caps { position: absolute; z-index: 2; left: 4%; right: 4%; top: 24px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.5rem; pointer-events: none; }
-.plate .oc-cap { position: relative; display: flex; justify-content: center; align-items: center; margin: 0; }
-.plate .oc-cap span {
-	position: relative;
-	padding: 0.3rem 0.75rem;
-	background: var(--oc-sheet);
-	color: var(--oc-ink);
-	border: 3px solid var(--oc-ink);
-	border-radius: 8px 16px 7px 13px / 15px 8px 14px 9px;
-	box-shadow: 4px 4px 0 var(--oc-ink);
-	font: 700 clamp(1.125rem, 2vw, 1.75rem)/1.2 var(--oc-shout);
-	white-space: nowrap;
-}
+/* one slogan, lettered a few words at a time: no boxes, or the words look like buttons */
+.plate .oc-panel { container-type: inline-size; }
+.plate .oc-caps { position: absolute; z-index: 2; left: 4%; right: 4%; top: 26px; display: flex; flex-wrap: wrap; justify-content: center; gap: 0 0.4em; font: 700 min(5cqi, 7svh, 3.25rem)/1.15 var(--oc-shout); transform: rotate(-1.5deg); pointer-events: none; }
+.plate .oc-cap { position: relative; margin: 0; }
+/* a paper edge keeps the words readable over sparks */
+.plate .oc-cap span { position: relative; color: var(--oc-ink); -webkit-text-stroke: 0.22em var(--oc-paper); paint-order: stroke fill; white-space: nowrap; }
 .plate .oc-cap.oc-now span { color: var(--oc-red); }
 /* speed lines that flash behind a caption as it lands */
 .plate .oc-cap::before {
@@ -63,11 +56,11 @@ section.plate {
 	mask: radial-gradient(closest-side, transparent 48%, #000 66%, transparent);
 	opacity: var(--oc-burst, 0);
 }
-.plate.oc-tall .oc-caps { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.4rem; top: 18px; }
-.plate.oc-tall .oc-cap span { font-size: 1.125rem; padding: 0.15rem 0.6rem; }
+/* two lines of two */
+.plate.oc-tall .oc-caps { left: 0; right: 0; margin: 0 auto; max-width: 11em; top: 20px; font-size: min(8.6cqi, 3.25rem); }
 @media (max-width: 37.4375rem) {
 	/* also before the script has run */
-	.plate .oc-caps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+	.plate .oc-caps { left: 0; right: 0; margin: 0 auto; max-width: 11em; font-size: min(8.6cqi, 3.25rem); }
 }
 
 .plate .oc-weapons { position: absolute; z-index: 1; left: 4%; right: 4%; bottom: 20px; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0.25rem; margin: 0; padding: 0; list-style: none; }

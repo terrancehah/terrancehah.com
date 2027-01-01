@@ -55,7 +55,11 @@ Do not treat Pacey's users, colours or dark theme as the whole site's design.
 
 ### Home Page
 
-`index.html` has its own look and its own files: `styles/home/`, `js/home/` and `resources/home/` (map data and the sunrise photo). It does not use the shared header, footer or type scale. Read "Home page" in `docs/site-design.md` before changing it. The page before 1 January 2027 is kept, unpublished, in `legacy/home/`.
+`index.html` has its own look and its own files: `styles/home/`, `js/home/` and `resources/home/` (map data and the summit photos). It does not use the shared header, footer or type scale. Read "Home Page" in `.impeccable.md` (what it says and how it looks) and "Home page" in `docs/site-design.md` (how it is built) before changing it. After any change to a height or to scrolling, run `node tests/home-scroll-browser.mjs`. The page before 1 January 2027 is kept, unpublished, in `legacy/home/`.
+
+### Articles, Projects and Playground
+
+`articles.html`, `projects.html` and `playground.html` share the home page's look, with their own sheet and script: `styles/site-lists.css` and `js/site-lists.js`. They do not use the shared header, footer or type scale either. Read "Articles, Projects and Playground" in `.impeccable.md` and "List pages" in `docs/site-design.md` before changing them, then run `python3 tests/check-list-pages.py`. The pages before 2 January 2027 are kept, unpublished, in `legacy/`, and still use `projects/projects.css` and `playground/playground.css`.
 
 ### Project-Specific Design
 

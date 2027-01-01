@@ -1,0 +1,136 @@
+/* Articles, Projects and Playground: the home page's look. One orange trail links the stops, newest first.
+   The markup is in articles.html, projects.html and playground.html; js/site-lists.js draws the trail. */
+@media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }
+:root {
+	--paper: #F2F2F0; --ink: #1F1F1E; --muted: #5F5F5C; --line: #C8C8C4; --trail: #FF8A3D;
+	--serif: "Baskervville", Baskerville, "Times New Roman", serif;
+	--mono: "Spline Sans Mono", ui-monospace, Menlo, monospace;
+	--gutter: clamp(1.25rem, 5vw, 4.5rem);
+	--lane: 2rem; /* the trail's own column */
+}
+.navy { --paper: #101F42; --ink: #E6ECF8; --muted: #A9B9DA; --line: #4D6BA3; }
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 400 1.125rem/1.55 var(--serif); -webkit-font-smoothing: antialiased; }
+img { display: block; width: 100%; height: 100%; object-fit: cover; }
+a { color: inherit; }
+a:focus-visible { outline: 2px solid var(--ink); outline-offset: 4px; }
+
+.top, .foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; column-gap: 1.5rem; max-width: 76rem; margin: 0 auto; padding: 0.75rem var(--gutter); }
+.top nav, .foot nav { display: flex; flex-wrap: wrap; column-gap: clamp(1rem, 2.5vw, 2rem); }
+.top a, .foot a { display: inline-flex; align-items: center; min-height: 44px; text-decoration: none; text-underline-offset: 0.35em; }
+.top a:hover, .foot a:hover, .top [aria-current], .foot [aria-current] { text-decoration: underline; }
+.brand { font-size: 1.25rem; }
+.foot { margin-top: 5rem; padding-block: 2rem; font-size: 1rem; border-top: 1px solid var(--line); }
+
+main { position: relative; max-width: 76rem; margin: 0 auto; padding: clamp(2rem, 7vh, 4.5rem) var(--gutter) 0; }
+h1 { margin: 0 0 2rem; font-size: clamp(2.75rem, 7vw, 5rem); font-weight: 400; line-height: 1.1; }
+
+.trail { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.trail path { fill: none; stroke: var(--trail); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.is-moving .trail path { stroke-dasharray: 1 1; stroke-dashoffset: calc(1 - var(--walked, 0)); }
+
+/* each article is a stop: a ring until the trail gets there */
+.stop { position: relative; padding-left: calc(var(--lane) + 0.75rem); }
+.dot { position: absolute; z-index: 1; left: calc(var(--lane) / 2 - 7px); top: 0; width: 14px; height: 14px; border-radius: 50%; background: var(--trail); border: 3px solid var(--trail); transition: background 0.25s, border-color 0.25s, transform 0.25s; }
+.is-moving .stop:not(.is-reached) .dot { background: var(--paper); border-color: var(--line); }
+.stop a { text-decoration: none; }
+time { font: 400 0.9375rem/1.5 var(--mono); color: var(--muted); }
+.words, .title, .line { display: block; }
+.title { text-decoration: underline transparent 1px; text-underline-offset: 0.2em; transition: text-decoration-color 0.2s; }
+.together { display: inline-block; }
+.line { color: var(--muted); text-wrap: pretty; }
+@media (hover: hover) and (pointer: fine) {
+	.stop a:hover .title { text-decoration-color: currentColor; }
+	.stop:has(a:hover) .dot { transform: scale(1.5); }
+}
+
+.latest a { display: grid; gap: 0.25rem 1.5rem; }
+.latest .dot { top: 1.5rem; }
+.latest .photo { aspect-ratio: 16 / 8; margin-bottom: 1rem; overflow: hidden; }
+.latest .photo img { object-position: 14% 50%; }
+.latest .title { font-size: clamp(1.625rem, 3.6vw, 2.75rem); line-height: 1.2; text-wrap: balance; }
+.latest .line { margin-top: 0.5rem; font-size: clamp(1.125rem, 1.6vw, 1.25rem); max-width: 62ch; }
+
+.year { position: relative; margin-top: clamp(4rem, 11vh, 6.5rem); }
+.year h2 { margin: 0 0 1rem; padding-left: calc(var(--lane) + 0.75rem); font-size: clamp(2rem, 4.5vw, 3.25rem); font-weight: 400; line-height: 1.1; }
+.year ol { list-style: none; margin: 0; padding: 0; }
+.year .dot { top: 1.875rem; }
+.row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.25rem 1rem; align-items: start; padding: 1.5rem 0; border-top: 1px solid var(--line); }
+.year li:last-child .row { border-bottom: 1px solid var(--line); }
+.year .title { font-size: clamp(1.25rem, 2.2vw, 1.625rem); line-height: 1.3; text-wrap: balance; }
+.year .line { margin-top: 0.25rem; font-size: 1.0625rem; line-height: 1.45; max-width: 62ch; }
+.year .has-photo .row { grid-template-columns: minmax(0, 1fr) 5.5rem; }
+.year .has-photo time { grid-column: 1; }
+.year .photo { grid-column: 2; grid-row: 1 / span 2; aspect-ratio: 1; overflow: hidden; }
+
+@media (min-width: 48rem) {
+	:root { --lane: 3.5rem; }
+	.latest a { grid-template-columns: 8rem minmax(0, 1fr); }
+	.latest .photo { grid-column: 1 / -1; aspect-ratio: 16 / 7.5; }
+	.latest time { padding-top: 0.75rem; }
+	.row, .year .has-photo .row { grid-template-columns: 8rem minmax(0, 1fr) 15rem; column-gap: 1.5rem; }
+	.year li:not(.has-photo) .words { grid-column: 2 / -1; }
+	.year time { padding-top: 0.25rem; }
+	.year .photo { grid-column: 3; grid-row: 1; aspect-ratio: 3 / 2; }
+}
+
+/* Projects: Pacey first, then one button-like card for each project */
+.lead a { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; align-items: center; }
+.lead .dot { top: 1.25rem; }
+.lead .title { font-size: clamp(2rem, 5vw, 3.5rem); line-height: 1.15; }
+.lead .line { margin: 0.5rem 0 0.75rem; font-size: clamp(1.125rem, 1.9vw, 1.375rem); max-width: 26ch; }
+.lead .sheet { max-width: 26rem; }
+.cards { list-style: none; margin: clamp(2.5rem, 8vh, 4.5rem) 0 0; padding: 0; display: grid; gap: 1.25rem; }
+.cards .dot { top: calc(50% - 7px); }
+.cards a { display: grid; grid-template-columns: 3.5rem minmax(0, 1fr); gap: 1rem; align-items: center; padding: 1rem; background: #16284F; border: 2px solid #A9C6F5; border-radius: 12px; box-shadow: 5px 5px 0 var(--line); transition: transform 0.15s, box-shadow 0.15s, border-color 0.15s; }
+.cards a:active { transform: translate(4px, 4px); box-shadow: 1px 1px 0 var(--line); }
+.cards .title { font-size: clamp(1.25rem, 2.2vw, 1.625rem); line-height: 1.25; }
+.cards .line { margin: 0.25rem 0 0.375rem; font-size: 1.0625rem; line-height: 1.45; }
+/* one icon family, the same as the home page's cards: pale line, blue fills, one orange accent */
+.icon { width: 100%; height: auto; overflow: visible; }
+.icon .ln, .icon .dim, .icon .limb, .icon .route, .icon .acl { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.icon .ln { stroke: #A9C6F5; stroke-width: 2.25; }
+.icon .dim { stroke: #6C93D8; stroke-width: 2.25; }
+.icon .limb { stroke: #5A86D6; stroke-width: 5.5; }
+.icon .route { stroke: #EAF1FF; stroke-width: 2.25; stroke-dasharray: 3 4; }
+.icon .acl { stroke: var(--trail); stroke-width: 3; }
+.icon .fl { fill: #3F68B5; }
+.icon .fd { fill: #284785; }
+.icon .lf { fill: #A9C6F5; }
+.icon .ac { fill: var(--trail); }
+.icon .limbfill { fill: #5A86D6; }
+.icon .hole { fill: #16284F; }
+.icon .pinline { stroke: #16284F; stroke-width: 1.5; }
+
+/* Playground: two real screenshots under the lead picture, then the old tests */
+.shown { list-style: none; margin: 0; padding: 0; }
+.shown .stop { margin-top: clamp(3rem, 9vh, 5rem); }
+.shown .dot { top: 1.5rem; }
+.shown a { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem 2rem; align-items: center; }
+.shown .photo { border: 1px solid var(--line); }
+.shown .photo img { height: auto; }
+.shown .title { font-size: clamp(1.5rem, 2.6vw, 2rem); line-height: 1.25; text-wrap: balance; }
+.shown .line { margin: 0.375rem 0 0.5rem; max-width: 44ch; }
+.hall .photo img { object-position: 50% 50%; }
+.row .words a { display: inline-block; min-height: 44px; padding-block: 0.5rem; margin-block: -0.5rem; }
+.row p { margin: 0; }
+.row .line a { text-decoration: underline; text-underline-offset: 0.2em; }
+
+@media (hover: hover) and (pointer: fine) {
+	.cards a:hover { border-color: #fff; transform: translate(-2px, -2px); box-shadow: 7px 7px 0 var(--line); }
+}
+@media (min-width: 48rem) {
+	.lead a { grid-template-columns: minmax(0, 1fr) minmax(0, 28rem); gap: 3rem; }
+	.lead .dot { top: calc(50% - 7px); }
+	.lead .sheet { max-width: none; }
+	.cards a { grid-template-columns: 5rem minmax(0, 1fr); gap: 1.5rem; padding: 1.25rem 1.5rem; }
+	.shown a { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+}
+
+/* small phones: the menu keeps to one line */
+@media (max-width: 23.4rem) {
+	.top nav, .foot nav { column-gap: 0.75rem; font-size: 1rem; }
+	.year .has-photo .row { grid-template-columns: minmax(0, 1fr) 4.5rem; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

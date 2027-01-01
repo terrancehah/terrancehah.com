@@ -6,33 +6,17 @@
 		<meta
 			name="description"
 			content="Personal writing by Terrance Hah on running, hiking, learning, writing and technology." />
-		<!-- Fonts: one consolidated request listing only the weights the
-		     site uses. preconnect warms the gstatic origin so the font
-		     files start as soon as the CSS arrives. -->
 		<link rel="preconnect" href="https://fonts.googleapis.com" />
 		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-		<link
-			href="https://fonts.googleapis.com/css2?family=Baskervville:ital,wght@0,400;1,400&family=Caveat:wght@400;700&family=Lato:ital,wght@0,400;0,600;0,700;1,400&family=Raleway:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&display=swap"
-			rel="stylesheet" />
-		<link href="./styles/output.css" rel="stylesheet" />
-		<!-- Shared sheets linked directly so they download in parallel
-		     rather than queueing behind style.css's nested @imports.
-		     Order mirrors the old depth-first import order; the @imports
-		     stay in the sheets for pages that link them directly, and
-		     identical URLs are deduped by the browser. -->
-		<link href="./styles/site-typography.css" rel="stylesheet" />
-		<link href="./styles/site-footer.css" rel="stylesheet" />
-		<link href="./styles/site-navigation.css" rel="stylesheet" />
-		<link href="./styles/site-motion.css" rel="stylesheet" />
-		<link href="./styles/site-header.css" rel="stylesheet" />
-		<link href="./styles/style.css" type="text/css" rel="stylesheet" />
-		<link href="./articles/articles.css" type="text/css" rel="stylesheet" />
+		<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baskervville:ital,wght@0,400..600;1,400..600&family=Spline+Sans+Mono:wght@400;500&display=swap" />
+		<link rel="stylesheet" href="/styles/site-lists.css" />
+		<script>if (matchMedia('(prefers-reduced-motion: no-preference)').matches) document.documentElement.classList.add('is-moving');</script>
 		<link
 			rel="icon"
 			href="/resources/icons/favicon-48.png"
 			type="image/png" />
 		<link rel="apple-touch-icon" href="/resources/icons/apple-touch-icon-180.png" />
-		<meta name="theme-color" content="#ffffff" />
+		<meta name="theme-color" content="#F2F2F0" />
 		<meta property="og:title" content="Articles | Terrance Hah" />
 		<meta
 			property="og:description"
@@ -41,7 +25,7 @@
 			property="og:image"
 			content="https://terrancehah.com/resources/icons/TH-logo.png" />
 		<meta property="og:type" content="website" />
-		<!-- Preferred clean URL — Vercel cleanUrls serves this page extensionless. -->
+		<!-- Preferred clean URL: this page is served without .html. -->
 		<link rel="canonical" href="https://terrancehah.com/articles" />
 		<!-- zh-off: Chinese is off here, see docs/chinese-style-guide.md
 		<link rel="alternate" hreflang="en" href="https://terrancehah.com/articles" />
@@ -63,7 +47,6 @@
 		<meta
 			name="twitter:image"
 			content="https://terrancehah.com/resources/icons/TH-logo.png" />
-		<script src="../js/footer.js" defer></script>
 		<title>Articles | Terrance Hah</title>
 		<!-- Machine-readable description of this page. Only fields grounded in the visible content are serialised — no ratings, offers or invented dates. -->
 		<script type="application/ld+json">
@@ -107,653 +90,80 @@
 		</script>
 	</head>
 
-	<body class="m-0 relative h-full bg-white w-full">
-		<header class="site-header">
-			<div class="site-header-inner">
-				<!-- Left: Logo & Title -->
-				<div class="site-header-brand">
-					<p class="site-header-title">Terrance's Playground</p>
-				</div>
-
-				<!-- Middle: Nav buttons -->
-				<nav class="site-nav">
-					<a href="/">Home</a>
-					<a href="/articles" aria-current="page">Articles</a>
-					<a href="/projects">Projects</a>
-					<a href="/playground">Playground</a>
-				</nav>
-
-				<!-- Right side: Social Icons (site-social-* classes give
-                     each icon a >=44px tap target; see styles/style.css) -->
-				<div class="site-social-links">
-					<a
-						href="https://facebook.com/terrancehah/"
-						target="_blank"
-						class="site-social-link">
-						<img
-							src="/resources/optimized/icons/facebook-png-128.webp"
-							alt="facebook"
-							class="site-social-icon" />
-					</a>
-					<a
-						href="https://instagram.com/terrancehah/"
-						target="_blank"
-						class="site-social-link">
-						<img
-							src="/resources/optimized/icons/instagram-png-128.webp"
-							alt="instagram"
-							class="site-social-icon" />
-					</a>
-					<a
-						href="https://x.com/terrance_hah"
-						target="_blank"
-						class="site-social-link">
-						<img
-							src="/resources/optimized/icons/x-png-128.webp"
-							alt="x"
-							class="site-social-icon" />
-					</a>
-					<a
-						href="https://www.linkedin.com/in/terrancehah/"
-						target="_blank"
-						class="site-social-link">
-						<img
-							src="/resources/optimized/icons/linkedin-png-128.webp"
-							alt="linkedin"
-							class="site-social-icon" />
-					</a>
-					<a
-						href="https://github.com/terrancehah"
-						target="_blank"
-						class="site-social-link">
-						<img
-							src="/resources/optimized/icons/github-png-128.webp"
-							alt="github"
-							class="site-social-icon" />
-					</a>
-					<!-- zh-off
-					<a
-						href="/zh/articles"
-						class="site-lang-switch"
-						hreflang="zh-Hans"
-						lang="zh-Hans"
-						data-site-lang="zh"
-						>中文</a
-					>
-					zh-off -->
-				</div>
-			</div>
+	<body>
+		<header class="top">
+			<a class="brand" href="/">Terrance’s Playground</a>
+			<nav aria-label="Main">
+				<a href="/">Home</a>
+				<a href="/articles" aria-current="page">Articles</a>
+				<a href="/projects">Projects</a>
+				<a href="/playground">Playground</a>
+			</nav>
 		</header>
-
-		<main class="w-full articles-list-container">
-			<!-- Page heading — the hero below is the featured article, not the page title -->
-			<h1 class="font-lato font-bold text-3xl sm:text-4xl text-[#1d3557]">
-				Articles
-			</h1>
-			<!-- Hero Card - Latest Article -->
-			<article
-				class="article-hero site-pressable"
-				data-url="/articles/lake-biwa-ride">
-				<div class="article-hero-image object-fit">
-					<img
-						src="/resources/optimized/articles/lake-biwa/shirahige-torii-jpg-1920.webp"
-						alt="The red torii of Shirahige Shrine standing in the lake, seen from the cycling lane"
-						decoding="async"
-						style="object-position: 14% center"
-						loading="eager"
-						fetchpriority="high"
-						width="1920"
-						height="1080"
-						srcset="/resources/optimized/articles/lake-biwa/shirahige-torii-jpg-640.webp 640w, /resources/optimized/articles/lake-biwa/shirahige-torii-jpg-1280.webp 1280w, /resources/optimized/articles/lake-biwa/shirahige-torii-jpg-1920.webp 1920w"
-						sizes="(max-width: 1536px) 100vw, 1536px" />
-					<div class="article-hero-overlay"></div>
-				</div>
-				<div class="article-hero-content">
-					<span class="article-badge">Latest</span>
-					<h2 class="article-hero-title">
-						<a href="/articles/lake-biwa-ride"
-							>Lake Biwa Ride, 30 October - 1 November 2026</a
-						>
-					</h2>
-					<p class="article-hero-description">
-						Three beginners, three rented bikes, 190km around Lake Biwa in three days. What could possibly go wrong?
-					</p>
-					<p class="article-hero-date">written on 2 January 2027</p>
-				</div>
+		<main>
+			<svg class="trail" aria-hidden="true" focusable="false"><path pathLength="1" /></svg>
+			<h1>Articles</h1>
+			<article class="latest stop">
+				<i class="dot" aria-hidden="true"></i>
+				<a href="/articles/lake-biwa-ride">
+					<span class="photo"><img src="/resources/optimized/articles/lake-biwa/shirahige-torii-jpg-640.webp" srcset="/resources/optimized/articles/lake-biwa/shirahige-torii-jpg-640.webp 640w, /resources/optimized/articles/lake-biwa/shirahige-torii-jpg-1280.webp 1280w, /resources/optimized/articles/lake-biwa/shirahige-torii-jpg-1920.webp 1920w" sizes="(min-width: 76rem) 66rem, 88vw" width="640" height="360" alt="The red torii of Shirahige Shrine standing in the lake, seen from the cycling lane" loading="eager" fetchpriority="high" decoding="async"></span>
+					<time datetime="2027-01-02">2 Jan 2027</time>
+					<span class="words"><span class="title">Lake Biwa Ride, <span class="together">30 October - 1 November 2026</span></span><span class="line">Three beginners, three rented bikes, 190km around Lake Biwa in three days. What could possibly go wrong?</span></span>
+				</a>
 			</article>
-
-			<!-- Grid Container for Remaining Articles -->
-			<div class="articles-grid">
-				<article
-					class="article-card site-pressable size-2x2"
-					data-url="/articles/muscle-tension-dysphonia">
-					<div class="article-card-image">
-						<img
-							src="/resources/optimized/articles/muscle-tension-dysphonia/josh-eckstein-634kbk3axna-unsplash-jpg-640.webp"
-							alt="Illuminated mute buttons on an audio mixing console"
-							decoding="async"
-							loading="lazy"
-							width="640"
-							height="427"
-							srcset="/resources/optimized/articles/muscle-tension-dysphonia/josh-eckstein-634kbk3axna-unsplash-jpg-320.webp 320w, /resources/optimized/articles/muscle-tension-dysphonia/josh-eckstein-634kbk3axna-unsplash-jpg-480.webp 480w, /resources/optimized/articles/muscle-tension-dysphonia/josh-eckstein-634kbk3axna-unsplash-jpg-640.webp 640w"
-							sizes="(max-width: 639px) calc(100vw - 3rem), (max-width: 1023px) calc(100vw - 4rem), 720px" />
-						<span class="image-credit"
-						>Photo by
-						<a
-							href="https://unsplash.com/@dcejoshe"
-							target="_blank"
-							rel="noopener"
-							>Josh Eckstein</a
-						></span
-					>
-					</div>
-					<div class="article-card-content">
-						<h3 class="article-card-title">
-							<a href="/articles/muscle-tension-dysphonia"
-								>Muscle Tension Dysphonia</a
-							>
-						</h3>
-						<p class="article-card-description">
-							MTD. Muscle tension dysphonia. That was what the doctors at HUKM called it after putting a scope down to look at my vocal cords.
-						</p>
-						<p class="article-card-date">
-							written on 9 December 2026
-						</p>
-					</div>
-				</article>
-
-                <article
-					class="article-card site-pressable size-2x2"
-					data-url="/articles/rpe-in-running">
-					<div class="article-card-image">
-						<img
-							src="/resources/optimized/site/felix-yu-zlwcocz11d8-unsplash-jpg-1920.webp"
-							alt="RPE in Running"
-							loading="lazy"
-							decoding="async"
-							width="1920"
-							height="1280"
-							srcset="/resources/optimized/site/felix-yu-zlwcocz11d8-unsplash-jpg-640.webp 640w, /resources/optimized/site/felix-yu-zlwcocz11d8-unsplash-jpg-1280.webp 1280w, /resources/optimized/site/felix-yu-zlwcocz11d8-unsplash-jpg-1920.webp 1920w"
-							sizes="(max-width: 639px) calc(100vw - 3rem), (max-width: 1023px) calc(100vw - 4rem), 720px" />
-					</div>
-					<div class="article-card-content">
-						<h3 class="article-card-title">
-							<a href="/articles/rpe-in-running"
-								>RPE in Running: What Pace and Heart Rate Don’t Tell You</a
-							>
-						</h3>
-						<p class="article-card-description">
-							What is RPE in running? How I use perceived exertion
-							alongside pace and heart rate to keep easy runs easy and
-							make training notes more useful.
-						</p>
-						<p class="article-card-date">
-							written on 16 October 2026
-						</p>
-					</div>
-				</article>
-
-				<article
-					class="article-card site-pressable size-2x2"
-					data-url="/articles/mount-kinabalu">
-					<div class="article-card-image">
-						<img
-							src="./resources/articles/mount-kinabalu/peak-sunrise-og.JPG"
-							alt="Mount Kinabalu"
-							loading="lazy"
-							decoding="async"
-							width="1200"
-							height="675" />
-					</div>
-					<div class="article-card-content">
-						<h3 class="article-card-title">
-							<a href="/articles/mount-kinabalu"
-								>Mount Kinabalu, 30-31 March 2026</a
-							>
-						</h3>
-						<p class="article-card-description">
-							"Mount Kinabalu is probably just another ordinary
-							hike." — me, before the hike. Well, I was wrong.
-						</p>
-						<p class="article-card-date">
-							written on 12 April 2026
-						</p>
-					</div>
-				</article>
-
-				<article
-					class="article-card site-pressable size-2x2"
-					data-url="/articles/my-website-style-guide">
-					<div class="article-card-image">
-						<img
-							src="https://images.unsplash.com/photo-1716471330475-f0669db8947a?w=800&h=500&fit=crop"
-							alt="Colour swatch cards arranged in a circle"
-							loading="lazy"
-							decoding="async"
-							width="800"
-							height="500" />
-						<span class="image-credit"
-							>Photo by
-							<a
-								href="https://unsplash.com/@basallt"
-								target="_blank"
-								rel="noopener"
-								>Andy Brown</a
-							></span
-						>
-					</div>
-					<div class="article-card-content">
-						<h3 class="article-card-title">
-							<a href="/articles/my-website-style-guide"
-								>My Website Style Guide</a
-							>
-						</h3>
-						<p class="article-card-description">
-							The colours, typography, photo layouts and shared
-							navigation behind my personal site, with room for
-							each project to have its own character.
-						</p>
-						<p class="article-card-date">
-							updated on 16 October 2026
-						</p>
-					</div>
-				</article>
-
-				<article
-					class="article-card site-pressable size-2x2"
-					data-url="/articles/tnbyy-my-first-camphike">
-					<div class="article-card-image">
-						<img
-							src="/resources/optimized/articles/tnbyy-my-first-camphike/silhouette-jpg-1920.webp"
-							alt="my silhouette at the peak"
-							loading="lazy"
-							decoding="async"
-							width="1920"
-							height="1080"
-							srcset="
-								/resources/optimized/articles/tnbyy-my-first-camphike/silhouette-jpg-640.webp   640w,
-								/resources/optimized/articles/tnbyy-my-first-camphike/silhouette-jpg-1280.webp 1280w,
-								/resources/optimized/articles/tnbyy-my-first-camphike/silhouette-jpg-1920.webp 1920w
-							"
-							sizes="(max-width: 639px) calc(100vw - 3rem), (max-width: 1023px) calc(100vw - 4rem), 720px" />
-					</div>
-					<div class="article-card-content">
-						<h3 class="article-card-title">
-							<a href="/articles/tnbyy-my-first-camphike"
-								>TNBYY (Tok Nenek – Bubu – Yong Yap) - My First
-								Camphike</a
-							>
-						</h3>
-						<p class="article-card-description">
-							A beginner's 3D2N camphike through Tok Nenek, Bubu
-							and Yong Yap—nerves, 15kg training, unfiltered river
-							water, and the jungle that felt like home.
-						</p>
-						<p class="article-card-date">
-							written on 11 September 2025
-						</p>
-					</div>
-				</article>
-
-				<article
-					class="article-card site-pressable size-2x2"
-					data-url="/articles/rethinking-relationship-between-human-and-nature">
-					<div class="article-card-image object-fit">
-						<img
-							src="/resources/optimized/articles/rethinking-relationship-between-human-and-nature/trees-leaves-jpeg-1920.webp"
-							alt="crown shyness"
-							loading="lazy"
-							style="object-position: center 80%"
-							decoding="async"
-							width="1440"
-							height="1920"
-							srcset="
-								/resources/optimized/articles/rethinking-relationship-between-human-and-nature/trees-leaves-jpeg-640.webp   480w,
-								/resources/optimized/articles/rethinking-relationship-between-human-and-nature/trees-leaves-jpeg-1280.webp  960w,
-								/resources/optimized/articles/rethinking-relationship-between-human-and-nature/trees-leaves-jpeg-1920.webp 1440w
-							"
-							sizes="(max-width: 639px) calc(100vw - 3rem), (max-width: 1023px) calc(100vw - 4rem), 720px" />
-					</div>
-					<div class="article-card-content">
-						<h3 class="article-card-title">
-							<a
-								href="/articles/rethinking-relationship-between-human-and-nature"
-								>Rethinking the Relationship Between Human and
-								Nature</a
-							>
-						</h3>
-						<p class="article-card-description">
-							Jungle trekking makes me question the relationship
-							between human and nature.
-						</p>
-						<p class="article-card-date">written on 1 June 2025</p>
-					</div>
-				</article>
-
-				<article
-					class="article-card site-pressable size-2x2"
-					data-url="/articles/about-writing">
-					<div class="article-card-image">
-						<img
-							src="https://images.unsplash.com/photo-1455390582262-044cdead277a?w=800&h=500&fit=crop"
-							alt="Writing"
-							loading="lazy"
-							decoding="async"
-							width="800"
-							height="500" />
-						<span class="image-credit"
-							>Photo by
-							<a
-								href="https://unsplash.com/@aaronburden"
-								target="_blank"
-								rel="noopener"
-								>Aaron Burden</a
-							></span
-						>
-					</div>
-					<div class="article-card-content">
-						<h3 class="article-card-title">
-							<a href="/articles/about-writing">About Writing</a>
-						</h3>
-						<p class="article-card-description">
-							A reflection on my journey with writing and
-							embracing imperfection.
-						</p>
-						<p class="article-card-date">written on 20 May 2025</p>
-					</div>
-				</article>
-
-				<article
-					class="article-card site-pressable size-2x2"
-					data-url="/articles/making-things-look-easy-is-hard">
-					<div class="article-card-image">
-						<img
-							src="https://images.unsplash.com/photo-1484480974693-6ca0a78fb36b?w=800&h=500&fit=crop"
-							alt="Minimalist design"
-							loading="lazy"
-							decoding="async"
-							width="800"
-							height="500" />
-						<span class="image-credit"
-							>Photo by
-							<a
-								href="https://unsplash.com/@glenncarstenspeters"
-								target="_blank"
-								rel="noopener"
-								>Glenn Carstens-Peters</a
-							></span
-						>
-					</div>
-					<div class="article-card-content">
-						<h3 class="article-card-title">
-							<a href="/articles/making-things-look-easy-is-hard"
-								>Making Things Look Easy is Hard</a
-							>
-						</h3>
-						<p class="article-card-description">
-							In this article, I share my view on why making
-							things look easy is hard.
-						</p>
-						<p class="article-card-date">
-							written on 19 December 2021
-						</p>
-					</div>
-				</article>
-
-				<article
-					class="article-card site-pressable size-2x2"
-					data-url="/articles/alter-ego">
-					<div class="article-card-image">
-						<img
-							src="https://images.unsplash.com/photo-1550745165-9bc0b252726f?w=800&h=500&fit=crop"
-							alt="Digital identity"
-							loading="lazy"
-							decoding="async"
-							width="800"
-							height="500" />
-						<span class="image-credit"
-							>Photo by
-							<a
-								href="https://unsplash.com/@lorenzoherrera"
-								target="_blank"
-								rel="noopener"
-								>Lorenzo Herrera</a
-							></span
-						>
-					</div>
-					<div class="article-card-content">
-						<h3 class="article-card-title">
-							<a href="/articles/alter-ego"
-								>Alter Ego: Are we lost in our digital
-								selves?</a
-							>
-						</h3>
-						<p class="article-card-description">
-							In this article, I share my view on our alter ego.
-						</p>
-						<p class="article-card-date">
-							written on 22 November 2021
-						</p>
-					</div>
-				</article>
-
-				<article
-					class="article-card site-pressable size-2x2"
-					data-url="/articles/my-learning-environment">
-					<div class="article-card-image">
-						<img
-							src="https://images.unsplash.com/photo-1456513080510-7bf3a84b82f8?w=800&h=500&fit=crop"
-							alt="Learning and studying"
-							loading="lazy"
-							decoding="async"
-							width="800"
-							height="500" />
-						<span class="image-credit"
-							>Photo by
-							<a
-								href="https://unsplash.com/@tamarcusbrown"
-								target="_blank"
-								rel="noopener"
-								>Tamarcus Brown</a
-							></span
-						>
-					</div>
-					<div class="article-card-content">
-						<h3 class="article-card-title">
-							<a href="/articles/my-learning-environment"
-								>My Learning Environment</a
-							>
-						</h3>
-						<p class="article-card-description">
-							A sharing of how I maintain my motivation to keep
-							learning.
-						</p>
-						<p class="article-card-date">
-							written on 5 November 2021
-						</p>
-					</div>
-				</article>
-
-				<article
-					class="article-card site-pressable size-2x2"
-					data-url="/articles/metaverse-the-next-big-thing-or-a-gimmick">
-					<div class="article-card-image">
-						<img
-							src="https://images.unsplash.com/photo-1617802690992-15d93263d3a9?w=800&h=500&fit=crop"
-							alt="Virtual reality"
-							loading="lazy"
-							decoding="async"
-							width="800"
-							height="500" />
-						<span class="image-credit"
-							>Photo by
-							<a
-								href="https://unsplash.com/@viniciusamano"
-								target="_blank"
-								rel="noopener"
-								>Vinicius "amnx" Amano</a
-							></span
-						>
-					</div>
-					<div class="article-card-content">
-						<h3 class="article-card-title">
-							<a
-								href="/articles/metaverse-the-next-big-thing-or-a-gimmick"
-								>Metaverse: The Next Big Thing or a Gimmick</a
-							>
-						</h3>
-						<p class="article-card-description">
-							In this article, I share my view on Metaverse.
-						</p>
-						<p class="article-card-date">
-							written on 3 November 2021
-						</p>
-					</div>
-				</article>
-
-				<article
-					class="article-card site-pressable size-2x2"
-					data-url="/articles/dear-privacy">
-					<div class="article-card-image">
-						<img
-							src="https://images.unsplash.com/photo-1563986768609-322da13575f3?w=800&h=500&fit=crop"
-							alt="Privacy and security"
-							loading="lazy"
-							decoding="async"
-							width="800"
-							height="500" />
-						<span class="image-credit"
-							>Photo by
-							<a
-								href="https://unsplash.com/@markusspiske"
-								target="_blank"
-								rel="noopener"
-								>Markus Spiske</a
-							></span
-						>
-					</div>
-					<div class="article-card-content">
-						<h3 class="article-card-title">
-							<a href="/articles/dear-privacy">Dear Privacy</a>
-						</h3>
-						<p class="article-card-description">
-							In this article, I share my view on privacy.
-						</p>
-						<p class="article-card-date">
-							written on 11 October 2021
-						</p>
-					</div>
-				</article>
-
-				<article
-					class="article-card site-pressable size-2x2"
-					data-url="/articles/the-art-of-writing">
-					<div class="article-card-image">
-						<img
-							src="https://images.unsplash.com/photo-1471107340929-a87cd0f5b5f3?w=800&h=500&fit=crop"
-							alt="Art of writing"
-							loading="lazy"
-							decoding="async"
-							width="800"
-							height="500" />
-						<span class="image-credit"
-							>Photo by
-							<a
-								href="https://unsplash.com/@aaronburden"
-								target="_blank"
-								rel="noopener"
-								>Aaron Burden</a
-							></span
-						>
-					</div>
-					<div class="article-card-content">
-						<h3 class="article-card-title">
-							<a href="/articles/the-art-of-writing"
-								>The Art of Writing</a
-							>
-						</h3>
-						<p class="article-card-description">
-							In this article, I share the reasons why I insist on
-							writing.
-						</p>
-						<p class="article-card-date">written on 7 July 2021</p>
-					</div>
-				</article>
-
-				<article
-					class="article-card site-pressable size-2x2"
-					data-url="/articles/how-to-be-indistractable">
-					<div class="article-card-image">
-						<img
-							src="https://images.unsplash.com/photo-1499750310107-5fef28a66643?w=800&h=500&fit=crop"
-							alt="Focus and concentration"
-							loading="lazy"
-							decoding="async"
-							width="800"
-							height="500" />
-						<span class="image-credit"
-							>Photo by
-							<a
-								href="https://unsplash.com/@andrewtneel"
-								target="_blank"
-								rel="noopener"
-								>Andrew Neel</a
-							></span
-						>
-					</div>
-					<div class="article-card-content">
-						<h3 class="article-card-title">
-							<a href="/articles/how-to-be-indistractable"
-								>How to Be Indistractable</a
-							>
-						</h3>
-						<p class="article-card-description">
-							In this article, I share my view on being
-							indistractable.
-						</p>
-						<p class="article-card-date">written on 23 June 2021</p>
-					</div>
-				</article>
-
-				<article
-					class="article-card site-pressable size-2x2"
-					data-url="/articles/my-first-article">
-					<div class="article-card-image">
-						<img
-							src="https://images.unsplash.com/photo-1486312338219-ce68d2c6f44d?w=800&h=500&fit=crop"
-							alt="First steps"
-							loading="lazy"
-							decoding="async"
-							width="800"
-							height="500" />
-						<span class="image-credit"
-							>Photo by
-							<a
-								href="https://unsplash.com/@glenncarstenspeters"
-								target="_blank"
-								rel="noopener"
-								>Glenn Carstens-Peters</a
-							></span
-						>
-					</div>
-					<div class="article-card-content">
-						<h3 class="article-card-title">
-							<a href="/articles/my-first-article"
-								>My First Article</a
-							>
-						</h3>
-						<p class="article-card-description">
-							In this article, I share my view on our alter ego.
-						</p>
-						<p class="article-card-date">
-							written on 27 March 2021
-						</p>
-					</div>
-				</article>
+			<div class="years">
+				<section class="year" aria-labelledby="y2027">
+					<h2 id="y2027">2027</h2>
+					<ol>
+						<li class="stop"><i class="dot" aria-hidden="true"></i><a class="row" href="/articles/my-website-style-guide"><time datetime="2027-01-02">Updated 2 Jan</time><span class="words"><span class="title">My Website Style Guide</span><span class="line">The colours, typography and photo layouts behind this site.</span></span></a></li>
+					</ol>
+				</section>
+				<section class="year" aria-labelledby="y2026">
+					<h2 id="y2026">2026</h2>
+					<ol>
+						<li class="stop"><i class="dot" aria-hidden="true"></i><a class="row" href="/articles/muscle-tension-dysphonia"><time datetime="2026-12-09">9 Dec</time><span class="words"><span class="title">Muscle Tension Dysphonia</span><span class="line">How it took my voice as a tuition teacher, and what brought it back.</span></span></a></li>
+						<li class="stop"><i class="dot" aria-hidden="true"></i><a class="row" href="/articles/rpe-in-running"><time datetime="2026-10-16">16 Oct</time><span class="words"><span class="title">RPE in Running: What Pace and Heart Rate Don’t Tell You</span><span class="line">How I use perceived exertion to keep easy runs easy.</span></span></a></li>
+						<li class="stop has-photo"><i class="dot" aria-hidden="true"></i><a class="row" href="/articles/mount-kinabalu"><time datetime="2026-04-12">12 Apr</time><span class="words"><span class="title">Mount Kinabalu, <span class="together">30-31 March 2026</span></span><span class="line">“Mount Kinabalu is probably just another ordinary hike.” Well, I was wrong.</span></span><span class="photo"><img src="/resources/optimized/articles/mount-kinabalu/peak-sunrise-landscape-jpeg-640.webp" srcset="/resources/optimized/articles/mount-kinabalu/peak-sunrise-landscape-jpeg-640.webp 640w, /resources/optimized/articles/mount-kinabalu/peak-sunrise-landscape-jpeg-1280.webp 1280w, /resources/optimized/articles/mount-kinabalu/peak-sunrise-landscape-jpeg-1920.webp 1920w" sizes="(min-width: 48rem) 15rem, 5.5rem" width="640" height="360" alt="Sunrise from the peak of Mount Kinabalu" loading="lazy" decoding="async"></span></a></li>
+					</ol>
+				</section>
+				<section class="year" aria-labelledby="y2025">
+					<h2 id="y2025">2025</h2>
+					<ol>
+						<li class="stop has-photo"><i class="dot" aria-hidden="true"></i><a class="row" href="/articles/tnbyy-my-first-camphike"><time datetime="2025-09-11">11 Sep</time><span class="words"><span class="title">TNBYY: My First Camphike</span><span class="line">Nerves, 15kg training, unfiltered river water, and the jungle that felt like home.</span></span><span class="photo"><img src="/resources/optimized/articles/tnbyy-my-first-camphike/silhouette-jpg-640.webp" srcset="/resources/optimized/articles/tnbyy-my-first-camphike/silhouette-jpg-640.webp 640w, /resources/optimized/articles/tnbyy-my-first-camphike/silhouette-jpg-1280.webp 1280w, /resources/optimized/articles/tnbyy-my-first-camphike/silhouette-jpg-1920.webp 1920w" sizes="(min-width: 48rem) 15rem, 5.5rem" width="640" height="360" alt="My silhouette at the peak of Mount Tok Nenek" loading="lazy" decoding="async"></span></a></li>
+						<li class="stop has-photo"><i class="dot" aria-hidden="true"></i><a class="row" href="/articles/rethinking-relationship-between-human-and-nature"><time datetime="2025-06-01">1 Jun</time><span class="words"><span class="title">Rethinking the Relationship Between Human and Nature</span><span class="line">Jungle trekking makes me question the relationship between human and nature.</span></span><span class="photo"><img src="/resources/optimized/articles/rethinking-relationship-between-human-and-nature/trees-leaves-jpeg-640.webp" srcset="/resources/optimized/articles/rethinking-relationship-between-human-and-nature/trees-leaves-jpeg-640.webp 480w, /resources/optimized/articles/rethinking-relationship-between-human-and-nature/trees-leaves-jpeg-1280.webp 960w, /resources/optimized/articles/rethinking-relationship-between-human-and-nature/trees-leaves-jpeg-1920.webp 1440w" sizes="(min-width: 48rem) 15rem, 5.5rem" width="480" height="640" alt="Treetops in silhouette against a clear blue sky" loading="lazy" decoding="async"></span></a></li>
+						<li class="stop"><i class="dot" aria-hidden="true"></i><a class="row" href="/articles/about-writing"><time datetime="2025-05-20">20 May</time><span class="words"><span class="title">About Writing</span><span class="line">Why I stopped being embarrassed about my writing.</span></span></a></li>
+					</ol>
+				</section>
+				<section class="year" aria-labelledby="y2021">
+					<h2 id="y2021">2021</h2>
+					<ol>
+						<li class="stop"><i class="dot" aria-hidden="true"></i><a class="row" href="/articles/making-things-look-easy-is-hard"><time datetime="2021-12-19">19 Dec</time><span class="words"><span class="title">Making Things Look Easy is Hard</span><span class="line">Why it takes years of practice, and why the craft behind it deserves respect.</span></span></a></li>
+						<li class="stop"><i class="dot" aria-hidden="true"></i><a class="row" href="/articles/alter-ego"><time datetime="2021-11-22">22 Nov</time><span class="words"><span class="title">Alter Ego: Are we lost in our digital selves?</span><span class="line">How our online alter egos pull us away from the people beside us.</span></span></a></li>
+						<li class="stop"><i class="dot" aria-hidden="true"></i><a class="row" href="/articles/my-learning-environment"><time datetime="2021-11-05">5 Nov</time><span class="words"><span class="title">My Learning Environment</span><span class="line">The laptop, course and setup I used while learning to code.</span></span></a></li>
+						<li class="stop"><i class="dot" aria-hidden="true"></i><a class="row" href="/articles/metaverse-the-next-big-thing-or-a-gimmick"><time datetime="2021-11-03">3 Nov</time><span class="words"><span class="title">Metaverse: The Next Big Thing or a Gimmick</span><span class="line">Why big tech is betting on it, and what it means for the next generation.</span></span></a></li>
+						<li class="stop"><i class="dot" aria-hidden="true"></i><a class="row" href="/articles/dear-privacy"><time datetime="2021-10-11">11 Oct</time><span class="words"><span class="title">Dear Privacy</span><span class="line">What Google Analytics collects about visitors, and why I don’t use it here.</span></span></a></li>
+						<li class="stop"><i class="dot" aria-hidden="true"></i><a class="row" href="/articles/the-art-of-writing"><time datetime="2021-07-07">7 Jul</time><span class="words"><span class="title">The Art of Writing</span><span class="line">Why I keep writing.</span></span></a></li>
+						<li class="stop"><i class="dot" aria-hidden="true"></i><a class="row" href="/articles/how-to-be-indistractable"><time datetime="2021-06-23">23 Jun</time><span class="words"><span class="title">How to Be Indistractable</span><span class="line">Build focus in small steps, and delay rewards until the work is done.</span></span></a></li>
+						<li class="stop"><i class="dot" aria-hidden="true"></i><a class="row" href="/articles/my-first-article"><time datetime="2021-03-27">27 Mar</time><span class="words"><span class="title">My First Article</span><span class="line">On how our education system trains children to obey.</span></span></a></li>
+					</ol>
+				</section>
 			</div>
 		</main>
-
-		<!-- Footer will be inserted by footer.js -->
-		<script src="./articles/articles.js"></script>
+		<footer class="foot">
+			<nav aria-label="Footer">
+				<a href="/">Home</a>
+				<a href="/articles" aria-current="page">Articles</a>
+				<a href="/projects">Projects</a>
+				<a href="/playground">Playground</a>
+			</nav>
+			<nav aria-label="Elsewhere">
+				<a href="https://github.com/terrancehah">GitHub</a>
+				<a href="https://linkedin.com/in/terrancehah/">LinkedIn</a>
+				<a href="https://x.com/terrance_hah">X</a>
+				<a href="https://instagram.com/terrancehah/">Instagram</a>
+				<a href="https://facebook.com/terrancehah/">Facebook</a>
+			</nav>
+		</footer>
+		<script src="/js/site-lists.js"></script>
 	</body>
 </html>

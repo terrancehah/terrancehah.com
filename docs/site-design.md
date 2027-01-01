@@ -13,9 +13,10 @@ their own design systems and are out of scope here.
 The audience is unrestricted — anyone can visit. The site's character is
 typography- and photography-led: a quiet editorial layout in navy and paper
 tones where photos and handwriting accents carry the personality. The home page
-is different and has [its own section](#home-page). The rest of this
+is different and has [its own section](#home-page), and so are Articles,
+Projects and Playground ([List pages](#list-pages)). The rest of this
 document covers the shared header, footer, type scale, motion, image
-pipeline, and the 24 pages that load `js/footer.js`. It does not cover
+pipeline, and the 23 pages that load `js/footer.js`. It does not cover
 Pacey, Biwa, `.archive/` pages, or self-contained playground experiments,
 which keep their own chrome. OneCraft's look is described in
 [`onecraft-design.md`](onecraft-design.md).
@@ -25,22 +26,24 @@ which keep their own chrome. OneCraft's look is described in
 | System                           | Lives in                                                                      | Consumers                                            |
 | -------------------------------- | ----------------------------------------------------------------------------- | ---------------------------------------------------- |
 | Type scale (tokens only)         | `styles/site-typography.css`                                                  | imported by nav/footer/page sheets + linked in heads |
-| Header layout                    | `styles/site-header.css`                                                      | 24 pages, semantic `.site-header` markup             |
+| Header layout                    | `styles/site-header.css`                                                      | 23 pages, semantic `.site-header` markup             |
 | Navigation                       | `styles/site-navigation.css`                                                  | via `site-header.css`                                |
-| Footer + back-to-top             | `js/footer.js`, `styles/site-footer.css`                                      | injected on the 24 footer.js pages                   |
+| Footer + back-to-top             | `js/footer.js`, `styles/site-footer.css`                                      | injected on the 23 footer.js pages                   |
 | Motion (press, page transitions) | `styles/site-motion.css`                                                      | via `site-header.css`                                |
 | Reading progress                 | `js/article-reading.js`, `styles/site-reading-progress.css`                   | 14 article pages + `[data-reading-progress]` opt-ins |
 | Image viewer                     | `js/site-image-viewer.js`, `styles/site-image-viewer.css`                     | 2 photo articles + the syllabus page                 |
-| Listing styles                   | `articles/articles.css`, `projects/projects.css`, `playground/playground.css` | index + listing pages                                |
+| Articles, Projects, Playground   | `styles/site-lists.css`, `js/site-lists.js`                                   | the three list pages (see List pages)                |
+| Article pages                    | `articles/articles.css`                                                       | every article, and the old Articles page             |
+| Old list pages                   | `projects/projects.css` and `.js`, `playground/playground.css` and `.js`      | `legacy/*.html`, not published                       |
 | Syllabus planner landing         | `projects/teaching-syllabus-template/teaching-syllabus-template.css`          | `/projects/teaching-syllabus-template`               |
 | Home page                        | `styles/home/`, `js/home/`, `resources/home/`                                 | `index.html` (see Home page)                         |
 | Old home page                    | `styles/homepage.css`                                                         | `legacy/home/index.html`, `zh/index.html` (both off) |
-| Image pipeline                   | `scripts/optimize-site-images.py`, `resources/optimized/` + `manifest.json`   | markup on the 24 pages                               |
+| Image pipeline                   | `scripts/optimize-site-images.py`, `resources/optimized/` + `manifest.json`   | markup on the 23 pages                               |
 | Public showcase                  | `articles/my-website-style-guide.html` + `articles/website-style-guide.css`   | linked from the articles page                        |
 
 ## Head loading
 
-Each of the 24 pages links the same five shared sheets directly, in this
+Each of the 23 pages links the same five shared sheets directly, in this
 order (parallel download instead of an `@import` waterfall), then the
 page's own utility/legacy/page stylesheets in whatever order that page
 already used — a few legacy pages omit `styles/style.css` entirely and
@@ -113,7 +116,7 @@ rather than naming faces locally.
 
 ## Header
 
-All 24 pages share one structure:
+All 23 pages share one structure:
 
 ```html
 <header class="site-header">
@@ -134,13 +137,8 @@ targets around 28px icons. At
 `max-width: 639px` the header's social links are hidden and `js/footer.js`
 shows copies in the footer, leaving a two-row phone header.
 
-Listing grids go single-column at `max-width: 639px`: article and project
-`size-*` card classes collapse to auto placement. Playground
-`.toy-card.size-*` classes still use fixed `span 2` tracks at ≤639px.
-
 Article running text is capped at 35rem (about 66 characters) while photos
-keep the wide column; phones use 1.25rem side padding. On listing cards the
-photo credit is a 44px target of its own.
+keep the wide column; phones use 1.25rem side padding.
 
 ## Footer + back-to-top
 
@@ -177,7 +175,7 @@ one transform write per rAF; updates triggered by passive scroll/resize,
 
 ## Motion
 
-`styles/site-motion.css` is shared by all 24 pages:
+`styles/site-motion.css` is shared by all 23 pages:
 
 - **Page transitions** — `@view-transition { navigation: auto }` inside
   `prefers-reduced-motion: no-preference`: cross-document same-origin
@@ -190,7 +188,7 @@ one transform write per rAF; updates triggered by passive scroll/resize,
 - **Touch press** — under `(hover: none), (pointer: coarse)`,
   `:is(article, a).site-pressable:active` scales to `0.985` over 120ms.
   The `:is()` element raises specificity above the pages' `.card:active`
-  rules. Every listing card/hero and old home page `.article-link` tile
+  rules. Every card on the old list pages and old home page
   carries `site-pressable`. Reduced motion zeroes both properties.
 - **Hover gating** — card lift/shadow/image-zoom rules in the four page
   sheets are wrapped in `(hover: hover) and (pointer: fine) and
@@ -202,7 +200,7 @@ one transform write per rAF; updates triggered by passive scroll/resize,
 
 ## Images
 
-Markup policy (all 24 pages): the first hero image on each root listing
+Markup policy (all 23 pages): the overview picture on the syllabus
 page is `loading="eager" fetchpriority="high" decoding="async"`; every
 other main-content photo is `loading="lazy" decoding="async"`. Header
 social icons and the `handwriting-crossout` ornament get optimized files
@@ -275,6 +273,8 @@ becomes navy 1s and 0s.
 - The coding stretch and the popup share one pinned scroll (`.code-run`,
   593vh, of which 50vh hold the finished project cards); Pacey waits underneath it
   (`.pacey.is-behind`). Change those lengths together.
+- The finished project cards pulse one after another (`cd-pulse`) while `home-coding.js` keeps
+  `.builds.is-ready` on: all four built, popup not up yet. Pointing at or focusing a card stops it.
 - The opening is 850vh: `HELLO`, `FLIGHT` and `STAND` in `home-opening.js`, then the map.
   A longer `.passage` needs a larger `HELLO` and a taller `.opening`.
 - The menu is at the very top and in the footer only, never over a section further down.
@@ -310,6 +310,32 @@ becomes navy 1s and 0s.
 - Without WebGL 2 the mountains are drawn on a 2D canvas, which is slower.
 - Chinese is off for this page. Its stored translations belong to the old page.
 
+## List pages
+
+`articles.html`, `projects.html` and `playground.html` have the home page's look since
+2 January 2027, and share one sheet and one script. They do not use the shared header,
+footer or type scale: the plain text menu and footer are written in each page.
+
+- **Trail:** `js/site-lists.js` measures the heading and every `.dot`, draws one line
+  through them, and grows it with the scroll. It never moves the page. With reduced motion
+  the whole line is there from the start.
+- **A stop** is one `.stop` with one `.dot` and one `<time>`, newest first.
+- **Articles:** the latest one has a big photo, the rest are `.row`s under their year. Only
+  articles with Terrance's own photos have a picture. The dates are this page's own; three
+  2021 articles show another date inside.
+- **Projects:** `class="navy"` on the body. Pacey leads with its hand-drawn chart
+  (`resources/projects/pacey-chart-*.webp`, a picture of the home page's card), then one
+  button-like card each, with icons from the same family as the home page's coding cards.
+- **Playground:** OneCraft leads, then real screenshots (`resources/playground/`), then the
+  old AR tests. Keep their photo links: a test needs that photo on a second screen.
+- Retake a screenshot when its tool changes its look. The pictures are not in the image
+  manifest.
+- To add an article, project or experiment, add a stop in date order; a new article also
+  goes in `feed.xml`, `sitemap.xml` and `llms.txt`.
+
+The old pages are in `legacy/articles.html`, `legacy/projects.html` and
+`legacy/playground.html`, not published.
+
 ## Verification
 
 These checks are static/offline — no server, no Lighthouse, no rendering
@@ -319,9 +345,10 @@ the address and a width: `node tests/home-scroll-browser.mjs http://localhost:30
 
 ```bash
 python3 tests/check-home-page.py          # home page files, links, photo sizes
+python3 tests/check-list-pages.py         # Articles, Projects, Playground
 python3 tests/check-site-images.py        # manifest integrity + markup refs
 python3 tests/check-site-loading.py       # eager/lazy policy + transitions CSS
-python3 tests/check-site-header.py        # shared header structure, 24 pages
+python3 tests/check-site-header.py        # shared header structure, 23 pages
 python3 tests/check-site-typography.py    # token usage + coverage
 python3 tests/check-article-reading.py    # progress-bar wiring + press classes
 node tests/article-reading.test.js        # progress math, mocked DOM

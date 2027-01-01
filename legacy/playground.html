@@ -1,0 +1,392 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<!-- Legacy: the Playground page until 2 January 2027, kept for reference. Not published. Its styles and script are in /playground/playground.css and .js. -->
+		<meta name="robots" content="noindex" />
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta
+			name="description"
+			content="Small interactive experiments by Terrance Hah — demos and toys built while learning." />
+		<!-- Fonts: one consolidated request listing only the weights the
+		     site uses. preconnect warms the gstatic origin so the font
+		     files start as soon as the CSS arrives. -->
+		<link rel="preconnect" href="https://fonts.googleapis.com" />
+		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+		<link
+			href="https://fonts.googleapis.com/css2?family=Baskervville:ital,wght@0,400;1,400&family=Caveat:wght@400;700&family=Lato:ital,wght@0,400;0,600;0,700;1,400&family=Raleway:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&display=swap"
+			rel="stylesheet" />
+		<link href="/styles/output.css" rel="stylesheet" />
+		<!-- Shared sheets linked directly so they download in parallel
+		     rather than queueing behind style.css's nested @imports.
+		     Order mirrors the old depth-first import order; the @imports
+		     stay in the sheets for pages that link them directly, and
+		     identical URLs are deduped by the browser. -->
+		<link href="/styles/site-typography.css" rel="stylesheet" />
+		<link href="/styles/site-footer.css" rel="stylesheet" />
+		<link href="/styles/site-navigation.css" rel="stylesheet" />
+		<link href="/styles/site-motion.css" rel="stylesheet" />
+		<link href="/styles/site-header.css" rel="stylesheet" />
+		<link href="/styles/style.css" type="text/css" rel="stylesheet" />
+		<link
+			href="/playground/playground.css"
+			type="text/css"
+			rel="stylesheet" />
+		<link
+			rel="icon"
+			href="/resources/icons/favicon-48.png"
+			type="image/png" />
+		<link rel="apple-touch-icon" href="/resources/icons/apple-touch-icon-180.png" />
+		<meta name="theme-color" content="#ffffff" />
+		<meta property="og:title" content="Playground | Terrance Hah" />
+		<meta
+			property="og:description"
+			content="Small interactive experiments by Terrance Hah — demos and toys built while learning." />
+		<meta
+			property="og:image"
+			content="https://terrancehah.com/resources/icons/TH-logo.png" />
+		<meta property="og:type" content="website" />
+		<!-- Preferred clean URL — Vercel cleanUrls serves this page extensionless. -->
+		<link rel="canonical" href="https://terrancehah.com/playground" />
+		<!-- zh-off: Chinese is off here, see docs/chinese-style-guide.md
+		<link rel="alternate" hreflang="en" href="https://terrancehah.com/playground" />
+		<link rel="alternate" hreflang="zh-Hans" href="https://terrancehah.com/zh/playground" />
+		<link rel="alternate" hreflang="x-default" href="https://terrancehah.com/playground" />
+		zh-off -->
+		<script src="/js/site-lang.js"></script>
+		<meta property="og:url" content="https://terrancehah.com/playground" />
+		<meta name="twitter:card" content="summary" />
+		<meta property="twitter:domain" content="terrancehah.com" />
+		<meta
+			property="twitter:url"
+			content="https://terrancehah.com/playground" />
+		<meta name="twitter:title" content="Playground | Terrance Hah" />
+		<meta
+			name="twitter:description"
+			content="Small interactive experiments by Terrance Hah — demos and toys built while learning." />
+		<meta
+			name="twitter:image"
+			content="https://terrancehah.com/resources/icons/TH-logo.png" />
+
+		<script src="/js/footer.js" defer></script>
+		<title>Playground | Terrance Hah</title>
+		<!-- Machine-readable description of this page. Only fields grounded in the visible content are serialised — no ratings, offers or invented dates. -->
+		<script type="application/ld+json">
+			{
+				"@context": "https://schema.org",
+				"@graph": [
+					{
+						"@type": "Person",
+						"@id": "https://terrancehah.com/#person",
+						"name": "Terrance Hah",
+						"url": "https://terrancehah.com/",
+						"description": "Runner, adventurer and self-taught programmer. Former tuition teacher who writes about running, hiking, learning and education, and builds Pacey, a marathon race-readiness companion.",
+						"knowsAbout": ["Running", "Marathon training", "Hiking", "Web development", "Education"],
+						"sameAs": ["https://github.com/terrancehah", "https://www.linkedin.com/in/terrancehah/", "https://x.com/terrance_hah", "https://instagram.com/terrancehah/", "https://facebook.com/terrancehah/"]
+					},
+					{
+						"@type": "WebSite",
+						"@id": "https://terrancehah.com/#website",
+						"url": "https://terrancehah.com/",
+						"name": "terrancehah.com",
+						"publisher": {
+							"@id": "https://terrancehah.com/#person"
+						}
+					},
+					{
+						"@type": "CollectionPage",
+						"@id": "https://terrancehah.com/playground#collectionpage",
+						"url": "https://terrancehah.com/playground",
+						"name": "Playground | Terrance Hah",
+						"description": "Small interactive experiments by Terrance Hah — demos and toys built while learning.",
+						"inLanguage": "en",
+						"isPartOf": {
+							"@id": "https://terrancehah.com/#website"
+						},
+						"author": {
+							"@id": "https://terrancehah.com/#person"
+						}
+					}
+				]
+			}
+		</script>
+	</head>
+
+	<body class="m-0 relative h-full bg-white overflow-x-hidden">
+		<header class="site-header">
+			<div class="site-header-inner">
+				<!-- Left: Logo & Title -->
+				<div class="site-header-brand">
+					<p class="site-header-title">Terrance's Playground</p>
+				</div>
+
+				<!-- Middle: Nav buttons -->
+				<nav class="site-nav">
+					<a href="/">Home</a>
+					<a href="/articles">Articles</a>
+					<a href="/projects">Projects</a>
+					<a href="/playground" aria-current="page">Playground</a>
+				</nav>
+
+				<!-- Right side: Social Icons -->
+				<div class="site-social-links">
+					<a
+						href="https://facebook.com/terrancehah/"
+						target="_blank"
+						class="site-social-link">
+						<img
+							src="/resources/optimized/icons/facebook-png-128.webp"
+							alt="facebook"
+							class="site-social-icon" />
+					</a>
+					<a
+						href="https://instagram.com/terrancehah/"
+						target="_blank"
+						class="site-social-link">
+						<img
+							src="/resources/optimized/icons/instagram-png-128.webp"
+							alt="instagram"
+							class="site-social-icon" />
+					</a>
+					<a
+						href="https://x.com/terrance_hah"
+						target="_blank"
+						class="site-social-link">
+						<img
+							src="/resources/optimized/icons/x-png-128.webp"
+							alt="x"
+							class="site-social-icon" />
+					</a>
+					<a
+						href="https://www.linkedin.com/in/terrancehah/"
+						target="_blank"
+						class="site-social-link">
+						<img
+							src="/resources/optimized/icons/linkedin-png-128.webp"
+							alt="linkedin"
+							class="site-social-icon" />
+					</a>
+					<a
+						href="https://github.com/terrancehah"
+						target="_blank"
+						class="site-social-link">
+						<img
+							src="/resources/optimized/icons/github-png-128.webp"
+							alt="github"
+							class="site-social-icon" />
+					</a>
+					<!-- zh-off
+					<a
+						href="/zh/playground"
+						class="site-lang-switch"
+						hreflang="zh-Hans"
+						lang="zh-Hans"
+						data-site-lang="zh"
+						>中文</a
+					>
+					zh-off -->
+				</div>
+			</div>
+		</header>
+
+		<main class="w-full toys-list-container">
+			<!-- Page heading — the hero below is the featured toy, not the page title -->
+			<h1 class="font-lato font-bold text-3xl sm:text-4xl text-[#1d3557]">
+				Playground
+			</h1>
+			<!-- Hero Card - Latest Playground Item -->
+			<article class="toy-hero site-pressable toy-hero-onecraft" data-url="/playground/onecraft">
+				<div class="toy-hero-image">
+					<img
+						src="/resources/optimized/playground/onecraft-forge-hall-jpg-1920.webp"
+						alt="OneCraft's forge hall: the bear-hooded smith brings his hammer down on the anvil in a burst of sparks, racks of forged weapons behind him"
+						loading="eager"
+						fetchpriority="high"
+						decoding="async"
+						width="1920"
+						height="960"
+						srcset="/resources/optimized/playground/onecraft-forge-hall-jpg-640.webp 640w, /resources/optimized/playground/onecraft-forge-hall-jpg-1280.webp 1280w, /resources/optimized/playground/onecraft-forge-hall-jpg-1920.webp 1920w"
+						sizes="(max-width: 1536px) 100vw, 1536px" />
+					<div class="toy-hero-overlay"></div>
+				</div>
+				<div class="toy-hero-content">
+					<span class="toy-badge">Latest</span>
+					<h2 class="toy-hero-title">
+						<a href="/playground/onecraft">OneCraft</a>
+					</h2>
+					<p class="toy-hero-description">
+						Draw a weapon in one stroke and the smith forges it in 3D.
+						Quench it for a power, take a blessing, then send it into the
+						arena against a challenger whose weapon stays sealed until the duel.
+					</p>
+					<p class="toy-hero-date">created on <time datetime="2026-12-14">14 December 2026</time></p>
+				</div>
+			</article>
+
+			<!-- Grid Container for Remaining Playground Items -->
+			<div class="toys-grid">
+				<article
+					class="toy-card site-pressable size-2x2"
+					data-url="/playground/edtech-knowledge-canvas">
+					<div class="toy-card-image">
+						<img
+							src="https://images.unsplash.com/photo-1488998427799-e3362cec87c3?auto=format&amp;fit=crop&amp;w=1200&amp;h=600&amp;q=82"
+							alt="Open notebook and laptop on a desk"
+							loading="lazy"
+							decoding="async"
+							width="1200"
+							height="600" />
+						<span class="image-credit">Photo by
+							<a href="https://unsplash.com/photos/an-open-empty-notebook-on-a-white-desk-next-to-an-iphone-and-a-macbook-pUAM5hPaCRI" target="_blank" rel="noopener">JESHOOTS.COM</a>
+						</span>
+					</div>
+					<div class="toy-card-content">
+						<h3 class="toy-card-title">
+							<a href="/playground/edtech-knowledge-canvas">EdTech Knowledge Canvas</a>
+						</h3>
+						<p class="toy-card-description">
+							Explore the teaching cycle from design to feedback on an interactive canvas.
+							Follow connected notes and see how the ideas apply in a classroom.
+						</p>
+						<p class="toy-card-date">created on <time datetime="2026-11-25">25 November 2026</time></p>
+					</div>
+				</article>
+
+				<article
+					class="toy-card site-pressable size-2x2"
+					data-url="/playground/philosophy-sphere">
+					<div class="toy-card-image">
+						<img
+							src="https://images.unsplash.com/photo-1451187580459-43490279c0fa?w=1200&h=600&fit=crop"
+							alt="Philosophy Sphere"
+							loading="lazy"
+							decoding="async"
+							width="1200"
+							height="600" />
+						<span class="image-credit"
+							>Photo by
+							<a
+								href="https://unsplash.com/@nasa"
+								target="_blank"
+								rel="noopener"
+								>NASA</a
+							></span
+						>
+					</div>
+					<div class="toy-card-content">
+						<h3 class="toy-card-title">
+							<a href="/playground/philosophy-sphere">Philosophy Sphere - Interactive Ideology Explorer</a>
+						</h3>
+						<p class="toy-card-description">
+							Explore connections between philosophical schools and
+							concepts in an interactive 2D graph. Select a node to
+							read about it and see its connections.
+						</p>
+						<p class="toy-card-date">created on 20 October 2025</p>
+					</div>
+				</article>
+
+				<article
+					class="toy-card site-pressable size-2x2"
+					data-url="/playground/ar-model-test">
+					<div class="toy-card-image">
+						<img
+							src="/resources/ar/myvi-purple.jpg"
+							alt="Myvi with Marker Test"
+							loading="lazy"
+							decoding="async"
+							width="1024"
+							height="768" />
+					</div>
+					<div class="toy-card-content">
+						<h3 class="toy-card-title">Myvi with Marker Test</h3>
+						<p class="toy-card-description">
+							This is the testing page for my updated Myvi AR.
+							Visit the
+							<a
+								target="_blank"
+								href="/resources/ar/myvi-qr.png"
+								class="toy-inline-link"
+								>Myvi Photo</a
+							>
+							on another device to access the photo needed to run
+							the AR Test.
+						</p>
+						<p class="toy-card-date">written on 16 July 2023</p>
+					</div>
+				</article>
+
+				<article
+					class="toy-card site-pressable size-2x2"
+					data-url="/playground/car-ar-test">
+					<div class="toy-card-image">
+						<img
+							src="/resources/ar/myvi-purple.jpg"
+							alt="Myvi Test"
+							loading="lazy"
+							decoding="async"
+							width="1024"
+							height="768" />
+					</div>
+					<div class="toy-card-content">
+						<h3 class="toy-card-title">Myvi Test</h3>
+						<p class="toy-card-description">
+							This is the testing page for my Myvi AR. Visit the
+							<a
+								target="_blank"
+								href="/resources/ar/myvi-purple.jpg"
+								class="toy-inline-link"
+								>Myvi Photo</a
+							>
+							on another device to access the photo needed to run
+							the AR Test.
+						</p>
+						<p class="toy-card-date">written on 11 October 2021</p>
+					</div>
+				</article>
+
+				<article
+					class="toy-card site-pressable size-2x2"
+					data-url="/playground/dino-ar-test">
+					<div class="toy-card-image">
+						<img
+							src="https://images.unsplash.com/photo-1647962309326-b77f9732860e?w=800&h=500&fit=crop"
+							alt="T-Rex skeleton towering inside a museum hall"
+							loading="lazy"
+							decoding="async"
+							width="800"
+							height="500" />
+						<span class="image-credit"
+							>Photo by
+							<a
+								href="https://unsplash.com/@willianjusten"
+								target="_blank"
+								rel="noopener"
+								>Willian Justen de Vasconcellos</a
+							></span
+						>
+					</div>
+					<div class="toy-card-content">
+						<h3 class="toy-card-title">T-Rex Test</h3>
+						<p class="toy-card-description">
+							This is the playground for testing AR features.
+							Visit the
+							<a
+								target="_blank"
+								href="https://raw.githubusercontent.com/AR-js-org/AR.js/master/aframe/examples/image-tracking/nft/trex-image-big.jpeg"
+								class="toy-inline-link"
+								>T-Rex Photo</a
+							>
+							on another device to access the photo needed to run
+							the AR Test.
+						</p>
+						<p class="toy-card-date">written on 7 June 2021</p>
+					</div>
+				</article>
+			</div>
+		</main>
+
+		<!-- Footer will be inserted by footer.js -->
+		<script src="/playground/playground.js"></script>
+	</body>
+</html>

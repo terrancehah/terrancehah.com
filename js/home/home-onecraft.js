@@ -951,14 +951,14 @@
 	};
 
 	function paintWordsLive(p) {
-		// each caption is stamped into its own place and stays; the newest is red and largest
+		// the slogan: each part is stamped into its own place and stays; the newest is red
 		const now = MARKS.filter(m => p >= m).length - 1;
 		caps.forEach((cap, i) => {
 			const from = MARKS[i];
 			const k = ramp(p, from, from + 0.014);
-			const scale = lerp(1.6, 1, k * k) * (i === now ? 1 : 0.86);
+			const scale = lerp(1.6, 1, k * k);
 			const burst = ramp(p, from, from + 0.006) * (1 - ramp(p, from + 0.018, from + 0.034));
-			put(cap, p >= from ? Math.min(1, 0.25 + k * 3) : 0, 'scale(' + scale.toFixed(3) + ') rotate(' + [-3, 2, -2, 3][i] + 'deg)');
+			put(cap, p >= from ? Math.min(1, 0.25 + k * 3) : 0, 'scale(' + scale.toFixed(3) + ')');
 			cap.classList.toggle('oc-now', i === now);
 			cap.style.setProperty('--oc-burst', burst.toFixed(3));
 		});
@@ -1041,9 +1041,6 @@
 		g.drawImage(canvas, content.x, content.y, content.w, content.h);
 		caps.forEach((cap, i) => {
 			const span = cap.querySelector('span');
-			const r = box(span);
-			plate(r.x + 4, r.y + 4, r.w, r.h, 9, INK);
-			plate(r.x, r.y, r.w, r.h, 9, SHEET, 3);
 			words(span, span.textContent, i === caps.length - 1 ? RED : INK);
 		});
 		paintWeapons(g, base);

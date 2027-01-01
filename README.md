@@ -54,6 +54,12 @@ This site is built with:
 
 ## Design and UI
 
+The home page, redesigned in January 2027, is one long scroll along a single
+orange trail: from Kuala Lumpur up Mount Kinabalu, through the TNBYY camphike,
+into edtech, coding, OneCraft and Pacey. The old one is kept in `legacy/home/`.
+Articles, Projects and Playground follow the same trail; their old versions are in
+`legacy/` too.
+
 The site's design context lives in [`.impeccable.md`](./.impeccable.md),
 the implementation map in [`docs/site-design.md`](./docs/site-design.md),
 and there's a public visual guide at
@@ -117,4 +123,4 @@ If you're reading this, thank you for being part of the journey.
 
 ---
 
-**Last updated: December 2026**
+**Last updated: January 2027**

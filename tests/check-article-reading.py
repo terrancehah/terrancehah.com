@@ -89,9 +89,9 @@ if re.search(r"\.article-reading-progress(-fill)?\s*\{", arts):
     FAILS.append("articles.css still defines the progress rules itself")
 
 # --- pressable markup + shared motion sheet --------------------------------
-for path, names in (("articles.html", ("article-hero", "article-card")),
-                    ("projects.html", ("project-hero", "project-card")),
-                    ("playground.html", ("toy-hero", "toy-card"))):
+for path, names in (("legacy/articles.html", ("article-hero", "article-card")),
+                    ("legacy/projects.html", ("project-hero", "project-card")),
+                    ("legacy/playground.html", ("toy-hero", "toy-card"))):
     s = open(path).read()
     for name in names:
         total = len(re.findall(rf'class="{name}[ "]', s))

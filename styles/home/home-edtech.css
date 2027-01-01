@@ -43,6 +43,8 @@
 	radial-gradient(48% 9% at 46% 82%, rgb(230 236 248 / 0.035), transparent 70%),
 	radial-gradient(22% 14% at 84% 20%, rgb(230 236 248 / 0.035), transparent 70%); }
 .is-scrub .education.is-chalk .chalk-inner { position: relative; z-index: 1; display: flex; flex-direction: column; height: calc(100% - var(--toolbar)); padding: 0.75rem var(--gutter); }
+/* spare height goes above the words, above the board and below the link, so the canvas stands in the middle */
+.is-scrub .education.is-chalk .chalk-inner > :first-child { margin-top: auto; }
 .is-scrub .education.is-chalk .chalk-say { margin: 0; }
 .is-scrub .education.is-chalk .chalk-inner > .board { position: relative; isolation: isolate; margin: auto 0 0; flex: none; background: none; border-color: transparent; }
 .is-scrub .education.is-chalk .chalk-inner > .board::before { content: ""; position: absolute; z-index: -1; inset: -1px; border: 1px solid var(--digit-dim); border-radius: 12px; opacity: var(--frame, 0); background: radial-gradient(rgb(143 176 232 / 0.16) 1px, transparent 1px) 0 0 / 20px 20px #09132B; }

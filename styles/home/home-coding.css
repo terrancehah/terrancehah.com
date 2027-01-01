@@ -41,6 +41,21 @@
 	.coding .builds a:active { box-shadow: 1px 1px 0 var(--digit-dim); }
 }
 
+/* the finished cards swell one after another, to say they can be pressed: 1.1s each, then round again.
+   It stops while a card is pointed at, focused or pressed, and once the popup covers them */
+@media (prefers-reduced-motion: no-preference) {
+	.coding .builds a { position: relative; }
+	.coding .builds a::after { content: ""; position: absolute; inset: -2px; border: 2px solid #fff; border-radius: 12px; opacity: 0; pointer-events: none; }
+	.coding:not(.is-live) .builds a, .coding .builds.is-ready a { animation: cd-pulse 4.4s ease-in-out calc(0.5s + var(--turn, 0) * 1.1s) infinite; }
+	.coding:not(.is-live) .builds a::after, .coding .builds.is-ready a::after { animation: cd-ring 4.4s ease-out calc(0.5s + var(--turn, 0) * 1.1s) infinite; }
+	.coding .builds li:nth-child(2) { --turn: 1; }
+	.coding .builds li:nth-child(3) { --turn: 2; }
+	.coding .builds li:nth-child(4) { --turn: 3; }
+	.coding .builds:is(:hover, :focus-within, :active) a, .coding .builds:is(:hover, :focus-within, :active) a::after { animation: none !important; }
+}
+@keyframes cd-pulse { 0%, 24%, 100% { transform: scale(1); } 10% { transform: scale(1.035); } }
+@keyframes cd-ring { 0%, 5% { opacity: 0; transform: scale(1); } 10% { opacity: 0.9; transform: scale(1); } 25%, 100% { opacity: 0; transform: scale(1.06, 1.09); } }
+
 /* Pinned: the page starts bare, and each finished line of code switches one rule on */
 .is-scrub .coding.is-live { height: 265vh; padding: 0; }
 .is-scrub .coding.is-live .code-stage { position: sticky; top: 0; height: 100vh; overflow: hidden; isolation: isolate; background: #fff; color: #000; font: 400 16px/1.3 "Times New Roman", Times, serif; }

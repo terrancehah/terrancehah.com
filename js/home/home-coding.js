@@ -11,7 +11,8 @@
 	const page = stage.querySelector('.page');
 	const heading = page.querySelector('h2');
 	const lead = page.querySelector('.lead');
-	const builds = [...stage.querySelectorAll('.builds li')];
+	const cards = stage.querySelector('.builds');
+	const builds = [...cards.querySelectorAll('li')];
 	const view = stage.querySelector('.editor-view');
 	const list = stage.querySelector('.editor-lines');
 	const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -340,6 +341,8 @@
 			if (item.cost && s > item.a) active = i;
 		});
 		arrange(s);
+		// all four built and not yet covered by the popup, 215svh down: they pulse in turn
+		cards.classList.toggle('is-ready', s >= total * end && r.bottom > 0 && (!popup || -r.top <= 2.15 * H));
 
 		doc.lines.forEach((item, i) => item.node.classList.toggle('is-active', i === active));
 		// how far along the line the cursor stands (read only when the text changes)
@@ -398,7 +401,7 @@
 	addEventListener('keydown', event => {
 		if (event.key === 'Tab') tabbed = performance.now();
 	}, true);
-	stage.querySelector('.builds').addEventListener('focusin', event => {
+	cards.addEventListener('focusin', event => {
 		if (!root.classList.contains('is-scrub') || performance.now() - tabbed > 300) return;
 		// focusing may have nudged the clipped boxes
 		stage.scrollTop = 0;
