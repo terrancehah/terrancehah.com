@@ -326,6 +326,8 @@ footer or type scale: the plain text menu and footer are written in each page.
 - **Projects:** `class="navy"` on the body. Pacey leads with its hand-drawn chart
   (`resources/projects/pacey-chart-*.webp`, a picture of the home page's card), then one
   button-like card each, with icons from the same family as the home page's coding cards.
+  Pacey and Travel-Rizz show their own logos on white tiles (`resources/projects/*-logo.webp`),
+  on the home page's coding card too.
 - **Playground:** OneCraft leads, then real screenshots (`resources/playground/`), then the
   old AR tests. Keep their photo links: a test needs that photo on a second screen.
 - Retake a screenshot when its tool changes its look. The pictures are not in the image

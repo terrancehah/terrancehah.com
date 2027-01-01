@@ -79,6 +79,8 @@ time { font: 400 0.9375rem/1.5 var(--mono); color: var(--muted); }
 .lead a { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; align-items: center; }
 .lead .dot { top: 1.25rem; }
 .lead .title { font-size: clamp(2rem, 5vw, 3.5rem); line-height: 1.15; }
+.lead .title { display: flex; align-items: center; gap: 0.35em; }
+.lead .logo { flex: none; width: 1.5em; height: 1.5em; }
 .lead .line { margin: 0.5rem 0 0.75rem; font-size: clamp(1.125rem, 1.9vw, 1.375rem); max-width: 26ch; }
 .lead .sheet { max-width: 26rem; }
 .cards { list-style: none; margin: clamp(2.5rem, 8vh, 4.5rem) 0 0; padding: 0; display: grid; gap: 1.25rem; }
@@ -89,19 +91,16 @@ time { font: 400 0.9375rem/1.5 var(--mono); color: var(--muted); }
 .cards .line { margin: 0.25rem 0 0.375rem; font-size: 1.0625rem; line-height: 1.45; }
 /* one icon family, the same as the home page's cards: pale line, blue fills, one orange accent */
 .icon { width: 100%; height: auto; overflow: visible; }
-.icon .ln, .icon .dim, .icon .limb, .icon .route, .icon .acl { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.icon .ln, .icon .dim, .icon .limb, .icon .acl { fill: none; stroke-linecap: round; stroke-linejoin: round; }
 .icon .ln { stroke: #A9C6F5; stroke-width: 2.25; }
 .icon .dim { stroke: #6C93D8; stroke-width: 2.25; }
 .icon .limb { stroke: #5A86D6; stroke-width: 5.5; }
-.icon .route { stroke: #EAF1FF; stroke-width: 2.25; stroke-dasharray: 3 4; }
 .icon .acl { stroke: var(--trail); stroke-width: 3; }
 .icon .fl { fill: #3F68B5; }
 .icon .fd { fill: #284785; }
 .icon .lf { fill: #A9C6F5; }
 .icon .ac { fill: var(--trail); }
 .icon .limbfill { fill: #5A86D6; }
-.icon .hole { fill: #16284F; }
-.icon .pinline { stroke: #16284F; stroke-width: 1.5; }
 
 /* Playground: two real screenshots under the lead picture, then the old tests */
 .shown { list-style: none; margin: 0; padding: 0; }

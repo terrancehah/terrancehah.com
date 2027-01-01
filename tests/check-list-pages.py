@@ -44,11 +44,12 @@ for name in ("articles", "projects", "playground"):
             p = href.strip("/")
             check(any(os.path.isfile(n) for n in (p, p + ".html", p + "/index.html")), f"dead link: {href}")
 
-    # photos keep their place and say what they show; only the first loads at once
+    # photos keep their place and say what they show; only the first entry's load at once
     images = [a for tag, a in tags if tag == "img"]
     for i, a in enumerate(images):
         check(a.get("width") and a.get("height") and a.get("alt"), f"no size or alt text: {a.get('src')}")
-        check(a.get("loading") == ("lazy" if i else "eager"), f"loading: {a.get('src')}")
+        lead = i == 0 or a.get("fetchpriority") == "high"
+        check(a.get("loading") == ("eager" if lead else "lazy"), f"loading: {a.get('src')}")
 
     check("noindex" not in page, "asks not to be indexed")
     check(f'<link rel="canonical" href="https://terrancehah.com/{name}" />' in page, "canonical address")
