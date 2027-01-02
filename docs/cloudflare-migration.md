@@ -117,8 +117,8 @@ custom domain without asking when it runs in a build.
 ## Left in the Vercel account (checked 2 January 2027)
 
 - The Upstash and Redis integrations are still installed, with no databases.
-- A Neon Postgres database (`neon-pink-book`) and a Blob store
-  (`nextjs-ai-chatbot-blob`), both created on 23 November 2024, are connected to no
-  Vercel project. Nothing in this repo uses them.
+- A Blob store (`nextjs-ai-chatbot-blob`), created on 23 November 2024, is
+  connected to no Vercel project. Nothing in this repo uses it. The Neon database
+  created with it was deleted on 2 January 2027.
 
 Keep the Google verification and DKIM records in DNS.
