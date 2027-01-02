@@ -21,9 +21,9 @@ document.addEventListener('DOMContentLoaded', function() {
     const zh = /^zh/i.test(document.documentElement.lang) && !!(window.siteLang && window.siteLang.pagesOn);
     const footerLinks = [
         [zh ? '首页' : 'Home', '/'],
-        [zh ? '文章' : 'Articles', '/articles.html'],
-        [zh ? '项目' : 'Projects', '/projects.html'],
-        [zh ? '游乐场' : 'Playground', '/playground.html'],
+        [zh ? '文章' : 'Articles', '/articles'],
+        [zh ? '项目' : 'Projects', '/projects'],
+        [zh ? '游乐场' : 'Playground', '/playground'],
     ];
     // aria-current="page" on the exact destination; "location" when the
     // current URL merely sits under that section (e.g. an article page

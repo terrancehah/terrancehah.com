@@ -1,5 +1,5 @@
-# From vercel.json. The .html and trailing-slash forms of real pages are
-# handled by html_handling in wrangler.jsonc.
+# From vercel.json. The trailing-slash forms of real pages are handled by
+# html_handling in wrangler.jsonc.
 /projects/pacey /pacey 308
 /projects/pacey/ /pacey 308
 /pacey/landing /pacey 308
@@ -42,3 +42,14 @@
 /zh/resources/* /resources/:splat 307
 /zh/js/* /js/:splat 307
 /zh/styles/* /styles/:splat 307
+
+# html_handling sends the .html form of a page on with a temporary 307. These
+# make it permanent, so that search engines keep only the clean address.
+/index.html / 301
+/index / 301
+/articles.html /articles 301
+/projects.html /projects 301
+/playground.html /playground 301
+/articles/:page.html /articles/:page 301
+/projects/:page.html /projects/:page 301
+/playground/:page.html /playground/:page 301
