@@ -30,6 +30,48 @@ h1 { margin: 0 0 2rem; font-size: clamp(2.75rem, 7vw, 5rem); font-weight: 400; l
 .trail path { fill: none; stroke: var(--trail); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 .is-moving .trail path { stroke-dasharray: 1 1; stroke-dashoffset: calc(1 - var(--walked, 0)); }
 
+/* Projects: the same line written in binary (site-lists.js places the digits). The path is only measured. */
+.trail.binary path { stroke: none; }
+.trail.binary ~ * .dot { visibility: hidden; } /* no dots here; they still mark where the line goes */
+.trail text { fill: var(--trail); }
+
+/* the cards' borders, written the same way but in blue, which is quieter than the trail. Orange says
+   "this one opens": only the card being hovered, focused or pressed turns it. The plain border and
+   shadow stay if the script does not run. */
+.cards a.is-written, .cards a.is-written:hover, .cards a.is-written:active { position: relative; border-color: transparent; box-shadow: none; transform: none; }
+.cards a.is-written:hover, .cards a.is-written:focus-visible, .cards a.is-written:active { background: #1B3060; }
+.border { position: absolute; left: -2px; top: -2px; overflow: visible; pointer-events: none; }
+.border text { fill: #6C93D8; }
+.cards a:hover .border text, .cards a:focus-visible .border text, .cards a:active .border text { fill: var(--trail); fill-opacity: 1; }
+.trail text, .border text { font-family: var(--mono); font-weight: 600; text-anchor: middle; dominant-baseline: central; }
+/* each digit is faded until the line gets to it */
+.trail text, .border text, .cursor { fill-opacity: 0.22; }
+.trail text.is-lit, .border text.is-lit, .cursor.is-lit { fill-opacity: 1; }
+/* the next project is still being typed */
+.cursor { fill: var(--trail); }
+.is-moving .cursor.is-lit { animation: blink 1.1s steps(1) 4; } /* under 5 seconds, then solid */
+/* the digits are drawing, not words to copy */
+.trail, .border { -webkit-user-select: none; user-select: none; }
+@keyframes blink { 50% { opacity: 0; } }
+
+/* Projects are switched off until the branch arrives: dimmed but readable words, dark grey pictures.
+   Hovering or focusing one shows it in full. */
+.stop.is-off a:not(:hover, :focus-visible) .title { color: #8B99C0; }
+.stop.is-off a:not(:hover, :focus-visible) :is(.line, time) { color: #8593BA; }
+.stop.is-off a:not(:hover, :focus-visible) :is(.icon, .logo, .shot img, .sheet img) { filter: grayscale(1) brightness(0.45); }
+/* then it boots in order: icon, name, description, date, each snapping on 0.22s after the last, slow enough to see */
+.stop.is-on .title { transition: color 0s 0.22s, text-decoration-color 0.2s; }
+.stop.is-on .line { transition: color 0s 0.44s; }
+.stop.is-on time { transition: color 0s 0.66s; }
+.stop.is-on :is(.shot img, .sheet img) { transition: filter 0s 0.88s; }
+/* and the screens open from a thin bright line */
+.stop.is-on :is(.shot, .sheet) { animation: switch-on 0.5s ease-out 0.88s backwards; }
+@keyframes switch-on {
+	from { clip-path: inset(49% 0); filter: brightness(2.5); }
+	60% { clip-path: inset(0); filter: brightness(1.5); }
+	to { clip-path: inset(0); filter: none; }
+}
+
 /* each article is a stop: a ring until the trail gets there */
 .stop { position: relative; padding-left: calc(var(--lane) + 0.75rem); }
 .dot { position: absolute; z-index: 1; left: calc(var(--lane) / 2 - 7px); top: 0; width: 14px; height: 14px; border-radius: 50%; background: var(--trail); border: 3px solid var(--trail); transition: background 0.25s, border-color 0.25s, transform 0.25s; }

@@ -63,7 +63,7 @@ for name in ("articles", "projects", "playground"):
     stops = [a for _, a in tags if "stop" in a.get("class", "").split()]
     dots = [a for _, a in tags if a.get("class") == "dot"]
     dates = [a["datetime"] for tag, a in tags if tag == "time"]
-    check(page.count('<svg class="trail"') == 1, "one trail")
+    check(len(re.findall(r'<svg class="trail[ "]', page)) == 1, "one trail")
     check(len(stops) == len(dots) == len(dates), f"{len(stops)} stops, {len(dots)} dots, {len(dates)} dates")
     check(dates == sorted(dates, reverse=True), "newest first")
 

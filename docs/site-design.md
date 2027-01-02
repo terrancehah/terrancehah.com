@@ -326,6 +326,17 @@ footer or type scale: the plain text menu and footer are written in each page.
 - **Trail:** `js/site-lists.js` measures the heading and every `.dot`, draws one line
   through them, and grows it with the scroll. It never moves the page. With reduced motion
   the whole line is there from the start.
+- **Binary trail (Projects):** with `class="binary"` on the svg, the script writes the same
+  route in orange 0s and 1s, every digit upright, dead straight with a square corner and with no dots (the `.dot`s
+  stay, unseen, to mark the stops). All digits show from the start, faded, and light one by one
+  as the scroll passes them. A branch runs to Pacey's name and to each card. A card's border is
+  written in blue (an svg inside the link) and turns orange only on hover, focus or press. The
+  digits are real 8-bit text: the trail spells "Terrance Hah" from its corner, each border its
+  project's name clockwise from the top left. The trail ends in a cursor that blinks four times, then stays. The digits cannot be selected.
+  Keep switched-off words at 4.5:1 or more against the card.
+  Each project is switched off (`.is-off`: dimmed words, dark grey pictures) until its branch
+  arrives, then boots icon, name, description, date, and its screenshot opens from a thin line. With reduced
+  motion everything is lit and still.
 - **A stop** is one `.stop` with one `.dot` and one `<time>`, newest first.
 - **Articles:** the latest one has a big photo, the rest are `.row`s under their year. Only
   articles with Terrance's own photos have a picture. The dates are this page's own; three
