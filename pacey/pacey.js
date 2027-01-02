@@ -1803,7 +1803,7 @@ document.addEventListener('DOMContentLoaded', function () {
             { id: 'pacey-race-date', val: $('#pacey-race-date').value },
             { id: 'pacey-mileage', val: $('#pacey-mileage').value },
             { id: 'pacey-gender', val: $('#pacey-gender').value },
-            { id: 'pacey-age', val: $('#pacey-age').value },
+            { id: 'pacey-age', val: Number($('#pacey-age').value) >= 18 },
         ];
 
         let hasError = false;
@@ -11039,7 +11039,7 @@ document.addEventListener('DOMContentLoaded', function () {
             { id: 'pacey-edit-race-date', val: $('#pacey-edit-race-date').value },
             { id: 'pacey-edit-mileage', val: $('#pacey-edit-mileage').value },
             { id: 'pacey-edit-gender', val: $('#pacey-edit-gender').value },
-            { id: 'pacey-edit-age', val: $('#pacey-edit-age').value },
+            { id: 'pacey-edit-age', val: Number($('#pacey-edit-age').value) >= 18 },
         ];
 
         let hasError = false;

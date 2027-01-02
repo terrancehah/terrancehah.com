@@ -48,7 +48,7 @@ document.addEventListener('DOMContentLoaded', function() {
             '<nav class="site-footer-nav" aria-label="' + (zh ? '页脚导航' : 'Footer') + '">' + items + '</nav>' +
             '<div class="site-footer-meta">' +
                 '<p class="site-footer-credit">Copyright © ' + new Date().getFullYear() + ', Terrance Hah.</p>' +
-                '<p class="site-footer-notice">' + (zh ? '本站不会在你的电脑上存储 Cookie。' : 'This site does not store cookies on your computer.') + '</p>' +
+                '<p class="site-footer-notice">' + (zh ? '本站不会使用 Cookie 追踪你。' : 'This site does not use cookies to track you.') + '</p>' +
             '</div>' +
         '</div>';
     // Phones hide the header's social links (CSS), so copy them here.

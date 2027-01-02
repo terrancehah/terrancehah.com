@@ -62,7 +62,7 @@ siteLang.add({
 	"Please select your gender.": "请选择性别。",
 	"Age": "年龄",
 	"e.g. 30": "例如：30",
-	"Please enter your age.": "请填写年龄。",
+	"Please enter an age of 18 or above.": "请填写年龄，须年满 18 岁。",
 	"Save & Continue": "保存并继续",
 	"Run without a goal": "暂不设定目标",
 	"Your runs and finished races stay in your history.": "你的跑步记录和已完成的比赛都会保留。",

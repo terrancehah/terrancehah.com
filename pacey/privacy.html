@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="theme-color" content="#f2f3f5" />
+		<title>Privacy | Pacey</title>
+		<meta
+			name="description"
+			content="Pacey needs your Garmin data to do its job. This page tells you what it reads, where it goes, how long it stays and how to delete it." />
+		<link rel="canonical" href="https://terrancehah.com/pacey/privacy" />
+		<link
+			rel="icon"
+			href="/pacey/assets/icons/pacey-icon-32-white.png"
+			type="image/png" />
+		<link
+			rel="apple-touch-icon"
+			href="/pacey/assets/icons/pacey-icon-180-white.png" />
+		<link rel="preconnect" href="https://fonts.googleapis.com" />
+		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+		<link
+			href="https://fonts.googleapis.com/css2?family=Caveat:wght@400..700&family=Fuzzy+Bubbles:wght@400;700&display=swap"
+			rel="stylesheet" />
+		<script>
+			(function () {
+				var saved = null;
+				try {
+					saved = localStorage.getItem("pacey_theme");
+				} catch (e) {}
+				var theme = saved === "dark" ? "dark" : "light";
+				document.documentElement.setAttribute("data-theme", theme);
+				if (theme === "dark") {
+					document.querySelector('meta[name="theme-color"]').content =
+						"#0f1317";
+				}
+			})();
+		</script>
+		<link href="/pacey/pacey-tokens.css?v=20261225d" type="text/css" rel="stylesheet" />
+		<link
+			href="/pacey/pinboard-theme.css?v=20261224j"
+			type="text/css"
+			rel="stylesheet" />
+		<link
+			href="/pacey/pacey-landing.css?v=20261225g"
+			type="text/css"
+			rel="stylesheet" />
+	</head>
+	<body class="landing-body">
+		<header class="landing-header">
+			<a class="landing-brand" href="/pacey/" aria-label="Pacey home">
+				<img
+					class="landing-brand-mark"
+					src="/pacey/assets/icons/pacey-icon-192.png"
+					alt=""
+					width="36"
+					height="36" />
+				<span class="landing-brand-name">Pacey</span>
+			</a>
+		</header>
+
+		<main class="landing-board">
+			<section class="landing-section">
+				<h1 class="landing-section-title">Privacy</h1>
+				<p class="landing-section-text">Pacey needs your Garmin data to do its job. This page tells you what it reads, where it goes, how long it stays and how to delete it.</p>
+				<p class="landing-section-text">Pacey is made and run by Terrance Hah. It is an independent product, not an official Garmin service.</p>
+				<div class="landing-questions">
+					<section class="landing-question">
+						<h2 class="landing-question-term">Signing in with Garmin</h2>
+						<p class="landing-question-answer-copy">You sign in with your Garmin email and password. Pacey passes them to Garmin to log you in, and the password isn't saved. Garmin gives back an access token, and Pacey keeps that so it can load your runs and add workouts when you ask.</p>
+						<p class="landing-question-answer-copy">Pacey also keeps your email, your Garmin name, the link to your profile photo and the name of your watch.</p>
+					</section>
+					<section class="landing-question">
+						<h2 class="landing-question-term">What Pacey reads from Garmin</h2>
+						<ul class="landing-question-answer-copy">
+							<li><b>Your activities:</b> runs, trail runs, strength sessions, hikes and walks, with details like distance, pace, laps, heart rate, cadence and climbing. Garmin's summary of an activity can include where it started.</li>
+							<li><b>Your body signals:</b> sleep, heart rate variability, resting heart rate, heart rate zones, stress, body battery, training readiness, VO₂max, lactate threshold, endurance score and fitness age.</li>
+							<li><b>Your own notes:</b> the note and effort rating on a run, when you ask the coach about that run.</li>
+						</ul>
+					</section>
+					<section class="landing-question">
+						<h2 class="landing-question-term">What you tell Pacey</h2>
+						<ul class="landing-question-answer-copy">
+							<li><b>Your goal:</b> the race, its date, your target time and your weekly mileage.</li>
+							<li><b>Your gender and age:</b> these place your VO₂max in the right range.</li>
+							<li><b>Your race course:</b> if you add a GPX file, it is read in your browser and the file itself is not uploaded. Pacey saves the route outline, the distance and the climbs.</li>
+						</ul>
+					</section>
+					<section class="landing-question">
+						<h2 class="landing-question-term">What the coach sees</h2>
+						<p class="landing-question-answer-copy">The coach runs on OpenAI. When it writes your readiness review, your plan or a note on a run, or answers you in the chat, Pacey sends OpenAI what it needs: your goal, your recent activities with their names and notes, your body signals, your course's distance and climbs, and what you type in the chat. Your email, name, password, gender and age are not part of what Pacey sends, unless you type them yourself in the chat, a run's name or its note.</p>
+						<p class="landing-question-answer-copy">OpenAI says it does not train on this data by default, and that it keeps it for up to 30 days to watch for misuse, or longer if the law requires it.</p>
+					</section>
+					<section class="landing-question">
+						<h2 class="landing-question-term">Where your data is kept</h2>
+						<p class="landing-question-answer-copy">Your data is kept in a database at Upstash, filed under your email. Pacey's server runs at Cloudflare in the United States.</p>
+						<p class="landing-question-answer-copy">I don't sell your data or use it for ads, and only I can open the database.</p>
+					</section>
+					<section class="landing-question">
+						<h2 class="landing-question-term">How long it stays</h2>
+						<ul class="landing-question-answer-copy">
+							<li><b>Your Garmin access token:</b> 7 days after you last use Pacey.</li>
+							<li><b>Your activities and body signals:</b> 14 days after they were last refreshed.</li>
+							<li><b>Laps from each run:</b> one year.</li>
+							<li><b>Chinese versions of the coach's notes:</b> 90 days after the last new one.</li>
+							<li><b>Your goal, past races, plan, course and the coach's notes:</b> until you delete them. Past races stop at the latest 20.</li>
+							<li><b>Coach chat:</b> not saved on the server. It stays in your browser until you close Pacey. The first chats, from December 2026, were saved. Yours is deleted the next time you open Pacey, and the last of them expires by the end of March 2027.</li>
+						</ul>
+					</section>
+					<section class="landing-question">
+						<h2 class="landing-question-term">Deleting your data</h2>
+						<p class="landing-question-answer-copy">Open Settings in Pacey and press "Delete my Pacey data". It removes everything above from Pacey for good and signs you out on every device. Your Garmin account and the workouts already sent to Garmin are not touched.</p>
+						<p class="landing-question-answer-copy">"Disconnect Garmin" only signs you out on that device. Your goal, races and plan stay for your next visit.</p>
+						<p class="landing-question-answer-copy">A few usage counters remain, with your email and internet address scrambled. They expire within a day.</p>
+					</section>
+					<section class="landing-question">
+						<h2 class="landing-question-term">In your browser</h2>
+						<p class="landing-question-answer-copy">Pacey keeps your sign-in and a copy of your dashboard in your browser so it opens quickly. Signing out clears both. Pacey sets no cookies of its own. Cloudflare protects the site from bots and may set a short-lived security cookie.</p>
+					</section>
+					<section class="landing-question">
+						<h2 class="landing-question-term">Other services your browser talks to</h2>
+						<ul class="landing-question-answer-copy">
+							<li><b>Cloudflare</b> hosts the site and counts visits, without cookies.</li>
+							<li><b>Google Fonts and jsDelivr</b> deliver the fonts and chart tools.</li>
+							<li><b>OpenFreeMap</b> draws the map when you add a course, so it sees which area is on the map.</li>
+							<li><b>Garmin</b> delivers your profile photo.</li>
+						</ul>
+						<p class="landing-question-answer-copy">Each of these sees your internet address, as any website does.</p>
+					</section>
+					<section class="landing-question">
+						<h2 class="landing-question-term">Age</h2>
+						<p class="landing-question-answer-copy">Pacey is for runners aged 18 and above.</p>
+					</section>
+					<section class="landing-question">
+						<h2 class="landing-question-term">Questions</h2>
+						<p class="landing-question-answer-copy">Write to me at <a href="mailto:terrancehah@gmail.com">terrancehah@gmail.com</a>.</p>
+						<p class="landing-question-answer-copy">If this page changes, the date below changes with it.</p>
+						<p class="landing-question-answer-copy">Last updated: <time datetime="2027-01-02">2 January 2027</time></p>
+					</section>
+				</div>
+			</section>
+		</main>
+
+		<footer class="landing-footer">
+			<nav class="landing-footer-links" aria-label="Footer">
+				<a class="landing-footer-link" href="/projects">Projects</a>
+				<a class="landing-footer-link" href="/">terrancehah.com</a>
+				<a class="landing-footer-link" href="/pacey/privacy" aria-current="page">Privacy</a>
+			</nav>
+			<p class="landing-footer-credit">
+				Made with <span class="pacey-app-footer-heart">♥</span> by
+				Terrance
+			</p>
+		</footer>
+	</body>
+</html>

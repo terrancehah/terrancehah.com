@@ -148,5 +148,6 @@
   "Your credentials are used to log in; the password isn’t saved.": "你的账号和密码仅用于登录，密码不会被保存。",
   "We stay signed in so Pacey can load your runs and add workouts when you ask.": "登录状态会保留，以便 Pacey 读取你的跑步记录，并在你需要时把训练添加到 Garmin。",
   "Footer": "页脚",
-  "Made with <span1>♥</span1> by Terrance": "由 Terrance 用 <span1>♥</span1> 制作"
+  "Made with <span1>♥</span1> by Terrance": "由 Terrance 用 <span1>♥</span1> 制作",
+  "Privacy": "隐私政策"
 }

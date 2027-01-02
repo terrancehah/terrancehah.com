@@ -73,11 +73,6 @@
 		<meta
 			name="twitter:image"
 			content="https://terrancehah.com/resources/optimized/projects/teaching-syllabus-template/notion-front-page-png-1920.webp" />
-		<script
-			async
-			defer
-			data-domain="terrancehah.com"
-			src="https://plausible.io/js/script.tagged-events.js"></script>
 		<!-- Shared footer + back-to-top -->
 		<script src="/js/footer.js" defer></script>
 		<title>Notion Syllabus Planner | Terrance Hah</title>
@@ -636,15 +631,5 @@
 			src="/projects/teaching-syllabus-template/teaching-syllabus-template.js"
 			defer></script>
 		<script async src="https://js.stripe.com/v3/buy-button.js"></script>
-		<script>
-			document.addEventListener("DOMContentLoaded", function () {
-				var stripeButton = document.querySelector(".stripe-buy-button");
-				if (stripeButton) {
-					stripeButton.addEventListener("click", function () {
-						plausible("Stripe Purchase Button Click");
-					});
-				}
-			});
-		</script>
 	</body>
 </html>
