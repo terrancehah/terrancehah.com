@@ -1,7 +1,7 @@
 // Pacey: the readiness radar and two training charts, drawn and written by hand in front
 // of the visitor, with rough.js, the library the app’s own charts are drawn with.
 // Each held step is a function of one number, its own seconds: time moves it,
-// scrolling on pushes it forward, and at the end of the hold it is rubbed out.
+// scrolling on pushes it forward. What is on a sheet stays on it until it has left the screen.
 (function () {
 	'use strict';
 
@@ -147,7 +147,7 @@
 	// One held step: its drawing on a timeline
 	function makeStep(track) {
 		const hold = track.querySelector('.pm-hold');
-		return { track, hold, end: 0, rub: false, off: false, strokes: [], groups: [], writes: [], items: [], began: null, t: 0, shown: null, erased: null };
+		return { track, hold, end: 0, off: false, strokes: [], groups: [], writes: [], items: [], began: null, t: 0, shown: null };
 	}
 
 	function reset(step) {
@@ -270,8 +270,6 @@
 		const W = box.clientWidth;
 		if (!W) return;
 		reset(step);
-		// on phones it stays in view while the next card comes up
-		step.rub = !small();
 		const pad = wide.matches ? 28 : 20;
 		const sizes = labels.map(l => [l.span.offsetWidth, l.span.offsetHeight]);
 		const side = Math.max(sizes[1][0], sizes[2][0], sizes[4][0], sizes[5][0]);
@@ -553,8 +551,9 @@
 	// ---------- The heading that stays ----------
 
 	// While the steps are pinned the one h2 lives in a sticky strip of its own: it starts
-	// on the space it left and glides to the top left as the first step is rubbed out.
+	// on the space it left and glides to the top left at the end of the first step.
 	const heading = $('h2');
+	// the words beside the radar
 	const home = heading.parentNode;
 	const title = document.createElement('div');
 	const slot = document.createElement('div');
@@ -574,6 +573,10 @@
 	const BAND = 56;
 	const SMALL = 48;
 	let kept = false;
+	// on one desk the small heading takes the place of the words beside the radar, so they are wiped first
+	const clears = () => kept && paceStep.off;
+	// how far the words are wiped
+	let wiped = null;
 
 	function keep(on) {
 		if (on === kept) return;
@@ -590,6 +593,7 @@
 			heading.style.transform = '';
 			slot.remove();
 			title.remove();
+			again.remove();
 		}
 	}
 
@@ -608,12 +612,15 @@
 		const y = (from.top - strip.top) * (1 - e) + restY * e;
 		heading.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px) scale(' + (1 + (small - 1) * e).toFixed(3) + ')';
 		title.style.setProperty('--pm-u', one ? 0 : e.toFixed(2));
+		// on one desk it is part of the sheets’ page and comes up with them, never over the radar
+		const place = one ? mileStep.hold : title;
+		if (again.parentNode !== place) place.appendChild(again);
 		// never 'visible': that would show while the section is still away
-		again.style.visibility = e ? '' : 'hidden';
-		again.style.opacity = e.toFixed(2);
+		again.style.visibility = one || e ? '' : 'hidden';
+		again.style.opacity = one ? '' : e.toFixed(2);
 		// level with the small heading; on one desk, ending where the sheets end
 		again.style.top = restY + (SMALL - 44) / 2 + 'px';
-		again.style.right = one ? strip.right - mileage.sheet.parentNode.getBoundingClientRect().right + 'px' : '';
+		again.style.right = one ? place.getBoundingClientRect().right - mileage.sheet.parentNode.getBoundingClientRect().right + 'px' : '';
 	}
 
 	// ---------- The heading and its orange line ----------
@@ -745,7 +752,6 @@
 			pace.plot.style.height = size + 'px';
 			// the big sheet starts higher and both end level, over their captions
 			mileage.plot.style.height = size + 24 + 'px';
-			mileStep.rub = false;
 			const next = yield* buildChart(mileStep, mileage, 0);
 			yield* buildChart(mileStep, pace, next + 0.2);
 		} else {
@@ -754,7 +760,6 @@
 				if (small()) unhold(step);
 				if (spare < least) unhold(step);
 				else if (spare < Infinity) c.plot.style.height = Math.min(spare, 360) + 'px';
-				step.rub = step === mileStep && !small();
 				yield* buildChart(step, c, 0);
 			}
 		}
@@ -800,43 +805,19 @@
 		}
 	}
 
-	// ---------- Rubbing out ----------
+	// ---------- Wiping the words ----------
 
 	// everything to the left of a ragged front is gone
-	function erase(step, e) {
-		if (e === step.erased) return;
-		step.erased = e;
-		const targets = step.hold.querySelectorAll('[data-ink]');
-		if (!e) {
-			for (const node of targets) node.style.clipPath = '';
-			for (const node of step.hold.querySelectorAll('.pm-smudge')) node.style.opacity = '0';
-			return;
-		}
-		const home = step.hold.getBoundingClientRect();
-		const W = step.hold.offsetWidth;
-		const front = -60 + e * (W + 120);
-		for (const node of targets) {
-			const r = node.getBoundingClientRect();
-			const x = front - (r.left - home.left);
-			const points = [];
-			for (let y = -40, i = 0; y <= r.height + 64; y += 26, i++) points.push((x + (i % 2 ? 22 : -18)).toFixed(0) + 'px ' + y + 'px');
-			points.push('3000px ' + (r.height + 64) + 'px', '3000px -40px');
-			node.style.clipPath = 'polygon(' + points.join(',') + ')';
-		}
-		step.hold.querySelectorAll('.pm-smudge').forEach((node, i) => {
-			node.style.opacity = clamp((front - (0.15 + 0.3 * i) * W) / 120, 0, 1).toFixed(2);
-		});
-	}
-
-	for (const step of steps) {
-		for (let i = 0; i < 3; i++) {
-			const smudge = document.createElement('i');
-			smudge.className = 'pm-smudge';
-			smudge.setAttribute('aria-hidden', 'true');
-			smudge.style.left = 12 + 30 * i + '%';
-			smudge.style.top = 30 + noise(i + 3) * 40 + '%';
-			step.hold.appendChild(smudge);
-		}
+	function wipe(e) {
+		if (e === wiped) return;
+		wiped = e;
+		if (!e) return void (home.style.clipPath = '');
+		const H = home.offsetHeight + 64;
+		const x = -60 + e * (home.offsetWidth + 120);
+		const points = [];
+		for (let y = -40, i = 0; y <= H; y += 26, i++) points.push((x + (i % 2 ? 22 : -18)).toFixed(0) + 'px ' + y + 'px');
+		points.push('3000px ' + H + 'px', '3000px -40px');
+		home.style.clipPath = 'polygon(' + points.join(',') + ')';
 	}
 
 	// ---------- Timing ----------
@@ -873,10 +854,10 @@
 		}
 		let t = Math.max(step.t, (now - step.began) / 1000);
 		if (held(step)) {
-			// all written well before the hold ends: 64% if it is then rubbed out, else 80%, and the
+			// all written well before the hold ends: 64% if the words are then wiped, else 80%, and the
 			// last card earlier still, as its hold is 40vh longer
 			const LAST = paceStep.off ? 0.54 : step === paceStep ? 0.44 : 0.8;
-			const scrolled = clamp(progress(step) / (step.rub ? 0.64 : LAST), 0, 1) * step.end;
+			const scrolled = clamp(progress(step) / (step === radarStep && clears() ? 0.64 : LAST), 0, 1) * step.end;
 			if (scrolled > t) {
 				t = scrolled;
 				// and it carries on from there when the reader stops
@@ -909,14 +890,13 @@
 		for (const step of steps) {
 			if (step.off) continue;
 			const t = advance(step, now, screen, window.innerHeight, behind);
-			const e = motion() && step.rub && t >= step.end ? clamp((progress(step) - 0.86) / 0.14, 0, 1) : 0;
 			const moved = t !== step.shown;
 			if (moved) show(step, (step.shown = t));
-			erase(step, e);
+			if (step === radarStep) wipe(motion() && clears() && t >= step.end ? clamp((progress(step) - 0.86) / 0.14, 0, 1) : 0);
 			if (motion() && (step.began !== null || writing !== null) && t < step.end) again = true;
 		}
 		const inked = !section.classList.contains('pm-away') && underline.style.visibility !== 'hidden' &&
-			!underline.style.strokeDasharray && (kept || !radarStep.erased);
+			!underline.style.strokeDasharray && (kept || !wiped);
 		section.classList[inked ? 'add' : 'remove']('pm-inked');
 		if (again) wake();
 	}
@@ -935,7 +915,6 @@
 		for (const step of steps) {
 			step.items = step.strokes.concat(step.writes).sort((a, b) => a.at - b.at);
 			step.end = step.items.reduce((max, i) => Math.max(max, i.at + i.dur), 0);
-			step.erased = null;
 			yield;
 			// every mark unmade, ready to be drawn
 			show(step, (step.shown = motion() ? 0 : Infinity));
@@ -978,10 +957,10 @@
 	link.addEventListener('focusin', () => {
 		if (!motion() || performance.now() - tabbed > 300 || !link.matches(':focus-visible')) return;
 		const box = link.getBoundingClientRect();
-		const written = !section.classList.contains('pm-away') && !radarStep.erased &&
+		const written = !section.classList.contains('pm-away') && !wiped &&
 			words.link.every(node => node.style.visibility !== 'hidden');
 		if (written && box.top >= 0 && box.bottom <= window.innerHeight) return;
-		// 0.7 of the radar’s hold: all written, not yet rubbed out
+		// 0.7 of the radar’s hold: all written, not yet wiped
 		const y = held(radarStep) ?
 			radarTrack.getBoundingClientRect().top + 0.7 * (radarTrack.offsetHeight - radarStep.hold.offsetHeight) :
 			box.top - window.innerHeight / 2;

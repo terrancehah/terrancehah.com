@@ -89,6 +89,8 @@ time { font: 400 0.9375rem/1.5 var(--mono); color: var(--muted); }
 .cards a:active { transform: translate(4px, 4px); box-shadow: 1px 1px 0 var(--line); }
 .cards .title { font-size: clamp(1.25rem, 2.2vw, 1.625rem); line-height: 1.25; }
 .cards .line { margin: 0.25rem 0 0.375rem; font-size: 1.0625rem; line-height: 1.45; }
+/* a real picture of the project: under the words on phones, beside them on wide screens */
+.cards .shot { grid-column: 1 / -1; aspect-ratio: 16 / 10; border-radius: 6px; overflow: hidden; }
 /* one icon family, the same as the home page's cards: pale line, blue fills, one orange accent */
 .icon { width: 100%; height: auto; overflow: visible; }
 .icon .ln, .icon .dim, .icon .limb, .icon .acl { fill: none; stroke-linecap: round; stroke-linejoin: round; }
@@ -111,7 +113,9 @@ time { font: 400 0.9375rem/1.5 var(--mono); color: var(--muted); }
 .shown .photo img { height: auto; }
 .shown .title { font-size: clamp(1.5rem, 2.6vw, 2rem); line-height: 1.25; text-wrap: balance; }
 .shown .line { margin: 0.375rem 0 0.5rem; max-width: 44ch; }
-.hall .photo img { object-position: 50% 50%; }
+/* OneCraft's share card, whole */
+.share .photo { aspect-ratio: 1200 / 630; }
+.share .photo img { object-position: 50% 50%; }
 .row .words a { display: inline-block; min-height: 44px; padding-block: 0.5rem; margin-block: -0.5rem; }
 .row p { margin: 0; }
 .row .line a { text-decoration: underline; text-underline-offset: 0.2em; }
@@ -124,6 +128,8 @@ time { font: 400 0.9375rem/1.5 var(--mono); color: var(--muted); }
 	.lead .dot { top: calc(50% - 7px); }
 	.lead .sheet { max-width: none; }
 	.cards a { grid-template-columns: 5rem minmax(0, 1fr); gap: 1.5rem; padding: 1.25rem 1.5rem; }
+	.cards a:has(.shot) { grid-template-columns: 5rem minmax(0, 1fr) 18rem; }
+	.cards .shot { grid-column: 3; }
 	.shown a { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
 }
 

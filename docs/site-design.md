@@ -286,6 +286,10 @@ becomes navy 1s and 0s.
   into view, only right after the Tab key.
 - Pacey's last chart stays 40vh after it is finished: a taller last track on wide screens
   (`LAST` in `home-pacey.js`), `--pm-rest` and the space after the charts on phones.
+- What is drawn on Pacey's sheets stays on them until they have left the screen: never wipe a
+  sheet or leave marks behind. Only the words beside the radar are wiped, from 64rem up, where
+  the small heading takes their place. There the second "Open Pacey" sits in the charts' own
+  page, so it never lies over the radar.
 - **Phone toolbar:** pinned screens are `100vh`, the height with Safari's toolbar
   tucked away, so nothing shows under them when it shrinks. Whatever must be seen
   stays above `--toolbar`, the part the toolbar covers when it is out. Scripts get
@@ -330,7 +334,8 @@ footer or type scale: the plain text menu and footer are written in each page.
   (`resources/projects/pacey-chart-*.webp`, a picture of the home page's card), then one
   button-like card each, with icons from the same family as the home page's coding cards.
   Pacey and Travel-Rizz show their own logos on white tiles (`resources/projects/*-logo.webp`),
-  on the home page's coding card too.
+  on the home page's coding card too. Travel-Rizz and the Notion planner
+  also have a screenshot (`.shot`): under the words on phones, beside them on wide screens.
 - **Playground:** OneCraft leads, then real screenshots (`resources/playground/`), then the
   old AR tests. Keep their photo links: a test needs that photo on a second screen.
 - Retake a screenshot when its tool changes its look. The pictures are not in the image
