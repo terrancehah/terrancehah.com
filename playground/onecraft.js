@@ -35,8 +35,6 @@ const powerInk = (k) => POWER_INK[k] || TRAITS[k].colour;
 // ------------------------------------------------------------ storage ---
 
 const STORE_KEY = 'oneCraft.v1';
-// The game's earlier name: saves from then carry over the first time.
-const OLD_STORE_KEY = 'infinityCraft.v1';
 const store = {
 	data: { weapons: [], introSeen: false, wins: 0, losses: 0 },
 	// Set when a save exists but couldn't be read: then saving is held back,
@@ -45,7 +43,7 @@ const store = {
 	load() {
 		let text = null;
 		try {
-			text = localStorage.getItem(STORE_KEY) || localStorage.getItem(OLD_STORE_KEY);
+			text = localStorage.getItem(STORE_KEY);
 			const raw = JSON.parse(text || 'null');
 			if (raw && Array.isArray(raw.weapons)) this.data = { ...this.data, ...raw };
 			else if (text) throw new Error('unexpected save');
