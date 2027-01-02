@@ -4,7 +4,7 @@
 
 This is a static HTML/CSS/vanilla JS personal website (terrancehah.com), hosted on Cloudflare. It is **not** a Next.js application.
 
-A push to `main` goes live through Cloudflare Workers Builds, usually within three minutes. Check it in the commit's GitHub check runs, `Workers Builds: terrancehah-com` (website) and `Workers Builds: terrancehah-api` (API, only when API files change). Vercel still builds a fallback copy that visitors never see, so a Vercel deployment says nothing about the live site. Setup and limits: `docs/cloudflare-migration.md`.
+A push to `main` goes live through Cloudflare Workers Builds, usually within three minutes. Check it in the commit's GitHub check runs, `Workers Builds: terrancehah-com` (website) and `Workers Builds: terrancehah-api` (API, only when API files change). Setup and limits: `docs/cloudflare-migration.md`.
 
 ## Website, SEO, and GEO References
 

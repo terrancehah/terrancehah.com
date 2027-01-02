@@ -19,7 +19,8 @@ To turn the other pages on:
    `TWINS_ON` in `projects/biwa-ride/biwa-i18n.js` (bump `SHELL_VERSION` there).
 2. Take the `zh-off` comment markers out of the pages and `sitemap.xml`, keeping
    what is between them, and widen the line in `llms.txt`.
-3. Remove the three `/zh` redirects from `vercel.json`.
+3. Remove the `/zh` redirects from `cloudflare/site/_redirects`, and the three in
+   `vercel.json`, which `tests/check-zh-pages.py` still reads.
 4. Run the commands below: English text changed since then needs its Chinese.
 
 ## Where the Chinese lives, and how to add it

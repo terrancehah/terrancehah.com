@@ -1,7 +1,7 @@
 # Moving terrancehah.com from Vercel to Cloudflare
 
-The domain has pointed to Cloudflare since 25 December 2026, 04:56 UTC. Vercel
-stays deployable, as the way back, until the last section is done.
+The domain has pointed to Cloudflare since 25 December 2026, 04:56 UTC. The
+Vercel project has since been removed, so there is no Vercel copy to go back to.
 
 ## Layout
 
@@ -13,22 +13,23 @@ stays deployable, as the way back, until the last section is done.
 
 The API needs a container because `garminconnect` depends on `curl_cffi`, a
 compiled library that Cloudflare's Python Workers cannot run. The website Worker
-reaches it through the `API` binding. Without that binding it passes API calls to
-the Vercel copy (`API_ORIGIN` in `cloudflare/site/wrangler.jsonc`).
+reaches it through the `API` binding. Keep that binding: without it, API calls go
+to `API_ORIGIN` in `cloudflare/site/wrangler.jsonc`, the removed Vercel address.
 
 A push to `main` that touches `api/`, `requirements.txt` or
 `cloudflare/api/` rebuilds and deploys the API. Every push to `main` tests, builds
 and deploys the website. Both run in Workers Builds.
 Keys must be saved as secrets: a deploy removes plain-text variables.
 
-`_headers` and `_redirects` in `cloudflare/site/` repeat rules from `vercel.json`.
-While both hosts are live, change both.
+`_headers` and `_redirects` in `cloudflare/site/` are the rules the live site uses.
+They started as copies of `vercel.json`, which the parity check and some tests
+still read, so change both.
 
 Cloudflare static files ignore byte-range requests, which Safari needs to play
 `<video>` and `<audio>` files. The site has none today. Before adding one, serve
 it through the Worker or from R2.
 
-## Status (25 December 2026)
+## Status (2 January 2027)
 
 - [x] Website copy on https://terrancehah-com.terrancehah.workers.dev, 653 of 653
       addresses match commit `f8181d39` (`cloudflare/parity`, sampled assets)
@@ -42,7 +43,7 @@ it through the Worker or from R2.
 - [x] Domain switched, and the website deployed on every push to `main`
 - [x] Pacey data moved to its own Upstash database, 92 of 92 entries equal. The API
       reads `UPSTASH_REDIS_REST_*`; the old `KV_REST_API_*` secrets are unused
-- [ ] Vercel removed
+- [x] Vercel project and its Upstash and Redis databases removed
 
 ## Deploying the website by hand
 
@@ -61,15 +62,11 @@ cd cloudflare/site && npm ci && npm run deploy
    Cloudflare builds the image, so the Mac needs no Docker.
 3. Add its secrets, typed by the owner. The names are in `ENV_NAMES` in
    `cloudflare/api/worker.js`; a deploy fails until the ones under
-   `secrets.required` in `wrangler.jsonc` exist. `ONECRAFT_OPENAI_KEY` cannot be
-   read back from Vercel, so it needs a new key.
+   `secrets.required` in `wrangler.jsonc` exist.
 4. Deploy the website, which holds the `API` binding.
 5. On the test address, check a Garmin sign-in with two-factor (Garmin will see
    Cloudflare's addresses and may refuse them), a coach plan, the posture
    analyser and a OneCraft drawing.
-
-Do not switch the domain before step 4. While API calls pass through to Vercel,
-all visitors probably share one rate limit there.
 
 ## Staying inside the $5 plan
 
@@ -117,15 +114,11 @@ get blocked, they show under Security > Analytics > Events.
 Use a route, not a custom domain: Wrangler replaces existing DNS records for a
 custom domain without asking when it runs in a build.
 
-**To undo:** set both records back to DNS only (`76.76.21.21` and
-`cname.vercel-dns.com`). Visitors return to Vercel within about five minutes.
+## Left in the Vercel account (checked 2 January 2027)
 
-## Before removing anything from Vercel
+- The Upstash and Redis integrations are still installed, with no databases.
+- A Neon Postgres database (`neon-pink-book`) and a Blob store
+  (`nextjs-ai-chatbot-blob`), both created on 23 November 2024, are connected to no
+  Vercel project. Nothing in this repo uses them.
 
-- **The old Pacey database** (Upstash, `KV_*`) belongs to the Vercel account, and
-  uninstalling that integration deletes it. It stopped changing on 25 December
-  2026, 05:55 UTC. The Vercel copy of the site still uses it, so going back to
-  Vercel would lose what runners saved since then.
-- A Neon Postgres integration is still installed. Nothing in this repo uses it,
-  but find out what does.
-- Keep the Google verification and DKIM records in DNS.
+Keep the Google verification and DKIM records in DNS.

@@ -50,7 +50,7 @@ This site is built with:
 - HTML, CSS, JavaScript
 - Python and FastAPI for backend experiments
 - Hand-written CSS plus a pre-generated utility stylesheet (no live Tailwind build step)
-- Hosted on Vercel
+- Hosted on Cloudflare
 
 ## Design and UI
 
@@ -77,7 +77,7 @@ so opening files directly won't work).
 
 `npm run dev` runs `start-dev.sh`, which starts every `api/*.py`
 function on one FastAPI process (port 8000) and `proxy-server.js` to
-mimic Vercel's routing:
+mimic the live site's routing:
 
 - Static site and clean URLs on `http://localhost:3000`
 - API routes (Pacey, Biwa, running posture analyser) proxied from `/api/*`
